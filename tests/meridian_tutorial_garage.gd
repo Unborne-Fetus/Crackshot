@@ -44,6 +44,7 @@ func _run() -> void:
 	for i in 2:
 		await physics_frame
 	await _check_target_practice(arena,hub,player)
+	await _check_side_garage(hub,player)
 	game.free()
 	if failures==0:
 		print("CRACKSHOT TUTORIAL GARAGE PASS: Tutorial open; Target Practice clean steel shutter, independent motion, close and reset")
@@ -93,3 +94,29 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 	for i in 150:
 		await physics_frame
 	_check(_crossing(hub,player,12.4,0,Z).get("collider")==leaf,"new door automatically closes once clear")
+
+func _side_crossing(hub:Node3D,player:CharacterBody3D,x:float,y:float) -> Dictionary:
+	return hub.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+		hub.to_global(Vector3(x,y,22.75)),hub.to_global(Vector3(x,y,25.5)),1,[player.get_rid()]))
+
+func _check_side_garage(hub:Node3D,player:CharacterBody3D) -> void:
+	var mount:=hub.get_node_or_null("PortTraining/CenterBaySideGarageShutterMount") as Node3D
+	_check(is_instance_valid(mount),"marked opaque side wall has its own garage opening")
+	if not is_instance_valid(mount):
+		return
+	var leaf:=mount.get_node("CenterBaySideGarageShutter") as AnimatableBody3D
+	_check(mount.position.is_equal_approx(Vector3(-100,11,24)),"exact reported center-bay side wall; not the existing front glazing")
+	_check(_side_crossing(hub,player,-100,12.4).get("collider")==leaf,"local aisle starts with a solid shutter")
+	_check(str(_side_crossing(hub,player,-107,12.4).get("collider")).contains("CenterBaySideGaragePier"),"the surrounding solid wall stays")
+	_check(_side_crossing(hub,player,-100,17.1).get("collider")==mount.get_node("CenterBaySideGarageShutterHeader"),"header closes all the way to the ceiling")
+	player.relocate_player(hub.to_global(Vector3(-100.2,11.06,20.6)))
+	for i in 25:
+		await physics_frame
+	for x:float in [-104.4,-100.0,-95.6]:
+		_check(_side_crossing(hub,player,x,12.4).is_empty(),"aisle side opens across all usable lanes")
+		_check(_side_crossing(hub,player,x,14.05).is_empty(),"the raised leaf clears full entrance height")
+	player.relocate_player(hub.to_global(Vector3(-101.7,11.06,26.4)))
+	for i in 4:
+		await physics_frame
+	_check(_side_crossing(hub,player,-100,12.4).is_empty(),"door remains open for the return trip")
+	_check(hub.has_node("PortTraining/SharedRoomEntryInfillBody"),"independent glazed entrance remains intact")

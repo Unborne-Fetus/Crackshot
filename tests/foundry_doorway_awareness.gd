@@ -55,13 +55,15 @@ func _run() -> void:
 	var approach_end := hub.to_global(Vector3(-101.79,12.56,47.71))
 	var opening := PhysicsRayQueryParameters3D.create(approach,approach_end,1,exclusions)
 	_check(space.intersect_ray(opening).is_empty(),"marked inboard connector wall and collider are removed")
-	var far_wall := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-104,12.56,47.5)),hub.to_global(Vector3(-109,12.56,47.5)),1,exclusions)
+	# The old inner opposite wall was removed when the glazed route
+	# opened. The same walkway now runs to the actual exterior glass.
+	var far_wall := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-104,12.56,47.5)),hub.to_global(Vector3(-115,12.56,47.5)),1,exclusions)
 	var opposite_hit := space.intersect_ray(far_wall)
-	_check(not opposite_hit.is_empty() and String(opposite_hit.collider.name).begins_with("LinkWall"),
-		"the opposite connector wall retains its matching solid barrier")
+	_check(not opposite_hit.is_empty() and String(opposite_hit.collider.name).begins_with("LinkExteriorGlass"),
+		"continuous exterior glazing still supplies physical collision")
 	var link := hub.get_node("PortTraining/CombatSimConnection")
-	_check(link.find_children("LinkWall*","MeshInstance3D",false,false).size()==1 and link.has_node("LinkRoofBody"),
-		"the unmarked wall remains visible and the connector keeps overhead cover")
+	_check(link.find_children("LinkWall*","MeshInstance3D",false,false).is_empty() and link.has_node("LinkRoofBody"),
+		"interior stays open under the original solid roof")
 	ray.to = hub.to_global(Vector3(-103.50,12.68,39.50))
 	var barrier := space.intersect_ray(ray)
 	_check(not barrier.is_empty() and String(barrier.collider.name).begins_with("LiveLaneBaffle"),

@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 490 (v0.490.0)
+
+- Add the marked center-bay side garage. Remove the two low corridor dividers while retaining the overhead closures.
+- Clear the four raised track infield blocks. In the tutorial, replace stationary plates with two solid obstacles and spread the five live mannequins out.
+- Give all Tutorial and Foundry mannequins the same display prop, and fit their rendered support gloves to it through movement.
+- Remove the steady blue dot from both Meridian ramp sentries and let them sweep the area at idle.
+- Land unlocked waypoint travel on the summit deck and make the Farline carry 12 rounds by default.
+
 ## Field Test 489 (v0.489.0)
 
 - Verify exhaust payloads from the CPU data actually submitted to the renderer instead of reading the headless renderer's MultiMesh data. Retain the rendered exhaust witness.

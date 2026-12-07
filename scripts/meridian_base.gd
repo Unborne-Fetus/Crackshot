@@ -65,6 +65,7 @@ var _enemy_provider: Callable
 var _turrets: Array[Dictionary] = []
 var _active := false
 var _time := 0.0
+var _sentry_party_active:=false
 var _pulse_elapsed := 0.0
 var _signal_mesh: BoxMesh
 var _built := false
@@ -934,6 +935,7 @@ func _build_guard(s: float,artist: RefCounted) -> void:
 # Choreograph only the rendered arms and shells. Collision and ordinary
 # sentry behavior remain in the original physics update.
 func update_sentry_party(phase: float,strength: float) -> void:
+	_sentry_party_active=strength>0.0
 	var gain := smoothstep(0.0,1.0,strength)
 	for i in _turrets.size():
 		var sentry := _turrets[i]
@@ -1009,6 +1011,8 @@ func _physics_process(delta: float) -> void:
 			point = aim
 			d_best = d
 		if not is_instance_valid(nearest):
+			if not _sentry_party_active:
+				_update_sentry_idle(turret,step)
 			continue
 		var local := to_local(point)-to_local(pitch.global_position)
 		var run := Vector2(local.x,local.z).length()
@@ -1035,6 +1039,18 @@ func _physics_process(delta: float) -> void:
 		turret["pulses"] = int(turret["pulses"])+1
 		beam.show()
 		nearest.call(&"take_damage",SENTRY_PULSE_DAMAGE)
+
+func _update_sentry_idle(turret:Dictionary,step:float) -> void:
+	# A slow readable look-around using the same existing joints. This
+	# branch has no target, pulse, or change to the secured ramp area.
+	var pivot:Node3D=turret["pivot"]
+	var pitch:Node3D=turret["pitch"]
+	var side:=signf(pivot.position.x)
+	var phase:=_time*.70+side*.96
+	var yaw:=PI+side*.20+.36*sin(phase)
+	var angle:=.045+.095*cos(phase*.73)
+	pivot.rotation.y=rotate_toward(pivot.rotation.y,yaw,minf(.78*step,SENTRY_SWIVEL_RATE*step))
+	pitch.rotation.x=move_toward(pitch.rotation.x,angle,minf(.61*step,SENTRY_PITCH_RATE*step))
 
 # Use the existing transparent glazing material and shared hub wear clock;
 # no extra pane, draw pass, or change to glass collision.

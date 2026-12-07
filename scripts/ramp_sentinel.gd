@@ -35,9 +35,6 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 	cosmetic.scale = Vector3.ONE*SCALE
 	pitch.add_child(cosmetic)
 	var tip: Vector3 = display.muzzle*SCALE
-	var pilot := Parts._tube(pitch,.044,.044,.017,tip+Vector3(0,0,.027),signal_color,true)
-	pilot.name = "LuminousEmitter"
-	pilot.rotation.x = PI*.5
 
 	var casting := AnimatableBody3D.new()
 	casting.name = "SentinelEmitterHousing"

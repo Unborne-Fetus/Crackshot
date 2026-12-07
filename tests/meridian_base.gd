@@ -75,6 +75,7 @@ func _run() -> void:
 	for id:String in ["RampSentinelLeft","RampSentinelRight"]:
 		var prop:=base.get_node_or_null(id) as Node3D
 		expect(is_instance_valid(prop) and absf(prop.position.x)>BASE.RAMP_WIDTH*.5,"existing defense fixture mounts beyond travel corridor")
+		expect(not prop.has_node("PitchTrunnion/LuminousEmitter"),"the cosmetic steady blue tip dot is removed")
 		var spine:=prop.get_node("PitchTrunnion/MountedGridline/PersistentChassis")
 		var stocked:=spine.get_node("GridlineConceptBase") as MeshInstance3D
 		var converted:=spine.get_node("GridlineConceptSuper") as MeshInstance3D
@@ -93,7 +94,28 @@ func _run() -> void:
 		var housing:=prop.get_node("PitchTrunnion/SentinelEmitterHousing") as AnimatableBody3D
 		expect(housing.collision_layer==1 and housing.get_child_count()==4,"mount collision stays intact")
 
-	expect(_ray(base,hub.to_global(Vector3(0,70,56)),hub.to_global(Vector3(0,25.2,56))).is_empty(),"no enclosed legacy hangar above the raceway")
+	var sweep:Dictionary=base._turrets[0]
+	var pivot:Node3D=sweep["pivot"]
+	var pitch:Node3D=sweep["pitch"]
+	var start_yaw:=pivot.rotation.y
+	var start_pitch:=pitch.rotation.x
+	var count:int=sweep["pulses"]
+	base.set_defense_active(true)
+	for i in 38:
+		base._physics_process(1.0/30.0)
+	expect(absf(angle_difference(pivot.rotation.y,start_yaw))>.08 and absf(pitch.rotation.x-start_pitch)>.02,
+		"nearby idle sentry uses its real swivel and head joints to look around")
+	expect(sweep["pulses"]==count and not sweep["beam"].visible,"idle traversal does not discharge")
+	base.set_defense_active(false)
+
+	var canopy_start:=hub.to_global(Vector3(0,70,56))
+	var canopy_end:=hub.to_global(Vector3(0,25.2,56))
+	var dome:=hub.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody")
+	expect(_ray(base,canopy_start,canopy_end).get("collider")==dome,"the only closed roof is the current retractable dome")
+	hub._update_track_dome(1.0)
+	await _ticks(2)
+	expect(_ray(base,canopy_start,canopy_end).is_empty(),"opening the current dome leaves no legacy hangar above the raceway")
+	hub._update_track_dome(0.0)
 	base.queue_free()
 	await process_frame
 	if failures==0:

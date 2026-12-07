@@ -175,13 +175,16 @@ func _run() -> void:
 	_trace(Vector3(-94,11,60),Vector3(-94,11,35),28,"middle room reachable through shared passage")
 	_trace(Vector3(-94,11,35),Vector3(-104,11,35),12,"middle room interior access")
 	var port:=n.get_node("PortTraining")
-	_check(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).size()==1 and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).size()==1,"both requested partitions removed")
+	_check(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both requested partitions removed")
 	_check(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"third requested partition removed")
 	for x:float in [-104.0,-98.0,-90.0]:
 		var cover:=cast(Vector3(x,17,47.5),Vector3(x,18.5,47.5))
 		_check(not cover.is_empty() and String(cover.collider.name).begins_with("LinkRoof"),"shared passage roof spans its full width")
 	var front:=cast(Vector3(-85.8,13,47.5),Vector3(-88.2,13,47.5))
 	_check(not front.is_empty() and String(front.collider.name).begins_with("LinkEntryInfill"),"room-front gap closed")
+	for z:float in [46.0,49.0]:
+		_check(cast(Vector3(-110.94,12.65,z-.65),Vector3(-110.94,12.65,z+.65)).is_empty(),"reported outboard shoulder dividers no longer block the shared passage")
+		_check(not cast(Vector3(-110.94,16.6,z-.65),Vector3(-110.94,16.6,z+.65)).is_empty(),"overhead header remains sealed")
 	var connector:=port.get_node("CombatSimConnection")
 	var link_glass:=connector.get_node("LinkEntryInfill") as MeshInstance3D
 	var middle_glass:=port.get_node("SharedRoomEntryInfill") as MeshInstance3D
@@ -248,6 +251,13 @@ func _run() -> void:
 	# at the visible bowl. Check the underside from that actual local
 	# position, including both ray directions, and the outer slope.
 	var track:=n.get_node("OpenSkyCircularTrack")
+	_check(track.find_children("TrainingInfieldPlinth*","",false,false).is_empty(),
+		"four tan blocks and their raised colliders no longer intersect the infield")
+	for x:float in [-15.0,15.0]:
+		for z:float in [-14.0,14.0]:
+			var hit:=cast(Vector3(x,26.0,z),Vector3(x,24.1,z))
+			_check(hit.get("collider")==track.get_node("RecessedInfieldBody") and absf((hit.get("position",Vector3.ZERO) as Vector3).y-24.48)<.02,
+				"the former beige footprint is the continuous solid infield")
 	for segment:float in [.5,32.5,96.5,127.5]:
 		var theta:=TAU*segment/128.0
 		var radial:=Vector3(cos(theta),0,sin(theta))

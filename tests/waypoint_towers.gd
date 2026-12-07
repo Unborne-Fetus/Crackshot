@@ -168,11 +168,20 @@ func _run() -> void:
 	_check(negative_motion and p.is_on_floor() and p.global_position.y<c.y+.3,
 		"same ladder descends to the physical apron with backward input: %s"%str(p.global_position-c))
 
-	var arrival := towers.landing(id)
-	_check(arrival!=Vector3.INF and arrival.y < c.y+1.0,"landing below the summit")
-	p.relocate_player(apron+Vector3.UP*.21 if arrival==Vector3.INF else arrival)
-	await _ticks(16)
-	_check(p.is_on_floor() and absf(p.global_position.y-apron.y)<.1,"arrival apron physically supports player")
+	_check(towers.landing(&"invalid")==Vector3.INF,"unknown waypoint cannot be a travel destination")
+	towers.set_unlocked([id,added_id])
+	for travel_id: StringName in [id,added_id]:
+		var travel_row: Dictionary = towers._items[travel_id]
+		var expected_summit := towers._center(travel_row).y+towers.summit_height(travel_row)
+		var arrival := towers.landing(travel_id)
+		_check(arrival.is_finite() and absf(arrival.y-expected_summit-.21)<.001,
+			"unlocked relay arrival is above the summit deck: %s"%travel_id)
+		if not arrival.is_finite():
+			continue
+		p.relocate_player(arrival)
+		await _ticks(24)
+		_check(p.is_on_floor() and absf(p.global_position.y-expected_summit)<.1,
+			"summit deck physically supports the arriving player: %s"%travel_id)
 	towers.set_unlocked([str(id),"invalid"])
 	towers.update_view(c+Vector3(1000,0,0),true)
 	await _ticks(5)

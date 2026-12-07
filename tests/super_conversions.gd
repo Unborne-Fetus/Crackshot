@@ -96,7 +96,7 @@ func _run() -> void:
 	check(arsenal.reload_weapon(),"last-moment temporary reload starts without modifying stock")
 	arsenal.tick_timers(.15)
 	check(not arsenal.get_status().reloading,"expiry cancels any reload aimed at the discarded temporary magazine")
-	check(arsenal.get_status().capacity==6 and arsenal.get_status().magazine==3,
+	check(arsenal.get_status().capacity==12 and arsenal.get_status().magazine==3,
 		"expiry reveals exact saved normal capacity and remaining rounds")
 	arsenal.select_weapon(1)
 	arsenal.tick_timers(.14)

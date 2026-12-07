@@ -156,6 +156,11 @@ var _finisher_yaw := 0.0
 var _head: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
+var _practice_display: Node3D
+var _practice_display_home: Transform3D
+var _practice_arms: Array[Node3D] = []
+var _practice_forearms: Array[Node3D] = []
+var _practice_hands: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _wisps: Array[Node3D] = []
 var _wisp_rest: Array[Vector3] = []
@@ -226,7 +231,7 @@ func _set_collision_enabled(value: bool) -> void:
 func _build_dummy() -> void:
 	# Every non-exterior mannequin shares the tall yellow safety shell.
 	# Keep the existing drill-specific held prop and threat-size indicator.
-	var training_fit: bool = get_meta(&"awareness_squad",&"") in [&"tutorial"]
+	var training_fit: bool = get_meta(&"awareness_squad",&"") in [&"tutorial", &"foundry"]
 	var shell_tint := Color("#f9d532")
 	var orange := _mat(shell_tint, 0.0, 0.0)
 	orange.roughness = 0.38
@@ -348,11 +353,14 @@ func _build_training_carbine(training_fit: bool=false) -> void:
 	if training_fit:
 		var display := TutorialGridline.instantiate()
 		display.scale = Vector3.ONE*.72
-		# Grip follows the same carried-pose pivot as the previous practice
-		# shell. Leave the old shot origin and warning indicator intact.
+		# Keep the original display mount and logical shot origin separate
+		# from the display-only two-hand pose.
 		display.position = Vector3(-.028,-.015,.013)
+		_make_practice_visual_joints()
 		receiver.add_child(display)
-		_charge_light = _box(receiver, Vector3(0.134, 0.019, 0.048), Vector3(0, 0.03, 0.033), visor)
+		_practice_display = display
+		_practice_display_home = display.transform
+		_charge_light = _box(display, Vector3(0.134, 0.019, 0.048) / 0.72, Vector3(0.04, 0.079, 0.028), visor)
 		cannon = _pivot(receiver, "Muzzle", Vector3(0, 0.018, -0.422))
 		return
 	_shell(receiver, Vector3(0.126, 0.126, 0.265), Vector3.ZERO, graphite, 0.023)
@@ -393,6 +401,7 @@ func _make_dummy_limb(side: float, orange: Material, seams: Material, bellows: M
 		Vector4(-0.021, 0.035, 0.039, 0.0)], orange, 16)
 	_sphere(elbow, Vector3(0.055, 0.048, 0.060), Vector3(0, -0.228, 0), chrome)
 	var hand := _pivot(elbow, "MoldedHand", Vector3(0, -0.247, -0.009))
+	_practice_hands.append(hand)
 	_sphere(hand, Vector3(0.066, 0.083, 0.057), Vector3(0, -0.019, -0.005), orange)
 	for digit in 4:
 		var finger := _sized_mesh(hand, _unit_sphere(), Vector3(0.014, 0.064 - absf(digit - 1.4) * 0.009, 0.017), Vector3((digit - 1.5) * 0.014, -0.062, -0.014 if side > 0 else -0.004), orange)
@@ -1050,6 +1059,7 @@ func _advance_shot_death(delta: float) -> void:
 			var side: float = -1.0 if i == 0 else 1.0
 			_arms[i].rotation = Vector3(0.39 + hit * (0.23 + i * 0.16) - settle * 0.58, 0, side * (0.12 + hit * 0.30 + settle * (0.42 if i == 0 else 0.14)))
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
+		_reset_practice_display()
 	if t >= 1.0:
 		_shot_death_time = -1.0
 		hide()
@@ -1084,6 +1094,7 @@ func pose_finisher(brace: float, shock: float, drop: float) -> void:
 		var side: float = -1.0 if i == 0 else 1.0
 		_arms[i].rotation = Vector3(0.58 * brace - 0.49 * shock + 0.18 * shutdown, 0.0, side * (0.22 + 0.32 * shock))
 		_forearms[i].rotation.x = 0.54 * brace + 0.33 * shock
+	_reset_practice_display()
 	for knee: Node3D in _knees:
 		knee.rotation.x = 0.24 * brace + 0.76 * shutdown
 	if not enabled:
@@ -1383,6 +1394,10 @@ func _physics_process(delta: float) -> void:
 	if _gesture>=0 and warning<=0.0:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
+	if _gesture < 0 or warning > 0.0:
+		_pose_practice_support(stride)
+	else:
+		_reset_practice_display()
 
 ## Inspection-only idle. It never enables combat AI, collision, pursuit,
 ## or gameplay audio; the existing articulated pose is advanced manually.
@@ -1393,6 +1408,7 @@ func preview_idle(delta: float, variant: int = 0) -> void:
 		_finisher_torso.position.y += .012*sin(phase*.83)
 		_head.rotation.y = .11*sin(phase*.47)
 		_head.rotation.x = .027*cos(phase*.63)
+		_pose_practice_support(0.0)
 	elif has_method(&"commander_engaged"):
 		_finisher_torso.rotation.y = .055*sin(phase*(.41+.025*float(variant)))
 
@@ -1456,6 +1472,65 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector
 
 	if apply_hitboxes:
 		_update_collision_pose()
+		_pose_practice_support(stride)
+
+func _make_practice_visual_joints() -> void:
+	# The logical pivots retain muzzle placement and collision poses. Move only
+	# the mannequin's original skin meshes onto this display rig.
+	for i in range(2):
+		var arm := _arms[i]
+		var elbow := _forearms[i]
+		var visual_arm := _pivot(_finisher_torso, "PracticeArm%d" % i, arm.position)
+		var visual_elbow := _pivot(visual_arm, "PracticeElbow", elbow.position)
+		_practice_arms.append(visual_arm)
+		_practice_forearms.append(visual_elbow)
+		for child in arm.get_children():
+			if child != elbow:
+				child.reparent(visual_arm, false)
+		for child in elbow.get_children():
+			if child != carried_carbine:
+				child.reparent(visual_elbow, false)
+
+func _reset_practice_display() -> void:
+	if is_instance_valid(_practice_display):
+		for i in range(2):
+			_practice_arms[i].basis = _arms[i].basis
+			_practice_forearms[i].basis = _forearms[i].basis
+		_practice_display.transform = _practice_display_home
+
+func _pose_practice_support(stride: float) -> void:
+	if not is_instance_valid(_practice_display):
+		return
+	# Presentation pose only, after the original combat/arm collision transforms
+	# have been sampled. Compact poses bring both palms onto the game prop.
+	var carry := Transform3D(
+		Basis.from_euler(Vector3(-0.05 - _recoil * 0.14, 0.60, 0.02)).scaled(Vector3.ONE * 0.72),
+		Vector3(0.065, 0.47 + sin(phase) * stride * 0.023, -0.238 + _recoil * 0.028)
+	)
+	_pose_practice_arm(0, carry * Vector3(-0.049, -0.064, -0.363), Vector3(-1, -1, 0.15))
+	_pose_practice_arm(1, carry * Vector3(0.039, -0.103, 0.044), Vector3(1, -1, 0.15))
+	var receiver := _practice_display.get_parent() as Node3D
+	var carry_parent := _arms[1].transform * _forearms[1].transform * carried_carbine.transform * receiver.transform
+	_practice_display.transform = carry_parent.affine_inverse() * carry
+
+func _pose_practice_arm(index: int, palm_target: Vector3, elbow_hint: Vector3) -> void:
+	var shoulder := _practice_arms[index]
+	var elbow := _practice_forearms[index]
+	var hand := _practice_hands[index]
+	# Solve two fixed-length visual links to the center of the molded palm.
+	var palm_offset := hand.position + Vector3(0, -0.019, -0.005)
+	var shoulder_to_elbow := elbow.position.length()
+	var elbow_to_palm := palm_offset.length()
+	var reach := palm_target - shoulder.position
+	var axis := reach.normalized()
+	var length := clampf(reach.length(), 0.01, shoulder_to_elbow + elbow_to_palm - 0.001)
+	var plane := (elbow_hint - axis * axis.dot(elbow_hint)).normalized()
+	var along := (shoulder_to_elbow ** 2 - elbow_to_palm ** 2 + length ** 2) / (2.0 * length)
+	var elbow_offset := axis * along + plane * sqrt(maxf(0.0, shoulder_to_elbow ** 2 - along ** 2))
+	var wrist_axis := (axis * length - elbow_offset).normalized()
+	shoulder.basis = Basis(Quaternion(Vector3.DOWN, elbow_offset.normalized()))
+	var forearm_frame := Basis(Quaternion(palm_offset.normalized(), wrist_axis))
+	elbow.basis = shoulder.basis.inverse() * forearm_frame
 
 func _update_collision_pose() -> void:
 	var torso := _finisher_torso.transform

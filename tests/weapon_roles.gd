@@ -290,7 +290,7 @@ func _run() -> void:
 	expect(guns.fire_weapon() and heavy.health==230.0 and guns.magazines[3]==1, "terrain clip stops rifle before streamed body")
 	guns.long_range_obstruction = Callable()
 	guns.tick_timers(0.86)
-	expect(guns.fire_weapon() and not heavy.enabled and heavy.health==0.0 and guns.hit_flash>0.20 and guns.magazines[3]==6,
+	expect(guns.fire_weapon() and not heavy.enabled and heavy.health==0.0 and guns.hit_flash>0.20 and guns.magazines[3]==12,
 		"a clean 940m head hit kills a fresh Heavy and refills the magazine on the final round")
 	heavy.queue_free()
 	floor.queue_free()

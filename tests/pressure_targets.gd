@@ -48,7 +48,18 @@ func _run() -> void:
 	assert(not cover_hit.is_empty() and String(cover_hit.collider.name).begins_with("Reinforced cargo cube"),
 		"combat sim retains the intended armored movement cover")
 	assert(level.targets.size()==15 and level.target_count==15 and level._pressure_runners.size()==3)
-	assert(level.tutorial_targets.size()==3)
+	assert(level.tutorial_targets.is_empty(),"fixed targets no longer populate the movement room")
+	var spawns:=PackedVector3Array()
+	for bot:CharacterBody3D in level.tutorial_enemies:
+		spawns.append(tutorial.to_local(bot.global_position))
+	assert(spawns.size()==5)
+	for i in spawns.size():
+		for j in range(i+1,spawns.size()):
+			assert(spawns[i].distance_to(spawns[j])>=4.5,"live training mannequin positions are spread across both sides")
+	for entry in [[Vector3(-7.3,.4,1.2),Vector3(-7.3,.4,-.2),"Tutorial low cover north"],[Vector3(4.85,.65,.35),Vector3(4.85,.65,1.65),"Tutorial offset cover south"]]:
+		var obstacle:=space.intersect_ray(PhysicsRayQueryParameters3D.create(tutorial.to_global(entry[0]),tutorial.to_global(entry[1]),1,[body.get_rid()]))
+		assert(not obstacle.is_empty() and String(obstacle.collider.name).begins_with(entry[2]),"staggered obstacles are physically solid")
+
 	var first_positions:=PackedVector3Array()
 	for rail: Dictionary in level._pressure_runners:
 		first_positions.append(rail.body.position)

@@ -39,8 +39,8 @@ func _run() -> void:
 		_expect(false,"production training populations are available")
 		quit(1)
 		return
-	_expect(level.target_count == 15 and level._pressure_runners.size() == 3 and level.tutorial_targets.size() == 3,
-		"twelve stationary, three moving and three tutorial plates load")
+	_expect(level.target_count == 15 and level._pressure_runners.size() == 3 and level.tutorial_targets.is_empty(),
+		"stationary and moving plates load only in Target Practice")
 	_expect(level.tutorial_enemies.size() == 5, "all five tutorial dummies load")
 	for item: StaticBody3D in level.targets:
 		_expect(item.is_in_group("crackshot_target") and item.can_lock() and level.zone_at(item.global_position) == level.RangeId.PLATES,

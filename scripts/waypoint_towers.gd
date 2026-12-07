@@ -182,8 +182,8 @@ func landing(id: StringName) -> Vector3:
 		return Vector3.INF
 	var row: Dictionary = _items[id]
 	update_view(_access_point(row),true)
-	# The terminal faces +Z. Arrivals are put on its apron, never in it.
-	return _access_point(row)+Vector3.UP*0.21
+	# Stream the tower from its apron, then land on the clear summit deck.
+	return _challenge_point(row)+Vector3.UP*0.12
 
 func _center(row: Dictionary) -> Vector3:
 	var at: Vector2 = row.map

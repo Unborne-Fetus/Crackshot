@@ -218,9 +218,11 @@ func build(yield_frames: bool=false) -> void:
 	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),Vector3(-2.9,.775,-3.25),"slate",Vector3.ZERO,true,.085)
 	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")
 	_solid("Movement drill low bar",Vector3(2.2,.28,.8),Vector3(3.5,1.32,-5.7),"slate")
-	for i in 3:
-		_plate(Vector3(-8.0,1.15,-5.4+float(i)*2.8),Color("#81ede1"),65.0,-.04,true)
-	var tutorial_spawn_points:=[Vector3(2.6,.07,5.5),Vector3(5.6,.07,-5.0),Vector3(7.3,.07,-2.5),Vector3(7.1,.07,2.3),Vector3(8.3,.07,6.7)]
+	# Static practice targets belong in the plate drill. Make this side
+	# of the connected sim a movement exercise around the live dummies.
+	_solid("Tutorial low cover north",Vector3(2.55,.78,1.25),Vector3(-7.3,.39,.1),"slate",Vector3.ZERO,true,.07)
+	_solid("Tutorial offset cover south",Vector3(1.36,1.12,1.55),Vector3(4.85,.56,1.65),"slate",Vector3.ZERO,true,.07)
+	var tutorial_spawn_points:=[Vector3(2.6,.07,5.5),Vector3(-7.15,.07,-5.9),Vector3(-6.25,.07,5.9),Vector3(6.35,.07,-6.20),Vector3(8.35,.07,6.70)]
 	for i in tutorial_spawn_points.size():
 		_spawn_tutorial_robot(tutorial_spawn_points[i],80.0+i*13.0,5.0+i*.4,-8.,8.,14.0)
 		var scout: CharacterBody3D = tutorial_enemies.back()
@@ -233,25 +235,26 @@ func build(yield_frames: bool=false) -> void:
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
 	tutorial_door = null
-	_mount_port_garage("TargetPracticeGarageShutter",-35.0)
+	_mount_port_garage("TargetPracticeGarageShutter",Vector3(-87.0,11.0,-35.0),PI*.5)
+	_mount_port_garage("CenterBaySideGarageShutter",Vector3(-100.0,11.0,24.0),0.0,true)
 
-func _mount_port_garage(shutter_name: String, bay_z: float) -> AnimatableBody3D:
+func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
 	var mount := Node3D.new()
 	mount.name = shutter_name+"Mount"
-	mount.position = Vector3(-87.0,11.0,bay_z)
-	mount.rotation.y = PI*.5
+	mount.position = mount_at
+	mount.rotation.y = yaw
 	open_world.base._new_hub.get_node("PortTraining").add_child(mount)
 
 	# The fixed header conceals the raised leaf below the existing lintel
 	# and roof. Leave a 3.2 m clear opening instead of filling the tall bay.
 	var header := StaticBody3D.new()
 	header.name = shutter_name+"Header"
-	header.position.y = 4.53
+	header.position.y = 5.02 if full_header else 4.53
 	header.collision_layer = 1
 	header.collision_mask = 0
 	mount.add_child(header)
 	var header_shape := BoxShape3D.new()
-	header_shape.size = Vector3(10.12,2.67,.63)
+	header_shape.size = Vector3(10.12,3.65 if full_header else 2.67,.63)
 	var header_collision := CollisionShape3D.new()
 	header_collision.shape = header_shape
 	header.add_child(header_collision)
@@ -259,18 +262,19 @@ func _mount_port_garage(shutter_name: String, bay_z: float) -> AnimatableBody3D:
 	_door_mesh(header,header_shape.size,Vector3.ZERO,"garage_clean_steel")
 	# Close the narrow seam above the original fixed lintel (17.56 m)
 	# up to the room roof underside (17.74 m). Keep the moving leaf clear.
-	var top:=StaticBody3D.new()
-	top.name=shutter_name+"UpperClosure"
-	top.position.y=6.65
-	top.collision_layer=1
-	top.collision_mask=0
-	mount.add_child(top)
-	var top_shape:=BoxShape3D.new()
-	top_shape.size=Vector3(10.12,.20,.45)
-	var top_collision:=CollisionShape3D.new()
-	top_collision.shape=top_shape
-	top.add_child(top_collision)
-	_door_mesh(top,top_shape.size,Vector3.ZERO,"garage_clean_steel")
+	if not full_header:
+		var top:=StaticBody3D.new()
+		top.name=shutter_name+"UpperClosure"
+		top.position.y=6.65
+		top.collision_layer=1
+		top.collision_mask=0
+		mount.add_child(top)
+		var top_shape:=BoxShape3D.new()
+		top_shape.size=Vector3(10.12,.20,.45)
+		var top_collision:=CollisionShape3D.new()
+		top_collision.shape=top_shape
+		top.add_child(top_collision)
+		_door_mesh(top,top_shape.size,Vector3.ZERO,"garage_clean_steel")
 
 	var leaf := AnimatableBody3D.new()
 	leaf.name = shutter_name

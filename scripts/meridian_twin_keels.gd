@@ -1069,9 +1069,6 @@ func _racetrack() -> void:
 	_finish(n,"InsideTrackBarrierReverse",inner_inside,"rim")
 	for title: String in ["OutsideTrackBarrierReverse","InsideTrackBarrierReverse"]:
 		(n.get_node(title) as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for x: float in [-1,1]:
-		for z: float in [-1,1]:
-			_box(n,"TrainingInfieldPlinth",Vector3(x*15,TRACK_Y-.33,z*14),Vector3(10,.39,8),"warm",true,Basis(Vector3.UP,(x*z)*.24))
 	for z: float in [-18,18]:
 		for side: float in [-1,1]:
 			# Keep the starboard support entirely outside the museum's
@@ -1246,8 +1243,13 @@ func _port_rooms() -> void:
 			# Both facing bulkheads open to one enclosed combat sim. Leave
 			# the original upper planes and the two exterior entries intact.
 			if (i==0 and dz<0) or (i==1 and dz>0):
-				_box(n,rooms[i]+"LinkJamb",Vector3(-110.25,14.4,z+dz),Vector3(6.5,6.8,.38),"panel",true)
-				_box(n,rooms[i]+"LinkHeader",Vector3(-96.75,16.56,z+dz),Vector3(20.5,2.48,.38),"panel",true)
+				# Keep the continuous overhead seal but open the paired
+				# standing-height dividers across the outboard lane.
+				_box(n,rooms[i]+"LinkHeader",Vector3(-100,16.56,z+dz),Vector3(27.0,2.48,.38),"panel",true)
+			elif i==1 and dz<0.0:
+				# Marked aisle-side garage, independent of the glazed east face.
+				for side:float in [-1.0,1.0]:
+					_box(n,"CenterBaySideGaragePier",Vector3(-100.0+side*9.275,14.4,z+dz),Vector3(8.45,6.8,.38),"panel",true)
 			else:
 				_box(n,rooms[i]+"SideWall",Vector3(-100,14.4,z+dz),Vector3(27,6.8,.38),"panel",true)
 		for dz: float in [-8.,8.]:

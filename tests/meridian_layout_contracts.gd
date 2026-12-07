@@ -101,7 +101,7 @@ func _run_mode(which:String, prefix:String) -> void:
 				for dx:float in [-.08,0.0,.08]:
 					_expect(_floor(hub,Vector3(side*(66.0+dx),11,0)),"sign placement does not interrupt shared threshold floor "+str([side,dx]))
 			var port:=hub.get_node("PortTraining")
-			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).size()==1 and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).size()==1,"both inboard partitions removed")
+			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both inboard partitions removed")
 			_expect(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"marked link partition removed")
 			for x:float in [-104.0,-98.0,-90.0]:
 				var roof_hit:=_ray(hub,Vector3(x,17,47.5),Vector3(x,18.5,47.5))

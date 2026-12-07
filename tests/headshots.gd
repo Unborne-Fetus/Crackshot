@@ -68,7 +68,7 @@ func _run() -> void:
 	shot(commander,1,12.0)
 	shot(torso,2,8.0,false)
 	expect(not pistol.enabled and not auto.enabled and not rifle.enabled,"a clean head hit kills a full-health target with each stock bullet weapon")
-	expect(guns.magazines[3]==6,"Farline retains headshot refill")
+	expect(guns.magazines[3]==12,"Farline retains headshot refill")
 	expect(far_shotgun.enabled and is_equal_approx(far_shotgun.health,483.0) and not close_shotgun.enabled,"shotgun head impacts at range are normal, while point-blank is lethal")
 	expect(commander.enabled and is_equal_approx(commander.max_health-commander.health,17.0*1.85),
 		"clean automatic head hit deals finite weak-point damage to an armored commander")
