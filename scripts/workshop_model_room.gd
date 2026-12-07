@@ -395,8 +395,8 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	# Butt-joint the cross rails between the full-length side rails.
 	# Preserve the original outer envelope while eliminating overlapping tops.
 	for side: float in [-1.,1.]:
-		_box(Vector3(side*1.56,1.08,0),Vector3(.045,.035,3.165),brass,"BasinMapTrim")
-		_box(Vector3(0,1.08,side*1.56),Vector3(3.075,.035,.045),brass,"BasinMapTrim")
+		_box(Vector3(side*1.56,1.08,0),Vector3(.045,.035,3.165),brass,"BasinMapTrimWest" if side<0.0 else "BasinMapTrimEast")
+		_box(Vector3(0,1.08,side*1.56),Vector3(3.075,.035,.045),brass,"BasinMapTrimNorth" if side<0.0 else "BasinMapTrimSouth")
 	var expanded: bool = is_instance_valid(terrain_source) and terrain_source.windows_expansion_enabled()
 	# Put the title on a low front fascia, not over the terrain itself.
 	# Seat the plaque flush against the underside and front face of the
