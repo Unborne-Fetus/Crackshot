@@ -320,7 +320,7 @@ func _run() -> void:
 	_check(corner_posts.size()==3,"three bends have exactly three shared corner posts")
 	for i:int in range(1,glazing_plan.size()-1):
 		var at:=glazing_plan[i]
-		var normal:=n._rim_corner(glazing_plan[i-1],at,glazing_plan[i+1]).normalized()
+		var normal:Vector3=n._rim_corner(glazing_plan[i-1],at,glazing_plan[i+1]).normalized()
 		var found:=0
 		for post:MeshInstance3D in port_elevation.find_children("*Mullion*","MeshInstance3D",false,false):
 			if Vector2(post.position.x,post.position.z).distance_to(Vector2(at.x,at.z))<.001:
