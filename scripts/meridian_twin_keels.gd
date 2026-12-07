@@ -1868,6 +1868,7 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 				(part as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# Match the cinema exhibit's fitted visitor-facing plaques.
 		var plaque:=_box(bay,"UtilityCaptionPlaque",Vector3(-1.345,.20,0),Vector3(.08,.28,1.50),"keel")
+		plaque.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var caption:=Label3D.new()
 		caption.name="UtilityCaption"
 		caption.text=["FLASHLIGHT","BINOCULARS","FIELD RADIO"][i]
