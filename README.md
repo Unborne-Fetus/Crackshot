@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 571 (v0.571.0)
+
+- Reduce celebration billboard fragment work by calculating the shared animation timing at vertices while retaining the four original patterns, colors and fades.
+
 ## Field Test 570 (v0.570.0)
 
 - Carry forward the training-gallery glazing, framing and seam improvements, correcting the geometry regression's local variable naming collision.
