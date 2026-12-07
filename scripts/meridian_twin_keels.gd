@@ -1236,7 +1236,7 @@ func _arrival() -> void:
 			const TRANSOM_BOTTOM:=DECK_Y+3.30
 			_box(n,"PortPortalTransom",Vector3(return_mid.x,(TRANSOM_TOP+TRANSOM_BOTTOM)*.5,return_mid.z),
 				Vector3(.24,TRANSOM_TOP-TRANSOM_BOTTOM,return_axis.length()+.22),"glass",true,return_basis)
-			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
+			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",true,return_basis)
 		else:
 			# The full-height glazing shares the same miter as its two
 			# frame runs. No coplanar overlap or transparent internal end cap.
@@ -2239,7 +2239,7 @@ func _port_profile() -> void:
 				_box(n,"TrainingWarmWindowStrip",at+Vector3(.23,16.88,0),Vector3(.12,.08,3.7),"light")
 
 func _bow_header_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool) -> void:
-	_bow_frame_span(parent,label_,start,end,start_miter,end_miter,cap_start,cap_end,17.63,.32,.22,false)
+	_bow_frame_span(parent,label_,start,end,start_miter,end_miter,cap_start,cap_end,17.63,.32,.22,true)
 
 func _bow_frame_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool,center_y:float,width:float,height:float,solid:bool,finish:="frame") -> void:
 	var axis:=end-start

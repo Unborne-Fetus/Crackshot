@@ -291,7 +291,29 @@ func _run() -> void:
 				if shared_at.distance_to(return_header.transform*return_vertex)<.001:
 					shared_vertices[Vector3i((shared_at*1000.0).round())]=true
 		_check(shared_vertices.size()==4,"four identical miter vertices join the bow and return header")
-		_check(not arrival.has_node(opposite_name+"Body"),"header trim adds no duplicate collision")
+		# The exposed header is wider than the glazing. Verify its actual
+		# eight-point miter profile, not a larger enclosing box.
+		for profile:MeshInstance3D in [header,return_header]:
+			var family:String="BowWindowHeader" if profile==header else opposite_name
+			var matching_solids:=0
+			for solid:StaticBody3D in arrival.find_children(family+"Body*","StaticBody3D",false,false):
+				if not solid.transform.is_equal_approx(profile.transform) or solid.get_child_count()!=1:
+					continue
+				var shape_node:=solid.get_child(0) as CollisionShape3D
+				var convex:=shape_node.shape as ConvexPolygonShape3D
+				if convex==null or convex.points.size()!=8 or shape_node.disabled or solid.collision_layer!=1:
+					continue
+				var vertices_match:=true
+				for point:Vector3 in convex.points:
+					var found:=false
+					for vertex:Vector3 in profile.mesh.get_faces():
+						if vertex.distance_to(point)<.001:
+							found=true
+							break
+					vertices_match=vertices_match and found
+				if vertices_match:
+					matching_solids+=1
+			_check(matching_solids==1,"header has one exact convex miter collider: "+family)
 	var bow_frame_exclusions:Array[RID]=[]
 	for family:String in ["BowWindowMullion","BowCornerMullion","PortalReturnMullion"]:
 		_check_matching_frame_solids(arrival,family,4 if family=="BowWindowMullion" else 2)
@@ -379,6 +401,9 @@ func _run() -> void:
 	_check(cast(lower-side_offset,lower+side_offset).is_empty(),"port return preserves the walk-through at head height")
 	var extension:=Vector3(transom_center.x,14.54,transom_center.z)
 	var rail:=arrival.get_node("PortPortalTransomLowerRail") as MeshInstance3D
+	_check_matching_frame_solids(arrival,"PortPortalTransomLowerRail",1)
+	var rail_hit:=cast(rail.position+rail.basis.x*.5,rail.position+rail.basis.x*.13)
+	_check(not rail_hit.is_empty() and String(rail_hit.collider.name).begins_with("PortPortalTransomLowerRail"),"exposed lower rail matches its visible width")
 	_check(cast(extension-side_offset,extension+side_offset).get("collider")==transom_body,"marked pane now occupies the old open band above the walk-through")
 	_check(absf((transom.position.y+transom.get_aabb().end.y)-17.85)<.001 and absf(rail.position.y-14.30)<.001,
 		"only the lower pane edge and fitted rail move; the upper roof joint stays fixed")

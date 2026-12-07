@@ -384,7 +384,7 @@ func _run() -> void:
 
 	# Structural finish pieces must remain solid without depending on
 	# generated sibling name suffixes. Match their actual local geometry.
-	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[arrival,"BowWindowMullion",4],[arrival,"BowCornerMullion",2],[arrival,"PortalReturnMullion",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3]]:
+	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[arrival,"BowWindowMullion",4],[arrival,"BowCornerMullion",2],[arrival,"PortalReturnMullion",2],[arrival,"PortPortalTransomLowerRail",1],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3]]:
 		var owner_node: Node = fixture[0]
 		var prefix: String = fixture[1]
 		var meshes := owner_node.find_children(prefix+"*","MeshInstance3D",false,false)
