@@ -225,6 +225,31 @@ func _bike_finish_stats(frame: Image) -> Vector2:
 	var mean := total/float(samples)
 	return Vector2(mean,sqrt(maxf(0.0,square/float(samples)-mean*mean)))
 
+func _verify_exhibit_reflection_transition() -> bool:
+	var art := preload("res://scripts/motorcycle_presentation.gd")
+	var bike := art.new()
+	bike.parked_display=true
+	root.add_child(bike)
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,7),true)
+	var ok: bool = bike._rear_view==null
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,4),true)
+	var feed: SubViewport = bike._rear_view
+	ok=ok and feed!=null and bike._view_live
+	ok=ok and is_equal_approx(bike._exhibit_reflection_mix,1.0)
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,5.5),true)
+	ok=ok and is_equal_approx(bike._exhibit_reflection_mix,.5)
+	for face: MeshInstance3D in bike._mirrors:
+		ok=ok and is_equal_approx(float(face.material_override.get_shader_parameter(&"exhibit_reflection_mix")),.5)
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,6.49),true)
+	ok=ok and bike._exhibit_reflection_mix<.001
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,6.5),true)
+	ok=ok and not bike._view_live and bike._rear_view==feed and feed.render_target_update_mode==SubViewport.UPDATE_DISABLED
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,5.5),true)
+	ok=ok and bike._rear_view==feed and bike._view_live and is_equal_approx(bike._exhibit_reflection_mix,.5)
+	bike.free()
+	print("CRACKSHOT EXHIBIT MIRROR DISTANCE: ",ok," (1.0 -> .5 -> 0.0; original range, reused viewport)")
+	return ok
+
 func _capture_bike_finishes() -> bool:
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -356,6 +381,8 @@ func _run() -> void:
 	if fail.is_empty() and not await _capture_studies(plates,mats,cam):
 		fail="new material atlas slots or emission bindings failed"
 	stage.free()
+	if fail.is_empty() and not _verify_exhibit_reflection_transition():
+		fail="exhibit mirrors must fade without extending their capture range"
 	if fail.is_empty() and not await _capture_bike_finishes():
 		fail="motorcycle finish color changes with unresolved texture footprints"
 	if fail.is_empty() and not await _capture_authored_world():
