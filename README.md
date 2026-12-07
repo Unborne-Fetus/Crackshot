@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 524 (v0.524.0)
+
+- Stabilize distant YMCA globe geography against ambient tint and specular changes. Fade the physically lit tile surface into the existing geographic landmark emission, keeping the close-detail finish and projection intact. Add contrasting ambient render comparisons.
+
 ## Field Test 523 (v0.523.0)
 
 - Stabilize the distant Kickstart display finish against unrelated ambient color and specular changes, retaining authored paint, directional surface relief, nearby materials and the existing projection. Add a real-rendered warm/cool ambient comparison at magnified distance.

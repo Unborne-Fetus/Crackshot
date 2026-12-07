@@ -327,6 +327,29 @@ func _run() -> void:
 			var b_color:=far_no_detail.get_pixel(px,py)
 			detail_error+=absf(a_color.r-b_color.r)+absf(a_color.g-b_color.g)+absf(a_color.b-b_color.b)
 	check(detail_error<.1,"fully distant fast path ignores the close-detail switch")
+	var globe_ambient_source:=env.environment.ambient_light_source
+	var globe_ambient_color:=env.environment.ambient_light_color
+	var globe_ambient_energy:=env.environment.ambient_light_energy
+	env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color=Color(1.0,.12,.08)
+	env.environment.ambient_light_energy=2.0
+	var globe_warm_ambient:=await capture()
+	env.environment.ambient_light_color=Color(.08,.18,1.0)
+	var globe_cool_ambient:=await capture()
+	var globe_ambient_error:=0.0
+	var globe_ambient_samples:=0
+	for py in range(tiled_center.y-20,tiled_center.y+21):
+		for px in range(tiled_center.x-20,tiled_center.x+21):
+			if tiled_far.get_pixel(px,py).get_luminance()-tiled_control.get_pixel(px,py).get_luminance()>.06:
+				var warm_globe:=globe_warm_ambient.get_pixel(px,py)
+				var cool_globe:=globe_cool_ambient.get_pixel(px,py)
+				globe_ambient_error+=absf(warm_globe.r-cool_globe.r)+absf(warm_globe.g-cool_globe.g)+absf(warm_globe.b-cool_globe.b)
+				globe_ambient_samples+=1
+	print("PARTY OPTICS distant globe ambient error: ",globe_ambient_error/float(maxi(1,globe_ambient_samples)))
+	check(globe_ambient_samples>=100 and globe_ambient_error/float(maxi(1,globe_ambient_samples))<.025,"fully distant globe retains geographic colors in contrasting ambient light")
+	env.environment.ambient_light_source=globe_ambient_source
+	env.environment.ambient_light_color=globe_ambient_color
+	env.environment.ambient_light_energy=globe_ambient_energy
 	earth.set_shader_parameter(&"surface_detail",1.0)
 	earth.set_shader_parameter(&"palette_phase",.15)
 	# Render the same decorative billboard shader used at every settlement.

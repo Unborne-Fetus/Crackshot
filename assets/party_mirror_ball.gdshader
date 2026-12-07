@@ -120,9 +120,11 @@ void fragment() {
 	landmark_light=mix(landmark_light,vec3(.68,.84,1.0),ice);
 	float sphere_shade=mix(.48,1.45,smoothstep(0.0,0.82,max(0.0,dot(normalize(NORMAL),normalize(VIEW)))));
 	if (far_detail>=1.0) {
-		ALBEDO=earth;
+		// Keep geographic emission independent of the proxy's artificial depth.
+		ALBEDO=vec3(0.0);
 		METALLIC=0.0;
 		ROUGHNESS=0.85;
+		SPECULAR=0.0;
 		EMISSION=landmark_light*sphere_shade*plate_light;
 	} else {
 		vec2 tiles=globe_uv*(folding_tiles?vec2(80.0,40.0):vec2(48.0,24.0));
@@ -134,8 +136,9 @@ void fragment() {
 		vec3 rainbow=0.55+0.45*cos(6.2831853*(hue+vec3(0.0,0.6666667,0.3333333)));
 		vec3 silver=earth*mix(.70,1.30,shade);
 		vec3 tiled_albedo=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
-		ALBEDO=mix(tiled_albedo,earth,far_detail);
+		ALBEDO=tiled_albedo*(1.0-far_detail);
 		METALLIC=mix(0.85,0.0,far_detail);
+		SPECULAR=mix(0.5,0.0,far_detail);
 		ROUGHNESS=mix(clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90),0.85,far_detail);
 		vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10*(1.0+terrain_relief*detail*.16);
 		EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail)*plate_light;
