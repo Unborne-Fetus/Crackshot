@@ -65,8 +65,13 @@ func _run() -> void:
 		_expect(await _walk(actor,(b-a).normalized(),a.distance_to(b)),route[2])
 	# The former exterior door is now deliberately glazed. Use the
 	# shared entrance and walk the actual dogleg without teleporting.
-	var old_entry := _cast(level,hub.to_global(Vector3(-83,12,35)),hub.to_global(Vector3(-90,12,35)))
-	_expect(old_entry.get("collider")==hub.get_node("PortTraining/SharedRoomEntryInfillBody"),"retired Pressure Hall entrance stays sealed")
+	# Sample the pane on either side of its central solid mullion, then
+	# independently check the mullion at the original centerline.
+	for sample_z:float in [34.0,36.0]:
+		var old_entry := _cast(level,hub.to_global(Vector3(-83,12,sample_z)),hub.to_global(Vector3(-90,12,sample_z)))
+		_expect(old_entry.get("collider")==hub.get_node("PortTraining/SharedRoomEntryInfillBody"),"retired Pressure Hall entrance stays sealed at "+str(sample_z))
+	var central_post := _cast(level,hub.to_global(Vector3(-83,12,35)),hub.to_global(Vector3(-90,12,35)))
+	_expect(not central_post.is_empty() and String(central_post.collider.name).begins_with("SharedRoomGlazingMullion"),"central glazing post remains solid")
 	# The actual opening spans z=58.2..61.8. A centerline at 58.4
 	# leaves only .20 m beside the glass, less than the .34 m capsule.
 	# Witness safe and obstructed lanes with the full player shape.
