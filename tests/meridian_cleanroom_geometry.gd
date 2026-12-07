@@ -1089,10 +1089,10 @@ func _run() -> void:
 		var rear_mesh:=cabin.get_node("CabinRear") as MeshInstance3D
 		var door_mesh:=cabin.get_node("CabinDoor"+side) as MeshInstance3D
 		var side_bounds:=side_mesh.transform*side_mesh.get_aabb()
-		var rear_bounds:=rear_mesh.transform*rear_mesh.get_aabb()
+		var cabin_rear_bounds:=rear_mesh.transform*rear_mesh.get_aabb()
 		var door_inner_x:float=door_mesh.position.x+door_mesh.get_aabb().position.x
 		_check(side_shape.shape is BoxShape3D and side_shape.position.is_equal_approx(side_mesh.position) and (side_shape.shape as BoxShape3D).size.is_equal_approx((side_mesh.mesh as BoxMesh).size),"moving cabin side mesh and solid match")
-		_check(absf(side_bounds.position.x-rear_bounds.end.x)<.001 and absf(side_bounds.end.x-door_inner_x)<.001,"cabin side panes meet both rear and seated door planes without overlap")
+		_check(absf(side_bounds.position.x-cabin_rear_bounds.end.x)<.001 and absf(side_bounds.end.x-door_inner_x)<.001,"cabin side panes meet both rear and seated door planes without overlap")
 		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"docked cabin doors retract")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")

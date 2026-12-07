@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 661 (v0.661.0)
+
+- Repair the duplicate rear-bounds local in the lift geometry regression. Keep all fitted glazing collision and alignment assertions.
+
 ## Field Test 660 (v0.660.0)
 
 - Remove intersecting glazing at the stationary lift shaft and moving cabin corners. Preserve the floor, door travel, post envelope and matched collision; add exact fitted bounds and twelve shaft collision samples.
