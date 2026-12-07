@@ -231,7 +231,7 @@ func _run() -> void:
 	await _resize(Vector2i(1512,648))
 	RewardRegression.check_notices(game,_check)
 	NavigationFit.check_layout(game,_check)
-	# Shared checks include radio, lift prompts and wrapped destination titles.
+	# Shared checks include radio, lift prompts, wrapped destination titles and dialogue.
 	_check_cosmetic_cache_lifetime(game)
 	var ladder := Marker3D.new()
 	game.add_child(ladder)

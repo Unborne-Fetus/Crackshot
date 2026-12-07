@@ -1680,6 +1680,7 @@ func _talk_to_frontier_citizen() -> bool:
 		return false
 	_frontier_dialogue_time = 6.0
 	_frontier_dialogue.text = "%s\n%s"%[str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN")),line]
+	_update_frontier_dialogue_layout()
 	_frontier_dialogue.show()
 	return true
 
@@ -1700,7 +1701,21 @@ func _tick_frontier_dialogue(delta: float) -> void:
 	var citizen := _near_frontier_citizen()
 	_frontier_dialogue.visible = is_instance_valid(citizen)
 	if _frontier_dialogue.visible:
-		_frontier_dialogue.text = "%s  /  TALK TO %s"%["USE" if touch_mode else "X",str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN"))]
+		var prompt := "%s  /  TALK TO %s"%["USE" if touch_mode else "X",str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN"))]
+		if _frontier_dialogue.text!=prompt:
+			_frontier_dialogue.text=prompt
+			_update_frontier_dialogue_layout()
+
+func _update_frontier_dialogue_layout() -> void:
+	_layout_frontier_dialogue_for(get_viewport().get_visible_rect().size)
+
+func _layout_frontier_dialogue_for(viewport_size: Vector2) -> void:
+	var width := minf(480.0,maxf(1.0,viewport_size.x-32.0))
+	var font := _frontier_dialogue.get_theme_font("font")
+	var point_size := _frontier_dialogue.get_theme_font_size("font_size")
+	var height := maxf(82.0,ceilf(font.get_multiline_string_size(
+		_frontier_dialogue.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+8.0)
+	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-width*.5,-84.0-height),Vector2(width,height))
 
 func _combat_squad() -> StringName:
 	match current_range:
@@ -4930,7 +4945,8 @@ func _build_ui() -> void:
 	_frontier_dialogue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_frontier_dialogue.add_theme_color_override("font_outline_color",Color("#12212d"))
 	_frontier_dialogue.add_theme_constant_override("outline_size",5)
-	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-240,-166),Vector2(480,82))
+	get_viewport().size_changed.connect(_update_frontier_dialogue_layout)
+	_update_frontier_dialogue_layout()
 	_frontier_dialogue.hide()
 	_reward_notice = Panel.new()
 	_reward_notice.name = "RewardUnlockNotice"

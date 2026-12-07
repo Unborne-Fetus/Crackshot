@@ -63,3 +63,18 @@ static func check_layout(game: Node,check: Callable) -> void:
 			"lift hint reserves height for all wrapped lines")
 	lift.text=previous_lift
 	game._update_lift_hint_layout()
+
+	var dialogue: Label = game._frontier_dialogue
+	var previous_dialogue: String = dialogue.text
+	dialogue.text="FRONTIER CITIZEN\nThe station is a long way from the gallery, and the old route is closed today. Visit the market to find the new route and ask about the local history."
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640)]:
+		game._layout_frontier_dialogue_for(viewport_size)
+		var width: float = dialogue.offset_right-dialogue.offset_left
+		var height: float = dialogue.offset_bottom-dialogue.offset_top
+		check.call(width<=viewport_size.x-32.0,"dialogue fits the viewport width")
+		check.call(height>=dialogue.get_theme_font("font").get_multiline_string_size(
+			dialogue.text,HORIZONTAL_ALIGNMENT_CENTER,width,dialogue.get_theme_font_size("font_size")).y,
+			"dialogue reserves room for all speaker and message lines")
+		check.call(is_equal_approx(dialogue.offset_bottom,-84.0),"dialogue grows upward")
+	dialogue.text=previous_dialogue
+	game._update_frontier_dialogue_layout()
