@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 697 (v0.697.0)
+
+- Give Breakbeam a heavier slam, the revolver a sharper bang, and Farline a stronger crack. Gridline, firing mechanics, and the effects volume setting are unchanged.
+
 ## Field Test 696 (v0.696.0)
 
 - Show live FPS and average frame time in the top-left gameplay HUD. The reading uses real elapsed time, so gameplay slow motion does not distort it. The touch minimap sits just below it.
