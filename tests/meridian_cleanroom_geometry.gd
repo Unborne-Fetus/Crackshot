@@ -307,7 +307,11 @@ func _run() -> void:
 		var radial:=Vector3(cos(theta),0,sin(theta))
 		var radius:float=n.ROAD_OUTER if title.begins_with("Outside") else n.ROAD_INNER
 		var p:Vector3=radial*(radius-n.TRACK_BARRIER_THICKNESS*.5)+Vector3.UP*(n.TRACK_Y+n.TRACK_BARRIER_HEIGHT)
-		_check(cast(p+Vector3.UP*.25,p-Vector3.UP*.25).get("collider")==body,"guard cap has collision: "+title)
+		# The closed dome steel starts at the same datum as the outer guard.
+		# Exclude only that separately tested shell to witness the cap itself.
+		var cap_probe:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.25,p-Vector3.UP*.25)
+		cap_probe.exclude=[dome_body.get_rid()]
+		_check(root.world_3d.direct_space_state.intersect_ray(cap_probe).get("collider")==body,"guard cap has collision: "+title)
 	var wayfinding:=n.get_node("KeelWayfinding")
 	var lift_label:Label3D=null
 	for child in wayfinding.get_children():
