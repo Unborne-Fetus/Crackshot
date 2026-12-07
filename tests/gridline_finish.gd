@@ -90,8 +90,11 @@ func _run() -> void:
 	_expect(liquid.tilt==Vector2.ZERO and liquid._wave==0.0,"teleport suppresses one-frame splash")
 	arsenal.select_weapon(2)
 	arsenal._process(DT)
-	_expect(not liquid._seeded,"switching weapons resets fluid without standalone process")
-	arsenal.super_remaining=0.0
+	_expect(arsenal.slot==1 and liquid._seeded,"attempting to switch during the Super leaves the liquid simulation active")
+	arsenal.tick_timers(arsenal.super_remaining+.01)
+	arsenal.select_weapon(2)
+	arsenal._process(DT)
+	_expect(arsenal.slot==2 and not liquid._seeded,"switching after expiry resets fluid without standalone process")
 	arsenal.select_weapon(1)
 	for n in 45:
 		arsenal._process(DT)

@@ -171,7 +171,7 @@ func _run() -> void:
 
 	_expect(a.super_charge==0 and not a.activate_super(), "Super starts empty and cannot be activated for free")
 	a.super_charge = 100
-	_expect(a.activate_super() and a.super_charge==0, "Full charge is consumed exactly once to start the shared Super")
+	_expect(a.activate_super() and a.super_charge==0, "Full charge is consumed exactly once to start the selected slot’s Super")
 	var full := float(a.get_status().get("super_remaining", 0.0))
 	_expect(full > 0.0, "special has a running clock")
 	a.tick_timers(1.25)
@@ -179,22 +179,21 @@ func _run() -> void:
 	_expect(partial < full and partial > 0.0, "special spends time independent of firing")
 	var previous_name := str(a.get_status().get("super_name", ""))
 	a.select_weapon(3)
-	_expect(is_equal_approx(float(a.get_status().get("super_remaining", 0.0)), partial), "weapon swap preserves time remaining")
-	_expect(previous_name != str(a.get_status().get("super_name", "")), "each weapon has its own special")
+	_expect(a.slot==0 and float(a.get_status().get("super_remaining", 0.0))==partial
+		and previous_name==str(a.get_status().get("super_name", "")), "active Super blocks selection without changing its clock or type")
 	_expect(not a.activate_super(), "pressing Tab during the special does not refill the clock")
-	a.tick_timers(0.55)
-	var old_magazine: int = a.magazines[3]
-	_expect(a.get_status().capacity==12 and a.get_status().magazine==12 and a.fire_weapon(), "super starts with twelve rounds after a mid-window swap")
-	_expect(a.get_status().magazine==11 and a.magazines[3]==old_magazine, "rifle super consumes only its temporary magazine")
-	a.select_weapon(1)
-	_expect(a.get_status().coolant,"coolant is available within the original shared timer")
-	a.select_weapon(3)
-	_expect(a.get_status().magazine==11,"swapping back does not create free super rifle rounds")
 	a.tick_timers(8.0)
 	_expect(float(a.get_status().get("super_remaining", 1.0)) <= 0.0, "special expires")
 	_expect(not a.activate_super(), "Special requires newly earned charge after expiry")
+	a.select_weapon(3)
+	a.tick_timers(0.15)
 	a.super_charge = 100
-	_expect(a.activate_super(), "A newly charged Super can start a second window")
+	_expect(a.slot==3 and a.activate_super(), "after expiry a different slot can start a newly charged Super")
+	_expect(previous_name!=str(a.get_status().get("super_name", "")), "each weapon has its own special")
+	a.tick_timers(1.5)
+	var old_magazine: int = a.magazines[3]
+	_expect(a.get_status().capacity==12 and a.get_status().magazine==12 and a.fire_weapon(), "rifle Super starts with twelve rounds")
+	_expect(a.get_status().magazine==11 and a.magazines[3]==old_magazine, "rifle Super consumes only its temporary magazine")
 	game._apply_capture_state(0.01, false)
 	_expect(not game.playing and not a.active, "losing pointer lock pauses a running range")
 	var frozen := float(a.get_status().get("super_remaining", 0.0))

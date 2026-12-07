@@ -16,6 +16,13 @@ func check(ok: bool, label: String) -> void:
 		failures += 1
 		printerr("CRACKSHOT SUPER CONVERSIONS FAIL: ",label)
 
+func activate_on(gun: Arsenal, next_slot: int) -> void:
+	gun.tick_timers(gun.super_remaining+Arsenal.SUPER_REVERT_TIME+.06)
+	gun.select_weapon(next_slot)
+	gun.tick_timers(.15)
+	gun.super_charge = 100
+	check(gun.slot==next_slot and gun.activate_super(),"selected slot activates after the previous Super expires")
+
 func _run() -> void:
 	var actor := CharacterBody3D.new()
 	root.add_child(actor)
@@ -55,9 +62,9 @@ func _run() -> void:
 			"time stop remains one-handed and spends one ordinary round")
 		arsenal.tick_timers(float(Arsenal.WEAPONS[2].interval)+.001)
 
-	arsenal.select_weapon(1)
+	activate_on(arsenal,1)
 	arsenal.tick_timers(0.14)
-	check(arsenal.get_status().coolant,"same timer enables coolant on the infinite normal automatic")
+	check(arsenal.get_status().coolant,"the automatic's own Super enables coolant")
 	for turn in 25:
 		var prior := witness.damage
 		check(arsenal.fire_weapon() and is_equal_approx(witness.damage-prior,23.0),
@@ -66,11 +73,11 @@ func _run() -> void:
 	check(arsenal.get_status().heat==0.0 and not arsenal.get_status().overheated and arsenal.magazines[1]==40,
 		"long enough to normally overheat, coolant remains at zero heat without consuming a mag")
 
-	arsenal.select_weapon(3)
 	arsenal.magazines[3] = 3
+	activate_on(arsenal,3)
 	var before := witness.damage
 	check(arsenal.get_status().capacity==12 and arsenal.get_status().magazine==12 and not arsenal.request_fire()
-		and arsenal._pending_fire_remaining>0.0,"same global clock activates a fresh 12-round sniper mag and buffers a trigger during the swap")
+		and arsenal._pending_fire_remaining>0.0,"rifle Super activates a fresh 12-round mag and buffers a trigger during conversion")
 	var rifle_window := Arsenal.HEAVY_CONVERSION_TIME*Arsenal.RIFLE_FIRE_READY
 	arsenal.tick_timers(rifle_window-.012)
 	check(arsenal.get_status().magazine==12 and is_equal_approx(witness.damage,before)
@@ -83,10 +90,10 @@ func _run() -> void:
 	arsenal.tick_timers(.006)
 	check(arsenal.fire_weapon() and arsenal.get_status().magazine==10,"super sniper fires immediately after the 0.41s interval")
 	arsenal.select_weapon(0)
-	arsenal.select_weapon(3)
+	check(arsenal.slot==3,"rifle Super prevents switching slots")
 	arsenal.tick_timers(.51)
 	check(arsenal.get_status().magazine==10 and arsenal.magazines[3]==3,
-		"swaps cannot refill the super mag, and the ordinary mag is untouched")
+		"blocked switches cannot refill the Super mag, and the ordinary mag is untouched")
 	check(arsenal.reload_weapon(),"super sniper can perform a standard timed reload without reserve ammo")
 	arsenal.tick_timers(1.05)
 	check(arsenal.get_status().magazine==12 and arsenal.magazines[3]==3,
@@ -104,5 +111,5 @@ func _run() -> void:
 		"normal automatic resumes heating after expiry")
 
 	if failures==0:
-		print("CRACKSHOT SUPER CONVERSIONS PASS: manual time-stop sidearm, uninterrupted coolant, shared timer, separate 12-round sniper mag with exact damage and cadence")
+		print("CRACKSHOT SUPER CONVERSIONS PASS: manual time-stop sidearm, uninterrupted coolant, slot lock, separate 12-round sniper mag with exact damage and cadence")
 	quit(0 if failures==0 else 1)

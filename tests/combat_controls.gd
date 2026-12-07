@@ -234,10 +234,21 @@ func _run() -> void:
 	_expect(arsenal.sidearm_time_stop_active(), "time stop is active without a second held model")
 	arsenal.tick_timers(0.25)
 	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 4, "time stop keeps ordinary ammo and firing while sprinting")
-	var time_across_swap: float = arsenal.super_remaining
+	var time_before_switch: float = arsenal.super_remaining
+	var previous_slot: int = arsenal.last_weapon_slot
 	arsenal.select_weapon(0)
-	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
-		"switching keeps the timer and reports the fitted mode without renaming the gun")
+	arsenal.cycle_weapon(1)
+	arsenal.cycle_weapon(-1)
+	arsenal.swap_last_weapon()
+	_expect(arsenal.super_remaining == time_before_switch and arsenal.slot == 2 and arsenal.last_weapon_slot == previous_slot,
+		"active Super blocks direct, cycling and last-slot inputs without touching the timer or history")
+	arsenal.tick_timers(arsenal.super_remaining)
+	arsenal.swap_last_weapon()
+	_expect(arsenal.slot == previous_slot and arsenal.slot == 0, "last-slot input works as soon as the Super expires")
+	arsenal.tick_timers(0.20)
+	arsenal.super_charge = 100
+	_expect(arsenal.activate_super() and arsenal.get_status()["weapon"] == "Breakbeam" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
+		"the shotgun's own Super reports the fitted mode without renaming the gun")
 	arsenal.tick_timers(0.20)
 	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 16, "non-pistol supers also obey the sprint trigger restriction")
 	arsenal._process(Arsenal.SUPER_DEPLOY_TIME + 0.02)

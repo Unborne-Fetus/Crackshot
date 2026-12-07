@@ -76,13 +76,8 @@ func _run() -> void:
 	check(arsenal.magazines[2]==6 and witness.steps==witness_steps,"reload finishes in player time only")
 	arsenal.select_weapon(1)
 	await frames(4)
-	check(witness.steps>witness_steps and game.arena.process_mode==original_mode and arsenal.get_status()["coolant"],
-		"equipping another weapon restores the world and preserves the other shared Super")
-	arsenal.select_weapon(2)
-	await frames(4)
-	var after_swap := witness.steps
-	await frames(5)
-	check(witness.steps==after_swap and arsenal.get_status()["time_stop"],"returning to the sidearm resumes the remaining time stop")
+	check(arsenal.slot==2 and witness.steps==witness_steps and arsenal.get_status()["time_stop"],
+		"attempting to switch during Time Stop leaves the sidearm equipped and the world frozen")
 	var remaining: float = arsenal.super_remaining
 	game._pause(false)
 	await frames(8)

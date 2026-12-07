@@ -94,12 +94,22 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _training_shell(level: Node3D, hub: Node3D) -> void:
-	for z: float in [-35.,35.,60.]:
-		var roof := _cast(level,hub,Vector3(-97,12.5,z),Vector3(-97,20,z))
+	for spec: Array in [[-35.0,"SentryFoundry"],[35.0,"PressureHall"],[60.0,"Tutorial"]]:
+		var z: float = spec[0]
+		var room_name: String = spec[1]
+		# The old centerline probe meets the newly solid light before
+		# reaching the roof. Test the actual roof clear of the fixture,
+		# then confirm the original sightline still meets the light.
+		var roof := _cast(level,hub,Vector3(-92,12.5,z),Vector3(-92,20,z))
+		var light := _cast(level,hub,Vector3(-97,12.5,z),Vector3(-97,20,z))
 		var ground := _cast(level,hub,Vector3(-97,11.5,z),Vector3(-97,10.7,z))
 		var glazing := _cast(level,hub,Vector3(-111,13,z),Vector3(-115,13,z))
-		_expect(not roof.is_empty() and absf(hub.to_local(roof.position).y-17.74)<.08,
-			"each occupied room has the visible physical roof")
+		_expect(not roof.is_empty() and roof.collider.name==room_name+"RoofBody"
+			and absf(hub.to_local(roof.position).y-17.74)<.08,
+			room_name+" has the visible physical roof beyond its ceiling light")
+		_expect(not light.is_empty() and light.collider.name==room_name+"CeilingLightBody"
+			and absf(hub.to_local(light.position).y-17.565)<.03,
+			room_name+" has a separately solid fitted ceiling light")
 		_expect(not ground.is_empty() and absf(hub.to_local(ground.position).y-11.0)<.08,
 			"each occupied room has continuous deck support")
 		_expect(not glazing.is_empty() and absf(hub.to_local(glazing.position).x+113.4)<.22,

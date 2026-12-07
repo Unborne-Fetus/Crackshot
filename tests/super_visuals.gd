@@ -18,6 +18,13 @@ func advance(gun: Arsenal,seconds: float) -> void:
 		gun.tick_timers(delta)
 		gun._process(delta)
 
+func activate_on(gun: Arsenal, next_slot: int) -> void:
+	advance(gun,gun.super_remaining+Arsenal.SUPER_REVERT_TIME+.06)
+	gun.select_weapon(next_slot)
+	gun.super_charge = 100
+	check(gun.slot==next_slot and gun.activate_super(),"after expiry the selected slot can activate its own Super")
+	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
+
 func _run() -> void:
 	var player := Player.new()
 	root.add_child(player)
@@ -38,19 +45,18 @@ func _run() -> void:
 	check(gun._barrel_end.position.is_equal_approx(scatter.model.transform*Vector3(scatter.muzzle)),"render marker remains at the ordinary front")
 	var powered: float = gun.super_remaining
 	gun.select_weapon(1)
-	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
+	check(gun.slot==0 and gun.super_remaining==powered and scatter.carbon_collar.visible,"active Super keeps the selected slot and its visual intact")
+	activate_on(gun,1)
 	var repeat: Dictionary = gun._viewmodel_rigs[1]
-	check(gun.super_remaining<powered and gun.super_remaining>0.0 and repeat.coolant.visible,"switching guns keeps the same running window and rebinds coolant art")
+	check(gun.super_remaining>0.0 and repeat.coolant.visible,"an automatic Super deploys its own coolant art")
 	check(repeat.coolant.position.is_equal_approx(Vector3(repeat.coolant_home)),"automatic coolant stays docked in powered stance")
-	gun.select_weapon(3)
-	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
+	activate_on(gun,3)
 	var sniper: Dictionary = gun._viewmodel_rigs[3]
-	check(sniper.sleek_mag.visible and not sniper.feed.visible,"active window rebinds distinct sniper magazine on same chassis")
+	check(sniper.sleek_mag.visible and not sniper.feed.visible,"rifle Super deploys its distinct magazine on the same chassis")
 	check(gun.fire_weapon() and gun.reload_weapon(),"powered rifle uses the real reload dispatcher after a shot")
 	advance(gun,.20)
 	check(sniper.sleek_mag.visible and not sniper.feed.visible and sniper.sleek_mag.position.y<float(sniper.feed_home.y),"temporary reload continues using the fitted sleek magazine prop")
-	gun.select_weapon(2)
-	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
+	activate_on(gun,2)
 	var pistol: Dictionary = gun._viewmodel_rigs[2]
 	check(gun.sidearm_time_stop_active() and not pistol.secondary.visible,
 		"sidearm time stop keeps the ordinary one-sidearm silhouette")

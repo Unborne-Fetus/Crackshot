@@ -25,8 +25,17 @@ func _run() -> void:
 	for i in lanterns.size():
 		var lantern:Node3D=lanterns[i]
 		var source:Node3D=lantern.get_node("CelebrationOrigin")
-		check(source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"celebration starts at the physical lantern ornament")
+		check(source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"celebration starts at its physical festival fixture")
 		check(lantern.find_children("*","CollisionObject3D",true,false).is_empty(),"decorative lantern adds no collision")
+	var sculpture:=world.base._new_hub.find_child("FestivalCannonSculpture",true,false) as Node3D
+	check(is_instance_valid(sculpture) and sculpture.is_visible_in_tree(),"visible decorative showpiece assembled beside the port lantern")
+	if is_instance_valid(sculpture):
+		var cap:=sculpture.get_node("RaisedShowpiece/GlowingSealedCap") as MeshInstance3D
+		var source:=sculpture.get_parent().get_node("CelebrationOrigin") as Node3D
+		check(cap.is_visible_in_tree() and cap.to_global(Vector3(0,.14,0)).is_equal_approx(source.global_position),"first launch cue starts at the visible sealed tip")
+		var owned_meshes:=sculpture.find_children("*","MeshInstance3D",true,false)
+		check(owned_meshes.size()>=9,"showpiece includes its platform, carriage discs, raised body and sealed tip")
+		check(sculpture.find_children("*","CollisionObject3D",true,false).is_empty(),"showpiece is display-only")
 	world.base.rotation.y=PI
 	world.sync_meridian_festival_origins()
 	for i in lanterns.size():

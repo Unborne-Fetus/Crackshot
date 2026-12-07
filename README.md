@@ -1,8 +1,14 @@
 # Crackshot
 
-An original first-person Godot prototype about carrying one super-weapon window across an entire arsenal. Made for desktop web play with mouse and keyboard.
+An original first-person Godot prototype with an arsenal of earned Super modes. Made for desktop web play with mouse and keyboard.
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
+
+## Field Test 713 (v0.713.0)
+
+- Add a sealed festival sculpture with a visible fireworks origin on Meridian; keep the existing sky show timing.
+- Hold the selected loadout until Super expires, then restore all selection paths.
+- Correct the training smoke test to exercise the roof and its separate mounted light.
 
 ## Field Test 712 (v0.712.0)
 
@@ -2249,7 +2255,7 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 
 - Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing. Shots kick the view up and sideways; crouching and aiming down sights both steady it. Aim stays where recoil moves it until you correct it. Health rapidly recovers after 2.5 seconds without a hit. Q dashes. Tap E for the selected field tool and hold E for the utility wheel.
 - Shotgun, full-auto, pistol, and long-range rifle. Magazines hold 8 shotgun shells, 40 automatic rounds, 16 pistol rounds, or 6 rifle rounds, with unlimited reserve. Press F near a visible enemy for one of six fast finishers. You cannot take damage during the animation, and your gun stays equipped. The pistol uses a two-handed grip. In its super mode, one trigger press queues a burst across up to three close targets, taking down Scouts and Sentries in one shot, while armored Heavies take more. Guns deal less damage across longer distances.
-- Earn a timed Super through real combat defeats, then press Tab once the charge is full. Your support hand grabs and operates controls to physically alter the same weapon, then reverses the operation when the super ends. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
+- Earn a timed Super through real combat defeats, then press Tab once the charge is full. Your support hand grabs and operates controls to physically alter the same weapon, then reverses the operation when the super ends. The selected loadout stays locked until the Super expires. There is no shot cap, and pressing the activation key again does not refresh the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
 - Hold G to preview the longer throw arc, then release to throw. Quickly tap G twice to roll the grenade along the floor. It carries your sprint, slide, or strafe momentum without slowing you, and firearms wait until the grenade leaves your hand. The small grenade icon gains color as it becomes ready. Shots and grenades break only irregular shards near an impact on marked panels. Pistol is low, automatic mid, rifle high, shotgun and grenade full. Untouched sections stay solid, and irregular pieces fall as debris. Grenades also do more damage to nearby enemies. Restart the range to rebuild its walls.
 - Turn west from the atrium for target practice in Pressure Hall and live crash-test dummies in Sentry Foundry. Turn east for tutorial movement, shooting, breach practice and two combat drills. The pause menu can respawn targets or enemies in your current area without resetting your loadout or a breach. Models are original procedural Godot 3D geometry, not imported game assets.
 
@@ -2277,7 +2283,7 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Wheel up/down | Cycle weapons |
 | Middle mouse (tap / hold) | Tap for the last weapon, or hold for the slow-motion wheel and release to equip |
 | R | Reload |
-| Tab | Activate or carry a super (switch weapons with scroll or 1–4) |
+| Tab | Activate a Super (loadout stays locked until it expires) |
 | G (hold / release) | Preview / throw impact grenade |
 | G (double-tap) | Roll grenade across floor |
 | Esc | Release the pointer / pause |

@@ -430,7 +430,7 @@ func swap_last_weapon() -> void:
 		select_weapon(last_weapon_slot)
 
 func select_weapon(index: int) -> void:
-	if index < 0 or index >= WEAPONS.size() or index == slot or is_melee_active():
+	if index < 0 or index >= WEAPONS.size() or index == slot or super_remaining > 0.0 or is_melee_active():
 		return
 	_cancel_inspect()
 	last_weapon_slot = slot
