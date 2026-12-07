@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 700 (v0.700.0)
+
+- Keep the first-person view clear when a nearby understory leaf bends back along the line of sight. Preserve roots, collision, distant foliage, and detached views.
+- Ship the four report changes staged in Field Test 699 together; Field Test 699 did not pass Windows publication.
+
 ## Field Test 699 (v0.699.0)
 
 - When the revolver is empty, close-range finishers use three empty clicks, a quick inspection, and a final contact beat. The action consumes no ammunition and preserves the equipped slot.

@@ -62,17 +62,20 @@ float basin_eye_room_active(vec3 eye) {
 // A large blade triangle may span the eye even when all three vertices
 // are outside the brush. Remove only the tiny overlapping view volume;
 // the projected pattern gives the cut edge a stable, soft transition.
-bool basin_eye_room_clip(vec3 at, vec2 pixel, float enabled) {
+bool basin_eye_room_clip_distance(float distance_sq, vec2 pixel, float enabled) {
 	if (enabled < .5 || IN_SHADOW_PASS) {
 		return false;
 	}
-	float distance_sq = dot(at,at);
 	if (distance_sq >= .39*.39) {
 		return false;
 	}
 	float edge = smoothstep(.30*.30,.39*.39,distance_sq);
 	float dither = fract(52.9829189*fract(dot(floor(pixel),vec2(.06711056,.00583715))));
 	return edge <= dither;
+}
+
+bool basin_eye_room_clip(vec3 at, vec2 pixel, float enabled) {
+	return basin_eye_room_clip_distance(dot(at,at),pixel,enabled);
 }
 
 void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
