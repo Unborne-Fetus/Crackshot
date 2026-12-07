@@ -592,7 +592,11 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 	_moving_mix = lerpf(_moving_mix,intensity,1.0-exp(-delta*10.0))
 	var warn := 1.0 if behavior_state==State.WINDUP else 0.0
 	_alert_mix = lerpf(_alert_mix,warn,1.0-exp(-delta*12.0))
-	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),TAU*128.0)
+	# The passive winged specimen uses .117, .43, .58 and .38 harmonics.
+	# All repeat together at 1000 turns; the old 128-turn wrap visibly
+	# snapped its pitch even while resting in the workshop.
+	var phase_period := TAU*(1000.0 if species==PASSIVE else 128.0)
+	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),phase_period)
 	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
 	var idle_pose := _resting_gesture(delta)
 	if species==GLINTWEAVER:
