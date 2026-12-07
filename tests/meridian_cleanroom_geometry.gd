@@ -239,6 +239,11 @@ func _run() -> void:
 	if utility_display!=null:
 		for exhibit:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
 			_check(utility_display.has_node(exhibit+"/UtilityCaption"),"named utility exhibit: "+exhibit)
+			var caption := utility_display.get_node_or_null(exhibit+"/UtilityCaption") as Label3D
+			if caption!=null:
+				var fit := preload("res://scripts/physical_sign_fit.gd")
+				var extent := fit.dimensions(caption)
+				_check(caption.has_meta(&"sign_safe_area") and extent.x<=1.401 and extent.y<=.221,"utility caption fits its own plinth: "+exhibit)
 		_check(utility_display.has_node("UtilityShelfBody") and utility_display.has_node("UtilityBackboardBody"),"equipment display has fitted solid furniture")
 		var flashlight:=utility_display.get_node("FlashlightExhibit")
 		var radio:=utility_display.get_node("RadioExhibit")

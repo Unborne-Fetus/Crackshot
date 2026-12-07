@@ -1669,6 +1669,9 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		bay.add_child(caption)
 		caption.position=Vector3(-1.38,.20,0)
 		caption.rotation.y=-PI*.5
+		# Each bay is only 1.52 metres wide. Keep all three captions
+		# within the plinth face even with a replacement font.
+		SignFit.fit(caption,Vector2(1.40,.22))
 
 func _build_exhibit_flashlight(bay:Node3D) -> void:
 	# Separate machined surfaces are legible even under red station lighting.
