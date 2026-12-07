@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 562 (v0.562.0)
+
+- Rolls forward the 561 report batch. Verify every Windows-only tower's new terminal unlock in native release checks.
+- Give the Ghostlight Justicar a distinct armored silhouette. At mid-fight, two foundry shutters can rise into cover without obstructing the center or moving through an actor.
+- Keep ordinary Remnant defeat motion continuous and retain its visible ash through the original fade.
+
 ## Field Test 561 (v0.561.0)
 
 - Make title-screen reports upload to the paired inbox with one optional screenshot of the game window. Retry previously rejected title reports without losing their descriptions.

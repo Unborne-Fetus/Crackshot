@@ -4,6 +4,7 @@ const Atlas = preload("res://scripts/basin_atlas.gd")
 const Settlements = preload("res://scripts/friendly_frontier.gd")
 const Towers = preload("res://scripts/waypoint_towers.gd")
 const Frontier = preload("res://scripts/frontier_waypoints.gd")
+const Player = preload("res://scripts/player.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -15,6 +16,9 @@ func expect(result: bool, label: String) -> void:
 		printerr("WINDOWS FRONTIER FAIL: ",label)
 
 func _run() -> void:
+	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"dash",&"crouch",&"sprint",&"run"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
 	var native := World.new()
 	expect(native.windows_expansion_enabled()==(OS.has_feature("windows") and not OS.has_feature("web")),
 		"default map extent follows the executable platform")
@@ -144,6 +148,8 @@ func _run() -> void:
 		expect(display.navigation_pin.distance_to(p)<.01 and display.navigation_pin_title==row.name,
 			"friendly navigation pin restores its name and real position")
 		spacing.append(p)
+	var climber := Player.new()
+	root.add_child(climber)
 	for row: Dictionary in Frontier.SITES:
 		var id: StringName = row.id
 		var p: Vector2 = row.position
@@ -178,7 +184,22 @@ func _run() -> void:
 		if is_instance_valid(commander):
 			commander.emit_signal(&"defeated")
 		wide.close_command_arena()
-		expect(wide_towers.landing(id).is_finite(),"commander defeat unlocks the actual landing")
+		expect(id in wide_towers.pending_ids() and not wide_towers.landing(id).is_finite(),
+			"commander defeat permits linking but does not unlock travel")
+		var terminal := wide_towers._roofs[id].get_node("SummitLinkTerminal") as StaticBody3D
+		if not is_instance_valid(terminal):
+			expect(false,"streamed frontier rooftop has a physical terminal")
+			continue
+		climber.relocate_player(terminal.to_global(Vector3(0,.05,1.34)))
+		for _frame in 8:
+			await physics_frame
+		expect(wide_towers.start_terminal(climber),"grounded player can start the defeated relay's handshake")
+		# Advance the timed interaction deterministically for each of the
+		# surveyed sites; the dedicated relay fixture covers frame timing.
+		wide_towers._tick_terminal(Towers.TERMINAL_SECONDS,climber)
+		expect(id not in wide_towers.pending_ids() and wide_towers.landing(id).is_finite(),
+			"finishing the terminal handshake unlocks the actual landing")
+	climber.free()
 	wide_towers.set_unlocked(wide_towers.unlocked_ids())
 	expect(wide_towers.unlocked_ids().size()==Frontier.SITES.size(),"all surveyed relay IDs survive normal save restore")
 	wide_towers.free()

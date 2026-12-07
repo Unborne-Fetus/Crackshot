@@ -4419,6 +4419,7 @@ func begin_relay_rooftop(room: CommandArena, profile: int, armor: float, on_win:
 	guard.defeated.connect(on_win,CONNECT_ONE_SHOT)
 	guard.active = true
 	room.set_rooftop_sealed(true)
+	room.bind_phase_commander(guard)
 	_command_rooftop = true
 	_command_arena = room
 	_commander = guard

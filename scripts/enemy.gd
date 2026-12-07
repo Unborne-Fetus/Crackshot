@@ -96,6 +96,7 @@ var _shot_death_count := 0
 var _shot_death_style := 0
 var _shot_death_direction := 1.0
 var _shot_death_duration := 0.9
+var _shot_death_live_pose := PackedVector3Array()
 var _hit_flash: Tween
 var _pressure_time := 0.0
 var _pressure_push := Vector3.ZERO
@@ -913,6 +914,7 @@ func reset_enemy() -> void:
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
+	_shot_death_live_pose.clear()
 	_gesture = -1
 	_visual_root.transform = Transform3D.IDENTITY
 	_finisher_torso.scale = Vector3.ONE
@@ -976,6 +978,11 @@ func take_damage(amount: float) -> void:
 func _begin_shot_death() -> void:
 	# Defeat/collision is immediate; this rig-only tail never blocks the path or target lock.
 	_shot_death_time = 0.0
+	_shot_death_live_pose.clear()
+	if exterior_creature and not has_method(&"commander_engaged"):
+		_shot_death_live_pose.append(_head.rotation)
+		for arm: Node3D in _arms:
+			_shot_death_live_pose.append(arm.rotation)
 	if _is_crowd():
 		set_physics_process(true)
 	var legacy_count := 3 if exterior_creature else 4
@@ -1081,11 +1088,37 @@ func _advance_shot_death(delta: float) -> void:
 			_arms[i].rotation = Vector3(0.39 + hit * (0.23 + i * 0.16) - settle * 0.58, 0, side * (0.12 + hit * 0.30 + settle * (0.42 if i == 0 else 0.14)))
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
 		_reset_practice_display()
+	if not _shot_death_live_pose.is_empty():
+		_present_remnant_aftermath(t)
 	if t >= 1.0:
 		_shot_death_time = -1.0
+		_shot_death_live_pose.clear()
 		hide()
 		if _is_crowd():
 			set_physics_process(false)
+
+func _present_remnant_aftermath(t: float) -> void:
+	# Later styles have authored arm/head tracks; hand off from the exact
+	# living pose rather than jumping from a raised arm to the first key.
+	if _shot_death_style >= 3 and _shot_death_time < .12:
+		var blend := smoothstep(0.0,.12,_shot_death_time)
+		_head.rotation = _death_rotation_blend(_shot_death_live_pose[0],_head.rotation,blend)
+		for i in _arms.size():
+			_arms[i].rotation = _death_rotation_blend(_shot_death_live_pose[1+i],_arms[i].rotation,blend)
+	# The ash follows each existing style's trajectory but no longer
+	# collapses twice (its own shrinking scale plus the vanishing shell).
+	# Keep the final blackout on the previously authored hide frame.
+	var linger := smoothstep(.12,.48,t)*(1.0-smoothstep(.75,.995,t))*.69
+	if linger <= 0.0:
+		return
+	for mote: Node3D in _wisps:
+		var world_scale := mote.global_basis.get_scale().abs()
+		var local_scale := mote.scale
+		var floor_scale := (Vector3.ONE*linger)/world_scale.max(Vector3.ONE*.015)
+		mote.scale = local_scale*floor_scale.max(Vector3.ONE).min(Vector3.ONE*5.0)
+
+static func _death_rotation_blend(from: Vector3,to: Vector3,blend: float) -> Vector3:
+	return Vector3(lerp_angle(from.x,to.x,blend),lerp_angle(from.y,to.y,blend),lerp_angle(from.z,to.z,blend))
 
 func begin_finisher(actor_at: Vector3) -> void:
 	_gesture = -1
