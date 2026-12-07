@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 619 (v0.619.0)
+
+- Reduce initial decorative billboard coverage to 18% of the original quad area while retaining the original UV domain. Compatibility renderer comparisons at six phases and two viewing depths passed within one 8-bit channel step. This is not a measured whole-game FPS improvement.
+
 ## Field Test 618 (v0.618.0)
 
 - Match the twelve exposed museum roof service rails to their visible physical profiles. Preserve decorative glazing skins and fixture clearances; probe each new rail underside.
