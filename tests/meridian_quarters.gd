@@ -190,14 +190,16 @@ func _run() -> void:
 			break
 	check(is_instance_valid(window),"starboard glazing is available for retained mirrors")
 	if is_instance_valid(window):
-		var pane_size: Vector3 = (window.mesh as BoxMesh).size
+		var pane_size: Vector3 = window.get_meta(&"glazing_datum_size",Vector3.ZERO)
+		var pane_bounds := window.get_aabb()
+		check(pane_size.z>0.0 and absf(pane_size.x-pane_bounds.size.x)<.002 and absf(pane_size.y-pane_bounds.size.y)<.002,"fitted glazing publishes a valid nominal mounting datum")
 		var centers: Array[Vector3] = []
 		for mirror_index in 2:
 			var mount := wall_mirrors.get_node("AtriumMirror%d"%mirror_index) as Node3D
 			var local_center := window.to_local(mount.global_position)
 			centers.append(local_center)
 			check(mount.global_basis.z.dot(-window.global_basis.x)>.999,"mirror faces inward along the actual sloping window")
-			check(absf(local_center.x+pane_size.x*.5+.0445)<.003,"frame is flush with glass instead of intersecting it")
+			check(absf(local_center.x-pane_bounds.position.x+.0445)<.003,"frame is flush with the actual glass face instead of intersecting it")
 			check(absf(local_center.z)+2.465<pane_size.z*.5 and absf(local_center.y)+1.265<pane_size.y*.5,"the full mirror frame fits the glazing envelope")
 		check(centers[0].distance_to(centers[1])>5.0,"retained mirrors remain separate")
 	var panel: MeshInstance3D = wall_mirrors._panels[0]

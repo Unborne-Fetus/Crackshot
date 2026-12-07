@@ -268,6 +268,9 @@ func _run() -> void:
 		_check(seam_points.size()==4,"four shared vertices form the exact full-height glazing seam")
 		_check(wing.material_override==glass_return.material_override,"both fitted panes retain identical glass finish")
 		for part:MeshInstance3D in [wing,glass_return]:
+			var datum:Vector3=part.get_meta(&"glazing_datum_size",Vector3.ZERO)
+			_check(absf(datum.x-.24)<.001 and absf(datum.y-6.70)<.001 and datum.z>0.0,"fitted glazing carries its nominal fitting envelope")
+			_check(absf(part.get_aabb().size.x-datum.x)<.002 and absf(part.get_aabb().size.y-datum.y)<.002,"nominal thickness and height agree with the constructed mesh")
 			var cross:=part.basis.x*.8
 			for altitude:float in [12.6,14.5,16.8]:
 				var point:=Vector3(part.position.x,altitude,part.position.z)

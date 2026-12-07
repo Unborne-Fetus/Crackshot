@@ -2094,6 +2094,10 @@ func _bow_frame_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start
 	mesh.name=label_
 	mesh.mesh=surface.commit()
 	mesh.material_override=_authored_hull_finish(label_,finish)
+	if finish=="glass":
+		# The miter extends the longitudinal AABB beyond the nominal span.
+		# Fittings use the original centerline envelope, not that extension.
+		mesh.set_meta(&"glazing_datum_size",Vector3(width,height,axis.length()))
 	parent.add_child(mesh,true)
 	mesh.position=at
 	mesh.basis=orientation
