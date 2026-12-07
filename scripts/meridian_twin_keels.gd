@@ -2498,9 +2498,11 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 			if not is_instance_valid(material):
 				continue
 			var x := -1.85 if j==0 else 1.85
-			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.12,0),Vector3(2.85,.24,2.8),"frame")
+			# Use shallow architectural sample tiles rather than the previous
+			# large opaque blocks. Keep the original finish and footprint.
+			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.05,0),Vector3(2.85,.10,2.8),"frame")
 			base_plate.material_override=game.get(&"trim",base_plate.material_override)
-			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.59,0),Vector3(2.48,.70,2.42),"warm")
+			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.19,0),Vector3(2.48,.18,2.42),"warm")
 			sample.material_override=material
 			sample.set_meta(&"legacy_finish",key)
 

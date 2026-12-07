@@ -238,6 +238,24 @@ func _run() -> void:
 		var extent := SignFit.dimensions(label)
 		check(extent.x<=8.651 and extent.y<=1.241 and not label.double_sided and not label.no_depth_test,"wayfinding title fits the real sign face including its outline")
 		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.115)<.001,"label is fitted ahead of its physical plate with grazing-angle clearance")
+	# The main-branch sign is now mounted on two physical hangers.
+	var board:=signs.get_node("PhysicalSignBacking") as MeshInstance3D
+	var reverse:=board.get_node("InteriorArrivalCaption") as Label3D
+	var hangers:=signs.find_children("ArrivalPlaqueHanger*","MeshInstance3D",false,false)
+	check(hangers.size()==2,"arrival board uses two fitted hangers")
+	check(reverse.text=="ARRIVAL / EXIT" and absf(reverse.position.z+.115)<.001 and reverse.basis.z.dot(Vector3.BACK)<-.999,"interior caption faces into the lounge")
+	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
+	var board_bounds:AABB=board.transform*board.mesh.get_aabb()
+	var lintel_bounds:AABB=lintel.transform*lintel.mesh.get_aabb()
+	for hanger:MeshInstance3D in hangers:
+		var bounds:AABB=hanger.transform*hanger.mesh.get_aabb()
+		check(absf(bounds.position.y-board_bounds.end.y)<.001 and absf(bounds.end.y-lintel_bounds.position.y)<.001,"hanger spans the real board-to-lintel gap")
+		var matches:=0
+		for body:StaticBody3D in signs.find_children("ArrivalPlaqueHanger*","StaticBody3D",false,false):
+			var collider:=body.get_child(0) as CollisionShape3D
+			if body.transform.is_equal_approx(hanger.transform) and collider.shape is BoxShape3D and (collider.shape as BoxShape3D).size.is_equal_approx((hanger.mesh as BoxMesh).size):
+				matches+=1
+		check(matches==1,"hanger has exactly one matching collision")
 	var bridge:=hub.get_node("SkybridgeBelowTrack") as Node3D
 	for label_:String in ["BridgeDeck","BridgeRoof"]:
 		var part:=bridge.get_node(label_) as MeshInstance3D
@@ -305,10 +323,12 @@ func _run() -> void:
 		var exhibit := group as Node3D
 		check(exhibit.get_child_count()==4,"each display has two supported material specimens")
 		var aligned:=false
+		var shelf_bounds:=AABB()
 		for node in shelves:
 			var shelf:=node as MeshInstance3D
 			if is_equal_approx(exhibit.position.x,shelf.position.x) and is_equal_approx(exhibit.position.z,shelf.position.z):
 				aligned=true
+				shelf_bounds=shelf.transform*shelf.mesh.get_aabb()
 		check(aligned,"material exhibits move together with their shelf")
 		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
 		for child in exhibit.get_children():
@@ -318,6 +338,11 @@ func _run() -> void:
 				continue
 			var bounds: AABB = specimen.mesh.get_aabb()
 			check(absf(specimen.position.x)+bounds.size.x*.5<3.75 and absf(specimen.position.z)+bounds.size.z*.5<2.45,"each specimen stays on its existing lit datum")
+			var fitted:AABB=exhibit.transform*specimen.transform*bounds
+			check(fitted.position.x>=shelf_bounds.position.x-.001 and fitted.end.x<=shelf_bounds.end.x+.001 and fitted.position.z>=shelf_bounds.position.z-.001 and fitted.end.z<=shelf_bounds.end.z+.001,"each sample fits its actual rotated shelf footprint")
+			check(fitted.position.y>=shelf_bounds.end.y-.001 and fitted.end.y<=shelf_bounds.end.y+.281,"shallow sample retains the panoramic sightline")
+			if not specimen.has_meta(&"legacy_finish"):
+				check(absf(fitted.position.y-shelf_bounds.end.y)<.001,"sample support seats flush against the shelf")
 			if specimen.has_meta(&"legacy_finish"):
 				var key: StringName = specimen.get_meta(&"legacy_finish")
 				finish_keys[key]=true
