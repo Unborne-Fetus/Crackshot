@@ -26,7 +26,7 @@ FIGURES = {
     "e": "2:1 1:1 0:2 2:2 4:2",
     "f": "4:2 2:2 0:3 -:1",
     "g": "0:2 2:2 4:3 -:1",
-    "h": "2:4 1:1 2:1 0:2",
+    "h": "2:3 1:1 2:2 0:2",
     "i": "0:3 1:1 2:2 4:2",
     "j": "4:2 5:1 4:1 2:2 0:2",
     "k": "2:2 -:2 0:2 2:2",
@@ -81,7 +81,8 @@ def figure(name, meter):
     elapsed = 0
     for i, (degree,duration) in enumerate(result):
         if degree is not None and degree not in (0,2,4):
-            if elapsed % 2 == 0 or i+1 >= len(result):
+            strong = elapsed % 4 == 0 if meter==4 else elapsed == 0
+            if strong or i+1 >= len(result):
                 raise ValueError("unresolved non-chord tone: "+name)
             following = result[i+1][0]
             if following is None or abs(following-degree)>1:
