@@ -170,8 +170,10 @@ void fragment() {
 	bool surface_side = !surface_top && surface_axis.x > surface_axis.z;
 	vec2 surface_plane = surface_top ? world_at.xz : (surface_side ? world_at.zy : world_at.xy);
 	vec2 structure_uv = surface_plane * surface_material_scale;
-	vec2 structure_dx = dFdx(structure_uv);
-	vec2 structure_dy = dFdy(structure_uv);
+	vec3 position_dx = dFdx(world_at)*surface_material_scale;
+	vec3 position_dy = dFdy(world_at)*surface_material_scale;
+	vec2 structure_dx = surface_top ? position_dx.xz : (surface_side ? position_dx.zy : position_dx.xy);
+	vec2 structure_dy = surface_top ? position_dy.xz : (surface_side ? position_dy.zy : position_dy.xy);
 	float strength = district_variants ? mix(surface_material_mix,.63,district_atlas.y) : surface_material_mix;
 	int atlas_id = district_variants ? int(round(district_atlas.x*255.0))-1 : surface_material_id;
 	float structure_visibility = (surface_book_planar(surface_axis) * (1.0-smoothstep(46.0,130.0,length(VERTEX)))) * strength;

@@ -486,8 +486,12 @@ func _tick_slide_audio() -> void:
 		_slide_audio.stop()
 		_slide_audio.volume_db=-60.0
 		return
-	if _slide_audio.stream==null:
-		_slide_audio.stream=SURFACE_ACOUSTICS.slide_loop()
+	var loop := SURFACE_ACOUSTICS.slide_loop(_underfoot_material())
+	if _slide_audio.stream!=loop:
+		# Retain the loop phase when moving between acoustic surface families.
+		var phase := _slide_audio.get_playback_position() if _slide_audio.playing else 0.0
+		_slide_audio.stream=loop
+		_slide_audio.play(phase)
 	_slide_audio.pitch_scale=lerpf(.78,1.25,clampf(speed/18.0,0.0,1.0))
 	_slide_audio.volume_db=lerpf(-28.0,-13.0,clampf(speed/18.0,0.0,1.0))
 	if not _slide_audio.playing:

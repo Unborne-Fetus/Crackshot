@@ -30,6 +30,23 @@ const MINERAL_CAST := [Color("#9faed8"),Color("#d9c99a"),Color("#dfb096"),Color(
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
+# Each of the eighteen existing ground species gains its own mature
+# proportion. Keep the largest horizontal growth below twenty percent
+# and retain a mixture of younger and mature stands in each biome.
+const MATURE_UNDERSTORY_SCALES: Array[Vector2] = [
+	Vector2(1.12,1.38), Vector2(1.14,1.42), Vector2(1.10,1.48),
+	Vector2(1.16,1.34), Vector2(1.18,1.27), Vector2(1.11,1.45),
+	Vector2(1.17,1.36), Vector2(1.19,1.28), Vector2(1.16,1.32),
+	Vector2(1.12,1.43), Vector2(1.19,1.31), Vector2(1.15,1.37),
+	Vector2(1.13,1.49), Vector2(1.18,1.33), Vector2(1.17,1.29),
+	Vector2(1.12,1.47), Vector2(1.19,1.35), Vector2(1.14,1.39),
+]
+
+static func mature_understory_scale(kind: int, selector: int, remote_dry: bool) -> Vector2:
+	if not remote_dry or posmod(selector,5)>=2:
+		return Vector2.ONE
+	return MATURE_UNDERSTORY_SCALES[kind]
+
 var trunks: Array[PackedVector3Array] = []
 
 static func canopy_tint(biome: int, roll: float) -> Color:
@@ -364,6 +381,20 @@ const COVER_WIDTH := [.052,.14,.052,.115,.17,.09]
 const COVER_SHOULDER := [.38,.66,.48,.65,.48,.72]
 const COVER_RIDGE := [.040,.105,.045,.070,.105,.095]
 const COVER_DEPTH := [.012,.020,.015,.023,.050,.025]
+# Distinct growth envelopes for the six short field-cover silhouettes.
+# Width and height use the two existing placement rolls, so the terrain
+# candidate sequence, pigments, instance counts and collision stay fixed.
+const FIELD_GROWTH_ENVELOPES: Array[Vector4] = [
+	Vector4(1.90,4.40,.62,2.18), # open bladegrass tussocks
+	Vector4(2.10,4.55,.56,1.65), # broad prism fans
+	Vector4(1.52,3.20,.88,2.45), # narrow upright reeds
+	Vector4(2.12,4.65,.75,2.32), # draping wine fronds
+	Vector4(2.30,4.70,.48,1.42), # low spreading ember scrub
+	Vector4(1.58,3.85,.85,2.42), # tall ghost lamps
+]
+static func field_growth_envelope(kind:int) -> Vector4:
+	return FIELD_GROWTH_ENVELOPES[clampi(kind,0,FIELD_GROWTH_ENVELOPES.size()-1)]
+
 func field_cover(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)

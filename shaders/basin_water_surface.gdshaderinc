@@ -84,6 +84,20 @@ void fragment() {
 	}
 	vec3 eye = normalize(mat3(INV_VIEW_MATRIX)*normalize(VIEW));
 	vec2 slope = ripple.xy * resolved;
+	// Hand the unresolved fine ripples over to much longer swells.
+	// Both water meshes use the same world-space phase, so their join
+	// remains continuous. Filter the broad waves independently to avoid
+	// aliasing at grazing angles; nearby clarity and contact waves remain.
+	float swell_visibility = (1.0-resolved)*(1.0-smoothstep(2.5,14.0,footprint))*(1.0-smoothstep(900.0,1600.0,distance_view));
+	float swell_crest = 0.0;
+	if (swell_visibility > .001) {
+		vec2 main_axis = vec2(.60,.80);
+		vec2 cross_axis = vec2(-.80,.60);
+		float phase_a = dot(p,main_axis)*.115-t*.46;
+		float phase_b = dot(p,cross_axis)*.171+t*.32;
+		slope += (main_axis*(.034*cos(phase_a))+cross_axis*(.018*cos(phase_b)))*swell_visibility;
+		swell_crest = (.68*sin(phase_a)+.32*sin(phase_b))*swell_visibility;
+	}
 	float ring = 0.0;
 	if (disturbance_clock < disturbance_until && distance_view < 68.0 && depth_here > .008 && resolved > .05) {
 		vec3 contact = basin_contact_waves(p);
@@ -110,6 +124,9 @@ void fragment() {
 	// as the existing sky's sun. Do not repaint or sample the sky shader.
 	vec3 reflection = mix(vec3(.48,.59,.62),vec3(.23,.38,.49),high_sky);
 	reflection += vec3(.28,.17,.08)*pow(sun_alignment,16.0);
+	// A restrained moving highlight on the long crests keeps the middle
+	// distance alive without changing transmission, shoreline or opacity.
+	reflection += vec3(.045,.053,.057)*swell_crest;
 	float sun_pool = pow(sun_alignment,mix(68.0,152.0,resolved));
 	float broken_rib = smoothstep(.58,.97,ripple.z+abs(ripple.w)*.052);
 	float glint = sun_pool*(.73+.66*broken_rib*resolved);

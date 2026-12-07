@@ -42,41 +42,77 @@ static func build(parent: Node3D) -> Dictionary:
 		part.transform = local
 	# Paired game-only visual groups: face highlights and the matching
 	# moving refill. No colliders, inventory, or imported model edits.
-	var seated := _round_visuals(cylinder,"SeatedRoundVisuals")
-	var refill := _round_visuals(parent,"ReloadRefillVisual")
+	var seated := _round_visuals(cylinder,"SeatedRoundVisuals",false)
+	var refill := _round_visuals(parent,"ReloadRefillVisual",true)
 	return {"refill_visual":refill,"seated_visual":seated,"muzzle":MUZZLE,"action":hammer,"action_home":hammer.position,
 		"feed":cylinder,"feed_home":cylinder.position,"hand_rest":Vector3(-.029,-.145,.059),
 		"contact":hammer.position+Vector3(-.024,.025,.008),"shell":false,"foregrip":true,
 		"recoil_move":0.0,"action_travel":0.0,"colt_navy":true}
 
-static func _round_visuals(parent: Node3D, label: String) -> Node3D:
+static func _reload_paint(tint: Color, metal: float) -> StandardMaterial3D:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = tint
+	paint.metallic = metal
+	paint.roughness = .47
+	paint.emission_enabled = true
+	paint.emission = tint
+	paint.emission_energy_multiplier = .12
+	return paint
+
+static func _reload_shape(parent: Node3D, label: String, shape: Mesh, at: Vector3) -> void:
+	var part := MeshInstance3D.new()
+	part.name = label
+	part.mesh = shape
+	part.position = at
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+
+static func _round_visuals(parent: Node3D, label: String, incoming: bool) -> Node3D:
 	var group := Node3D.new()
 	group.name = label
 	parent.add_child(group)
 	group.position.z = .0364
 	group.hide()
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color("#d4a358")
-	brass.metallic = .40
-	brass.roughness = .40
-	brass.emission_enabled = true
-	brass.emission = Color("#a97b41")
-	brass.emission_energy_multiplier = .16
-	var highlight := CylinderMesh.new()
-	highlight.top_radius = .0065
-	highlight.bottom_radius = .0065
-	highlight.height = .004
-	highlight.radial_segments = 10
-	highlight.rings = 0
-	highlight.material = brass
+	# Readable, stylized props. The moving group has colored depth, while
+	# seated markers remain shallow enough not to protrude through the art.
+	var rim := CylinderMesh.new()
+	rim.top_radius = .0069
+	rim.bottom_radius = .0071
+	rim.height = .003
+	rim.radial_segments = 12
+	rim.rings = 0
+	rim.material = _reload_paint(Color("#dcb06b"),.62)
+	var inset := CylinderMesh.new()
+	inset.top_radius = .0037
+	inset.bottom_radius = .0037
+	inset.height = .0013
+	inset.radial_segments = 10
+	inset.rings = 0
+	inset.material = _reload_paint(Color("#715342"),.36)
+	var body := CapsuleMesh.new()
+	body.radius = .00565
+	body.height = .024
+	body.radial_segments = 12
+	body.rings = 3
+	body.material = _reload_paint(Color("#bb864e"),.61)
+	var crown := SphereMesh.new()
+	crown.radius = .0051
+	crown.height = .010
+	crown.radial_segments = 12
+	crown.rings = 4
+	crown.material = _reload_paint(Color("#645650"),.47)
 	for i in 6:
-		var bit := MeshInstance3D.new()
-		bit.mesh = highlight
-		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var bit := Node3D.new()
+		bit.name = "ReloadProp%d"%i
 		group.add_child(bit)
 		var angle := float(i)*TAU/6.0
 		bit.position = Vector3(cos(angle)*.017,sin(angle)*.017,0)
-		bit.rotation.x = PI*.5
+		bit.rotation.x = -PI*.5
+		_reload_shape(bit,"BrassRim",rim,Vector3.ZERO)
+		_reload_shape(bit,"Inset",inset,Vector3(0,-.0017,0))
+		if incoming:
+			_reload_shape(bit,"Volume",body,Vector3(0,.012,0))
+			_reload_shape(bit,"ContrastTip",crown,Vector3(0,.023,0))
 	return group
 
 static func pose(rig: Dictionary,t: float,loading: bool,shot: float) -> void:

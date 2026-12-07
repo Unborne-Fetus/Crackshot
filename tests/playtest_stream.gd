@@ -27,26 +27,63 @@ func verify_description_limits() -> void:
 	recorder.free()
 
 func verify_title_queue() -> void:
-	var stream := Stream.new()
-	stream.version = "0.554.0"
+	var stream := StubTransport.new()
+	stream.version = "0.561.0"
 	stream.spool_directory = "user://test-title-queue-%d"%Time.get_ticks_usec()
 	check(not stream.can_send_title_report() and not stream.queue_title_report("Unpaired draft").is_empty(),
 		"the title writer does not send without an existing pairing")
 	check(stream.configure(true,ENDPOINT,TOKEN),"title queue uses the normal scoped pairing")
 	check(not stream.queue_title_report("  ").is_empty(),"blank title drafts do not enqueue")
 	var description := "Report from title.\nInput focus is missing."
-	check(stream.queue_title_report(description).is_empty(),"the written report queues without gameplay")
+	var fixture := Image.create_empty(640,360,false,Image.FORMAT_RGB8)
+	fixture.fill(Color.CORAL)
+	var jpeg := preload("res://scripts/playtest_report.gd").encode_title_screenshot(fixture)
+	check(stream.queue_title_report(description,jpeg).is_empty(),"the written report queues without gameplay")
 	var names := stream._queued()
 	check(names.size()==1 and stream._start<0 and stream._frames.is_empty(),"only one chunk is queued and no recorder starts")
 	if names.size()==1:
 		var path: String = stream.spool_directory.path_join(names[0])
 		var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		check(doc is Dictionary and doc.source=="title_screen" and doc.version==stream.version
-			and doc.important_notes[0].description==description and doc.frames.is_empty()
-			and doc.duration_ms==0 and doc.timeline[0].zone=="Title Screen",
-			"title report follows the inbox chunk format without gameplay or screenshots")
-		check(stream.preview_report(names[0]).notes==[description],"the queued note is readable in the existing viewer")
+		check(doc is Dictionary and not doc.has("source") and not doc.has("frame")
+			and doc.version==stream.version and doc.important_notes[0].description==description
+			and doc.timeline[0].zone=="Title Screen" and doc.timeline[0].contacts.is_empty(),
+			"title report uses only inbox fields, with no parked campaign telemetry")
+		var preview := stream.preview_report(names[0])
+		check(preview.notes==[description] and preview.frames.size()==1 and preview.frames[0].pixels==jpeg,
+			"the queued description and screenshot are readable in the existing viewer")
+		stream._upload(names[0])
+		check(stream.request_payload==FileAccess.get_file_as_string(path).to_utf8_buffer(),
+			"new title reports are sent byte-for-byte")
+		stream._forget_request()
 		DirAccess.remove_absolute(path)
+		# Reproduce a historical HTTP 400 report, including its exact wire-only error.
+		var legacy := {"id":doc.id,"format":doc.format,"source":"title_screen","duration_ms":0,
+			"version":"0.556.0","platform":"Windows","note":description,"units":doc.units,
+			"timeline":[{"zone":"Title Screen","seconds_before_end":0}],"important":[0],
+			"important_notes":doc.important_notes,"frames":[]}
+		_clear_fixture_file(stream.spool_directory,names[0],JSON.stringify(legacy))
+		var original_hash := FileAccess.get_sha256(path)
+		stream._upload(names[0])
+		var outgoing: Variant = JSON.parse_string(stream.request_payload.get_string_from_utf8())
+		var sent_hash := stream._inflight_digest
+		check(outgoing is Dictionary and outgoing.id==doc.id and outgoing.version=="0.556.0"
+			and not outgoing.has("source") and outgoing.important_notes==doc.important_notes
+			and sent_hash!=original_hash and stream._inflight_file_digest==original_hash
+			and stream.request_headers.has("X-Playtest-SHA256: "+sent_hash),
+			"old title reports are repaired in memory without altering scope, ID, build or text")
+		stream._finish_request(HTTPRequest.RESULT_SUCCESS,201,[],
+			JSON.stringify({"id":doc.id,"sha256":original_hash}).to_utf8_buffer())
+		check(FileAccess.get_sha256(path)==original_hash,"old digest cannot remove the locally preserved file")
+		stream._upload(names[0])
+		_clear_fixture_file(stream.spool_directory,names[0],JSON.stringify(legacy)+" ")
+		stream._finish_request(HTTPRequest.RESULT_SUCCESS,201,[],
+			JSON.stringify({"id":doc.id,"sha256":sent_hash}).to_utf8_buffer())
+		check(FileAccess.file_exists(path) and stream._confirmed_local.is_empty(),
+			"a matching receipt cannot remove a changed local file")
+		stream._upload(names[0])
+		stream._finish_request(HTTPRequest.RESULT_SUCCESS,201,[],
+			JSON.stringify({"id":doc.id,"sha256":sent_hash}).to_utf8_buffer())
+		check(not FileAccess.file_exists(path),"verified acknowledgement removes the matching legacy original")
 	DirAccess.remove_absolute(stream.spool_directory)
 	stream.free()
 
@@ -102,7 +139,11 @@ func verify_marker_frames(recorder: Stream, rider: Player) -> void:
 
 class StubTransport extends Stream:
 	var request_ids: Array[String] = []
-	func _request_payload(_headers: PackedStringArray, payload: PackedByteArray) -> Error:
+	var request_payload: PackedByteArray
+	var request_headers: PackedStringArray
+	func _request_payload(headers: PackedStringArray, payload: PackedByteArray) -> Error:
+		request_payload = payload
+		request_headers = headers
 		request_ids.append(JSON.parse_string(payload.get_string_from_utf8()).id)
 		return OK
 
@@ -567,5 +608,6 @@ func receipt(recorder, path: String, id: String, digest: String, transport: bool
 	recorder._inflight_path = path
 	recorder._inflight_id = id
 	recorder._inflight_digest = digest
+	recorder._inflight_file_digest = digest
 	recorder._finish_request(HTTPRequest.RESULT_SUCCESS if transport else HTTPRequest.RESULT_CANT_CONNECT,
 		code,PackedStringArray(),JSON.stringify({"id":id,"sha256":response_hash}).to_utf8_buffer())

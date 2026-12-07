@@ -49,6 +49,13 @@ func _run() -> void:
 	var shield := boss.get_node("GhostlightWardShell") as Node3D
 	_check(shield.visible and shield.get_child_count()==4 and is_instance_valid(boss.find_child("GhostlightSplitHalo",true,false)),
 		"the closed four-piece protective shell and split halo are real mesh geometry")
+	for leaf:Node3D in shield.get_children():
+		var icon:=leaf.get_node_or_null("SplitShardInsignia") as Node3D
+		_check(icon!=null and icon.get_child_count()==6,"all four ward leaves use the fictional three-tier shard mark")
+		if icon!=null:
+			for stroke:MeshInstance3D in icon.get_children():
+				var extents:=stroke.transform*stroke.get_aabb()
+				_check(extents.end.x<-.02 or extents.position.x>.02,"each stroke remains separated from center and cannot form a cross")
 	_check(not boss._ward_visual.visible,"the hard-to-read body ring is replaced for the relay")
 	var shielded_hp := boss.health
 	boss.take_damage(100.0)
@@ -75,8 +82,8 @@ func _run() -> void:
 				intercepts+=1
 		if not lanes.is_empty():
 			alternating+=1
-			_check(lanes.size()==2 and lanes[0].duration>=1.0 and lanes[1].duration>lanes[0].duration,
-				"the amber strips have independent fair warning windows")
+			_check(lanes.size()==2 and lanes[0].duration>=.72 and lanes[1].duration>=.72 and not lanes[0].marker.visible and not lanes[1].marker.visible,
+				"the queued amber strips each get a fresh warning and stay hidden during the route intercept")
 			var wave: Dictionary=lanes[0]
 			var edge := Vector3.UP.cross(wave.axis)
 			_check((wave.marker as MeshInstance3D).mesh is PlaneMesh and

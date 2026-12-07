@@ -5,12 +5,17 @@ const PALETTE := preload("res://scripts/party_palette.gd")
 const HEIGHT := 3480.0
 const CELEBRATION := preload("res://assets/party_celebration.gdshader")
 const FLIGHT_END := .23
+# Match the production shader's zero-alpha tail exactly.
+const BURST_VISIBLE_END := .9769
 const CYCLE_SECONDS := 5.5
 const SETTLEMENT_BURST_HEIGHT := 610.0
 const MERIDIAN_BURST_HEIGHT := 240.0
 const SETTLEMENT_BURST_WIDTH := 340.0
 const MERIDIAN_BURST_WIDTH := 195.0
 const SHOW_CULL_MARGIN := 50000.0
+# Beyond the 48 m physical light range, keep the visible distant beam
+# without spending renderer or transform updates on the local spotlight.
+const LOCAL_LIGHT_MARGIN := 24.0
 var celebrations:Array[MeshInstance3D]=[]
 var meridian_celebrations:Array[MeshInstance3D]=[]
 var _settlement_launches:Array[Vector3]=[]
@@ -24,8 +29,11 @@ var _active:=false
 var _last_phase:float=-1.0
 var _last_gain:float=-1.0
 var _last_clip:float=-1.0
+var _last_observer:=Vector3.INF
 var _settlement_volleys:Array[int]=[]
 var _meridian_volleys:Array[int]=[]
+var _settlement_settled:Array[bool]=[]
+var _meridian_settled:Array[bool]=[]
 
 func build(points:Array[Vector3],meridian_points:Array[Vector3]=[]) -> void:
 	var shape:=CylinderMesh.new()
@@ -53,6 +61,10 @@ func build(points:Array[Vector3],meridian_points:Array[Vector3]=[]) -> void:
 	_meridian_volleys.resize(meridian_points.size())
 	_settlement_volleys.fill(-2147483648)
 	_meridian_volleys.fill(-2147483648)
+	_settlement_settled.resize(points.size())
+	_meridian_settled.resize(meridian_points.size())
+	_settlement_settled.fill(false)
+	_meridian_settled.fill(false)
 	for point in meridian_points:
 		meridian_celebrations.append(_make_celebration(ship_quad,point,"MeridianFirework"))
 	for point in points:
@@ -104,20 +116,27 @@ func _make_celebration(quad:QuadMesh,point:Vector3,label:String) -> MeshInstance
 	display.hide()
 	return display
 
-func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float,clip:float,volleys:Array[int],gain_changed:bool,clip_changed:bool,phase_changed:bool,motion_changed:bool) -> void:
+func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float,clip:float,volleys:Array[int],settled:Array[bool],gain_changed:bool,clip_changed:bool,phase_changed:bool,motion_changed:bool) -> void:
 	for i in displays.size():
 		var display:=displays[i]
 		var slot:=sweep/CYCLE_SECONDS+float(i)*index_stride+beat_offset
 		var volley:=floori(slot)
 		var flight:=fposmod(slot,1.0)
 		var pattern:=posmod(i+volley,4)
-		var climb:=clampf(flight/FLIGHT_END,0.0,1.0)
-		var rise:=1.0-(1.0-climb)*(1.0-climb)
 		var mat:=display.material_override as ShaderMaterial
-		if motion_changed:
-			display.position=launches[i]+Vector3.UP*(8.0+height*lerpf(.87,1.13,float(posmod(i+volley*2,5))*.25)*rise)
-			mat.set_shader_parameter(&"progress",flight)
 		var volley_changed:=volleys[i]!=volley
+		if motion_changed:
+			var at_apex:=flight>=FLIGHT_END
+			# Do not even recompute the settled position each frame. A new
+			# volley, restart or return from the rising phase invalidates it.
+			if not at_apex or not settled[i] or volley_changed or not _active:
+				var climb:=clampf(flight/FLIGHT_END,0.0,1.0)
+				var rise:=1.0-(1.0-climb)*(1.0-climb)
+				var position_now:=launches[i]+Vector3.UP*(8.0+height*lerpf(.87,1.13,float(posmod(i+volley*2,5))*.25)*rise)
+				if display.position!=position_now:
+					display.position=position_now
+			settled[i]=at_apex
+			mat.set_shader_parameter(&"progress",flight)
 		if volley_changed:
 			volleys[i]=volley
 			mat.set_shader_parameter(&"burst_style",pattern)
@@ -128,10 +147,13 @@ func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase
 			mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14+beat_offset+float(pattern)*.09,.75))
 		if gain_changed:
 			mat.set_shader_parameter(&"gain",gain)
-		if not _active:
-			display.show()
+		# The shader already discards this tail. Removing its draw call
+		# preserves the next volley and all visible phases.
+		var visible_now:=flight<BURST_VISIBLE_END
+		if display.visible!=visible_now:
+			display.visible=visible_now
 
-func tick(phase:float,strength:float,delta:float,clip:float) -> void:
+func tick(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	var gain:=smoothstep(0.0,1.0,strength)
 	if gain<=0.0:
 		if not _active:
@@ -140,6 +162,7 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 		_last_phase=-1.0
 		_last_gain=-1.0
 		_last_clip=-1.0
+		_last_observer=Vector3.INF
 		for display in celebrations:
 			display.hide()
 		for display in meridian_celebrations:
@@ -154,37 +177,51 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 	var clip_changed:=not _active or clip!=_last_clip
 	var phase_changed:=not _active or phase!=_last_phase
 	var motion_changed:=not _active or elapsed>0.0
-	if not motion_changed and not gain_changed and not clip_changed and not phase_changed:
+	var observer_changed:=observer!=_last_observer
+	if not motion_changed and not gain_changed and not clip_changed and not phase_changed and not observer_changed:
 		return
 	sweep+=elapsed
-	_firework_tick(celebrations,_settlement_launches,phase,gain,SETTLEMENT_BURST_HEIGHT,0.0,.19,clip,_settlement_volleys,gain_changed,clip_changed,phase_changed,motion_changed)
-	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,MERIDIAN_BURST_HEIGHT,.04,1.0/3.0,clip,_meridian_volleys,gain_changed,clip_changed,phase_changed,motion_changed)
+	_firework_tick(celebrations,_settlement_launches,phase,gain,SETTLEMENT_BURST_HEIGHT,0.0,.19,clip,_settlement_volleys,_settlement_settled,gain_changed,clip_changed,phase_changed,motion_changed)
+	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,MERIDIAN_BURST_HEIGHT,.04,1.0/3.0,clip,_meridian_volleys,_meridian_settled,gain_changed,clip_changed,phase_changed,motion_changed)
 	for i in beams.size():
 		var beam:=beams[i]
 		var mat:=beam.material_override as ShaderMaterial
 		if motion_changed:
 			var angle:=sweep*(1.08+float(i%5)*.13)+float(i)*2.399963
 			var direction:=Vector3(.45*sin(angle),1.0,.43*cos(angle*.83)).normalized()
-			beam.basis=Basis(Quaternion(Vector3.UP,direction))
-			beam.position=origins[i]+direction*HEIGHT*.5
-			heads[i].basis=beam.basis
-			# Godot spotlights emit along local -Z.
-			spots[i].basis=Basis(Quaternion(Vector3.FORWARD,direction))
+			var orientation:=Basis(Quaternion(Vector3.UP,direction))
+			beam.transform=Transform3D(orientation,origins[i]+direction*HEIGHT*.5)
+			heads[i].basis=orientation
+
 		if phase_changed:
 			var tint:=PALETTE.tint(phase+float(i%6)/6.0,.86)
 			mat.set_shader_parameter(&"beam_tint",tint)
-			spots[i].light_color=tint
+
 		if gain_changed:
 			mat.set_shader_parameter(&"party_gain",gain)
 		if clip_changed:
 			mat.set_shader_parameter(&"beam_view_far",clip)
 		if not _active:
 			beam.show()
-		if gain_changed:
-			spots[i].light_energy=5.0*gain
-		if not _active:
-			spots[i].show()
+		var spot:=spots[i]
+		var influence:=spot.spot_range+LOCAL_LIGHT_MARGIN
+		var local_light:=not observer.is_finite() or observer.distance_squared_to(origins[i])<=influence*influence
+		if local_light:
+			var waking:=not spot.visible
+			if motion_changed or waking:
+				# Godot spotlights emit along local -Z; recover the exact beam pose.
+				spot.basis=Basis(Quaternion(Vector3.FORWARD,beam.basis.y))
+			if phase_changed or waking:
+				spot.light_color=PALETTE.tint(phase+float(i%6)/6.0,.86)
+			if gain_changed or waking:
+				spot.light_energy=5.0*gain
+			if waking:
+				spot.show()
+		elif spot.visible:
+			spot.hide()
+			spot.light_energy=0.0
 	_active=true
 	_last_phase=phase
 	_last_gain=gain
 	_last_clip=clip
+	_last_observer=observer

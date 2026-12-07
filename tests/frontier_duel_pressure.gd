@@ -25,6 +25,8 @@ func _duel(basin: Node3D, mode: int, legacy: bool) -> Vector2:
 		hits.append(Engine.get_physics_frames()))
 	var guards: Array[CharacterBody3D] = []
 	var guard := basin._spawn_guard(basin,20001,0,basin._map(ORIGIN),Vector2.ZERO,guards,ORIGIN.y) as CharacterBody3D
+	# Isolate damage from the independently tested skirmish timing.
+	guard.small_skirmish_pressure = false
 	if legacy:
 		guard.attack_damage = 8.0
 	guard.rotation.y = 0.0

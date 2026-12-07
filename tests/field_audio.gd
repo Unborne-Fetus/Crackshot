@@ -1,4 +1,6 @@
 extends SceneTree
+const BodyRain := preload("res://tests/body_rain_regression.gd")
+const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 
 const Player := preload("res://scripts/player.gd")
 const Guard := preload("res://scripts/enemy.gd")
@@ -128,6 +130,16 @@ func _listen_to_fired_rounds() -> void:
 	var sniper: AudioStreamPlayer = gun._sound.get_node_or_null("long")
 	check(sniper!=null and sniper.stream==Sounds.sample(&"long") and sniper.stream!=shot.stream,
 		"the Farline live fire uses its own crack/echo clip rather than the shotgun clip")
+	gun.select_weapon(0)
+	gun._equip_remaining=0.0
+	gun._shot_cooldowns[0]=0.0
+	check(gun.fire_weapon(),"repeat Breakbeam fire accepted")
+	var last_shot: AudioStreamPlayer
+	for child in gun._sound.get_children():
+		if child is AudioStreamPlayer and child.stream==Sounds.sample(&"scatter",1):
+			last_shot = child
+	check(is_instance_valid(last_shot) and last_shot.stream!=shot.stream and last_shot.volume_db<=-5.0,
+		"repeat fire uses another bounded original take with headroom")
 	gun.play_menu_tone()
 	var menu: AudioStreamPlayer = gun._sound.get_node_or_null("menu")
 	check(menu!=null and menu.stream==Sounds.sample(&"menu"),"buttons use a tonal interface cue rather than a percussion asset")
@@ -143,6 +155,15 @@ func _run() -> void:
 	player.position = Vector3(0,0.1,0)
 	root.add_child(player)
 	player.footstep.connect(func(gait: StringName): strides.append(gait))
+	await ticks(8)
+	player._process(.08)
+	check(not player.camera.is_position_in_frustum(player._lower_suit.to_global(player._lower_suit._chest_pose.origin)),
+		"normal forward view keeps the torso outside the center of the view")
+	player._apply_look_angles(Vector2(0,deg_to_rad(84)))
+	BodyVisibility.check_torso(player,check)
+	player._apply_look_angles(Vector2(0,-deg_to_rad(84)))
+	BodyVisibility.check_slide_pose(player._lower_suit,check)
+	BodyRain.check_finish(player._lower_suit,check)
 	await walk(player,Vector3(0,0.1,0))
 	var grit: AudioStreamWAV = player._step_audio.stream
 	check(grit==Sounds.sample(&"grit",(player._step_index-1)%4) and not strides.is_empty(),"walking over actual terrain plays a grit step and keeps gameplay step signal")
@@ -183,6 +204,17 @@ func _run() -> void:
 	var scatter: AudioStreamWAV = Sounds.sample(&"scatter")
 	var auto: AudioStreamWAV = Sounds.sample(&"automatic")
 	var pistol: AudioStreamWAV = Sounds.sample(&"pistol")
+	# Every rotating take needs a clear direct hit, without flattening peaks
+	# or trading the extra presence for a louder prolonged tail.
+	var floor_power := {&"scatter":.091,&"pistol":.039,&"long":.030}
+	for cue: StringName in floor_power:
+		for take in 4:
+			var clip := Sounds.sample(cue,take)
+			var peak := 0
+			for byte in range(0,clip.data.size(),2):
+				peak = maxi(peak,absi(clip.data.decode_s16(byte)))
+			check(power(clip,0.0,.065)>float(floor_power[cue]) and peak<30000,
+				"each %s take has a punchy onset and bounded headroom (%d)"%[cue,take])
 	var metallic: AudioStreamWAV = Sounds.sample(&"hit_metal")
 	var sandy: AudioStreamWAV = Sounds.sample(&"hit_grit")
 	check(power(long,.10,.14)>0.00009 and power(pistol,0.0,.008)>power(pistol,.10,.14)*25.0,"sidearm has a stronger attack than its short reverb tail")

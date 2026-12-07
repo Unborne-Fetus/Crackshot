@@ -13,6 +13,7 @@ uniform float wet_optics_time = -1.0;
 uniform float wet_optics_strength : hint_range(0.0,1.0) = 1.0;
 varying vec3 ground_pos;
 varying vec3 ground_normal;
+varying float rain_hollow;
 
 uniform int surface_material_id = -1;
 uniform float surface_material_mix : hint_range(0.0, 1.0) = .75;
@@ -122,6 +123,7 @@ vec3 prism_wash(vec3 pos, float broad, float fine, float slope) {
 void vertex() {
 	ground_pos = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
 	ground_normal = MODEL_NORMAL_MATRIX * NORMAL;
+	rain_hollow = UV2.y < -7.0 ? UV2.x : 0.0;
 }
 
 void fragment() {
@@ -459,16 +461,26 @@ void fragment() {
 	float exposed_to_rain = 1.0-smoothstep(.02,.25,COLOR.a)*smoothstep(-.08,.16,drop);
 	float retention = mix(.25,1.0,smoothstep(.35,.95,axis.y));
 	float damp = rain_wetness*exposed_to_rain*retention*mix(.56,.96,bowls);
-	// Discrete, world-anchored shallow puddle patches on flatter ground.
-	// No extra geometry or change to the actual walking/water collision.
-	// Irregular shallow pools become readable earlier in a rainstorm.
-	float pool_field = deposit*.55 + bowls*.35 + mill*.10;
-	float pool = smoothstep(.20,.65,rain_wetness)*exposed_to_rain*smoothstep(.91,.99,axis.y)*smoothstep(.56,.67,pool_field);
+	// Only real fine terrain hollows get a standing film; a small scale
+	// texture shapes the edges but cannot create isolated uphill puddles.
+	float pool_threshold = mix(.68,.26,smoothstep(.10,.70,rain_wetness));
+	float water_edge = smoothstep(pool_threshold,pool_threshold+.15,rain_hollow);
+	float pool = smoothstep(.10,.61,rain_wetness)*exposed_to_rain
+		*smoothstep(.90,.99,axis.y)*water_edge*(1.0-smoothstep(83.0,175.0,depth_at));
+	if (pool>.001) {
+		pool *= mix(.72,1.0,field(terrain*.16+vec2(9.2,18.3)));
+	}
 	ALBEDO *= mix(vec3(1.0),vec3(.62,.70,.76),damp);
 	ALBEDO *= mix(vec3(1.0),vec3(.56,.65,.71),pool*.72);
 	ROUGHNESS = mix(ROUGHNESS,.32,damp*.76);
 	ROUGHNESS = mix(ROUGHNESS,.075,pool*.94);
 	SPECULAR = mix(SPECULAR,.54,max(damp,pool));
-	NORMAL = normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz,pool*.82));
+	vec3 rain_surface = vec3(0.0,1.0,0.0);
+	if (pool>.035 && depth_at<65.0) {
+		float storm_time = wet_optics_time<0.0 ? crackshot_basin_motion_seconds : wet_optics_time;
+		vec2 small_ripples = basin_ripple_field(ground_pos.xz*2.6,storm_time*1.4).xy;
+		rain_surface.xz = -small_ripples*.72;
+	}
+	NORMAL = normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(rain_surface),0.0)).xyz,pool*.82));
 	ALBEDO *= vec3(1.0)+focusing*vec3(.88,1.10,1.15);
 }

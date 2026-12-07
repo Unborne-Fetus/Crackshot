@@ -30,12 +30,12 @@ func _check_score_shuffle() -> void:
 	var previous := ""
 	for cycle in 3:
 		var heard := {}
-		for i in Score.AMBIENT.size():
+		for i in Score.ROAM_POOL.size():
 			var title := score._next_score_title(Score.Mood.ROAM)
-			check(title!=previous and title not in heard and title in Score.AMBIENT,"ambient shuffle plays every title once without adjacent repeats")
+			check(title!=previous and title not in heard and title in Score.ROAM_POOL,"ambient shuffle plays every title once without adjacent repeats")
 			heard[title]=true
 			previous=title
-		check(heard.size()==Score.AMBIENT.size(),"ambient cycle covers the whole original soundtrack")
+		check(heard.size()==Score.ROAM_POOL.size(),"ambient cycle covers the whole original soundtrack")
 	previous=""
 	for cycle in 4:
 		var heard := {}
@@ -55,12 +55,12 @@ func _check_score_fade() -> void:
 	check(score.active>=0,"score begins in an active voice")
 	if score.active>=0:
 		var voice := score.active
-		var title := score.voices[voice].stream.resource_path.get_file().get_basename()
-		check(is_equal_approx(score.voices[voice].volume_db,Score.LEVEL_DB+Score.track_attenuation(title)) and score.voices[voice].bus==&"Music","automatic foreground score reaches its measured gain with crossfade headroom")
+		var playing_title := score.voices[voice].stream.resource_path.get_file().get_basename()
+		check(is_equal_approx(score.voices[voice].volume_db,Score.GAMEPLAY_LEVEL_DB) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic score leaves additional headroom for foreground effects")
 		score.direct(false,Score.Mood.ROAM)
-		score._process(Score.BLEND*.25)
+		score._process(Score.FADE_OUT*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
-		score._process(Score.BLEND*.75)
+		score._process(Score.FADE_OUT*.75)
 		check(score.active==-1 and is_zero_approx(score.gains[voice]) and not score.voices[voice].playing,"fade ends with a silent stopped voice")
 		check(score.voices[voice].stream==null,"fully faded score releases its old audio resource")
 		var silent_level: float = score.voices[voice].volume_db
@@ -73,6 +73,7 @@ func _check_score_fade() -> void:
 		score.direct(true,Score.Mood.ROAM,manual)
 		score._process(Score.BLEND)
 		check(score.active_manual_title==manual and score.voices[score.active].stream.resource_path.ends_with(manual+".ogg"),"individual original score selects its exact audio resource")
+		check(is_equal_approx(score.voices[score.active].volume_db,Score.LEVEL_DB),"explicit jukebox score keeps its original mix level")
 		var manual_voice := score.active
 		score.direct(true,Score.Mood.RIDE,manual)
 		score._process(.1)
@@ -86,38 +87,10 @@ func _check_score_fade() -> void:
 	var titles := {}
 	for i in Score.manual_track_count():
 		var title := Score.manual_title(i)
-		check(not title.is_empty() and title not in titles and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"every individual original score has a distinct packaged resource")
+		check(not title.is_empty() and title not in titles and ResourceLoader.exists(Score.recording_path(title)),"every individual original score has a distinct packaged resource")
 		titles[title]=true
+	check(Score.manual_track_count()==35 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="house_of_the_rising_sun" and Score.manual_title(33)=="a_spur_in_the_dark" and Score.manual_title(34)=="house_of_the_rising_sun_full_band","existing selection IDs remain stable and all original cues are accessible")
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
-	score.free()
-
-func _check_score_normalization() -> void:
-	var score := Score.new()
-	root.add_child(score)
-	score.set_process(false)
-	var lowest := INF
-	var highest := -INF
-	for index in Score.manual_track_count():
-		var title := Score.manual_title(index)
-		check(Score.TRACK_LUFS.has(title),"every selectable original score has an audited loudness")
-		var trim := Score.track_attenuation(title)
-		check(trim<=0.0 and trim>=-4.5,"normalization never boosts a master and stays within the measured correction")
-		var adjusted := float(Score.TRACK_LUFS.get(title,Score.TARGET_LUFS))+trim
-		lowest=minf(lowest,adjusted)
-		highest=maxf(highest,adjusted)
-	check(highest-lowest<.10,"normalized selectable tracks remain within one tenth LU")
-	check(is_zero_approx(Score.track_attenuation("unmeasured_test")),"an unmeasured cue retains existing headroom")
-	score.direct(true,Score.Mood.ROAM,"home_by_the_north_star")
-	score._process(Score.BLEND)
-	var first := score.active
-	var first_trim: float = score.track_trim_db[first]
-	check(is_equal_approx(first_trim,-4.21),"loudest measured cue receives the expected attenuation")
-	score.direct(true,Score.Mood.ROAM,"under_the_water_tower")
-	score._process(Score.BLEND*.5)
-	var second := score.active
-	check(second!=first and is_equal_approx(score.track_trim_db[first],first_trim) and is_zero_approx(score.track_trim_db[second]),"overlapping tracks retain independent normalization")
-	var half_db := linear_to_db(sin(PI*.25))
-	check(is_equal_approx(score.voices[first].volume_db,Score.LEVEL_DB+first_trim+half_db) and is_equal_approx(score.voices[second].volume_db,Score.LEVEL_DB+half_db),"both voices retain equal-power fade coefficients")
 	score.free()
 
 func _check_interrupted_score_fade() -> void:
@@ -132,7 +105,7 @@ func _check_interrupted_score_fade() -> void:
 	score._process(Score.BLEND*.25)
 	check(score.active!=outgoing and is_equal_approx(score.gains[outgoing],.75),"initial crossfade leaves the outgoing recording audible")
 	score.direct(false,Score.Mood.ROAM)
-	score._process(Score.BLEND*.25)
+	score._process(Score.FADE_OUT*.25)
 	check(score.active==-1 and is_equal_approx(score.gains[outgoing],.50) and score.voices[outgoing].stream==original,"interrupted transition retains the fading recording after the incoming voice stops")
 	score.direct(true,Score.Mood.ROAM,Score.manual_title(2))
 	score._process(Score.BLEND*.10)
@@ -142,11 +115,84 @@ func _check_interrupted_score_fade() -> void:
 	check(score.voices[outgoing].stream==null and is_zero_approx(score.gains[outgoing]),"old audio is released only after fade completion")
 	score.free()
 
+func _check_menu_and_context_score() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.direct(true,Score.Mood.ROAM,"",true)
+	score._process(Score.CONTEXT_BLEND)
+	check(score.active>=0 and score.active_menu and is_equal_approx(score.gains[score.active],1.0),"menu score fades in promptly")
+	if score.active>=0:
+		var menu_voice := score.active
+		check(score.voices[menu_voice].stream.resource_path==Score.recording_path(Score.MENU_TITLE),"title uses the existing original score recording")
+		check(is_equal_approx(score.voices[menu_voice].volume_db,Score.LEVEL_DB),"title keeps the original foreground music gain")
+		score.direct(true,Score.Mood.ROAM)
+		score._process(Score.CONTEXT_BLEND)
+		check(not score.active_menu and score.active!=menu_voice and score.voices[menu_voice].stream==null,"leaving title releases menu audio within the context blend")
+		# Initiate the same overlap as a natural track ending, then change mood.
+		var outgoing := score.active
+		score._start(Score.Mood.ROAM)
+		score._process(.2)
+		check(score.active!=outgoing and score.gains[outgoing]>.9 and score._blend_seconds==Score.BLEND,"natural track ending retains its long blend")
+		var roaming := score.active
+		score.direct(true,Score.Mood.FIGHT)
+		score._process(Score.CONTEXT_BLEND)
+		check(score.voices[outgoing].stream==null and score.current==Score.Mood.ROAM,"queued context accelerates the old lane without cutting the current recording")
+		score._process(Score.CONTEXT_BLEND)
+		check(score.current==Score.Mood.FIGHT and score.active!=roaming and score.voices[roaming].stream==null,"ambient yields rapidly to combat score")
+		score.direct(false,Score.Mood.FIGHT)
+		score._process(Score.FADE_OUT)
+		check(score.active==-1,"pause/radio/death fade clears the active lane")
+		for voice in score.voices:
+			check(not voice.playing and voice.stream==null,"short fade releases each score stream")
+	score.free()
+
+func _check_recomposed_bank() -> void:
+	const WITNESS := "res://audio/frontier_score/recomposition_manifest.json"
+	if not FileAccess.file_exists(WITNESS):
+		check(OS.get_environment("CRACKSHOT_REQUIRE_RECOMPOSED_SCORE")!="1","export contains the recomposed score manifest")
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(WITNESS))
+	if not data is Dictionary:
+		check(false,"score manifest parses as a dictionary")
+		return
+	check(data.get("format")==1 and str(data.get("composer_sha256","")).length()==64,"score manifest identifies the authored source")
+	var rows: Array = data.get("tracks",[])
+	var expected := {}
+	for row: Dictionary in rows:
+		expected[str(row.get("title",""))] = row
+	check(rows.size()==33 and expected.size()==33,"all 33 recomposed source recordings are represented")
+	var matched := 0
+	for i in Score.manual_track_count():
+		var title := Score.manual_title(i)
+		if title in Score.MANUAL_ONLY:
+			check(not expected.has(title) and ResourceLoader.exists(Score.recording_path(title)),"separate manual-only recording remains accessible: "+title)
+			continue
+		if not expected.has(title):
+			check(false,"score manifest includes "+title)
+			continue
+		var stream := load("res://audio/frontier_score/%s.ogg"%title) as AudioStreamOggVorbis
+		var row: Dictionary = expected[title]
+		if stream==null:
+			check(false,"recomposed recording loads: "+title)
+			continue
+		check(str(row.get("sha256","")).length()==64,"staged recording has a source digest: "+title)
+		if absf(stream.get_length()-float(row.get("seconds",-1.0)))<.25:
+			matched+=1
+		else:
+			check(false,"recomposed recording duration matches manifest: "+title)
+	check(matched==33 and matched+Score.MANUAL_ONLY.size()==Score.manual_track_count(),"all selectable cues match the recomposed durations")
+	var full_band := load("res://audio/jukebox/house_of_the_rising_sun_full_band.ogg") as AudioStreamOggVorbis
+	check(full_band!=null and absf(full_band.get_length()-263.523)<.25,
+		"the complete full-band arrangement is packaged as an offline local recording")
+	print("CRACKSHOT ORIGINAL SCORE WITNESS: ",matched," selectable recordings match staged durations")
+
 func _run() -> void:
+	_check_recomposed_bank()
 	_check_score_shuffle()
 	_check_score_fade()
-	_check_score_normalization()
 	_check_interrupted_score_fade()
+	_check_menu_and_context_score()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.
@@ -187,7 +233,7 @@ func _run() -> void:
 	check(weather._rain_voice==rain_voice and is_equal_approx(rain_voice.volume_db,weather.RAIN_VOLUME_DB+linear_to_db(weather.intensity)),"natural shower reuses original audio at weather gain")
 	weather.tick(0.,Vector3.ZERO,384.,false,false)
 	check(not radio.rain_requested(),"unplayed station cannot trigger rain")
-	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null and radio._crackle==null,"front menu never loads or starts any audio")
+	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null and radio._crackle==null,"front menu never loads or starts field radio audio")
 	check(radio.playback_type==AudioServer.PLAYBACK_TYPE_STREAM,"the compressed master is streamed to the mixer")
 	check(Catalogue.TRACKS.size()==22,"the complete Vector Velocity catalogue is exposed")
 	for i in Catalogue.TRACKS.size():
@@ -212,7 +258,21 @@ func _run() -> void:
 	check(seen_order.slice(0,Catalogue.TRACKS.size())!=seen_order.slice(Catalogue.TRACKS.size()),
 		"each bag reshuffles instead of preserving a fixed order")
 	bag_probe.free()
+	# Production creates audio nodes on display backends; inject the score in headless CI.
+	var title_score := Score.new()
+	game.add_child(title_score)
+	title_score.set_process(false)
+	game.frontier_score=title_score
+	game._direct_frontier_score()
+	check(title_score.audible and title_score.requested_menu,"actual title state requests menu score")
+	title_score._process(Score.CONTEXT_BLEND)
 	game._start(false)
+	game._direct_frontier_score()
+	check(not title_score.requested_menu and not title_score.audible,"deployment stops the title cue before capture")
+	title_score._process(Score.FADE_OUT)
+	check(title_score.active==-1,"title cue is released before gameplay score starts")
+	game.frontier_score=null
+	title_score.free()
 	await frames(18)
 	check(not radio.playing and radio.stream==null,"new deployment is silent and no track is loaded")
 	key(game, KEY_E)
@@ -636,6 +696,17 @@ func _run() -> void:
 	for i in remote.beams.size():
 		check(remote.beams[i].visible and remote.spots[i].visible and (remote.beams[i].position-remote.beams[i].basis.y*1740.0).distance_to(remote.origins[i])<.01,"settlement spotlights remain anchored and active")
 	check(remote.celebrations.size()==2 and remote.celebrations[0].visible,"each settlement displays a decorative starburst")
+	remote.sweep=remote.CYCLE_SECONDS*.70
+	remote.tick(.2,1.0,.001,1700.0)
+	var settled:Vector3=remote.celebrations[0].position
+	remote.tick(.2,1.0,.1,1700.0)
+	check(remote.celebrations[0].visible and remote.celebrations[0].position==settled,"stationary burst retains its settled transform")
+	remote.sweep=remote.CYCLE_SECONDS*.98
+	remote.tick(.2,1.0,.001,1700.0)
+	check(not remote.celebrations[0].visible and remote.celebrations[1].visible,"only the shader's transparent tail skips its draw")
+	remote.tick(.2,1.0,.1,1700.0)
+	remote.tick(.2,1.0,.1,1700.0)
+	check(remote.celebrations[0].visible and remote.celebrations[0].position.y<settled.y,"next volley becomes visible and ascends again")
 	remote.tick(.2,0.0,.1,1700.0)
 	check(not remote.celebrations[0].visible,"settlement celebrations stop with the song")
 	for beam in remote.beams:
@@ -731,7 +802,11 @@ func _run() -> void:
 		var upper:MeshInstance3D=hub._party_pole_sleeves[i]
 		check(upper.visible and (lower.mesh as CylinderMesh).top_radius>(upper.mesh as CylinderMesh).top_radius,"upper sleeves nest inside the lower sleeves")
 		check(upper.position.y-upper.scale.y*.5<lower.position.y+lower.scale.y*.5,"neighboring sleeves overlap without a gap")
-	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
+	# The real globe must bind the geographic shader, not a plain color.
+	# Continent contrast and coastal falloff are rendered in party_optics_render.
+	var earth_material := party_ball.material_override as ShaderMaterial
+	check(earth_material!=null and earth_material.shader==preload("res://assets/party_mirror_ball.gdshader")
+		and bool(earth_material.get_shader_parameter(&"folding_tiles")),"Earth geographic shader is bound to the animated tile mesh")
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:
 		check(absf(hub._party_hatch_panels[i].position.x)>9.0 and hub._party_hatch_bodies[i].collision_layer==0,"open leaf retracts beneath the surrounding floor")
@@ -787,6 +862,18 @@ func _run() -> void:
 		meridian.update_sentry_party(0.0,0.0)
 		check(left_arm.elbow.position.is_equal_approx(left_home) and left.party_model.position.is_equal_approx(left.party_position),"linked arm and shell both return to their original position")
 		check(left.party_model.rotation.is_equal_approx(left.party_pose) and right.party_model.rotation.is_equal_approx(right.party_pose),"both shells return to their ordinary pose")
+		var festival_left:MeshInstance3D=left.festival_aurora
+		var festival_right:MeshInstance3D=right.festival_aurora
+		var ordinary_left:int=left.pulses
+		var ordinary_right:int=right.pulses
+		check(not festival_left.visible and not festival_right.visible,"festival accents vanish when the show stops")
+		meridian.update_sentry_party(3.12/6.0,1.0)
+		check(festival_left.visible and festival_right.visible and festival_left.scale.is_equal_approx(festival_right.scale),"paired decorative accents appear together on the shared phrase beat")
+		check(festival_left.global_position.y>left.party_model.global_position.y and festival_right.global_position.y>right.party_model.global_position.y,"both accents rise visually above the models")
+		meridian.update_sentry_party(3.7/6.0,1.0)
+		check(not festival_left.visible and not festival_right.visible,"accents remain intermittent between beats")
+		check(left.pulses==ordinary_left and right.pulses==ordinary_right,"festival visuals do not change ordinary pulse state")
+		meridian.update_sentry_party(0.0,0.0)
 	var cabin_tint:Color=hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")
 	var cabin_lantern:Color=hub._cabin_side_finish.get_shader_parameter(&"steel_tint")
 	var old_pose:Basis=hub._party_beams[0].basis
@@ -887,7 +974,7 @@ func _run() -> void:
 	check(game._jukebox_ambience==6 and not radio.tuned,"cabinet selects the original western score without loading a radio track")
 	for i in Score.manual_track_count():
 		var item := picker.get_item_index(200+i)
-		check(item>=0 and picker.get_item_text(item).contains(Score.manual_title(i).capitalize()),"every original score is named in the picker")
+		check(item>=0 and picker.get_item_text(item).contains(Score.manual_display_title(i)),"every original score is named in the picker")
 	picker.select(picker.get_item_index(200+Score.AMBIENT.size()-1))
 	picker.item_selected.emit(picker.selected)
 	check(game._jukebox_ambience==100+Score.AMBIENT.size()-1 and not radio.tuned,"cabinet queues an exact original score and stops radio")

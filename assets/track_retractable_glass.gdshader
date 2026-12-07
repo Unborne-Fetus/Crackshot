@@ -17,8 +17,13 @@ void vertex() {
 	VERTEX=vec3(cos(a)*ring,base_y+(height+offset)*sin(latitude),sin(a)*ring);
 }
 void fragment() {
-	vec2 cell=fract(UV*vec2(32.0,12.0));
-	float edge=1.0-smoothstep(0.018,0.040,min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y)));
+	vec2 grid=UV*vec2(32.0,12.0);
+	vec2 cell=fract(grid);
+	float px=max(fwidth(grid.x),fwidth(grid.y));
+	float distance_to_rib=min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y));
+	float rib=1.0-smoothstep(0.018,0.040+min(.04,px*.30),distance_to_rib);
+	// At subpixel scale converge to average rib coverage, not a flickering grid.
+	float edge=mix(.11,rib,1.0-smoothstep(.09,.48,px));
 	// Neutral black smoked glazing with continuous steel glazing ribs.
 	vec3 steel=vec3(0.33,0.35,0.37);
 	vec3 outer=mix(vec3(0.025,0.025,0.025),steel,edge);

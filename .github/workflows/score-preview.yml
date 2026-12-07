@@ -1,0 +1,31 @@
+name: Original Western score preview
+on:
+  pull_request:
+    paths:
+      - 'tools/compose_frontier_score.py'
+      - '.github/workflows/score-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install sampled MIDI renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fluidsynth timgm6mb-soundfont ffmpeg
+          python3 -m pip install mido
+      - name: Validate written musical phrases
+        run: python3 tools/compose_frontier_score.py --midi-only --output midi-preview
+      - name: Render original cues
+        run: python3 tools/compose_frontier_score.py --output score-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-western-cues
+          path: |
+            midi-preview/
+            score-preview/
+          retention-days: 14

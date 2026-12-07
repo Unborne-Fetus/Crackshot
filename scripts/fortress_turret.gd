@@ -66,6 +66,13 @@ func _ready() -> void:
 func aim_point() -> Vector3:
 	return global_position+Vector3.UP*1.30
 
+# Armored non-boss sentries keep their pedestal durability, but a hit
+# on an actual fitted traversing head can finish them in one shot.
+func is_sidearm_head_hit(shape_index: int) -> bool:
+	if not enabled or shape_index<0:
+		return false
+	return shape_owner_get_owner(shape_find_owner(shape_index)) in _head_shapes
+
 func take_damage(amount: float) -> void:
 	if not enabled or amount<=0.0:
 		return

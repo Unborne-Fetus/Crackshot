@@ -43,6 +43,13 @@ func _run() -> void:
 		_check(false,"actual shore tile contains the integrated ice mesh")
 		quit(1)
 		return
+	var ice_material := ice.material_override as ShaderMaterial
+	if ice_material==null:
+		ice_material=ice.mesh.surface_get_material(0) as ShaderMaterial
+	_check(ice_material!=null,"integrated ice uses its refraction material")
+	if ice_material!=null:
+		var ice_code: String=ice_material.shader.code
+		_check(ice_code.contains("fwidth(phase_a)") and ice_code.contains("fwidth(phase_b)") and ice_code.contains("sin(phase_a)*sin(phase_b)*wave_a*wave_b"),"subpixel refraction waves average to zero without changing broad refraction")
 	var data := ice.mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array=data[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray=data[Mesh.ARRAY_COLOR]
