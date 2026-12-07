@@ -220,6 +220,10 @@ func _build_jukebox() -> void:
 	heading.double_sided=false
 	SignFit.fit(heading,Vector2(.75,.104))
 	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
+	# The recessed face and record window extend beyond the cabinet shell.
+	# Match only the substantial surfaces, leaving grille and trim decorative.
+	_solid(JUKEBOX_SITE+Vector3(0,1.11,-.35),Vector3(.87,.91,.09))
+	_solid(JUKEBOX_SITE+Vector3(0,1.35,-.41),Vector3(.67,.39,.04))
 	_build_apollo_soyuz(cabinet)
 
 func _build_apollo_soyuz(cabinet: Node3D) -> void:
@@ -361,6 +365,8 @@ func _build_museum_entrances() -> void:
 		# The passage roof ends at z=.16. Seat the header against that
 		# face rather than burying its lower half and text inside the roof.
 		_part(portal,"PassageHeader",Vector3(0,3.38,.225),Vector3(2.64,.37,.13),_frame,.028)
+		# The exposed header is above the walking aperture and outside the roof collider.
+		_solid(origin+Vector3(0,3.38,.225),Vector3(2.64,.37,.13))
 		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,3.38,.310),.012,Color("#e7f5f0"))
 		sign.rotation.y=0.0
 		SignFit.fit(sign,Vector2(2.35,.24))
