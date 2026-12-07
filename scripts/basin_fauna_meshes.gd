@@ -201,10 +201,14 @@ static func _glasshorn() -> Dictionary:
 	# The muzzle narrows into the padded nose instead of meeting a
 	# flat disk. Darker outer ribs tuck the nostril seams into the mask.
 	var muzzle := Color("#354d49")
-	_loft(body,[Vector3(0,.76,-.24),Vector3(0,.78,-.62),Vector3(0,.63,-.92),
+	var face_surface := _surface()
+	_loft(face_surface,[Vector3(0,.76,-.24),Vector3(0,.78,-.62),Vector3(0,.63,-.92),
 		Vector3(0,.548,-1.19),Vector3(0,.532,-1.34),Vector3(0,.522,-1.405)],
 		[.22,.42,.37,.263,.144,.037],[.23,.34,.26,.165,.089,.031],slate,throat,11,.045,2,[],
 		[slate,slate,slate,slate.lerp(muzzle,.42),muzzle,muzzle])
+	var muzzle_face := _finish(face_surface)
+	body.append_from(muzzle_face,0,Transform3D.IDENTITY)
+	var glasshorn_eye_seats := PackedVector3Array()
 	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.45,-1.058),Vector3(0,.43,-1.25),Vector3(0,.466,-1.365)],
 		[.24,.235,.159,.047],[.075,.102,.065,.022],jade,throat,8,.049,32)
 	# A few overlapping armor saddles and an exposed flank. Electric-glass
@@ -244,8 +248,7 @@ static func _glasshorn() -> Dictionary:
 	for side: float in [-1.0,1.0]:
 		_loft(body,[Vector3(side*.32,.77,-.74),Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
 			[.15,.11,.013],[.19,.105,.017],horn,slate,9,.13,69)
-		_ellipsoid(body,Vector3(side*.331,.776,-.942),Vector3(.08,.082,.108),throat,throat,8)
-		_ellipsoid(lum,Vector3(side*.374,.790,-.981),Vector3(.022,.023,.034),Color("#baddb0"),Color("#86ab9a"),8)
+		glasshorn_eye_seats.append(_fitted_eye(lum,muzzle_face,Vector3(0,.735,-.942),side,.42,1.1,Color("#baddb0"),throat,1))
 		var nostril := Vector3(side*.206,.603,-1.219)
 		_loft(body,[nostril+Vector3(-side*.026,.017,.042),nostril,
 			nostril+Vector3(-side*.025,-.013,-.044),nostril+Vector3(-side*.064,-.020,-.081)],
@@ -271,7 +274,10 @@ static func _glasshorn() -> Dictionary:
 				var x := (float(dig)-1.0)*.10
 				_loft(limb,[toe+Vector3(x,.035,.096),toe+Vector3(x,0,-.07),toe+Vector3(x,-.017,-.15)],
 					[.047,.051,.017],[.048,.052,.015],horn,slate,7,.08,dig,[bone,[1.0,1.0,1.0],hip])
-	return {"body":_finish(body),"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
+	var eye_art := _finish(lum)
+	eye_art.set_meta(&"eye_seats",glasshorn_eye_seats)
+	eye_art.set_meta(&"eye_head_faces",muzzle_face.get_faces())
+	return {"body":_finish(body),"light":eye_art,"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
 
 static func _lumawing() -> Dictionary:
 	var body := _surface()
@@ -281,12 +287,16 @@ static func _lumawing() -> Dictionary:
 	var pale := Color("#e0b488")
 	var fog := Color("#76b2b2")
 	var dark := Color("#283a4d")
-	_loft(body,[Vector3(0,.53,.61),Vector3(0,.57,.35),Vector3(0,.61,-.08),Vector3(0,.65,-.36),Vector3(0,.67,-.51)],
+	var thorax_surface := _surface()
+	_loft(thorax_surface,[Vector3(0,.53,.61),Vector3(0,.57,.35),Vector3(0,.61,-.08),Vector3(0,.65,-.36),Vector3(0,.67,-.51)],
 		[.017,.102,.168,.127,.047],[.026,.12,.165,.13,.057],fog,dark,11,.07,17)
+	var thorax_face := _finish(thorax_surface)
+	body.append_from(thorax_face,0,Transform3D.IDENTITY)
+	var lumawing_eye_seats := PackedVector3Array()
+	var antenna_roots: Array[Vector3] = []
 	for side: float in [-1.0,1.0]:
-		var socket := Vector3(side*.096,.709,-.390)
-		_ellipsoid(body,socket,Vector3(.071,.057,.089),dark,blue,11)
-		_ellipsoid(lum,socket+Vector3(side*.032,.011,-.015),Vector3(.036,.032,.049),Color("#d1edac"),Color("#7ca680"),11)
+		lumawing_eye_seats.append(_fitted_eye(lum,thorax_face,Vector3(0,.683,-.390),side,.18,.61,Color("#d1edac"),dark,2))
+		var socket := _fitted_ornament_root(thorax_face,Vector3(0,.65,-.36),Vector3(side*.15,.83,-.48),.028,antenna_roots)
 		_loft(body,[socket,Vector3(side*.15,.83,-.48),Vector3(side*.221,.93,-.615)],
 			[.033,.016,.003],[.031,.014,.003],pale,oxide,6,.06,8)
 		_loft(body,[Vector3(side*.05,.56,.29),Vector3(side*.075,.51,.60),Vector3(side*.22,.47,.94)],
@@ -336,7 +346,12 @@ static func _lumawing() -> Dictionary:
 					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
 			# The second row enters the narrow rear thorax more deeply.
 			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
-	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
+	var lumawing_body := _finish(body)
+	lumawing_body.set_meta(&"facial_roots",PackedVector3Array(antenna_roots))
+	var lumawing_eyes := _finish(lum)
+	lumawing_eyes.set_meta(&"eye_seats",lumawing_eye_seats)
+	lumawing_eyes.set_meta(&"eye_head_faces",thorax_face.get_faces())
+	return {"body":lumawing_body,"light":lumawing_eyes,"limbs":limbs}
 
 static func _new_species(kind: int) -> Dictionary:
 	var data := Species.info(kind)

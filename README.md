@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 575 (v0.575.0)
+
+- Extend the sculpted-face eye fitting to the original Glasshorn and Lumawing, including Lumawing's two antenna roots. Keep Emberback's distinct heat-sensing vent design. Carry forward the concurrent museum flora texture restoration.
+
 ## Field Test 574 (v0.574.0)
 
 - Fit eighteen facial appendage roots across nine Basin creatures to their actual sculpted faces. Preserve the original horns, bill, beak, mandibles and antenna silhouettes and verify the embedded root vertices and skin intersections without adding draw calls.
