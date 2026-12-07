@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 668 (v0.668.0)
+
+- Add independently filtered long swells in two directions to the middle-distance inland and offshore water. Retain the existing close ripples, shoreline seam, optical transmission, contact ring effects and flat collision-free surface. Add a fixed-camera offshore render regression beyond the fine ripple cutoff.
+
 ## Field Test 667 (v0.667.0)
 
 - Reduce unused fragment coverage in expanding decorative celebration billboards using conservative style-specific bounds. The focused renderer verifies all 96 style, phase and distance comparisons within one pixel-channel value of the full quad. Full-game frame-rate gains remain unmeasured.
