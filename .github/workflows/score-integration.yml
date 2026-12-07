@@ -57,12 +57,16 @@ jobs:
           touch build/.gdignore
           godot --headless --path . --editor --import --quit 2>&1 | tee build/score/import.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/score/import.log
-          for entry in 'field_radio|CRACKSHOT FIELD RADIO PASS' 'charging_pod_tv|CRACKSHOT CHARGING POD TV PASS' 'widescreen|CRACKSHOT WIDESCREEN PASS' 'frontier_score_comfort|CRACKSHOT SCORE COMFORT PASS'; do
+          # Collect independent regression outcomes even if an unrelated suite fails.
+          # Preserve the failure exit status and all existing test gates.
+          result=0
+          for entry in 'frontier_score_comfort|CRACKSHOT SCORE COMFORT PASS' 'field_radio|CRACKSHOT FIELD RADIO PASS' 'charging_pod_tv|CRACKSHOT CHARGING POD TV PASS' 'widescreen|CRACKSHOT WIDESCREEN PASS'; do
             IFS='|' read -r suite marker <<< "$entry"
-            CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 CRACKSHOT_TV_REQUIRE_REEL=1 timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/score/$suite.log"
-            grep -F "$marker" "build/score/$suite.log"
-            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "build/score/$suite.log"
+            CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 CRACKSHOT_TV_REQUIRE_REEL=1 timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/score/$suite.log" || result=1
+            grep -F "$marker" "build/score/$suite.log" || result=1
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "build/score/$suite.log" || result=1
           done
+          exit "$result"
       - name: Verify score in the exported pack
         shell: bash
         run: |
