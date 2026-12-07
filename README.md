@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 539 (v0.539.0)
+
+- Fit amber racetrack light strips to the actual polygonal guard caps, clear of the outer retractable glazing foot. Preserve the original marker count, entry opening and collision surfaces. Add precise height, chord footprint and clearance regressions.
+
 ## Field Test 538 (v0.538.0)
 
 - Refine distant Meridian show lighting: preserve the true long axis of each hull and exhaust accent, shrink only its cross-section under magnified optics, retain minimum angular readability, and reduce excessive additive glow. Add a real-renderer comparison of the corrected hull strip.

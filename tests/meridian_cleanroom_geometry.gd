@@ -502,6 +502,26 @@ func _run() -> void:
 		var cap_probe:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.25,p-Vector3.UP*.25)
 		cap_probe.exclude=[dome_body.get_rid()]
 		_check(root.world_3d.direct_space_state.intersect_ray(cap_probe).get("collider")==body,"guard cap has collision: "+title)
+	var track_markers:=track.find_children("AmberRaceRim*","MeshInstance3D",false,false)
+	var expected_markers:=0
+	for segment:int in range(0,128,4):
+		if not n._track_entry_throat(segment):
+			expected_markers+=1
+	_check(track_markers.size()==expected_markers,"all original permitted amber rail markers remain")
+	for node:Node in track_markers:
+		var marker:=node as MeshInstance3D
+		var dimensions:Vector3=(marker.mesh as BoxMesh).size
+		var normal:=Vector3(marker.position.x,0,marker.position.z).normalized()
+		var chord_radius:float=n.ROAD_OUTER*cos(PI/128.0)
+		var inner_chord:float=(n.ROAD_OUTER-n.TRACK_BARRIER_THICKNESS)*cos(PI/128.0)
+		_check(absf(marker.position.y-dimensions.y*.5-(n.TRACK_Y+n.TRACK_BARRIER_HEIGHT+.006))<.001,"marker sits above the guard cap without embedding")
+		for radial_side:float in [-1.0,1.0]:
+			for tangent_side:float in [-1.0,1.0]:
+				var corner:Vector3=marker.transform*Vector3(radial_side*dimensions.x*.5,0,tangent_side*dimensions.z*.5)
+				var planar:=Vector3(corner.x,0,corner.z)
+				_check(planar.dot(normal)>inner_chord+.01 and planar.dot(normal)<chord_radius-.18,"every marker corner stays on inner guard chord, clear of outer glazing foot")
+				_check(absf(planar.dot(marker.basis.z))<n.ROAD_OUTER*sin(PI/128.0),"marker stays within its supporting segment")
+		_check(not track.has_node(String(marker.name)+"Body"),"decorative amber marker adds no collision")
 	var wayfinding:=n.get_node("KeelWayfinding")
 	var lift_label:Label3D=null
 	for child in wayfinding.get_children():

@@ -1250,7 +1250,14 @@ func _racetrack() -> void:
 			# With no barrier at the throat there is no mount for its
 			# marker; leave the approach clear and all other rim lights in place.
 			if not at_entry_throat:
-				_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*(TRACK_BARRIER_HEIGHT-.01),Vector3(.39,.12,2.2),"light",false,rot)
+				# Seat the accent on the inner portion of the exact guard chord.
+				# Leave the outer lane clear for the retractable glazing's steel
+				# foot; never bury the light inside either surface.
+				var chord_radius:=ROAD_OUTER*cos(PI/128.0)
+				var light_width:=.09
+				var light_height:=.04
+				var light_radius:=chord_radius-.255
+				_box(n,"AmberRaceRim",norm*light_radius+h+Vector3.UP*(TRACK_BARRIER_HEIGHT+.006+light_height*.5),Vector3(light_width,light_height,2.2),"light",false,rot)
 	_build_track_dome(n)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
