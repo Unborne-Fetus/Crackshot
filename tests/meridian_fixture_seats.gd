@@ -53,6 +53,39 @@ func _run() -> void:
 				_check(ray.get("collider")==arrival.get_node("IntegratedBowOverhangBody"),
 					"whole wing bracket, including its outboard edge, lies under the actual roof")
 	var museum:=hub.get_node("StarboardPanoramicMuseum") as Node3D
+	# The former flat-roof displays have moved into the rebuilt panoramic
+	# gallery. Check their present load paths without depending on old poses.
+	var roof:=museum.get_node("ContinuousMuseumRoof") as MeshInstance3D
+	var roof_box:=_in(roof,museum)
+	var crossbeams:=museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false)
+	var stringers:=museum.find_children("MuseumLongitudinalRoofStringer*","MeshInstance3D",false,false)
+	_check(crossbeams.size()==6 and stringers.size()==2,"the rebuilt museum has six crossbeams and two longitudinal stringers")
+	for beam:MeshInstance3D in crossbeams:
+		var bounds:=_in(beam,museum)
+		_check(absf(bounds.end.y-roof_box.position.y)<.002 and bounds.size.x>=roof_box.size.x-.5,
+			"crossbeam meets the continuous roof underside across the gallery")
+		for stringer:MeshInstance3D in stringers:
+			_check(bounds.intersects(_in(stringer,museum)),"longitudinal stringer intersects every structural crossbeam")
+	for stringer:MeshInstance3D in stringers:
+		var bounds:=_in(stringer,museum)
+		_check(bounds.position.y<roof_box.position.y and bounds.end.y>roof_box.position.y,
+			"longitudinal stringer seats into the roof rather than floating")
+	var shelves:=museum.find_children("FittedExhibitShelf*","MeshInstance3D",false,false)
+	var supports:=museum.find_children("ExhibitShelfSupport*","MeshInstance3D",false,false)
+	_check(shelves.size()==7 and supports.size()==14,"seven fitted display shelves retain two supports each")
+	for shelf:MeshInstance3D in shelves:
+		var shelf_bounds:=_in(shelf,museum)
+		var matching:=0
+		for support:MeshInstance3D in supports:
+			var bounds:=_in(support,museum)
+			if bounds.position.z<shelf_bounds.position.z or bounds.end.z>shelf_bounds.end.z:
+				continue
+			if bounds.position.x<shelf_bounds.position.x or bounds.end.x>shelf_bounds.end.x:
+				continue
+			_check(absf(bounds.end.y-shelf_bounds.position.y)<.002 and absf(bounds.position.y-11.0)<.02,
+				"fitted shelf support reaches its deck and shelf without a gap")
+			matching+=1
+		_check(matching==2,"each shelf has two supports inside its footprint")
 	var exhibit:=museum.get_node("FieldUtilityExhibit") as Node3D
 	var leg_support:=exhibit.find_children("UtilityShelfLeg*","MeshInstance3D",false,false)
 	var shelf_box:=_in(exhibit.get_node("UtilityShelf"),exhibit)
