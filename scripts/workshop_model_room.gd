@@ -392,9 +392,11 @@ func _fill_light(at: Vector3,color: Color,energy: float,radius: float) -> void:
 func _build_basin_table(steel: Material, shell: Material, brass: Material) -> void:
 	_box(Vector3(0,.48,0),Vector3(2.06,.96,1.76),shell,"BasinMapPedestal",true)
 	_box(Vector3(0,.99,0),Vector3(3.24,.14,3.24),steel,"BasinMapTable",true)
+	# Butt-joint the cross rails between the full-length side rails.
+	# Preserve the original outer envelope while eliminating overlapping tops.
 	for side: float in [-1.,1.]:
-		_box(Vector3(side*1.56,1.08,0),Vector3(.045,.035,3.15),brass,"BasinMapTrim")
-		_box(Vector3(0,1.08,side*1.56),Vector3(3.15,.035,.045),brass,"BasinMapTrim")
+		_box(Vector3(side*1.56,1.08,0),Vector3(.045,.035,3.165),brass,"BasinMapTrim")
+		_box(Vector3(0,1.08,side*1.56),Vector3(3.075,.035,.045),brass,"BasinMapTrim")
 	var expanded: bool = is_instance_valid(terrain_source) and terrain_source.windows_expansion_enabled()
 	# Put the title on a low front fascia, not over the terrain itself.
 	# Seat the plaque flush against the underside and front face of the

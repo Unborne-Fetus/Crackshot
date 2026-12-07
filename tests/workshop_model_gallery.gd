@@ -129,8 +129,30 @@ func _run() -> void:
 	assert(sites.get_meta(&"completed_outposts")==[completed_site])
 	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")
 	var rim_top:float=-INF
+	var rim_bounds:Array[AABB]=[]
 	for trim:MeshInstance3D in room.find_children("BasinMapTrim*","MeshInstance3D",false,false):
-		rim_top=maxf(rim_top,(trim.transform*trim.get_aabb()).end.y)
+		var trim_bounds:AABB=trim.transform*trim.get_aabb()
+		rim_bounds.append(trim_bounds)
+		rim_top=maxf(rim_top,trim_bounds.end.y)
+	assert(rim_bounds.size()==4,"four fitted rim rails")
+	var rim_outline:AABB=rim_bounds[0]
+	for i in rim_bounds.size():
+		rim_outline=rim_outline.merge(rim_bounds[i])
+		for j in range(i+1,rim_bounds.size()):
+			var overlap:=rim_bounds[i].intersection(rim_bounds[j])
+			assert(overlap.size.x<.0001 or overlap.size.z<.0001,"rim corners share no overlapping top faces")
+	assert(absf(rim_outline.size.x-3.165)<.001 and absf(rim_outline.size.z-3.165)<.001,"original outer rim envelope retained")
+	for rail:AABB in rim_bounds:
+		if rail.size.x<.1:
+			continue
+		var joints:=0
+		for side_rail:AABB in rim_bounds:
+			if side_rail.size.x>=.1:
+				continue
+			var gap:=absf(rail.position.x-side_rail.end.x) if side_rail.get_center().x<0.0 else absf(rail.end.x-side_rail.position.x)
+			if gap<.0001 and side_rail.position.z<=rail.position.z+.0001 and side_rail.end.z>=rail.end.z-.0001:
+				joints+=1
+		assert(joints==2,"both cross-rail ends meet the side rails without gaps")
 	assert(is_finite(rim_top),"map has a physical brass rim")
 	for cardinal: String in ["N","S","W","E"]:
 		var compass:=room.get_node("BasinCompass"+cardinal) as Label3D
