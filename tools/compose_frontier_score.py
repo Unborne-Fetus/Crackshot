@@ -107,6 +107,22 @@ CUES = [
      [0,5,6,0,3,5,4,0],"ABDAECfp",[5,6,0,2,3,5,4,0],"CjBzDghp"),
     ("the_mesquite_dance",62,"mixolydian",118,3,24,40,25,
      [0,3,0,6,0,3,4,0],"FqFrGuHv",[3,6,0,4,1,3,4,0],"GFrqtsHv"),
+    ("a_match_in_the_canyon",57,"dorian",94,4,26,22,25,
+     [0,3,0,6,0,3,4,0],"kBzmACfp",[3,6,0,4,1,3,4,0],"wDExgohp"),
+    ("prairie_post_at_midnight",60,"minor",60,4,42,73,24,
+     [0,5,6,0,3,5,4,0],"Dkdwlhmp",[5,3,0,6,2,5,4,0],"BClDwohp"),
+    ("home_by_the_north_star",65,"major",84,4,60,40,24,
+     [0,3,5,4,0,1,4,0],"iagcyfhp",[5,3,0,4,1,3,4,0],"DngBlmfp"),
+    ("iron_horse_overdrive",64,"mixolydian",132,4,26,56,25,
+     [0,0,3,6,0,3,4,0],"AEzCjAgp",[3,6,0,3,1,6,4,0],"BAmECzfp"),
+    ("switchback_express",57,"dorian",124,4,40,25,25,
+     [0,3,0,6,3,0,4,0],"zACExjfp",[3,6,0,4,1,3,4,0],"CAmzgBhp"),
+    ("headlamp_serenade",62,"major",108,4,22,26,25,
+     [0,3,0,4,5,3,4,0],"BgiyAnfp",[5,3,1,4,0,3,4,0],"wlDgEChp"),
+    ("red_dust_reckoning",59,"minor",118,4,60,56,25,
+     [0,5,6,0,3,5,4,0],"CAEBjDfp",[5,6,0,2,3,5,4,0],"zBCADghp"),
+    ("a_spur_in_the_dark",55,"minor",66,4,24,42,24,
+     [0,5,3,6,0,5,4,0],"wkdBhlmp",[5,3,0,6,2,5,4,0],"DkCwohfp"),
 ]
 STYLES = {
     "seven_miles_of_sun": "open",
@@ -126,6 +142,14 @@ STYLES = {
     "one_empty_saddle": "sparse",
     "judgment_at_shale_pass": "open",
     "the_mesquite_dance": "waltz",
+    "a_match_in_the_canyon": "offbeat",
+    "prairie_post_at_midnight": "sparse",
+    "home_by_the_north_star": "open",
+    "iron_horse_overdrive": "gallop",
+    "switchback_express": "gallop",
+    "headlamp_serenade": "offbeat",
+    "red_dust_reckoning": "tremolo",
+    "a_spur_in_the_dark": "sparse",
 }
 
 def note_at(tonic, scale, degree):
@@ -164,18 +188,22 @@ def arrange(cue, output):
         bars += [(ch,fig,tag) for ch,fig in zip(chords,melody)]
     bars += [(3,None,"outro"),(4,None,"outro"),(0,None,"outro"),(0,None,"end")]
     assert len(ac)==len(am)==len(bc)==len(bm)==8 and len(bars)==40
-    events = [[] for _ in range(5)]
+    events = [[] for _ in range(6)]
     programs = [guitar,32,lead,answer,48]
     for ch,program in enumerate(programs):
         events[ch] += [(0,0,Message("program_change",channel=ch,program=program)),
                        (0,0,Message("control_change",channel=ch,control=10,value=[46,64,70,85,56][ch])),
                        (0,0,Message("control_change",channel=ch,control=91,value=[25,12,42,36,30][ch]))]
+    # A separate GM percussion channel is reserved for energetic travel
+    # cues. The softer ambient cues retain their acoustic space.
+    percussion = name in ("iron_horse_overdrive","switchback_express","headlamp_serenade","red_dust_reckoning")
     def add(ch, start, length, pitch, velocity):
         assert 0 <= pitch <= 127 and length>0 and 0<=start
         begin=round(start*PPQ)
         finish=round((start+length)*PPQ)
-        events[ch].append((begin,2,Message("note_on",channel=ch,note=pitch,velocity=velocity)))
-        events[ch].append((finish,1,Message("note_off",channel=ch,note=pitch,velocity=0)))
+        channel = 9 if ch==5 else ch
+        events[ch].append((begin,2,Message("note_on",channel=channel,note=pitch,velocity=velocity)))
+        events[ch].append((finish,1,Message("note_off",channel=channel,note=pitch,velocity=0)))
     style = STYLES.get(name,"arpeggio")
     last_melody = tonic+12
     for bar,(degree,fig,section) in enumerate(bars):
@@ -242,6 +270,16 @@ def arrange(cue, output):
                     velocity = (72 if section!="A3" else 66) + (5 if pos==0 else 0) - (4 if bar%4==3 else 0)
                     add(2,at+pos,duration*.5*articulation,p,velocity)
                 pos+=duration*.5
+        if percussion and section not in ("intro","end"):
+            # Restrained kick, brushed snare and closed hat mark meter
+            # without overpowering the lead or creating tonal clashes.
+            for beat in range(meter):
+                if beat%2==0:
+                    add(5,at+beat,.10,36,54)
+                else:
+                    add(5,at+beat,.10,38,47)
+                if section in ("A2","B","A3"):
+                    add(5,at+beat+.5,.08,42,34)
         # Responses enter in deliberate gaps and at phrase ends, with
         # consonant chord tones only; do not double the entire melody.
         if (section in ("intro","outro") or section=="A2" and bar%4==3):
