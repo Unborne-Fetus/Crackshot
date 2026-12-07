@@ -395,7 +395,7 @@ func handle_atlas_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		_use_virtual_cursor = true
 		if event.relative.is_finite() and absf(event.relative.x)<360 and absf(event.relative.y)<240:
-			_cursor = (_cursor+event.relative).clamp(Vector2.ZERO,size)
+			_cursor = (_cursor+event.relative/scale.max(Vector2.ONE*.001)).clamp(Vector2.ZERO,size)
 		_keyboard_selection = -1
 		queue_redraw()
 		return true

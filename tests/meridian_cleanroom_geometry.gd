@@ -661,6 +661,28 @@ func _run() -> void:
 			var outward_hit:=cast(seam+Vector3.BACK*.32,seam-Vector3.BACK*.32)
 			var section:String="PortBridgeNeckWall" if x<0.0 else ("MuseumBridgeNeckGlass" if x>0.0 else "ContinuousTurquoiseGlazing")
 			_check(not inward_hit.is_empty() and not outward_hit.is_empty() and String(inward_hit.collider.name).begins_with(section) and String(outward_hit.collider.name).begins_with(section),"bridge lower seam is solid in both directions: "+str(seam))
+	# The perpendicular museum entrance panes and neck panes meet at
+	# the actual outer face of the gallery, with no crossed glass.
+	var entry_museum:=n.get_node("StarboardPanoramicMuseum")
+	var joined_museum_neck_corners:=0
+	for neck_pane:MeshInstance3D in bridge_necks:
+		var neck_bounds:AABB=neck_pane.transform*neck_pane.mesh.get_aabb()
+		for gallery_pane:MeshInstance3D in entry_museum.find_children("MuseumGalleryGlass*","MeshInstance3D",false,false):
+			if absf(gallery_pane.position.x-72.0)>.001 or signf(gallery_pane.position.z)!=signf(neck_pane.position.z):
+				continue
+			var gallery_bounds:AABB=gallery_pane.transform*gallery_pane.mesh.get_aabb()
+			_check(absf(neck_bounds.end.x-gallery_bounds.position.x)<.001,"bridge neck glass butts against the museum pane without crossing it")
+			_check(minf(neck_bounds.end.z,gallery_bounds.end.z)>maxf(neck_bounds.position.z,gallery_bounds.position.z),"perpendicular pane edges share a sealed contact strip")
+			joined_museum_neck_corners+=1
+			for height:float in [12.0,13.5,15.0]:
+				var sample:=Vector3(neck_bounds.end.x-.12,height,neck_pane.position.z)
+				var contact_a:=cast(sample-Vector3.BACK*.30,sample+Vector3.BACK*.30)
+				var contact_b:=cast(sample+Vector3.BACK*.30,sample-Vector3.BACK*.30)
+				_check(not contact_a.is_empty() and not contact_b.is_empty(),"neck remains solid from both sides near museum return")
+	_check(joined_museum_neck_corners==2,"both museum neck corners have matching gallery panes")
+	for shoe:MeshInstance3D in bridge.find_children("MuseumNeckLowerGlazingTrim*","MeshInstance3D",false,false):
+		var shoe_bounds:AABB=shoe.transform*shoe.mesh.get_aabb()
+		_check(absf(shoe_bounds.end.x-71.78)<.001,"neck shoe ends at the thicker museum base rail outer plane")
 	# The new roof frame is physically fitted to the glazing supports and
 	# does not introduce invisible geometry or obstruct the walking lane.
 	var ties:=bridge.find_children("BridgeRoofTie*","MeshInstance3D",false,false)

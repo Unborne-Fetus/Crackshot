@@ -1285,11 +1285,16 @@ func _bridge() -> void:
 		# Match deck and roof datums and join the two transparent spans
 		# at their common endpoint instead of stacking coplanar glass.
 		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.495,z),Vector3(131.8,5.05,.17),"glass",true)
-		_box(n,"MuseumBridgeNeckGlass",Vector3(69.10,DECK_Y+2.495,z),Vector3(6.40,5.05,.17),"glass",true)
+		# The museum's perpendicular 22 cm pane begins at x=71.89.
+		# Butt the neck into its outer plane; the doorway jamb still
+		# overlaps the narrow opaque edge, but glass no longer crosses glass.
+		_box(n,"MuseumBridgeNeckGlass",Vector3(68.895,DECK_Y+2.495,z),Vector3(5.99,5.05,.17),"glass",true)
 		# Cover the lowest part of the existing glass with continuous metal
 		# shoe rails. These are decorative skins on the existing collider.
 		_box(n,"BridgeLowerGlazingTrim",Vector3(0,DECK_Y+.27,z),Vector3(131.8,.50,.26),"frame")
-		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(69.10,DECK_Y+.27,z),Vector3(6.40,.50,.26),"frame")
+		# The adjoining museum base rail is 44 cm thick; terminate
+		# the shoe at its outer face rather than overlaying it.
+		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(68.84,DECK_Y+.27,z),Vector3(5.88,.50,.26),"frame")
 		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.46,DECK_Y+.27,z),Vector3(1.12,.50,.26),"frame")
 		# A narrow lower fascia caps the exposed edge without changing
 		# the bridge floor, pedestrian width or the original deck solid.

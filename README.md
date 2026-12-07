@@ -4,6 +4,27 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 684 (v0.684.0)
+
+- Restore atlas layout compilation by explicitly typing the cursor ratio obtained through the Control reference.
+
+## Field Test 683 (v0.683.0)
+
+- Give full-sized relay beacon heads and service mast lamp housings matching solid boxes without changing visible geometry, marker caps or ground-level road clearance. Check twelve streamed heads at seven fixtures and retain the full road-envelope regression.
+
+## Field Test 682 (v0.682.0)
+
+- Keep the atlas drawable in short or narrow windows with a centered logical canvas. Restore full desktop anchoring, preserve local pointer coordinates, and test compact map coordinate round trips.
+
+## Field Test 681 (v0.681.0)
+
+- Isolate the field utility regression from saved binocular preferences so Web release checks still verify both tools against a clean settings profile.
+- Keep the museum bridge and rear gallery seam checks independent; both run without a duplicate fixture variable.
+
+## Field Test 680 (v0.680.0)
+
+- Butt both skybridge museum-neck panes against the perpendicular gallery glass at x=71.89 and the two decorative shoe rails against the thicker base-rail face at x=71.78. Remove crossing glazing while preserving the original roof, doorway, jambs and solid pane thickness. Verify both contact strips and twelve directional collision probes.
+
 ## Field Test 679 (v0.679.0)
 
 - Complete attachment regression coverage for the original three wildlife models: witness the twelve existing skinned leg roots of Emberback and Glasshorn, and all four Lumawing thorax pivots. Preserve the authored geometry and use the same real mesh intersection checks as the newer roster.

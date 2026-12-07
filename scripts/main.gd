@@ -1528,6 +1528,29 @@ func _set_radio_status_text(status: String) -> bool:
 func _layout_radio_status() -> void:
 	_layout_radio_status_for(get_viewport().get_visible_rect().size)
 
+func _layout_atlas_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(atlas):
+		return
+	# Keep the atlas drawing and hit testing on the same logical canvas.
+	# Very short windows previously suppressed the entire atlas draw.
+	var prior_size: Vector2 = atlas.size
+	var cursor_ratio: Vector2 = atlas._cursor/prior_size.max(Vector2.ONE)
+	atlas.scale = Vector2.ONE
+	if visible_size.x<320.0 or visible_size.y<320.0:
+		var logical := Vector2(640,480)
+		var factor := clampf(minf(visible_size.x/logical.x,visible_size.y/logical.y),.001,1.0)
+		_dock(atlas,Vector2(.5,.5),-logical*.5,logical)
+		atlas.pivot_offset = logical*.5
+		atlas.scale = Vector2.ONE*factor
+	else:
+		atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		atlas.pivot_offset = Vector2.ZERO
+	atlas._cursor = (cursor_ratio*atlas.size).clamp(Vector2.ZERO,atlas.size)
+	atlas.queue_redraw()
+
+func _layout_atlas() -> void:
+	_layout_atlas_for(get_viewport().get_visible_rect().size)
+
 func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
 	if not is_instance_valid(minimap):
 		return
@@ -5240,6 +5263,8 @@ func _build_ui() -> void:
 	atlas.actor = player
 	hud.add_child(atlas)
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_viewport().size_changed.connect(_layout_atlas)
+	_layout_atlas()
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	atlas.visibility_changed.connect(_sync_modal_directional_input)

@@ -128,6 +128,7 @@ func _run() -> void:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
 	_check_fixture_road_envelopes(world)
+	await _check_elevated_light_housings(world)
 	await _check_bollard_road_edge(world)
 	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		await _check_recovered_lane(world,fixture)
@@ -136,6 +137,38 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans, 15 carriageways, six junctions and 34 shoulders clear")
 	quit(int(failures>0))
+
+func _check_elevated_light_housings(world: World) -> void:
+	# Sample actual streamed shapes, not only the source flags. Both
+	# elevations retain the authored box footprint and physical contact.
+	var checked_heads:=0
+	for fixture: Array in [GATES[0],GATES[1],GATES[2],GATES[3],GATES[4],SERVICE_ISLAND,AUBERGINE_STATION]:
+		var id:int=fixture[0]
+		var at:Vector2=world._route_feature_positions[id]
+		var data:=_fixture(world,id)
+		var expected_size:=Vector3(.6,1.15,.6) if data[2]==0 else Vector3(3.1,.68,1.0)
+		world.update_view(world._world(at,world._rendered_height(at)),false)
+		await physics_frame
+		await physics_frame
+		var tile:Node3D=world.chunks[world._cell(at)]
+		var body:=tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+		check(is_instance_valid(body),"elevated light fixture has streamed collision")
+		if not is_instance_valid(body):
+			continue
+		var heads:=0
+		for collider:Node in body.get_children():
+			if not collider is CollisionShape3D or not collider.shape is BoxShape3D:
+				continue
+			if not collider.shape.size.is_equal_approx(expected_size):
+				continue
+			heads+=1
+			var top:Vector3=collider.global_position+Vector3.UP*expected_size.y*.5
+			var hit:=world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top+Vector3.UP*.20,top-Vector3.UP*.12,1))
+			check(not hit.is_empty() and hit.collider==body and absf(hit.position.y-top.y)<.01,"elevated lamp head has a matching physical top")
+		check(heads==(2 if data[2]==0 else 1),"all large heads at fixture %d have collision"%id)
+		checked_heads+=heads
+	check(checked_heads==12,"twelve elevated light housings retain physical tops across seven streamed fixtures")
+	print("FRONTIER ELEVATED LIGHTS: ",checked_heads," matched heads")
 
 func _check_wind_relay_art(world: World) -> void:
 	var id := Land.WEST_WIND_RELAY_ID
@@ -328,7 +361,7 @@ func _check_recovered_junction(world: World,fixture: Array) -> void:
 				solid_housings+=int(bounds.is_equal_approx(Vector3(.18,.68,.20)))
 				caption_poles+=int(bounds.is_equal_approx(Vector3(.14,1.85,.18)))
 	var actual_solids := body.get_child_count() if is_instance_valid(body) else 0
-	var expected_worksite_solids: int = [7,12,13,7][kind]
+	var expected_worksite_solids: int = [9,12,13,8][kind]
 	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
 		and actual_solids==expected_worksite_solids+4 and solid_housings==4 and caption_poles==0,
 		"junction fixture %d preserves %d worksite solids and four housings without caption poles (got %d total, %d housings, %d poles)"
