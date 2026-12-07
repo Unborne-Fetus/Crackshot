@@ -420,7 +420,10 @@ func _run() -> void:
 	_check(joined_corners==2,"both rear corner joins were checked")
 	var end_at:=Vector3(91,11.10,-82)
 	var end_body:=museum.get_node("MuseumEndGlassBody")
-	_check(cast(end_at-Vector3.BACK*.7,end_at+Vector3.BACK*.7).get("collider")==end_body and cast(end_at+Vector3.BACK*.7,end_at-Vector3.BACK*.7).get("collider")==end_body,"rear glass reaches deck behind decorative sill")
+	var sill_body:=museum.get_node("MuseumEndSillBody") as StaticBody3D
+	var sill_exclusion:Array[RID]=[sill_body.get_rid()]
+	_check(cast(end_at-Vector3.BACK*.7,end_at+Vector3.BACK*.7).get("collider")==sill_body and cast(end_at+Vector3.BACK*.7,end_at-Vector3.BACK*.7).get("collider")==sill_body,"rear sill has its full exposed collision width")
+	_check(cast(end_at-Vector3.BACK*.7,end_at+Vector3.BACK*.7,sill_exclusion).get("collider")==end_body and cast(end_at+Vector3.BACK*.7,end_at-Vector3.BACK*.7,sill_exclusion).get("collider")==end_body,"rear glass still reaches deck behind sill")
 	_check(cast(Vector3(71,12.5,0),Vector3(73,12.5,0)).is_empty(),"higher transom preserves bridge entrance clearance")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
@@ -451,10 +454,7 @@ func _run() -> void:
 			_check(cross_bounds.intersection(side_bounds).size.x<.001,"corner has no coplanar overlapping rail footprint")
 			_check(absf(side_bounds.size.x-float(pair[2]))<.001,"existing longitudinal rail width is retained")
 		_check(corner_count==2,"both rear corners are covered by fitted rail joints")
-		if pair[0]=="MuseumEndHeader":
-			_check_matching_frame_solids(museum,"MuseumEndHeader",1)
-		else:
-			_check(museum.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"rear sill retains existing pane collision")
+		_check_matching_frame_solids(museum,String(pair[0]),1)
 	var gallery_frames:=museum.find_children("MuseumGlazingMullion*","MeshInstance3D",false,false)+museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false)
 	_check(gallery_frames.size()==28,"all twenty-eight gallery window profiles retained")
 	_check_matching_frame_solids(museum,"MuseumGlazingMullion",23)

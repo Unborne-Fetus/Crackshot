@@ -384,7 +384,7 @@ func _run() -> void:
 
 	# Structural finish pieces must remain solid without depending on
 	# generated sibling name suffixes. Match their actual local geometry.
-	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[arrival,"BowShoulder",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1]]:
+	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1]]:
 		var owner_node: Node = fixture[0]
 		var prefix: String = fixture[1]
 		var meshes := owner_node.find_children(prefix+"*","MeshInstance3D",false,false)
@@ -402,7 +402,7 @@ func _run() -> void:
 					matches+=1
 			check(matches==1,"visible structural fixture has one aligned solid: "+prefix)
 	var end_sills := hall.find_children("MuseumEndSill*","MeshInstance3D",false,false)
-	check(end_sills.size()==1 and hall.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"rear sill remains decorative without duplicate collision")
+	check(end_sills.size()==1,"rear sill remains a single fitted structural piece")
 	for node in end_sills:
 		var sill:=node as MeshInstance3D
 		var size:Vector3=sill.mesh.size
