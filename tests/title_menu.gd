@@ -32,6 +32,9 @@ func _run() -> void:
 		names.append(bodies[i].name)
 		check(bodies[i].mesh is SphereMesh and bodies[i].material_override.get_shader_parameter(&"body_kind")==i,"each body has real separate planet geometry and materials")
 	check(names==expected and bodies[1].has_node("SkyGiantRings") and solar.stage.has_node("SystemStar"),"the playable world, all three skybox bodies and a central star are present")
+	var planet_shader: Shader = bodies[3].material_override.shader
+	check(planet_shader.code.contains("fwidth(projection)") and planet_shader.code.contains("resolved_field(projection*31.0")
+		and planet_shader.code.contains("clouds=mix(clouds"),"tiny title planets filter unresolved fine detail and preserve cloud coverage")
 	check(solar.survey!=null and solar.survey.get_size()==Vector2(48,48)
 		and bodies[0].material_override.get_shader_parameter(&"basin_survey")==solar.survey,"the playable planet samples actual world surface data")
 	if DisplayServer.get_name()!="headless":
