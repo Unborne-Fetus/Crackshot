@@ -244,6 +244,12 @@ func _run() -> void:
 	var hangers:=signs.find_children("ArrivalPlaqueHanger*","MeshInstance3D",false,false)
 	check(hangers.size()==2,"arrival board uses two fitted hangers")
 	check(reverse.text=="ARRIVAL / EXIT" and absf(reverse.position.z+.115)<.001 and reverse.basis.z.dot(Vector3.BACK)<-.999,"interior caption faces into the lounge")
+	# The rear caption is nested on the board rather than in the direct
+	# wayfinding label list above. Give it the same measured fit contract.
+	var reverse_extent:=SignFit.dimensions(reverse)
+	var board_size:Vector3=(board.mesh as BoxMesh).size
+	check(reverse_extent.x<=board_size.x-.549 and reverse_extent.y<=board_size.y-.359 and not reverse.double_sided and not reverse.no_depth_test,"interior caption fits the physical plaque including outline and retains normal depth testing")
+	check(absf(reverse.position.x)+reverse_extent.x*.5<board_size.x*.5 and absf(reverse.position.y)+reverse_extent.y*.5<board_size.y*.5,"interior lettering remains inside its board face")
 	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
 	var board_bounds:AABB=board.transform*board.mesh.get_aabb()
 	check(board_bounds.position.y>14.5,"entrance panel retains pedestrian clearance")
