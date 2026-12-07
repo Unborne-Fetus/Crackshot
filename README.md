@@ -4,6 +4,31 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 572 (v0.572.0)
+
+- Keep equipment selection UI closed during traversal, restore the Super charge meter on completed rest, and show individual unlock notices without obscuring navigation or reporting prompts. Add regression coverage for these changes.
+
+## Field Test 571 (v0.571.0)
+
+- Reduce celebration billboard fragment work by calculating the shared animation timing at vertices while retaining the four original patterns, colors and fades.
+
+## Field Test 570 (v0.570.0)
+
+- Carry forward the training-gallery glazing, framing and seam improvements, correcting the geometry regression's local variable naming collision.
+
+## Field Test 569 (v0.569.0)
+
+- Fit matching frames to the three port training room windows and their connecting gallery. Weld the adjoining roof and glazing spans without coplanar overlap, and keep the shared material recipe consistent in preview and gameplay. Verify the actual collision seams and retained walking route.
+
+## Field Test 568 (v0.568.0)
+
+- Fit a continuous load-bearing roof frame along the Meridian skybridge: two longitudinal ties and thirteen ribs follow the existing window supports and maintain the full pedestrian passage. Check the fitted seams and physical collision.
+- Carry forward the concurrent distant motorcycle and glazing material filtering adjustments and decorative globe shader optimization.
+
+## Field Test 567 (v0.567.0)
+
+- Distribute eight distinct mountain summits and six bounded lakes across the Windows outer frontier. Keep the original Basin layout and use the shared terrain survey for the in-game miniature and title globe.
+
 ## Field Test 566 (v0.566.0)
 
 - Recompose all 33 original Western score cues with written melodies, diatonic harmony, varied acoustic accompaniment and a reproducible sampled-instrument renderer. Verify the complete score during Windows and web packaging, restore the omitted ambient cue without changing saved jukebox IDs, and retain outgoing audio across interrupted crossfades. The separate manual jukebox addition and existing audio routing remain intact.

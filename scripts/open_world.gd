@@ -227,6 +227,20 @@ const BASINS := [
 	Vector4(-1900, 3860, 530, 740), Vector4(1960, 7300, 410, 530),
 	Vector4(-1610, 9180, 370, 525), Vector4(2220, 3800, 402, 425),
 ]
+# Windows-only outer shelf features. Place the larger landforms in the
+# broad spaces beyond the original Basin and the settlement/relay pads.
+# Each peak is [x, northing, radius, rise]; each lake is [x, northing, rx, ry].
+const FRONTIER_PEAKS := [
+	Vector4(-9500,1740,560,248), Vector4(-9400,7550,530,212),
+	Vector4(-7530,13820,650,285), Vector4(-6220,-4230,590,245),
+	Vector4(9400,1250,630,260), Vector4(9510,7480,590,232),
+	Vector4(6500,14020,660,288), Vector4(3200,-4520,460,198),
+]
+const FRONTIER_BASINS := [
+	Vector4(-9500,4200,360,570), Vector4(-9400,12400,440,530),
+	Vector4(-8350,-4470,570,365), Vector4(9300,-950,570,510),
+	Vector4(9400,9650,490,600), Vector4(1390,14500,640,440),
+]
 # Keep the original survey datum for existing road/site elevations.
 # Native terrain and the Web horizon relocate the physical peak below.
 const MERIDIAN_SURVEY_PEAK := Vector4(320,5300,650,385)
@@ -779,6 +793,14 @@ func _index_landscape(yield_frames: bool=false) -> void:
 		var at := Vector2(basin.x, basin.y)
 		var ext := Vector2(basin.z, basin.w) * 1.14
 		_index_item(_basin_bins, at-ext, at+ext, basin)
+	if windows_expansion_enabled():
+		for peak: Vector4 in FRONTIER_PEAKS:
+			var at := Vector2(peak.x,peak.y)
+			_index_item(_peak_bins,at-Vector2.ONE*peak.z,at+Vector2.ONE*peak.z,peak)
+		for basin: Vector4 in FRONTIER_BASINS:
+			var at := Vector2(basin.x,basin.y)
+			var ext := Vector2(basin.z,basin.w)*1.14
+			_index_item(_basin_bins,at-ext,at+ext,basin)
 	for i in POIS.size():
 		var at: Vector2 = site_map(i)
 		if i in WINDOWS_FORT_LAYOUT and windows_expansion_enabled():
@@ -2023,7 +2045,14 @@ func _base_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> flo
 		var ridges := _noise.get_noise_2d(p.x*.38-730.0,p.y*.38+420.0)
 		var detail := _noise.get_noise_2d(p.x*1.4,p.y*1.4)
 		var upland := WATER_LEVEL+21.0+broad*46.0+pow(absf(ridges),1.4)*88.0+detail*4.0
-		return lerpf(_base_height(edge,_core_cell(edge),relocate_meridian_peak),upland,transition)
+		# Compact quadratic profiles taper to zero before their indexed edge.
+		# The normal elevation sampler feeds road grading, collision, horizon
+		# streaming and the miniature survey; there is no separate fake relief.
+		var summits := 0.0
+		for peak: Vector4 in _peak_bins.get(key,_empty):
+			var fraction := maxf(0.0,1.0-p.distance_to(Vector2(peak.x,peak.y))/peak.z)
+			summits += fraction*fraction*peak.w
+		return lerpf(_base_height(edge,_core_cell(edge),relocate_meridian_peak),upland+summits,transition)
 	var peaks := 0.0
 	for peak: Vector4 in _peak_bins.get(key,_empty):
 		var fraction := maxf(0.0,1.0-p.distance_to(Vector2(peak.x,peak.y))/peak.z)

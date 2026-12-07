@@ -216,11 +216,41 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 			"core survey keeps its own fitted front-plaque title")
 		_expect(friendly.is_empty() and not site_holder.has_node("FriendlyStops") and not room.has_node("BasinMapLegend7"),"Web keeps original Basin and legend, with no Windows-only icons")
 
+func _check_frontier_landforms(world: World, expanded: bool) -> void:
+	# Exercise the indexed terrain, not an independent copy of the new
+	# landform formula. Web keeps the original forty-square-mile layout.
+	var bounds := world.map_bounds()
+	for peak: Vector4 in World.FRONTIER_PEAKS:
+		var center := Vector2(peak.x,peak.y)
+		_expect(bounds.has_point(center)==expanded,"outer peak belongs only to Windows survey")
+		if not expanded:
+			continue
+		var key := world._cell(center)
+		_expect(peak in world._peak_bins.get(key,[]),"outer summit indexed at its true coordinate")
+		var h := world.height_at(center)
+		_expect(h>145.0,"outer summit contributes a substantial natural silhouette")
+		var slope_sum := 0.0
+		for dir: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			slope_sum += world.height_at(center+dir*peak.z)
+		_expect(h>slope_sum*.25+90.0,"summit rises above its four surrounding foothills")
+	for lake: Vector4 in World.FRONTIER_BASINS:
+		var center := Vector2(lake.x,lake.y)
+		_expect(bounds.has_point(center)==expanded,"outer lake belongs only to Windows survey")
+		if not expanded:
+			continue
+		var key := world._cell(center)
+		_expect(lake in world._basin_bins.get(key,[]),"outer lake indexed at its true coordinate")
+		_expect(world._water_depth(center,key)>20.0 and world.height_at(center)<World.WATER_LEVEL-4.0,
+			"outer lake has a visible waterline and substantial central depth")
+		_expect(world._water_depth(center+Vector2(lake.z*1.3,0),world._cell(center+Vector2(lake.z*1.3,0)))<=0.0,
+			"outer lake has a bounded eastern shore")
+
 func _run() -> void:
 	for mode: int in [1,0]:
 		var world := World.new()
 		world.expansion_mode = mode
 		root.add_child(world)
+		_check_frontier_landforms(world,mode==1)
 		var relays := Towers.new()
 		relays.setup(world)
 		var live := relays.records()
