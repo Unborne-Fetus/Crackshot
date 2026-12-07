@@ -4150,8 +4150,9 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		land.build_hub(Vector3(0,0,118.0))
 		_flush_landscape(approach,land,"MeridianPromenade")
 	elif poi[2] == "anomaly":
+		# Landmark silhouettes and the atlas identify these natural sites.
+		# Do not float a billboard over the stone sculpture.
 		_anomaly(place,index)
-		_sign(place,Vector3(0,3.1,-10.7),poi[0],Color("#ffdbb7"))
 	elif index in FORT_IDS:
 		var plaza := FrontierLand.new()
 		var at := Vector3(0,0,0)
@@ -4776,17 +4777,8 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		land.build_feature(at,data[1],data[2],data[3],
 			func(p: Vector3) -> float: return _rendered_height(origin+Vector2(p.x,-p.z)),
 			_roadside_marker_shoulder(data[3]))
-		var feature_name := String(FrontierLand.TYPE_NAMES[int(data[2])])
-		var direction: Vector2 = data[1]
-		var kiosk := Vector2(at.x,-at.z)+direction.orthogonal()*6.7
-		# Legacy worksite directions predate the graded road. Move only the
-		# sign pole, not the worksite; its intended shoulder can now be the
-		# paved center of a different branch (e.g. Cinder-to-Red Perch).
-		if not _road_sign_clear(origin+kiosk):
-			kiosk += _road_sign_shoulder(-1,origin+kiosk,Vector2.ZERO,direction)
-		var y := _rendered_height(origin+kiosk)
-		land.part(Vector3(kiosk.x,y+0.92,-kiosk.y),Vector3(0.14,1.85,0.18),0.0,FrontierLand.SLATE,true)
-		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
+		# The distinct worksite profiles already provide roadside identity.
+		# No floating caption or orphaned sign-only collision pole.
 	_flush_landscape(holder,land,"CorridorInfrastructure")
 
 # The route reads through repeated split-rock forms rather than additional

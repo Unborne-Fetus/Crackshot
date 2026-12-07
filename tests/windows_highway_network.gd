@@ -108,13 +108,18 @@ func _run() -> void:
 		if World.POIS[anomaly_index][2]!="anomaly":
 			continue
 		anomaly_count+=1
-		var anomaly_fixture:=Node3D.new()
+		var anomaly_holder:=Node3D.new()
 		var anomaly_map:Vector2=core.site_map(anomaly_index)
-		anomaly_fixture.position=core._world(anomaly_map,core.height_at(anomaly_map))
-		core.add_child(anomaly_fixture)
-		core._building=anomaly_fixture
-		core._anomaly(anomaly_fixture,anomaly_index)
-		core._flush_structure(anomaly_fixture)
+		anomaly_holder.position=core._world(anomaly_map,0.0)
+		core.add_child(anomaly_holder)
+		core._landmark(anomaly_holder,anomaly_map,anomaly_index)
+		var anomaly_fixture:=anomaly_holder.get_child(0) as Node3D
+		var floating_titles:=0
+		for decoration:Node in anomaly_fixture.get_children():
+			if decoration is Label3D:
+				floating_titles+=1
+		_expect(floating_titles==0,"natural landmark has no floating title")
+		_expect(anomaly_fixture.has_node("AnomalyPhotophores"),"natural landmark keeps its luminous identity")
 		var anomaly_visual:=anomaly_fixture.get_node("AnomalyPillars") as MultiMeshInstance3D
 		var anomaly_body:=anomaly_fixture.get_node("AnomalyPillarCollision") as StaticBody3D
 		var anomaly_shape:ConcavePolygonShape3D=(anomaly_body.get_child(0) as CollisionShape3D).shape
@@ -167,8 +172,38 @@ func _run() -> void:
 					printerr("PILLAR VERTEX MISSING: ",anomaly_index,"/",anomaly_pillar," expected=",expected_vertex," pose=",expected_pose)
 					break
 			_expect(found_all,"anomaly %d pillar %d matches its authored transformed surface"%[anomaly_index,anomaly_pillar])
-		anomaly_fixture.free()
+		anomaly_holder.free()
 	_expect(anomaly_count==16,"audit all sixteen anomaly sites")
+	# Sample actual indexed corridor cells, checking every eligible worksite
+	# family. The absent caption must also leave no sign-only obstacle.
+	var inspected_kinds:Dictionary={}
+	for key:Vector2i in core._route_feature_bins:
+		var features:Array=core._route_feature_bins[key]
+		var adds_kind:=false
+		for feature:Array in features:
+			if not inspected_kinds.has(int(feature[2])) and not core._in_tunnel(feature[0],38.0):
+				adds_kind=true
+		if not adds_kind:
+			continue
+		var worksite_holder:=Node3D.new()
+		var worksite_origin:Vector2=core._origin(key)
+		worksite_holder.position=core._world(worksite_origin,0.0)
+		core.add_child(worksite_holder)
+		core._build_corridor(worksite_holder,key,worksite_origin)
+		_expect(worksite_holder.find_children("*","Label3D",true,false).is_empty(),"roadside worksites have no floating text")
+		var worksite_body:=worksite_holder.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+		_expect(worksite_body!=null,"worksite retains real structural collision")
+		if worksite_body!=null:
+			for worksite_shape:CollisionShape3D in worksite_body.get_children():
+				var shape_box:=worksite_shape.shape as BoxShape3D
+				_expect(shape_box==null or not shape_box.size.is_equal_approx(Vector3(.14,1.85,.18)),"removed sign poles leave no invisible obstruction")
+		for feature:Array in features:
+			if not core._in_tunnel(feature[0],38.0):
+				inspected_kinds[int(feature[2])]=true
+		worksite_holder.free()
+		if inspected_kinds.size()==4:
+			break
+	_expect(inspected_kinds.size()==4,"all four roadside worksite families inspected")
 	# The carrier support datum is unchanged. Sample eight radial
 	# directions in both world layouts; the extended shoulder has a
 	# continuous blend with much less artificial grade than the old ring.

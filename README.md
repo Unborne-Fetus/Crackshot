@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 633 (v0.633.0)
+
+- Remove floating natural landmark titles and roadside worksite captions, including their sign-only poles and collision. Preserve actual direction plaques and functional relay signage. Verify all sixteen natural landmarks and four worksite families through their real builders.
+
 ## Field Test 632 (v0.632.0)
 
 - Clear a paved edge where the newly solid roadside bollards overlapped it. Keep all four housings physical and leave the road and the surrounding fixtures in place.
