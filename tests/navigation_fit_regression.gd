@@ -5,7 +5,8 @@ static func check_layout(game: Node,check: Callable) -> void:
 	var prior_title: String = game.navigation_title.text
 	var prior_hint: String = game.navigation_hint.text
 	var long_hint := "AIM AT A HUB SURFACE AND HOLD V TO POLISH  /  H: OPTICS  /  E: RADIO  /  ESC: PAUSE  /  N MARK · HOLD N TO DESCRIBE  /  WALK BACK TO ATRIUM"
-	game._set_navigation_text("SURFACE WORKSHOP / MODELS",long_hint)
+	var long_title := "FRONTIER NAVIGATION / SURFACE WORKSHOP / ARCHITECTURAL REFERENCE AND MATERIAL GALLERY"
+	game._set_navigation_text(long_title,long_hint)
 	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(1152,2045)]:
 		game._layout_navigation_for(viewport_size)
 		var label: Label = game.navigation_hint
@@ -18,6 +19,15 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(height>=font.get_multiline_string_size(long_hint,HORIZONTAL_ALIGNMENT_CENTER,width,font_size).y,
 			"wrapped guidance receives enough vertical space for all lines")
 		check.call(label.text==long_hint,"layout retains the complete prompt instead of dropping instructions")
+		var title: Label = game.navigation_title
+		var title_width: float = title.offset_right-title.offset_left
+		var title_height: float = title.offset_bottom-title.offset_top
+		check.call(title.text==long_title and title.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART,
+			"long destination preserves the entire name")
+		check.call(title_height>=title.get_theme_font("font").get_multiline_string_size(
+			long_title,HORIZONTAL_ALIGNMENT_CENTER,title_width,title.get_theme_font_size("font_size")).y,
+			"destination has enough height for every line")
+		check.call(label.offset_top>=title.offset_bottom,"wrapped title does not overlap directions")
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
 

@@ -2632,8 +2632,10 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	var width := minf(wanted,maxf(1.0,visible_size.x-margin))
 	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
 		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
-	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,20*scale))
-	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,89*scale),Vector2(width,hint_height))
+	var title_height := maxf(20.0*scale,title_font.get_multiline_string_size(
+		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0)
+	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,title_height))
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,70*scale+title_height),Vector2(width,hint_height))
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
@@ -5047,7 +5049,7 @@ func _build_ui() -> void:
 	navigation_title.name = "NavigationPinDestination"
 	navigation_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	navigation_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	navigation_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	navigation_title.add_theme_constant_override("outline_size",5)
 	navigation_title.add_theme_color_override("font_outline_color",Color("#101d26"))
 	navigation_title.hide()
