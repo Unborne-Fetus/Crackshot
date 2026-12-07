@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 688 (v0.688.0)
+
+- Keep the rounded road profile within its original 22 cm shoulder width, including fortress approaches. The low outer step and inset crown remain; the original road, collision and protected junctions are unchanged.
+
 ## Field Test 687 (v0.687.0)
 
 - Plant three meadow clusters on the western Meridian approach using existing terrain, slope and pavement clearances. Preserve the eastern beds and physical footpaths.

@@ -126,7 +126,7 @@ func _run() -> void:
 	tunnel_ok = tunnel_ok and is_equal_approx(Tunnel._edge_gain(tunnel_data,50.0),1.0)
 	var ok := clean and masks and apron_ok and stitch_ok and tunnel_ok and relief.get_surface_count()==1 and verts.size()>original.size()
 	var no_ridge: PackedVector3Array = protected.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	ok = ok and no_ridge==original and upward==12 and outside==8 and left_side==4 and right_side==4
+	ok = ok and no_ridge==original and upward==16 and outside==8 and left_side==4 and right_side==4
 	# Four clipped edge pieces at six triangles each: 72 more vertices
 	# in this representative split tile, with no per-road draw overhead.
 	ok = ok and verts.size()-original.size()==72 and absf(crown-.065)<.002
