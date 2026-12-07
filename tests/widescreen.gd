@@ -1,4 +1,5 @@
 extends SceneTree
+const BodyRain := preload("res://tests/body_rain_regression.gd")
 const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
 const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
@@ -235,6 +236,7 @@ func _run() -> void:
 	game.add_child(ladder)
 	LadderPitch.check_pitch(ladder,_check)
 	ladder.free()
+	BodyRain.check_finish(game.player._lower_suit,_check)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)
