@@ -357,9 +357,9 @@ func use_traversal() -> bool:
 			if is_crouched:
 				# A bike cannot be mounted in a crawlspace.
 				return false
-		# Only a deliberate dismount carries the player's world velocity.
-		# Forced water/death/reset exits retain their safer existing path.
-		var inherited := velocity if motorcycle_active else Vector3.ZERO
+		# A deliberate dismount retains half the arcade travel velocity.
+		# Forced water/death/reset exits retain their existing zero-velocity path.
+		var inherited := velocity * .5 if motorcycle_active else Vector3.ZERO
 		_set_motorcycle_active(not motorcycle_active)
 		if not motorcycle_active:
 			velocity = inherited
