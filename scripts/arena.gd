@@ -120,6 +120,8 @@ var _radio_kickstart := false
 var _radio_storm := false
 var _radio_party_phase := 0.0
 var _radio_party_strength := 0.0
+var _radio_lighting_strength := 0.0
+var _radio_lighting_red := false
 var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
@@ -544,30 +546,39 @@ func skip_basin_rest(chosen := "") -> void:
 	_sync_basin_sky()
 
 func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=false) -> void:
-	var previous:=_radio_party_strength>0.0
+	var previous:=_radio_lighting_strength>0.0
 	_radio_party=party
 	_radio_kickstart=kickstart and not party
-	_radio_party_strength=move_toward(_radio_party_strength,1.0 if party else 0.0,clampf(delta,0.0,.1)/1.8)
-	var blend:=smoothstep(0.0,1.0,_radio_party_strength)
-	_radio_storm=storm and not party
+	var dt:=clampf(delta,0.0,.1)
+	# Settlement fireworks and the rainbow bike headlamp still belong only
+	# to YMCA. Station fixture color has its own show blend.
+	_radio_party_strength=move_toward(_radio_party_strength,1.0 if party else 0.0,dt/1.8)
+	if party or _radio_kickstart:
+		_radio_lighting_red=_radio_kickstart
+	_radio_lighting_strength=move_toward(_radio_lighting_strength,1.0 if party or _radio_kickstart else 0.0,dt/1.8)
+	var blend:=smoothstep(0.0,1.0,_radio_lighting_strength)
+	_radio_storm=storm and not party and not _radio_kickstart
 	if party or _radio_party_strength>0.0:
-		_radio_party_phase=fposmod(_radio_party_phase+clampf(delta,0.0,.1)*PartyPalette.PHASE_RATE,1.0)
+		_radio_party_phase=fposmod(_radio_party_phase+dt*PartyPalette.PHASE_RATE,1.0)
+	else:
+		_radio_party_phase=0.0
+	if party or _radio_kickstart or _radio_lighting_strength>0.0:
 		for i in _interior_lights.size():
 			var normal:=_interior_light_colors[i].lerp(Color("#ffaf69"),_meridian_night)
-			_interior_lights[i].light_color=normal.lerp(PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74),blend)
+			_interior_lights[i].light_color=normal.lerp(Color("#ff2424") if _radio_lighting_red else PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74),blend)
 		for i in 3:
 			var key: String=["mint","window","lum"][i]
 			var mat: StandardMaterial3D=mats.get(key)
 			if mat!=null:
-				var tint:=PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.85)
+				var tint:=Color("#ff2424") if _radio_lighting_red else PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.85)
 				var normal:Color=[Color("#74f4d9").lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)),Color("#254756"),Color("#d9ffee").lerp(Color("#ffaf69"),_meridian_night)][i]
 				var normal_emission:=normal.lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)) if i==1 else normal
 				mat.albedo_color=normal.lerp(tint,blend)
 				mat.emission=normal_emission.lerp(tint,blend)
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night)
+			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night,_radio_lighting_red)
 	elif previous:
-		_radio_party_phase=0.0
+		_radio_lighting_red=false
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
 			open_world.base.set_radio_lighting(false,0.0)
 		_update_meridian_fixtures()
@@ -590,8 +601,8 @@ func _sync_basin_sky(apply_illumination: bool = true) -> void:
 	if changed:
 		_meridian_night = night
 		_update_meridian_fixtures()
-		if _radio_party:
-			set_radio_environment(true,false,0.0)
+		if _radio_party or _radio_kickstart or _radio_lighting_strength>0.0:
+			set_radio_environment(_radio_party,_radio_storm,0.0,_radio_kickstart)
 	if _atmosphere.sky==_basin_sky:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)

@@ -1597,10 +1597,6 @@ func _process(delta: float) -> void:
 			hub.set_underside_rainbow(party_song,party_delta,kickstart_song)
 			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
-			if hub._kickstart_red and hub._party_strength>0.0:
-				meridian.set_radio_lighting(true,hub._rainbow_phase,hub._party_strength,arena._meridian_night,true)
-			elif not party_song and is_zero_approx(arena._radio_party_strength):
-				meridian.set_radio_lighting(false,0.0)
 			hub.set_party_view_distance(player.camera.far)
 			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far)
 	if is_instance_valid(_basin_weather):

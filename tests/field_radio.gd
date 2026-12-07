@@ -401,6 +401,15 @@ func _run() -> void:
 	game.arena._advance_basin_sky(30.0)
 	var show_hour:float=fposmod(game.arena.BASIN_INITIAL_PHASE+game.arena._basin_clock/game.arena.BASIN_DAY_SECONDS,1.0)*24.0
 	check(absf(show_hour-22.0)<.01,"Kickstart reaches the 22:00 night clock")
+	for i in 20:
+		game.arena.set_radio_environment(false,false,.1,true)
+	var red:=Color("#ff2424")
+	check(is_zero_approx(game.arena._radio_party_strength) and game.arena._radio_lighting_strength==1.0,"Kickstart uses independent fixture strength without YMCA settlement fireworks")
+	check(game.arena.mats["mint"].emission.is_equal_approx(red) and game.arena.mats["window"].albedo_color.is_equal_approx(red) and game.arena.mats["lum"].emission.is_equal_approx(red),"all Arena station light channels use Kickstart red")
+	for lamp:Light3D in game.arena._interior_lights:
+		check(lamp.light_color.is_equal_approx(red),"interior fixture uses Kickstart red")
+	game.arena._sync_basin_sky()
+	check(game.arena.mats["mint"].emission.is_equal_approx(red),"night sync preserves Kickstart fixture color")
 	check(game.SLOT_LABELS[2]=="BLONDIE'S GUN" and game.arsenal.WEAPONS[2].name=="Blondie's Gun","sidearm name agrees in HUD, wheel and catalogue")
 	var hub: Node3D=game.arena.open_world.base._new_hub
 	var ymca_index := -1

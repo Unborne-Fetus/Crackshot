@@ -53,6 +53,9 @@ func _run() -> void:
 	print("Kickstart packed radius ",prop.packed_radius,"m; stored height ",prop.packed_top-prop.packed_bottom,"m; unfolding clearance ",below,"m")
 	check(prop.panels.size()==32 and prop.visible and prop.show_locked,"all 32 physical panels deploy from the show pedestal")
 	check(not hub._track_dome.visible and hub._track_dome_body.collision_layer==0,"Kickstart fully opens dome while the chopper is raised")
+	check(hub._last_hatch_pose==1.0,"stationary open hatch pose has been cached")
+	for lamp in hub._party_reflections:
+		check(not lamp.visible and lamp.light_energy==0.0,"hidden globe reflection fixtures remain inactive during the chopper show")
 	check(prop.packed_radius<hub.PARTY_HATCH_RADIUS-.3 and prop.packed_top-prop.packed_bottom<5.65,"original hatch and well still fit all packed panels")
 	check(below>32.0,"moving panels all clear the roof envelope")
 	check(hub._party_pole_sleeves.size()==20 and hub._party_pedestal_solid.collision_layer==1,"existing 20-stage pedestal remains visible and solid when deployed")

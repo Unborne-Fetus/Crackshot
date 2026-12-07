@@ -86,6 +86,8 @@ var _party_ball_unfold := 0.0
 var _party_ball_low_y := 0.0
 var _party_ball_high_y := 0.0
 var _party_hatch_open := 0.0
+var _last_hatch_pose := -1.0
+var _last_globe_unfold := -1.0
 var _party_hatch_panels:Array[MeshInstance3D]=[]
 var _party_hatch_bodies:Array[StaticBody3D]=[]
 var _party_reflections:Array[SpotLight3D]=[]
@@ -540,13 +542,15 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/PARTY_DOME_TRANSITION_SECONDS)
 	var opening:=smoothstep(0.0,1.0,_party_hatch_open)
 	_update_track_dome(opening)
-	for i in _party_hatch_panels.size():
-		var sign_x:float=-1.0 if i==0 else 1.0
-		var slide:=Vector3(sign_x*PARTY_HATCH_RADIUS*1.15*opening,-.40*opening,0)
-		_party_hatch_panels[i].position=slide
-		_party_hatch_bodies[i].position=slide
-		# The physical well floor and side wall remain solid while open.
-		_party_hatch_bodies[i].collision_layer=1 if is_zero_approx(_party_hatch_open) else 0
+	if opening!=_last_hatch_pose:
+		_last_hatch_pose=opening
+		for i in _party_hatch_panels.size():
+			var sign_x:float=-1.0 if i==0 else 1.0
+			var slide:=Vector3(sign_x*PARTY_HATCH_RADIUS*1.15*opening,-.40*opening,0)
+			_party_hatch_panels[i].position=slide
+			_party_hatch_bodies[i].position=slide
+			# The physical well floor and side wall remain solid while open.
+			_party_hatch_bodies[i].collision_layer=1 if is_zero_approx(_party_hatch_open) else 0
 	# Finish lifting the packed plates before they fan out. On shutdown
 	# exactly the same path is reversed before the hatch can close.
 	var lift:=smoothstep(0.0,.46,_party_ball_rise)
@@ -571,9 +575,12 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 	if is_zero_approx(_party_ball_rise):
 		_party_ball.rotation.y=0.0
 	var mirror:=_party_ball.material_override as ShaderMaterial
-	mirror.set_shader_parameter(&"palette_phase",_rainbow_phase)
-	mirror.set_shader_parameter(&"unfold",unfolding)
-	mirror.set_shader_parameter(&"landmark_deployed",turn_gain)
+	if _party_ball_rise>0.0:
+		mirror.set_shader_parameter(&"palette_phase",_rainbow_phase)
+	if unfolding!=_last_globe_unfold:
+		_last_globe_unfold=unfolding
+		mirror.set_shader_parameter(&"unfold",unfolding)
+		mirror.set_shader_parameter(&"landmark_deployed",turn_gain)
 	_party_ball.visible=_party_hatch_open>=.999 and _party_ball_high_y>TRACK_Y-.52
 	_party_pedestal_base.visible=_party_hatch_open>0.0
 	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
@@ -581,11 +588,22 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 	# Only enable the two matching stationary shapes once fully raised.
 	# During retraction, leave no moving collision crossing the infield.
 	var deployed:=_party_ball_unfold>=1.0
-	_party_ball_solid.transform=_party_ball.transform
-	_party_ball_solid.collision_layer=1 if deployed else 0
-	_party_pedestal_solid.collision_layer=1 if deployed else 0
+	if deployed:
+		_party_ball_solid.transform=_party_ball.transform
+	var collision:=1 if deployed else 0
+	if _party_ball_solid.collision_layer!=collision:
+		_party_ball_solid.collision_layer=collision
+	if _party_pedestal_solid.collision_layer!=collision:
+		_party_pedestal_solid.collision_layer=collision
+	var reflection_energy:=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
 	for i in _party_reflections.size():
 		var lamp:=_party_reflections[i]
+		if reflection_energy<=.001:
+			if lamp.visible:
+				lamp.hide()
+			if lamp.light_energy!=0.0:
+				lamp.light_energy=0.0
+			continue
 		var angle:=_party_ball.rotation.y+TAU*float(i)/float(_party_reflections.size())
 		var radial:=Vector3(cos(angle),0,sin(angle))
 		var source_dir:Vector3=(radial*.83+Vector3.DOWN*.52).normalized()
@@ -594,8 +612,10 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 		lamp.position=Vector3(_party_ball.position.x,_party_ball_low_y+reflection_radius,_party_ball.position.z)+source_dir*(reflection_radius+.05)
 		lamp.basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
-		lamp.light_energy=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
-		lamp.visible=lamp.light_energy>.001
+		if lamp.light_energy!=reflection_energy:
+			lamp.light_energy=reflection_energy
+		if not lamp.visible:
+			lamp.show()
 
 func _update_kickstart_chopper(lift:float,unfolding:float,dt:float) -> void:
 	if not is_instance_valid(_kickstart_chopper):
@@ -1737,11 +1757,13 @@ func _paint_exhaust(index: int,tint: Color,energy: float) -> void:
 		plume.emission_energy_multiplier=energy*.70
 
 func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
-	_exhaust_phase=fposmod(_exhaust_phase+clampf(delta,0.0,.1),120.0)
-	for i in _exhaust_meshes.size():
-		var p:=_exhaust_meshes[i]
-		var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)
-		p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
+	var dt:=clampf(delta,0.0,.1)
+	if dt>0.0:
+		_exhaust_phase=fposmod(_exhaust_phase+dt,120.0)
+		for i in _exhaust_meshes.size():
+			var p:=_exhaust_meshes[i]
+			var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)
+			p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
 	if enabled or kickstart:
 		_kickstart_red=kickstart and not enabled
 	_party_strength=move_toward(_party_strength,1.0 if enabled or kickstart else 0.0,clampf(delta,0.0,.1)/1.8)

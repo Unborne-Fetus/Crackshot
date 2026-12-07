@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 480 (v0.480.0)
+
+- Separate station show lighting from the YMCA-only settlement effects; extend Kickstart red to Arena interior fixtures and route-guide lighting with normal day/night restoration. Avoid repeatedly updating stationary hatch collisions, hidden globe reflections, unchanged unfolding uniforms and paused exhaust transforms.
+
 ## Field Test 479 (v0.479.0)
 
 - Fix GDScript unary-operator precedence in the cradle-anchored vibration transform so the full Windows import and release suite can compile. Preserve exact cradle contact.
