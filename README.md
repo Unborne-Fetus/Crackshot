@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 670 (v0.670.0)
+
+- Measure atlas heading and region labels against their shared row, reserve a gap, and reclaim unused space when no region is shown. Exercise multiple widths and portrait scales in presentation regression.
+
 ## Field Test 669 (v0.669.0)
 
 - Add native frontier regression coverage for all six previously authored outer-map lakes: submerged centers, streamed water surfaces and shared motion material, swimming queries and real lakebed collision. Retain their existing locations and avoid duplicate landscape features.

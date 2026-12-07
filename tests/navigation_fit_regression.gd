@@ -120,6 +120,17 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._layout_navigation_for(Vector2(1152,648))
 
 	var notice_font := ThemeDB.fallback_font
+	for side: float in [575.0,498.0,420.0,180.0,60.0]:
+		for ui: float in [1.0,2.0,3.0]:
+			var header_map := Rect2(Vector2(30,100),Vector2.ONE*side*ui)
+			var canvas_width := header_map.end.x+30.0
+			var header := Atlas.header_layout(header_map,canvas_width,notice_font,ui,"A VERY LONG REGION NAME")
+			var title_end: float = header.title_left+notice_font.get_string_size(header.title,HORIZONTAL_ALIGNMENT_LEFT,-1,header.title_size).x
+			var region_end: float = header.region_left+notice_font.get_string_size(header.region,HORIZONTAL_ALIGNMENT_LEFT,-1,header.region_size).x
+			check.call(title_end<=header.region_left-header.gap+.1 and region_end<=header.right+.1
+				and header.right<=canvas_width-8.0+.1,"atlas heading and region never overlap or exceed their shared row")
+			var alone := Atlas.header_layout(header_map,canvas_width,notice_font,ui,"")
+			check.call(String(alone.region).is_empty() and alone.gap==0.0,"atlas heading reclaims unused region space")
 	for side: float in [498.0,180.0,60.0,12.0,498.0]:
 		var map_rect := Rect2(Vector2(20,30),Vector2.ONE*side)
 		for message: String in ["PREPARING LANDING","Landing is currently unavailable. Please return to the field and try again."]:

@@ -575,7 +575,7 @@ func _update_route_preview(player_at: Vector2,map: Rect2) -> void:
 			line.append(_screen(p,map))
 		_route_preview.append(line)
 
-func _fit_text(font: Font, label: String, width: float, point_size: int) -> String:
+static func _fit_text(font: Font, label: String, width: float, point_size: int) -> String:
 	if font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x<=width:
 		return label
 	var shortened := label
@@ -669,9 +669,14 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var footer_left := maxf(8.0,map.position.x-9.0)
 	var text_width := size.x-footer_left-8.0
-	var title := "ASHFALL BASIN   /   FIELD ATLAS" if text_width>=365.0*ui else "ASHFALL FIELD ATLAS"
-	var title_size := roundi(21*ui)
-	draw_string(font,Vector2(footer_left,map.position.y-22.0*ui),_fit_text(font,title,text_width,title_size),HORIZONTAL_ALIGNMENT_LEFT,-1,title_size,INK)
+	var region := ""
+	if side/ui>=420.0:
+		region = World.REGION_NAMES[int(terrain.biome_at(player_at))]
+	var header := header_layout(map,size.x,font,ui,region)
+	draw_string(font,Vector2(footer_left,map.position.y-22.0*ui),header.title,HORIZONTAL_ALIGNMENT_LEFT,-1,header.title_size,INK)
+	if not String(header.region).is_empty():
+		draw_string(font,Vector2(header.region_left,map.position.y-22.0*ui),header.region,
+			HORIZONTAL_ALIGNMENT_LEFT,-1,header.region_size,ANOMALY)
 	for i in range(1, 8):
 		var d := side * i / 8.0
 		draw_line(map.position + Vector2(d, 0), map.position + Vector2(d, side), GRID, 1.0)
@@ -703,9 +708,6 @@ func _draw() -> void:
 		draw_polyline(line,PIN,2.25*ui,true)
 	var nearest := ""
 	var nearest_distance := INF
-	if side/ui >= 420.0:
-		var region: String = World.REGION_NAMES[int(terrain.biome_at(player_at))]
-		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
 	for index in World.POIS.size():
 		if not _known_site(index):
 			continue
@@ -793,6 +795,23 @@ func _draw() -> void:
 		_draw_travel_notice(map,font,"PREPARING LANDING",AQUA,234.0,15)
 	elif not travel_blocked_hint.is_empty():
 		_draw_travel_notice(map,font,travel_blocked_hint,Color("#ffad62"),326.0,13)
+
+
+static func header_layout(map: Rect2,canvas_width: float,font: Font,ui: float,region: String) -> Dictionary:
+	var left := maxf(8.0,map.position.x-9.0)
+	var right := maxf(left,minf(canvas_width-8.0,map.end.x+9.0))
+	var available := right-left
+	var title_size := roundi(21.0*ui)
+	var region_size := roundi(12.0*ui)
+	var region_width := minf(available*.36,font.get_string_size(region,HORIZONTAL_ALIGNMENT_LEFT,-1,region_size).x)
+	var region_text := _fit_text(font,region,region_width,region_size)
+	region_width = font.get_string_size(region_text,HORIZONTAL_ALIGNMENT_LEFT,-1,region_size).x
+	var gap := minf(12.0*ui,available*.05) if not region_text.is_empty() else 0.0
+	var title_width := maxf(0.0,available-region_width-gap)
+	var full_title := "ASHFALL BASIN   /   FIELD ATLAS"
+	var title := full_title if font.get_string_size(full_title,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x<=title_width else "ASHFALL FIELD ATLAS"
+	return {"title":_fit_text(font,title,title_width,title_size),"title_left":left,"title_size":title_size,
+		"region":region_text,"region_left":right-region_width,"region_size":region_size,"right":right,"gap":gap}
 
 
 static func travel_notice_layout(map: Rect2,font: Font,message: String,preferred_width: float,point_size: int) -> Dictionary:
