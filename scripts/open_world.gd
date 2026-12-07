@@ -593,7 +593,8 @@ func sync_meridian_festival_origins() -> void:
 	# Re-anchor decorative origins once the final station transform is set.
 	if not is_instance_valid(_settlement_party_beacons) or not is_instance_valid(base):
 		return
-	var lanterns:=base._new_hub.find_children("FestivalLantern*","Node3D",false,false)
+	var hub:Node3D=base._new_hub
+	var lanterns:Array[Node]=hub.find_children("FestivalLantern*","Node3D",false,false)
 	for i in mini(lanterns.size(),_settlement_party_beacons.meridian_celebrations.size()):
 		var source:Node3D=lanterns[i].get_node("CelebrationOrigin")
 		var at:Vector3=_settlement_party_beacons.to_local(source.global_position)
