@@ -135,7 +135,10 @@ func _body_with_box(at: Vector3, dimensions: Vector3, label: String,
 	# briefly register the shape at the room origin before a physics step.
 	rigid.position = at
 	add_child(rigid)
-	rigid.force_update_transform()
+	# Offline preview builders also use this helper. Their nodes acquire
+	# global transforms on entry, and cannot be flushed before then.
+	if rigid.is_inside_tree():
+		rigid.force_update_transform()
 	return rigid
 
 func _box(at: Vector3, dimensions: Vector3, material: Material, name_suffix: String,
