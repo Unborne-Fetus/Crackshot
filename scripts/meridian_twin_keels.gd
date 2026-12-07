@@ -1830,6 +1830,20 @@ func _port_profile() -> void:
 	_tri(rear,ra,rb,rc)
 	_tri(rear,ra+drop,rc+drop,rb+drop)
 	_finish(n,"ChamferedSternShoulder",rear,"floor",true)
+	# A narrow inboard support rhythm gives the long port roof a visible
+	# load path. The two ties meet its exact soffit, and the posts land
+	# on the physical deck outside the established pedestrian centerline.
+	# Leave a sixteen-metre gap around the lower skybridge and lift access.
+	const PORT_EDGE_SUPPORT_X := -67.65
+	const PORT_EDGE_TIE_HEIGHT := .38
+	var tie_top := PORT_ROOF_Y-.24
+	var post_top := tie_top-PORT_EDGE_TIE_HEIGHT
+	for section:Vector2 in [Vector2(-88,-8),Vector2(8,77)]:
+		_box(n,"PortInboardRoofTie",Vector3(PORT_EDGE_SUPPORT_X,tie_top-PORT_EDGE_TIE_HEIGHT*.5,(section.x+section.y)*.5),
+			Vector3(.58,PORT_EDGE_TIE_HEIGHT,section.y-section.x),"frame",true)
+	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
+		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
+			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
@@ -2273,7 +2287,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			mesh.material_override=game[&"ramp"]
 		elif label_=="BridgeDeck" and game.has(&"deck"):
 			mesh.material_override=game[&"deck"]
-		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("BridgeRoofTie") or label_.begins_with("BridgeCeilingRib") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
+		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("BridgeRoofTie") or label_.begins_with("BridgeCeilingRib") or label_.begins_with("PortInboardRoof") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
 		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]

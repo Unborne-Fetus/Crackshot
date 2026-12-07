@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 577 (v0.577.0)
+
+- Give the long inboard port roof a visible structural load path using thirteen fitted posts and two longitudinal roof ties. Keep the central skybridge and lift access clear and verify deck, roof, collision and pedestrian clearance. Preserve the concurrent reward notice and traversal UI improvements.
+
 ## Field Test 576 (v0.576.0)
 
 - Queue simultaneous reward announcements, clear stale notifications on campaign reset, and share reward and traversal UI regression checks with the Windows HUD suite.

@@ -347,6 +347,20 @@ func _run() -> void:
 		_check(n.layout_zone(n.to_global(at))==&"port_deck","covered port stern retains indoor lighting above head height")
 		_check(n.layout_zone(n.to_global(Vector3(at.x,20.5,at.z)))==&"outside","port roof remains outdoor above the structure")
 	_check(not n._port_roof_contains(Vector3(-88,20.5,0)),"roof footprint excludes the lift shaft")
+	var port_ties:=port_elevation.find_children("PortInboardRoofTie*","MeshInstance3D",false,false)
+	var port_posts:=port_elevation.find_children("PortInboardRoofPost*","MeshInstance3D",false,false)
+	_check(port_ties.size()==2 and port_posts.size()==13,"fifteen fitted members support the port roof's inner edge")
+	_check(port_elevation.find_children("PortInboardRoofTie*","StaticBody3D",false,false).size()==2
+		and port_elevation.find_children("PortInboardRoofPost*","StaticBody3D",false,false).size()==13,"all new structural members have collision")
+	for roof_tie:MeshInstance3D in port_ties:
+		_check(absf(roof_tie.position.y+roof_tie.get_aabb().end.y-(n.PORT_ROOF_Y-.24))<.001,"longitudinal tie seats flush against roof soffit")
+		_check(absf(roof_tie.position.z)-roof_tie.get_aabb().size.z*.5>=7.99,"ties preserve the central bridge opening")
+	for roof_post:MeshInstance3D in port_posts:
+		_check(absf(roof_post.position.y+roof_post.get_aabb().position.y-n.DECK_Y)<.001
+			and absf(roof_post.position.y+roof_post.get_aabb().end.y-(n.PORT_ROOF_Y-.24-.38))<.001,"post fits deck to tie without overlap")
+		var post_hit:=cast(Vector3(-68.15,13.4,roof_post.position.z),Vector3(-67.65,13.4,roof_post.position.z))
+		_check(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("PortInboardRoofPost"),"post has matching physical surface")
+		_check(cast(Vector3(-68.5,13.0,roof_post.position.z-.30),Vector3(-68.5,13.0,roof_post.position.z+.30)).is_empty(),"new support does not obstruct adjacent walking path")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.
