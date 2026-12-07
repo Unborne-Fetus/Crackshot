@@ -110,15 +110,19 @@ func _run() -> void:
 	var world = game.arena.open_world
 	game.minimap._cache_station()
 	var station_lines:Array[PackedVector2Array]=game.minimap._station_lines
-	check(station_lines.size()==6,"minimap maps two hulls, bridge, arrival and two track rings")
-	if station_lines.size()==6:
+	check(station_lines.size()==7,"minimap maps both hulls, bridge, both arrivals and two track rings")
+	if station_lines.size()==7:
 		check(station_lines[0].size()==16 and station_lines[1].size()==16,"actual eight-sided hull footprints")
 		check(station_lines[2].size()==4 and station_lines[3].size()==4,"two-sided bridge and approach")
-		check(station_lines[4].size()==96 and station_lines[5].size()==96,"both track boundaries")
+		check(station_lines[4].size()==6,"port slope and apron have two sides and an end")
+		check(station_lines[5].size()==256 and station_lines[6].size()==256,"both track boundaries match all 128 authored edges")
 		var hub:Node3D=world.base._new_hub
 		var origin:Vector2=world._map(hub.global_position)
-		check(absf(station_lines[5][0].distance_to(origin)-64.0)<.01,"track mapped to actual world radius")
-		var clipped:PackedVector2Array=game.minimap._visible_segments(station_lines[5],origin+Vector2(220,0),Vector2.ZERO,74)
+		var port_outline:PackedVector2Array=station_lines[4]
+		check(port_outline[0].is_equal_approx(world._map(hub.to_global(hub.PORT_RAMP_THRESHOLD+Vector3.LEFT*5.5))) and port_outline[1].is_equal_approx(world._map(hub.to_global(Vector3(-96.5,0,hub.PORT_RAMP_APRON_END)))),"port arrival outline uses actual threshold and apron edge")
+		check(absf(port_outline[4].distance_to(port_outline[5])-11.0)<.01,"port apron matches actual pavement width")
+		check(absf(station_lines[6][0].distance_to(origin)-64.0)<.01,"track mapped to actual world radius")
+		var clipped:PackedVector2Array=game.minimap._visible_segments(station_lines[6],origin+Vector2(220,0),Vector2.ZERO,74)
 		for point:Vector2 in clipped:
 			check(point.length()<=71.51,"station linework obeys round clipping")
 	var show_hub:Node3D=world.base._new_hub

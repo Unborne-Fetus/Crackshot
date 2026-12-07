@@ -211,11 +211,20 @@ func _cache_station() -> void:
 		for endpoint:Vector3 in [Hub.ARRIVAL_FOOT,Hub.ARRIVAL_THRESHOLD]:
 			ramp.append(terrain._map(hub.to_global(endpoint+Vector3(x,0,0))))
 	_station_lines.append(ramp)
+	# Port arrival has a longer slope and a flat apron. Use their shared
+	# deck datum and actual 11 m pavement width, not the starboard width.
+	var port_ramp:=PackedVector2Array()
+	for x:float in [-5.5,5.5]:
+		for endpoint:Vector3 in [Hub.PORT_RAMP_THRESHOLD,Vector3(Hub.PORT_RAMP_FOOT.x,0,Hub.PORT_RAMP_APRON_END)]:
+			port_ramp.append(terrain._map(hub.to_global(endpoint+Vector3(x,0,0))))
+	port_ramp.append(terrain._map(hub.to_global(Vector3(Hub.PORT_RAMP_FOOT.x-5.5,0,Hub.PORT_RAMP_APRON_END))))
+	port_ramp.append(terrain._map(hub.to_global(Vector3(Hub.PORT_RAMP_FOOT.x+5.5,0,Hub.PORT_RAMP_APRON_END))))
+	_station_lines.append(port_ramp)
 	for r:float in [Hub.ROAD_INNER,Hub.ROAD_OUTER]:
 		var ring:=PackedVector2Array()
-		for i in 48:
+		for i in 128:
 			for j in [i,i+1]:
-				var a:=TAU*float(j)/48.0
+				var a:=TAU*float(j)/128.0
 				ring.append(terrain._map(hub.to_global(Vector3(cos(a)*r,0,sin(a)*r))))
 		_station_lines.append(ring)
 
@@ -225,7 +234,7 @@ func _draw_station(at:Vector2,center:Vector2,radius:float) -> void:
 		var lines:=_visible_segments(_station_lines[i],at,center,radius)
 		if lines.size()>=2:
 			draw_multiline(lines,Color("#101b22"),3.2,true)
-			draw_multiline(lines,AMBER if i<4 else AQUA,1.35,true)
+			draw_multiline(lines,AMBER if i<5 else AQUA,1.35,true)
 
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or not is_instance_valid(atlas):
