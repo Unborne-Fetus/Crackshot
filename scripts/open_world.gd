@@ -3926,6 +3926,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	var solids := []
 	var extent := _cell_extent(key)
 	var canopy_positions: Array[Vector2] = []
+	var understory_positions: Array[Vector2] = []
 	var major_count := 0
 	var understory_count := 0
 	# Canopy clusters and small understory drifts share patch centers so a
@@ -3976,6 +3977,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				var pigment := BasinFlora.ground_tint(drift_kind,_rng.randf())
 				pigment.a = 1.0-ripple_contact
 				ground_tint[plant_kind].append(pigment)
+				understory_positions.append(q)
 				understory_count += 1
 			if major_count>=ORIGINAL_CANOPY_CAP or attempt not in [0,3,7,11] or h>365.0 or coverage<-.32:
 				continue
@@ -4069,6 +4071,48 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		canopy_positions.append(q)
 		major_count += 1
 	_rng.state = saved_rng
+	# Fill gaps between the original shrub drifts, using the unused portion
+	# of the established tile budget. Never change the original random stream
+	# or add solid vegetation. Preserve shorelines, roads and authored sites.
+	var shrub_rng:=RandomNumberGenerator.new()
+	shrub_rng.seed=59131+key.x*173771+key.y*49393
+	var shrub_limit:=mini(UNDERSTORY_CAP,understory_count+28)
+	for attempt in 72:
+		if understory_count>=shrub_limit:
+			break
+		var q:=p+Vector2(shrub_rng.randf(),shrub_rng.randf())*extent
+		if _cell(q)!=key or not map_bounds().has_point(q):
+			continue
+		if q.distance_squared_to(site_map(HUB_SITE))<400.0*400.0:
+			continue
+		if MeridianMosaic.contains(q) and MeridianMosaic.coverage(q)>.35:
+			continue
+		if not _growth_clearance_in_cell(q,24.0,key):
+			continue
+		if _noise.get_noise_2d(q.x*.27+73.0,q.y*.27-26.0)<-.25:
+			continue
+		var h:=_rendered_height(q)
+		if h<WATER_LEVEL+1.5 or h>360.0:
+			continue
+		if absf(_rendered_height(q+Vector2(.8,0))-h)>.62 or absf(_rendered_height(q+Vector2(0,.8))-h)>.62:
+			continue
+		var separated:=true
+		for existing:Vector2 in understory_positions:
+			if existing.distance_squared_to(q)<16.0:
+				separated=false
+				break
+		if not separated:
+			continue
+		var biome:=biome_at(q)
+		var kind:=biome+shrub_rng.randi_range(0,2)*BasinFlora.ORIGINAL_GROUND_COUNT
+		var scale:=shrub_rng.randf_range(.95,1.55)
+		var width:=scale*shrub_rng.randf_range(.65,.90)
+		var yaw:=shrub_rng.randf_range(-PI,PI)
+		var offset:=q-p
+		ground[kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(width,scale,width)),Vector3(offset.x,h-.04,-offset.y)))
+		ground_tint[kind].append(BasinFlora.ground_tint(biome,shrub_rng.randf()))
+		understory_positions.append(q)
+		understory_count+=1
 	holder.set_meta(&"flora_original_canopy_count",original_canopy)
 	for i in _growth_mesh.size():
 		var title: String = "AlienFormation%d"%i if i<6 else BasinFlora.LARGE_NAMES[i-6].replace(" ","")
