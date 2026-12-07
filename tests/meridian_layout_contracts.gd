@@ -104,7 +104,7 @@ func _run_mode(which:String, prefix:String) -> void:
 					sign_z[key]=label.position.z
 					_expect(label.font.get_string_size(label.text).x*label.pixel_size<9.3 if label.font!=null else label.pixel_size>0.0,"mounted label stays on fitted plate")
 			for title:String in ["MERIDIAN","SKYWAY ELEVATOR","COMBAT SIM / LIVE DRILL","TARGET PRACTICE","COMBAT SIM / TUTORIAL"]:
-				_expect(counts.get(title,0)==(2 if title=="MERIDIAN" else 1),"one unambiguous physical "+title+" board, readable from both sides only at the main entrance")
+				_expect(counts.get(title,0)==1,"one unambiguous physical "+title+" sign")
 			_expect(not counts.has("MUSEUM"),"the unsupported museum sign is removed from the shared approach")
 			var boards := hub.get_node("KeelWayfinding").find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
 			_expect(boards.size()==5,"exactly the other five original boards remain")
