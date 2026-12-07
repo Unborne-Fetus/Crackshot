@@ -1805,6 +1805,9 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 				var ribbon:=_exhibit_cylinder(bay,"HatBand",Vector3(0,.30,0),.09,.365,.37,"wood",32,Vector3.UP)
 				ribbon.scale=Vector3(1.18,1.0,1.0)
 				ribbon.material_override=band
+		# Seat the visitor caption on a plaque fixed to the plinth front.
+		# The shelf extends to x=-1.75; this remains entirely on the shelf.
+		_box(bay,"CinemaCaptionPlaque",Vector3(-1.345,.20,0),Vector3(.08,.28,1.50),"keel")
 		var caption:=Label3D.new()
 		caption.name="CinemaCaption"
 		caption.text=["WESTERN GOLD","FILM TRIBUTE","COWBOY HAT"][i]
@@ -1813,7 +1816,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		caption.outline_size=2
 		caption.modulate=Color("#e9dfce")
 		bay.add_child(caption)
-		caption.position=Vector3(-1.38,.20,0)
+		caption.position=Vector3(-1.396,.20,0)
 		caption.rotation.y=-PI*.5
 		SignFit.fit(caption,Vector2(1.40,.22))
 
