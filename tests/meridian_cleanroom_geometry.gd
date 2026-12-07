@@ -198,6 +198,21 @@ func _run() -> void:
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	var dome:=n.get_node("OpenSkyCircularTrack/RetractableTrackDome") as MeshInstance3D
 	var dome_body:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody") as StaticBody3D
+	var trim:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeSteel") as MeshInstance3D
+	_check(trim.visible and trim.material_override==dome.material_override,"steel and panes share the retraction state")
+	var trim_arrays:Array=trim.mesh.surface_get_arrays(0)
+	var trim_vertices:PackedVector3Array=trim_arrays[Mesh.ARRAY_VERTEX]
+	var trim_tags:PackedColorArray=trim_arrays[Mesh.ARRAY_COLOR]
+	var steel_inner:float=-INF
+	var steel_outer:float=-INF
+	for i in trim_vertices.size():
+		if trim_tags[i].r>.5:
+			steel_outer=maxf(steel_outer,trim_vertices[i].x)
+		else:
+			steel_inner=maxf(steel_inner,trim_vertices[i].x)
+	_check(absf(steel_outer-steel_inner-.54)<.003,"steel framing has .54m authored thickness, triple the .18m glazing")
+	var full_collision:=dome_body.get_child(0).shape as ConcavePolygonShape3D
+	_check(full_collision.get_faces().size()==dome.mesh.get_faces().size()+trim.mesh.get_faces().size(),"steel shares matching closed-shell collision")
 	_check(dome.visible and dome_body.collision_layer==1,"normally closed dome has physical glazing")
 	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).get("collider")==dome_body,"closed dome covers the track")
 	_check(cast(Vector3(0,70,1),Vector3(0,25.12,1)).get("collider")==dome_body,"closed dome covers the infield")
@@ -241,7 +256,7 @@ func _run() -> void:
 	n._update_track_dome(1.0)
 	await physics_frame
 	await physics_frame
-	_check(not dome.visible and cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"party opens the entire race track to the sky")
+	_check(not dome.visible and not trim.visible and cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"party opens the entire race track to the sky with no leftover steel")
 	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"party leaves the globe deployment corridor open")
 	n._update_track_dome(0.0)
 	await physics_frame

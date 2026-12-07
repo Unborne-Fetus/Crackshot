@@ -10,10 +10,13 @@ const TRACK_Y := 25.0
 const TRACK_BARRIER_HEIGHT := 1.13
 const TRACK_DOME_HEIGHT := 22.0
 const TRACK_DOME_THICKNESS := .18
+const TRACK_DOME_TRIM_DEPTH := .18
+const TRACK_DOME_TRIM_ANGLE := .0125
 const TRACK_DOME_OUTSIDE_TINT := .66
 const TRACK_DOME_INSIDE_TINT := .22
 const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshader")
 var _track_dome:MeshInstance3D
+var _track_dome_trim:MeshInstance3D
 var _track_dome_body:StaticBody3D
 var _track_dome_open:=0.0
 var _kickstart_red:=false
@@ -907,10 +910,12 @@ func _bridge() -> void:
 
 # A shallow elliptical glazed roof retracts towards the outside ring.
 # Keep the existing lift approach as an actual opening in the shell.
-func _dome_vertex(surface:SurfaceTool,azimuth:float,latitude:float,outer:bool,trim:bool=false) -> void:
+func _dome_vertex(surface:SurfaceTool,azimuth:float,latitude:float,outer:bool,trim:bool=false,raised:bool=false) -> void:
 	var thickness:=TRACK_DOME_THICKNESS if outer else 0.0
-	# The vertex tags preserve both skins and their edge caps when retracting.
-	surface.set_color(Color(1.0 if outer else 0.0,1.0 if trim else 0.0,0.0,1.0))
+	if raised:
+		thickness+=TRACK_DOME_TRIM_DEPTH if outer else -TRACK_DOME_TRIM_DEPTH
+	# The vertex tags preserve both skins, edge caps and deep steel ribs.
+	surface.set_color(Color(1.0 if outer else 0.0,1.0 if trim else 0.0,1.0 if raised else 0.0,1.0))
 	surface.set_uv(Vector2(azimuth/TAU,latitude/(PI*.5)))
 	surface.add_vertex(Vector3(cos(azimuth)*(ROAD_OUTER+thickness)*cos(latitude),TRACK_Y+TRACK_BARRIER_HEIGHT+(TRACK_DOME_HEIGHT+thickness)*sin(latitude),sin(azimuth)*(ROAD_OUTER+thickness)*cos(latitude)))
 
@@ -941,6 +946,25 @@ func _dome_edge(surface:SurfaceTool,a:float,lo:float,b:float,hi:float) -> void:
 	_dome_vertex(surface,b,hi,true,true)
 	_dome_vertex(surface,a,lo,true,true)
 
+# Closed rectangular ribbon in angular coordinates. The same depth tags
+# drive the retraction shader, so framing travels with its pane.
+func _dome_trim_ribbon(surface:SurfaceTool,a:float,b:float,lo:float,hi:float) -> void:
+	var points:=[Vector2(a,lo),Vector2(b,lo),Vector2(b,hi),Vector2(a,hi)]
+	for index:int in [0,1,2,0,2,3]:
+		_dome_vertex(surface,points[index].x,points[index].y,true,true,true)
+	for index:int in [0,2,1,0,3,2]:
+		_dome_vertex(surface,points[index].x,points[index].y,false,true,true)
+	for i in 4:
+		var j:=(i+1)%4
+		var start:Vector2=points[i]
+		var end:Vector2=points[j]
+		_dome_vertex(surface,start.x,start.y,false,true,true)
+		_dome_vertex(surface,end.x,end.y,false,true,true)
+		_dome_vertex(surface,end.x,end.y,true,true,true)
+		_dome_vertex(surface,start.x,start.y,false,true,true)
+		_dome_vertex(surface,end.x,end.y,true,true,true)
+		_dome_vertex(surface,start.x,start.y,true,true,true)
+
 func _dome_portal_gap(segment:int,band:int) -> bool:
 	# The existing lift landing is centered on negative X. Keep its full
 	# approach clear and give the portal a taller center and stepped shoulders.
@@ -948,6 +972,7 @@ func _dome_portal_gap(segment:int,band:int) -> bool:
 
 func _build_track_dome(parent:Node3D) -> void:
 	var surface:=_surface()
+	var framing:=_surface()
 	for i in 128:
 		var a:=TAU*float(i)/128.0
 		var b:=TAU*float(i+1)/128.0
@@ -958,6 +983,17 @@ func _build_track_dome(parent:Node3D) -> void:
 			var hi:=PI*.5*float(band+1)/12.0
 			_dome_patch(surface,a,b,lo,hi,true,band==11)
 			_dome_patch(surface,a,b,lo,hi,false,band==11)
+			# Keep all framing inside the existing pane footprint, including
+			# the portal shoulders and its stepped overhead edge.
+			var w:=TRACK_DOME_TRIM_ANGLE
+			_dome_trim_ribbon(framing,a,b,lo,lo+w)
+			var cap:=hi-w if band<11 and _dome_portal_gap(i,band+1) else hi
+			if cap<hi:
+				_dome_trim_ribbon(framing,a,b,cap,hi)
+			if band<11 and (i%4==0 or _dome_portal_gap(posmod(i-1,128),band)):
+				_dome_trim_ribbon(framing,a,a+w,lo+w,cap)
+			if band<11 and _dome_portal_gap(posmod(i+1,128),band):
+				_dome_trim_ribbon(framing,b-w,b,lo+w,cap)
 			if band==0 or _dome_portal_gap(i,band-1):
 				_dome_edge(surface,a,lo,b,lo)
 			if band<11 and _dome_portal_gap(i,band+1):
@@ -969,15 +1005,28 @@ func _build_track_dome(parent:Node3D) -> void:
 	_finish(parent,"RetractableTrackDome",surface,"glass",true)
 	_track_dome=parent.get_node("RetractableTrackDome") as MeshInstance3D
 	_track_dome_body=parent.get_node("RetractableTrackDomeBody") as StaticBody3D
+	_finish(parent,"RetractableTrackDomeSteel",framing,"frame")
+	_track_dome_trim=parent.get_node("RetractableTrackDomeSteel") as MeshInstance3D
+	# Retain the original collider identity; its faces now include steel.
+	var shell_shape:=_track_dome_body.get_child(0) as CollisionShape3D
+	var merged:=ConcavePolygonShape3D.new()
+	var faces:=_track_dome.mesh.get_faces()
+	faces.append_array(_track_dome_trim.mesh.get_faces())
+	merged.set_faces(faces)
+	merged.backface_collision=true
+	shell_shape.shape=merged
 	var skin:=ShaderMaterial.new()
 	skin.shader=TRACK_DOME_SHADER
 	skin.set_shader_parameter(&"radius",ROAD_OUTER)
 	skin.set_shader_parameter(&"height",TRACK_DOME_HEIGHT)
 	skin.set_shader_parameter(&"base_y",TRACK_Y+TRACK_BARRIER_HEIGHT)
 	skin.set_shader_parameter(&"thickness",TRACK_DOME_THICKNESS)
+	skin.set_shader_parameter(&"trim_depth",TRACK_DOME_TRIM_DEPTH)
 	skin.set_shader_parameter(&"outside_tint",TRACK_DOME_OUTSIDE_TINT)
 	skin.set_shader_parameter(&"inside_tint",TRACK_DOME_INSIDE_TINT)
 	_track_dome.material_override=skin
+	_track_dome_trim.material_override=skin
+	_track_dome_trim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_track_dome.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _update_track_dome(opening:float) -> void:
@@ -987,6 +1036,7 @@ func _update_track_dome(opening:float) -> void:
 	# Moving glazing never leaves invisible collision across the aperture.
 	_track_dome_body.collision_layer=1 if is_zero_approx(opening) else 0
 	_track_dome.visible=opening<.999
+	_track_dome_trim.visible=_track_dome.visible
 	(_track_dome.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
 
 func _racetrack() -> void:
