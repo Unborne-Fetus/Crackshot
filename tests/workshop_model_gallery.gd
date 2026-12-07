@@ -527,18 +527,19 @@ func _run() -> void:
 			animal._idle_break_phase=saved_break_phase
 			animal._moving_mix=saved_moving_mix
 			animal._alert_mix=saved_alert_mix
-			if animal.species==Fauna.PASSIVE:
-				# Drive the real preview across both the former and new
-				# body-sway clock boundaries at a tiny elapsed interval.
-				var saved_body_phase:float=animal._phase
-				for boundary:float in [TAU*128.0,TAU*1000.0]:
-					animal._phase=boundary-.0002
-					animal.preview_idle(.00001)
-					var prior_pitch:float=animal._rig.rotation.x
-					animal.preview_idle(.0001)
-					assert(absf(animal._rig.rotation.x-prior_pitch)<.001,"passive specimen pitch is continuous across the body clock boundary")
-					assert(animal._phase>=0.0 and animal._phase<TAU*1000.0,"passive visual clock stays bounded")
-				animal._phase=saved_body_phase
+			# Exercise both the obsolete and exact common body-clock
+			# boundaries for every fauna specimen, including crawl and wings.
+			var saved_body_phase:float=animal._phase
+			var body_period:=TAU*(1000.0 if animal.species==Fauna.PASSIVE else 10000.0)
+			for boundary:float in [TAU*128.0,body_period]:
+				animal._phase=boundary-.0002
+				animal.preview_idle(.00001)
+				var prior_body_rotation:Vector3=animal._rig.rotation
+				var prior_body_position:Vector3=animal._rig.position
+				animal.preview_idle(.0001)
+				assert(animal._rig.rotation.distance_to(prior_body_rotation)<.002 and animal._rig.position.distance_to(prior_body_position)<.002,"specimen pose is continuous across the body clock boundary: "+str(entry.id))
+				assert(animal._phase>=0.0 and animal._phase<body_period,"visual body clock stays bounded")
+			animal._phase=saved_body_phase
 			taxa[animal.species] = true
 		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
 		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)

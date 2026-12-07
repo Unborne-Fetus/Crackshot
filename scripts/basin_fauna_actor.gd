@@ -110,6 +110,7 @@ var _phase := 0.0
 # Integrate the visual wing cadence instead of multiplying an accumulated clock by changing rates.
 var _wing_phase := 0.0
 var _wing_secondary_phase := 0.0
+var _crawl_phase := 0.0
 var _idle_phase := 0.0
 var _idle_break_phase := 0.0
 var _stride_phase := 0.0
@@ -175,6 +176,7 @@ func prepare_preview(kind: int) -> void:
 	_phase = fposmod(float(species)*1.31,TAU)
 	_wing_phase = _phase
 	_wing_secondary_phase = _phase*.31
+	_crawl_phase = _phase*(.59 if species==4 else .85)*float(Species.idle_profile(species)[0])*float(Species.motion_profile(species)[3])
 	_idle_phase = fposmod(float(species)*2.39996,TAU)
 	_idle_break_phase=fposmod(float(species)*1.618,TAU)
 
@@ -208,6 +210,7 @@ func _assemble() -> void:
 	_phase = fposmod(home.x*.21+home.z*.55,TAU)
 	_wing_phase = _phase
 	_wing_secondary_phase = _phase*.31
+	_crawl_phase = _phase*(.59 if species==4 else .85)*float(Species.idle_profile(species)[0])*float(Species.motion_profile(species)[3])
 	_idle_phase = fposmod(_phase+float(species)*2.39996,TAU)
 	_idle_break_phase=fposmod(_phase+float(species)*1.618,TAU)
 	_stride_phase = _phase/TAU
@@ -592,10 +595,10 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 	_moving_mix = lerpf(_moving_mix,intensity,1.0-exp(-delta*10.0))
 	var warn := 1.0 if behavior_state==State.WINDUP else 0.0
 	_alert_mix = lerpf(_alert_mix,warn,1.0-exp(-delta*12.0))
-	# The passive winged specimen uses .117, .43, .58 and .38 harmonics.
-	# All repeat together at 1000 turns; the old 128-turn wrap visibly
-	# snapped its pitch even while resting in the workshop.
-	var phase_period := TAU*(1000.0 if species==PASSIVE else 128.0)
+	# Passive winged harmonics repeat at 1000 turns. The other authored
+	# body waves multiply two-decimal species rates by .67 or .53, so
+	# use their exact common period rather than snapping at 128 turns.
+	var phase_period := TAU*(1000.0 if species==PASSIVE else 10000.0)
 	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),phase_period)
 	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
 	var idle_pose := _resting_gesture(delta)
@@ -799,7 +802,12 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 	if _gait==Species.Gait.UNDULATE:
 		var roller := species==4
 		var idle_rate := float(Species.idle_profile(species)[0])
-		var crawl := sin(_phase*(.59 if roller else .85)*lerpf(idle_rate,1.0,_moving_mix)*float(motion[3]))
+		# Integrate the variable-rate crawl separately: multiplying the
+		# accumulated body phase by movement mix causes a pose jump when
+		# the creature changes speed, even far from a clock boundary.
+		var crawl_rate := (4.1+actual_speed*1.65)*(.59 if roller else .85)*lerpf(idle_rate,1.0,_moving_mix)*float(motion[3])
+		_crawl_phase = fposmod(_crawl_phase+delta*crawl_rate,TAU)
+		var crawl := sin(_crawl_phase)
 		var idle_mix := lerpf(.17,1.0,_moving_mix)
 		_rig.position = Vector3(.038*crawl*idle_mix,.018+.037*absf(crawl)*idle_mix+idle_pose.w,0)
 		_rig.rotation = Vector3(.088*crawl*idle_mix+idle_pose.x,idle_pose.y,(.28 if roller else .11)*sin(_phase*.47)*idle_mix*float(motion[4])+idle_pose.z)
