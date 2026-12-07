@@ -83,6 +83,19 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var world = game.arena.open_world
+	game.minimap._cache_station()
+	var station_lines:Array[PackedVector2Array]=game.minimap._station_lines
+	check(station_lines.size()==6,"minimap maps two hulls, bridge, arrival and two track rings")
+	if station_lines.size()==6:
+		check(station_lines[0].size()==16 and station_lines[1].size()==16,"actual eight-sided hull footprints")
+		check(station_lines[2].size()==4 and station_lines[3].size()==4,"two-sided bridge and approach")
+		check(station_lines[4].size()==96 and station_lines[5].size()==96,"both track boundaries")
+		var hub:Node3D=world.base._new_hub
+		var origin:Vector2=world._map(hub.global_position)
+		check(absf(station_lines[5][0].distance_to(origin)-64.0)<.01,"track mapped to actual world radius")
+		var clipped:PackedVector2Array=game.minimap._visible_segments(station_lines[5],origin+Vector2(220,0),Vector2.ZERO,74)
+		for point:Vector2 in clipped:
+			check(point.length()<=71.51,"station linework obeys round clipping")
 	_verify_bore_overlay(game.minimap,world)
 	var route: PackedVector2Array = world._road_courseways[Vector2i(World.HUB_SITE,16)]
 	var sample: Vector2 = route[route.size()/2]

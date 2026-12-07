@@ -5,6 +5,7 @@ const World = preload("res://scripts/open_world.gd")
 const Road = preload("res://scripts/frontier_road.gd")
 const Bore = preload("res://scripts/frontier_tunnels.gd")
 const RANGE_M := 240.0
+const Hub := preload("res://scripts/meridian_twin_keels.gd")
 const ROAD_CACHE_M := 28.0
 const INK := Color("#eef7f8")
 const ROAD_INK := Color("#b8c4ae")
@@ -26,6 +27,8 @@ var _route_center := Vector2.INF
 var _route_revision := -1
 var _route_lines := PackedVector2Array()
 var _redraw_after := 0
+var _station_lines: Array[PackedVector2Array] = []
+var _station_transform := Transform3D(Basis.IDENTITY,Vector3.INF)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -179,6 +182,51 @@ static func _append_visible(batch: PackedVector2Array,a: Vector2,b: Vector2,at: 
 		batch.append(center+line[1])
 
 
+# World-space geometry, not a symbolic icon or another rendering camera.
+func _cache_station() -> void:
+	if not is_instance_valid(terrain.base) or not is_instance_valid(terrain.base._new_hub):
+		_station_lines.clear()
+		_station_transform=Transform3D(Basis.IDENTITY,Vector3.INF)
+		return
+	var hub:Node3D=terrain.base._new_hub
+	if hub.global_transform==_station_transform:
+		return
+	_station_transform=hub.global_transform
+	_station_lines.clear()
+	for side:float in [-1.0,1.0]:
+		var keel:=PackedVector2Array()
+		for i in Hub._keel_footprint.size():
+			var a:Vector2=Hub._keel_footprint[i]
+			var b:Vector2=Hub._keel_footprint[(i+1)%Hub._keel_footprint.size()]
+			keel.append(terrain._map(hub.to_global(Vector3(side*a.x,0,a.y))))
+			keel.append(terrain._map(hub.to_global(Vector3(side*b.x,0,b.y))))
+		_station_lines.append(keel)
+	var bridge:=PackedVector2Array()
+	for z:float in [-4.38,4.38]:
+		for x:float in [-66.15,72.0]:
+			bridge.append(terrain._map(hub.to_global(Vector3(x,0,z))))
+	_station_lines.append(bridge)
+	var ramp:=PackedVector2Array()
+	for x:float in [-4.0,4.0]:
+		for endpoint:Vector3 in [Hub.ARRIVAL_FOOT,Hub.ARRIVAL_THRESHOLD]:
+			ramp.append(terrain._map(hub.to_global(endpoint+Vector3(x,0,0))))
+	_station_lines.append(ramp)
+	for r:float in [Hub.ROAD_INNER,Hub.ROAD_OUTER]:
+		var ring:=PackedVector2Array()
+		for i in 48:
+			for j in [i,i+1]:
+				var a:=TAU*float(j)/48.0
+				ring.append(terrain._map(hub.to_global(Vector3(cos(a)*r,0,sin(a)*r))))
+		_station_lines.append(ring)
+
+func _draw_station(at:Vector2,center:Vector2,radius:float) -> void:
+	_cache_station()
+	for i in _station_lines.size():
+		var lines:=_visible_segments(_station_lines[i],at,center,radius)
+		if lines.size()>=2:
+			draw_multiline(lines,Color("#101b22"),3.2,true)
+			draw_multiline(lines,AMBER if i<4 else AQUA,1.35,true)
+
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or not is_instance_valid(atlas):
 		return
@@ -210,6 +258,7 @@ func _draw() -> void:
 		var line := clip_line(map_offset(bore.a,at,radius),map_offset(bore.b,at,radius),radius-2.5)
 		if line.size()==2:
 			draw_dashed_line(center+line[0],center+line[1],AQUA,1.8,3.8,true,true)
+	_draw_station(at,center,radius)
 	var guide := _visible_segments(_route_lines,at,center,radius,
 		_bore_on_other_level(at,actor.global_position.y))
 	if guide.size()>=2:
@@ -236,6 +285,8 @@ func _draw() -> void:
 		if offset.length_squared()<pow(radius-6.0,2.0):
 			var ink := AQUA if waypoint.unlocked else Color("#d5c6aa")
 			if atlas.is_meridian_marker(waypoint):
+				if not _station_lines.is_empty():
+					continue
 				var station_at:=center+offset
 				var hull:PackedVector2Array=atlas.meridian_outline(station_at,5.5)
 				draw_colored_polygon(hull.slice(0,hull.size()-1),Color("#131b29"))

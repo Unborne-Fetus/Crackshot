@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 494 (v0.494.0)
+
+- Show the actual Meridian twin-keel footprint, lower bridge, arrival ramp and both race-track boundaries in the local HUD map. Reuse authored geometry constants and world transforms, cache the linework, clip to the circular HUD and retain the fallback symbol if geometry is unavailable. Add map-scale and clipping regressions.
+
 ## Field Test 493 (v0.493.0)
 
 - Keep the decorative motorcycle exhaust aligned with the body and cradle at distance by sharing the same projection anchor, extent, view-range remapping and culling allowance. Add a distant rendered exhaust comparison and source checks for shared projection inputs.
