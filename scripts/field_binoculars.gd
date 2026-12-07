@@ -12,7 +12,7 @@ static func fov(base: float, step: int, workshop: bool=false) -> float:
 
 static func draw_mask(panel: Control, step: int, touch: bool, workshop: bool=false) -> void:
 	var middle := panel.size*.5
-	var radius := minf(middle.x*.67,middle.y*.74)
+	var radius := lens_radius(panel.size,ThemeDB.fallback_font)
 	var split := radius*.43
 	var cover := Color("#050a11f5")
 	var edge := Color("#98b6bc")
@@ -29,6 +29,16 @@ static func draw_mask(panel: Control, step: int, touch: bool, workshop: bool=fal
 	var caption := caption_layout(panel.size,radius,text,ThemeDB.fallback_font)
 	if not caption.is_empty():
 		panel.draw_string(ThemeDB.fallback_font,caption.position,caption.text,HORIZONTAL_ALIGNMENT_CENTER,caption.width,caption.font_size,edge)
+
+## Preserve the authored lens radius unless it would consume the entire
+## lower caption strip. Tiny viewports keep the lens instead of forcing
+## a negative radius; the caption helper can omit an unusable hint.
+static func lens_radius(viewport_size:Vector2,font:Font) -> float:
+	var middle := viewport_size*.5
+	var authored := maxf(0.0,minf(middle.x*.67,middle.y*.74))
+	var reserved := font.get_height(10)+8.0
+	var limit := middle.y-reserved
+	return minf(authored,limit) if limit>=authored*.5 else authored
 
 # Keep the observation hint inside the available strip below the lens.
 # On compact windows preserve the magnification rather than truncate it.

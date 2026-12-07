@@ -51,7 +51,11 @@ func _check_caption_layout() -> void:
 	var font := ThemeDB.fallback_font
 	var full := "OBSERVATION   50×   CLICK / SCROLL / Z ZOOM • H STOW"
 	for size:Vector2 in [Vector2(1920,1080),Vector2(640,360),Vector2(320,180),Vector2(180,110)]:
-		var radius := minf(size.x*.5*.67,size.y*.5*.74)
+		var radius := Optics.lens_radius(size,font)
+		var authored := minf(size.x*.5*.67,size.y*.5*.74)
+		check(radius>0.0 and radius<=authored and radius>=authored*.5,"caption reservation preserves a usable optical view")
+		if size.y>=360.0:
+			check(is_equal_approx(radius,authored),"ordinary display retains original lens dimensions")
 		var layout := Optics.caption_layout(size,radius,full,font)
 		check(not layout.is_empty(),"optic magnification caption fits compact viewport "+str(size))
 		if layout.is_empty():
