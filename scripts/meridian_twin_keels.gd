@@ -2185,11 +2185,11 @@ func _port_profile() -> void:
 		for rect:Vector4 in [Vector4(bay_start,cut_start,DECK_Y,post_top),Vector4(cut_end,bay_end,DECK_Y,post_top),Vector4(cut_start,cut_end,DECK_Y,cut_low),Vector4(cut_start,cut_end,cut_high,post_top)]:
 			_box(n,"PortTrussGlazing",Vector3(PORT_EDGE_SUPPORT_X,(rect.z+rect.w)*.5,(rect.x+rect.y)*.5),Vector3(.20,rect.w-rect.z,rect.y-rect.x),"glass",true)
 		# Thin metal trim conceals the clearance around the angled steel.
-		# Glass and the existing structural support own physical collision.
+		# Match the narrow exposed trim as well as the glazing and support.
 		for level:float in [cut_low,cut_high]:
-			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,level,station),Vector3(.28,.16,2.0*cut_half_z+.12),"frame")
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,level,station),Vector3(.28,.16,2.0*cut_half_z+.12),"frame",true)
 		for edge:float in [cut_start,cut_end]:
-			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,crossing_y,edge),Vector3(.28,cut_high-cut_low,.16),"frame")
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,crossing_y,edge),Vector3(.28,cut_high-cut_low,.16),"frame",true)
 		_box(n,"PortTrussBaySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,station),Vector3(.33,.32,11.58),"frame",true)
 		_box(n,"PortTrussBayHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,station),Vector3(.33,.18,11.58),"frame",true)
 	# Match the full straight roof span (-88 to 77) instead of leaving

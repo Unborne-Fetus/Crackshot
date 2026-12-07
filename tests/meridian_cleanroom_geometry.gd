@@ -739,6 +739,16 @@ func _run() -> void:
 	var approach_hit:=cast(Vector3(-69.0,14.0,-10.0),Vector3(-67.4,14.0,-10.0))
 	_check(not approach_hit.is_empty() and String(approach_hit.collider.name).begins_with("PortApproachWindow"),"short approach pane has matching collision")
 	_check_matching_frame_solids(port_elevation,"PortTrussGlazing",8)
+	_check_matching_frame_solids(port_elevation,"PortTrussOpeningTrim",8)
+	# Probe only the narrow projecting trim, independently of the sloped
+	# support that passes through the original cutout.
+	var truss_exclusions:Array[RID]=[]
+	for support_body:StaticBody3D in n.find_children("ExternalRaceTruss*","StaticBody3D",true,false):
+		truss_exclusions.append(support_body.get_rid())
+	for frame:MeshInstance3D in port_elevation.find_children("PortTrussOpeningTrim*","MeshInstance3D",false,false):
+		var at:=frame.global_position
+		var contact:=cast(at+Vector3.RIGHT*.22,at+Vector3.RIGHT*.12,truss_exclusions)
+		_check(not contact.is_empty() and String(contact.collider.name).begins_with("PortTrussOpeningTrim"),"trim lip is solid outside the pane thickness: "+String(frame.name))
 	for truss_pane:MeshInstance3D in port_elevation.find_children("PortTrussGlazing*","MeshInstance3D",false,false):
 		var probe:=PhysicsShapeQueryParameters3D.new()
 		var fitted_box:=BoxShape3D.new()
