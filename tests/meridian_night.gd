@@ -100,11 +100,30 @@ func _run() -> void:
 		arena.set_outdoor_view(false,true,blend)
 		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"repeated state remains stable")
 	_check_lift_portal(arena,hub)
+	_check_full_ramp_blend(arena,hub)
 	_check_exterior_glass(base,hub)
 	arena.free()
 	if fails == 0:
 		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, deeper Basin night, day restoration")
 	quit(fails)
+
+func _check_full_ramp_blend(arena: Node3D,hub: Node3D) -> void:
+	var previous := 0.0
+	for step:int in range(111):
+		var z:=96.0+float(step)*.5
+		var road_y:=lerpf(11.0,-hub.arrival_drop,(z-96.0)/55.0)
+		var at:Vector3=hub.to_global(Vector3(91.0,road_y+.10,z))
+		var blend:float=arena.surface_portal_light_mix(at,arena.zone_at(at))
+		_expect(absf(blend-smoothstep(96.0,151.0,z))<.002,"full physical ramp uses its actual grade")
+		_expect(blend>=previous-.001 and blend-previous<.02,"half-meter samples change smoothly over the full ramp")
+		_expect(arena.suppress_ramp_reflection_switch(at),"full ramp retains a stable reflection mode")
+		arena.set_outdoor_view(true,true,blend,true)
+		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"ramp uses continuous blend rather than HUD zone")
+		_expect(arena._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,"ramp keeps reflection mode stable")
+		var jump:Vector3=at+Vector3.UP*1.7
+		_expect(is_equal_approx(blend,arena.surface_portal_light_mix(jump,arena.zone_at(jump))),"ordinary jump retains the same ramp lighting")
+		previous=blend
+	_expect(absf(previous-1.0)<.002,"ramp foot reaches full outdoor illumination")
 
 func _check_lift_portal(arena: Node3D,hub: Node3D) -> void:
 	# Sample the real twin-keels transforms used by the player, not the

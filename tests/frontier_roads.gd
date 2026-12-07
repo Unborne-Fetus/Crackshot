@@ -35,6 +35,8 @@ func _run() -> void:
 	var edges := visual.get_node_or_null("MeridianPromenadeEdges") as MeshInstance3D
 	var bodies := visual.get_node_or_null("MeridianPromenadeCollision") as StaticBody3D
 	check(road!=null and road.material_override==Road.material(),"promenade uses the same regular road shader resource")
+	var aggregate: Variant = Road.material().get_shader_parameter(&"promenade_aggregate")
+	check(aggregate is float and is_equal_approx(float(aggregate),1.0),"promenade aggregate strength is explicitly initialized for rendering and comparison")
 	check(land.solids.size()==1 and land.groups[0].size()==1 and land.groups[1].is_empty(),
 		"one central slab; no obsolete turnouts, streetlights or luminous strips")
 	if road!=null and land.groups[0].size()==1:

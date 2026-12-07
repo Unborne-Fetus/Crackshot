@@ -33,24 +33,26 @@ static func _radius(ray: Vector2, split: float, radius: float) -> float:
 
 ## A single specimen serves the gallery and the low-ready inspection view.
 ## Authored in museum metres with objectives facing local -X.
-static var _specimen_meshes: Dictionary[Vector3, BoxMesh] = {}
-static var _round_meshes: Dictionary[Vector3, CylinderMesh] = {}
+static var _specimen_meshes: Dictionary[Vector3, Mesh] = {}
+static var _specimen_cylinders: Dictionary[Vector3, CylinderMesh] = {}
 static var _specimen_finishes: Dictionary[StringName, StandardMaterial3D] = {}
 
 static func specimen_model() -> Node3D:
 	var model := Node3D.new()
 	model.name = "BinocularSpecimen"
+	# Reintroduce the earlier rounded twin barrels, ringed ends and
+	# central focus dial in the existing museum/held coordinate system.
 	for side: float in [-1.,1.]:
 		var suffix := "Left" if side<0.0 else "Right"
-		var z:=side*.27
-		_specimen_round(model,"OpticsTube"+suffix,Vector3(0,0,z),.77,.215,.195,&"body")
-		_specimen_round(model,"OpticsFrontRing"+suffix,Vector3(-.416,0,z),.13,.235,.235,&"body")
-		_specimen_round(model,"OpticsFrontGlass"+suffix,Vector3(-.487,0,z),.022,.172,.172,&"glass")
-		_specimen_round(model,"OpticsGrip"+suffix,Vector3(.06,0,z),.13,.220,.220,&"rubber")
-		_specimen_round(model,"OpticsEyecup"+suffix,Vector3(.408,0,z),.13,.210,.210,&"rubber")
-		_specimen_round(model,"OpticsRearGlass"+suffix,Vector3(.477,0,z),.018,.145,.145,&"glass")
+		var z := side*.27
+		_specimen_round(model,"OpticsTube"+suffix,Vector3(0,0,z),Vector3(.185,.175,.84),&"body")
+		_specimen_round(model,"OpticsObjectiveRim"+suffix,Vector3(-.446,0,z),Vector3(.20,.20,.112),&"band")
+		_specimen_round(model,"OpticsFrontGlass"+suffix,Vector3(-.509,0,z),Vector3(.153,.153,.014),&"glass")
+		_specimen_round(model,"OpticsEyeCup"+suffix,Vector3(.445,0,z),Vector3(.185,.19,.11),&"rubber")
+		_specimen_round(model,"OpticsRearGlass"+suffix,Vector3(.507,0,z),Vector3(.128,.128,.014),&"glass")
+		_specimen_round(model,"OpticsGrip"+suffix,Vector3(.10,0,z),Vector3(.192,.192,.12),&"rubber")
 	_specimen_part(model,"OpticsBridge",Vector3(.06,.01,0),Vector3(.42,.20,.22),&"bridge")
-	var dial:=_specimen_round(model,"OpticsHingeDial",Vector3(.06,.127,0),.08,.096,.096,&"body")
+	var dial := _specimen_round(model,"OpticsFocusDial",Vector3(.06,.147,0),Vector3(.105,.105,.09),&"band")
 	dial.rotation=Vector3.ZERO
 	return model
 
@@ -65,53 +67,59 @@ static func lowered_model() -> Node3D:
 	body.add_child(model)
 	return body
 
-static func _specimen_part(parent: Node3D,label: String,at: Vector3,size: Vector3,finish: StringName) -> void:
+static func _specimen_material(finish:StringName) -> StandardMaterial3D:
+	if not _specimen_finishes.has(finish):
+		var mat := StandardMaterial3D.new()
+		match finish:
+			&"body":
+				mat.albedo_color = Color("#c78b46")
+				mat.roughness = .24
+				mat.metallic = .88
+			&"bridge":
+				mat.albedo_color = Color("#a86639")
+				mat.roughness = .29
+				mat.metallic = .82
+			&"band":
+				mat.albedo_color = Color("#e6b36a")
+				mat.roughness = .20
+				mat.metallic = .86
+			&"rubber":
+				mat.albedo_color = Color("#202728")
+				mat.roughness = .88
+			&"glass":
+				# Purpose-made optical coating, not clear window tint.
+				mat.albedo_color = Color("#3f7583")
+				mat.roughness = .17
+				mat.metallic = .27
+		_specimen_finishes[finish] = mat
+	return _specimen_finishes[finish]
+
+static func _specimen_mesh_part(parent:Node3D,label:String,at:Vector3,mesh:Mesh,finish:StringName) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = label
+	part.mesh = mesh
+	part.material_override = _specimen_material(finish)
+	part.position = at
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+	return part
+
+static func _specimen_part(parent:Node3D,label:String,at:Vector3,size:Vector3,finish:StringName) -> void:
 	if not _specimen_meshes.has(size):
 		var mesh := BoxMesh.new()
 		mesh.size = size
 		_specimen_meshes[size] = mesh
 	_specimen_mesh_part(parent,label,at,_specimen_meshes[size],finish)
 
-static func _specimen_round(parent:Node3D,label:String,at:Vector3,length:float,radius_a:float,radius_b:float,finish:StringName) -> MeshInstance3D:
-	var key:=Vector3(length,radius_a,radius_b)
-	if not _round_meshes.has(key):
-		var mesh:=CylinderMesh.new()
-		mesh.height=length
-		mesh.top_radius=radius_a
-		mesh.bottom_radius=radius_b
-		mesh.radial_segments=32
-		_round_meshes[key]=mesh
-	var part:=_specimen_mesh_part(parent,label,at,_round_meshes[key],finish)
-	part.rotation.z=PI*.5
-	return part
-
-static func _specimen_mesh_part(parent:Node3D,label:String,at:Vector3,mesh:Mesh,finish:StringName) -> MeshInstance3D:
-	if not _specimen_finishes.has(finish):
-		var mat := StandardMaterial3D.new()
-		match finish:
-			&"body":
-				mat.albedo_color = Color("#d5a34f")
-				mat.roughness = .24
-				mat.metallic = .88
-			&"bridge":
-				mat.albedo_color = Color("#b57c44")
-				mat.roughness = .31
-				mat.metallic = .80
-			&"rubber":
-				mat.albedo_color = Color("#25292a")
-				mat.roughness = .87
-				mat.metallic = .0
-			&"glass":
-				# Purpose-made, readable optical coating, not clear window tint.
-				mat.albedo_color = Color("#3f7583")
-				mat.roughness = .17
-				mat.metallic = .27
-		_specimen_finishes[finish] = mat
-	var part := MeshInstance3D.new()
-	part.name = label
-	part.mesh = mesh
-	part.material_override = _specimen_finishes[finish]
-	part.position = at
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(part)
+static func _specimen_round(parent:Node3D,label:String,at:Vector3,dimensions:Vector3,finish:StringName) -> MeshInstance3D:
+	if not _specimen_cylinders.has(dimensions):
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = dimensions.x
+		mesh.bottom_radius = dimensions.y
+		mesh.height = dimensions.z
+		mesh.radial_segments = 24
+		mesh.rings = 1
+		_specimen_cylinders[dimensions] = mesh
+	var part := _specimen_mesh_part(parent,label,at,_specimen_cylinders[dimensions],finish)
+	part.rotation.z=-PI*.5
 	return part

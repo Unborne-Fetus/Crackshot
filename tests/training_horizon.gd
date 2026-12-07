@@ -13,6 +13,26 @@ func _check(ok: bool,note: String) -> void:
 		misses += 1
 		printerr("CRACKSHOT TRAINING HORIZON FAIL: ",note)
 
+
+func _check_drill_layout(space: PhysicsDirectSpaceState3D,room: Node3D,actors: Array,expected_count: int,spacing: float,excluded: Array[RID]) -> void:
+	_check(actors.size()==expected_count,"drill retains its expected mannequin count")
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .32
+	capsule.height = 1.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.collision_mask = 1
+	query.exclude = excluded
+	var spots := PackedVector2Array()
+	for actor: CharacterBody3D in actors:
+		var local := room.to_local(actor.global_position)
+		var spot := Vector2(local.x,local.z)
+		for other: Vector2 in spots:
+			_check(spot.distance_to(other)>=spacing,"mannequins remain separated in "+String(room.name))
+		spots.append(spot)
+		query.transform = Transform3D(Basis.IDENTITY,room.to_global(Vector3(local.x,.91,local.z)))
+		_check(space.intersect_shape(query).is_empty(),"mannequin spawn remains clear of solid room cover")
+
 func _run() -> void:
 	var g := Game.instantiate()
 	var stub := "user://qa_training_horizon-%d" % Time.get_ticks_usec()
@@ -51,27 +71,39 @@ func _run() -> void:
 	_check(arena.targets.size()==15 and arena._pressure_runners.size()==3 and arena.enemies.size()==10
 		and arena.tutorial_enemies.size()==5,"room merger preserves the interactive drills")
 	var space := root.world_3d.direct_space_state
-	# Retain the original Combat Sim report coverage in this active CI suite.
-	# Read actual runtime nodes, not just the authored spawn array.
-	var room: Node3D = arena.foundry_room
-	var spots := PackedVector2Array()
-	for dummy: CharacterBody3D in arena.enemies:
-		var local := room.to_local(dummy.global_position)
-		var spot := Vector2(local.x,local.z)
-		_check(arena.zone_at(dummy.global_position)==Arena.RangeId.ROBOTS,"live dummy is inside Combat Sim")
-		for previous: Vector2 in spots:
-			_check(spot.distance_to(previous)>3.7,"live dummy spacing exceeds 3.7 m")
-		spots.append(spot)
-	_check(spots.size()==10,"all ten separated live dummies remain")
-	var obstacles := 0
-	for child: Node in room.get_children():
-		if child is StaticBody3D and String(child.name).begins_with("Reinforced cargo cube"):
-			obstacles += 1
-			var center: Vector3 = child.global_position
-			var obstacle_ray := PhysicsRayQueryParameters3D.create(center+Vector3.FORWARD*2.0,
-				center+Vector3.BACK*2.0,1,[g.player.get_rid()])
-			_check(space.intersect_ray(obstacle_ray).get("collider")==child,"each cargo obstacle has physical collision")
-	_check(obstacles==3,"all three original Combat Sim obstacles remain")
+	# Preserve the actual report-specific layout checks in the mandatory
+	# Windows lane, not just actor counts and room ownership.
+	var excluded: Array[RID] = [g.player.get_rid()]
+	var live_room: Node3D = arena.foundry_room
+	var tutorial_room: Node3D = arena.tutorial_room
+	_check_drill_layout(space,live_room,arena.enemies,10,3.7,excluded)
+	for mannequin: CharacterBody3D in arena.enemies:
+		_check(arena.zone_at(mannequin.global_position)==Arena.RangeId.ROBOTS,"live mannequin remains inside its designated room")
+	_check_drill_layout(space,tutorial_room,arena.tutorial_enemies,5,4.5,excluded)
+	var live_cover_count := 0
+	for candidate: Node in live_room.get_children():
+		if candidate is StaticBody3D and String(candidate.name).begins_with("Reinforced cargo cube"):
+			live_cover_count += 1
+			var at: Vector3 = candidate.global_position
+			var crate_ray := PhysicsRayQueryParameters3D.create(at+Vector3.FORWARD*2.0,at+Vector3.BACK*2.0,1,excluded)
+			_check(space.intersect_ray(crate_ray).get("collider")==candidate,"live room cover has its own solid surface")
+	_check(live_cover_count==3,"the live room retains all three report-specific obstacles")
+	for witness: Array in [
+		[Vector3(-7.3,.4,1.2),Vector3(-7.3,.4,-.2),"Tutorial low cover north"],
+		[Vector3(4.85,.65,.35),Vector3(4.85,.65,1.65),"Tutorial offset cover south"]
+	]:
+		var obstacle_ray := PhysicsRayQueryParameters3D.create(tutorial_room.to_global(witness[0]),tutorial_room.to_global(witness[1]),1,excluded)
+		var hit := space.intersect_ray(obstacle_ray)
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with(witness[2]),"tutorial obstacle retains physical collision: "+String(witness[2]))
+	# Probe the exact inboard connector segment that was removed in 408,
+	# separately from the across-room passage exercised below.
+	var removed_wall := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-96.59,12.56,47.63)),hub.to_global(Vector3(-101.79,12.56,47.71)),1,excluded)
+	_check(space.intersect_ray(removed_wall).is_empty(),"marked inboard connector wall remains absent")
+	var outer_wall := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-104,12.56,47.5)),hub.to_global(Vector3(-115,12.56,47.5)),1,excluded)
+	var outer_hit := space.intersect_ray(outer_wall)
+	_check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("LinkExteriorGlass"),"exterior glazing remains solid after connector wall removal")
+	var connector: Node3D = hub.get_node("PortTraining/CombatSimConnection")
+	_check(connector.find_children("LinkWall*","MeshInstance3D",false,false).is_empty() and connector.has_node("LinkRoofBody"),"connector has no obsolete wall meshes and retains its solid roof")
 	for height: float in [.3,1.65,2.35]:
 		var from: Vector3 = hub.to_global(Vector3(-103.5,11.0+height,50.1))
 		var to: Vector3 = hub.to_global(Vector3(-103.5,11.0+height,44.9))

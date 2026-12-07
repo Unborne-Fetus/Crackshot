@@ -23,7 +23,32 @@ func scroll(game: Node, button: MouseButton, pressed: bool = true) -> void:
 	e.pressed = pressed
 	game._input(e)
 
+func _check_specimen() -> void:
+	var museum := Optics.specimen_model()
+	var held := Optics.lowered_model()
+	var held_specimen := held.get_node("BinocularSpecimen") as Node3D
+	check(museum.get_child_count()==14 and held_specimen.get_child_count()==14,"both views share the complete rounded binocular design")
+	for side: String in ["Left","Right"]:
+		var tube := museum.get_node("OpticsTube"+side) as MeshInstance3D
+		var rim := museum.get_node("OpticsObjectiveRim"+side) as MeshInstance3D
+		var front := museum.get_node("OpticsFrontGlass"+side) as MeshInstance3D
+		var rear := museum.get_node("OpticsRearGlass"+side) as MeshInstance3D
+		var cup := museum.get_node("OpticsEyeCup"+side) as MeshInstance3D
+		var copper := tube.material_override as StandardMaterial3D
+		check(tube.mesh is CylinderMesh and rim.mesh is CylinderMesh and cup.mesh is CylinderMesh,"restored tube, rim and eyecup are round")
+		check(copper.metallic>=.8 and copper.roughness<=.3 and copper.albedo_color.r>copper.albedo_color.g and copper.albedo_color.g>copper.albedo_color.b,"body uses a warm polished metal finish")
+		check(front.position.x<tube.position.x and rear.position.x>tube.position.x,"distinct front and rear lenses face their respective ends")
+		check(absf(tube.basis.y.dot(Vector3.RIGHT))>.999,"barrel axis follows the original exhibit alignment")
+	for node: Node in museum.get_children():
+		var part := node as MeshInstance3D
+		var twin := held_specimen.get_node(NodePath(part.name)) as MeshInstance3D
+		check(twin.mesh==part.mesh and twin.material_override==part.material_override and twin.transform.is_equal_approx(part.transform),"held and museum views share geometry, material and part alignment")
+	check(held_specimen.scale.is_equal_approx(Vector3.ONE*.19),"original held model scale is preserved")
+	museum.free()
+	held.free()
+
 func _run() -> void:
+	_check_specimen()
 	var game:=Game.instantiate()
 	game.campaign_save_path="user://optics_campaign.cfg"
 	game.reward_save_path="user://optics_rewards.cfg"

@@ -71,12 +71,21 @@ func _run() -> void:
 				var sample := Vector2(x,relative_foot.z+setback)
 				var footprint := Rect2(Vector2(low.x,low.z),Vector2(box.size.x,box.size.z))
 				_expect(footprint.has_point(sample),"nearest approach solid supports former ramp gap at %s"%sample)
+		# v403 report: terrain buried the central pavement at this station.
+		# Recheck the recorded location on both platform terrain maps.
+		var marked:Vector2=world._map(Vector3(10.96,88.07,-5450.28))
+		var station:float=marked.y-World.HUB_MAP.y
+		_expect(station>165.0 and station<172.0,"recorded road gap lies on the original apron")
+		var datum:float=world.height_at(World.HUB_MAP)
+		for longitudinal:float in [station-4.0,station,station+4.0,180.0,186.0,187.0]:
+			for lateral:float in [-5.0,0.0,5.0]:
+				var mapped:Vector2=World.HUB_MAP+Vector2(lateral,longitudinal)
+				_expect(world._rendered_height(mapped)<=datum+.012,"marked apron asphalt remains above actual rendered terrain at "+str(mapped))
 		# Report 403: test the actual terrain beneath the apron, not only
 		# the synthetic fixture. Both game layouts must leave asphalt visible.
-		var datum:float=world.height_at(World.HUB_MAP)
-		for station:int in range(165,188,2):
+		for sample_station:int in range(165,188,2):
 			for side:float in [-5.2,0.0,5.2]:
-				var at:=World.HUB_MAP+Vector2(side,float(station))
+				var at:=World.HUB_MAP+Vector2(side,float(sample_station))
 				_expect(world._rendered_height(at)<=datum+.012,"terrain does not bury the marked Meridian apron: "+str(at))
 		var seam:=World.HUB_MAP+World.HUB_ROAD_OUTLET
 		var seam_strips:Array[Dictionary]=world._road_strips(world._cell(seam))

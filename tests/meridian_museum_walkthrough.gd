@@ -229,7 +229,7 @@ func _run() -> void:
 	var signs := hub.get_node("KeelWayfinding")
 	var plaques := signs.find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
 	var captions := signs.find_children("*","Label3D",false,false)
-	check(plaques.size()==5 and captions.size()==5,"all five other wayfinding plaques remain")
+	check(plaques.size()==5 and captions.size()==6,"five original boards remain, with two readable faces at the main entrance")
 	for caption: Label3D in captions:
 		check(caption.text!="MUSEUM","the detached museum sign and backing do not return")
 	for i in mini(plaques.size(),captions.size()):
@@ -238,6 +238,23 @@ func _run() -> void:
 		var extent := SignFit.dimensions(label)
 		check(extent.x<=8.651 and extent.y<=1.241 and not label.double_sided and not label.no_depth_test,"wayfinding title fits the real sign face including its outline")
 		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.115)<.001,"label is fitted ahead of its physical plate with grazing-angle clearance")
+	var meridian_board:=signs.get_node("PhysicalSignBackingMeridian") as MeshInstance3D
+	var outside_caption:=signs.get_node("MeridianExteriorCaption") as Label3D
+	var inside_caption:=signs.get_node("MeridianInteriorCaption") as Label3D
+	var portal_lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
+	var board_bounds:AABB=meridian_board.transform*meridian_board.mesh.get_aabb()
+	var lintel_bounds:AABB=portal_lintel.transform*portal_lintel.mesh.get_aabb()
+	check(absf(board_bounds.end.y-lintel_bounds.position.y)<.001,"Meridian sign is physically seated against its lintel")
+	check(board_bounds.position.x>=lintel_bounds.position.x and board_bounds.end.x<=lintel_bounds.end.x and board_bounds.position.z>=lintel_bounds.position.z and board_bounds.end.z<=lintel_bounds.end.z,"sign fits the actual supporting lintel")
+	check(board_bounds.position.y>15.5,"fitted entrance panel retains pedestrian clearance")
+	for fixture: String in ["RecessedPortalLightSeat","RecessedPortalLight"]:
+		var lamp:=arrival.get_node(fixture) as MeshInstance3D
+		var lamp_bounds:AABB=lamp.transform*lamp.mesh.get_aabb()
+		check(board_bounds.position.z>lamp_bounds.end.z+.04,"entrance panel clears the existing fixture: "+fixture)
+	check(inside_caption.basis.z.dot(outside_caption.basis.z)<-.999 and inside_caption.text==outside_caption.text,"interior and exterior captions face their respective approaches")
+	check(absf((inside_caption.position-meridian_board.position).dot(meridian_board.basis.z)+.115)<.001,"interior lettering clears the back of the fitted panel")
+	var marked_eye:=hub.to_local(Vector3(-2.94,123.55,-5274.32))
+	check((marked_eye-meridian_board.position).dot(inside_caption.basis.z)>0.0,"recorded interior observer sees the readable side of the fitted panel")
 	var bridge:=hub.get_node("SkybridgeBelowTrack") as Node3D
 	for label_:String in ["BridgeDeck","BridgeRoof"]:
 		var part:=bridge.get_node(label_) as MeshInstance3D
@@ -305,10 +322,12 @@ func _run() -> void:
 		var exhibit := group as Node3D
 		check(exhibit.get_child_count()==4,"each display has two supported material specimens")
 		var aligned:=false
+		var shelf_bounds:=AABB()
 		for node in shelves:
 			var shelf:=node as MeshInstance3D
 			if is_equal_approx(exhibit.position.x,shelf.position.x) and is_equal_approx(exhibit.position.z,shelf.position.z):
 				aligned=true
+				shelf_bounds=shelf.transform*shelf.mesh.get_aabb()
 		check(aligned,"material exhibits move together with their shelf")
 		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
 		for child in exhibit.get_children():
@@ -318,6 +337,11 @@ func _run() -> void:
 				continue
 			var bounds: AABB = specimen.mesh.get_aabb()
 			check(absf(specimen.position.x)+bounds.size.x*.5<3.75 and absf(specimen.position.z)+bounds.size.z*.5<2.45,"each specimen stays on its existing lit datum")
+			var fitted:AABB=exhibit.transform*specimen.transform*bounds
+			check(fitted.position.x>=shelf_bounds.position.x-.001 and fitted.end.x<=shelf_bounds.end.x+.001 and fitted.position.z>=shelf_bounds.position.z-.001 and fitted.end.z<=shelf_bounds.end.z+.001,"each sample fits its actual rotated shelf footprint")
+			check(fitted.position.y>=shelf_bounds.end.y-.001 and fitted.end.y<=shelf_bounds.end.y+.281,"shallow sample retains the panoramic sightline")
+			if not specimen.has_meta(&"legacy_finish"):
+				check(absf(fitted.position.y-shelf_bounds.end.y)<.001,"sample support seats flush against the shelf")
 			if specimen.has_meta(&"legacy_finish"):
 				var key: StringName = specimen.get_meta(&"legacy_finish")
 				finish_keys[key]=true

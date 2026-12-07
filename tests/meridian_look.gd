@@ -46,7 +46,7 @@ func _run() -> void:
 	expect(a._applied_outdoor_mix>.99,"ramp foot inherits the outdoor Basin rig")
 	var h:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)+.10
 	var ramp:Vector3=hub.to_global(Vector3(91.0,h,101.0))
-	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.15 and a._applied_outdoor_mix<.6,
+	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and absf(a._applied_outdoor_mix-smoothstep(96.0,151.0,101.0))<.002,
 		"actual ramp near the canopy blends without a visual jump")
 	for x:float in [86.5,91.0,95.5]:
 		var low:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)
@@ -71,8 +71,8 @@ func _run() -> void:
 		for clearance:float in [.05,1.65]:
 			var previous_mix:float=-1.0
 			var previous_energy:float=-1.0
-			for i:int in range(181):
-				var z:float=95.0+float(i)*.10
+			for i:int in range(225):
+				var z:float=95.0+float(i)*.25
 				var grade:float=lerpf(11.0,-float(hub.arrival_drop),clampf((z-96.0)/55.0,0.0,1.0))
 				var point:Vector3=hub.to_global(Vector3(91.0+lane*5.5,grade+clearance,z))
 				switch(game,point)

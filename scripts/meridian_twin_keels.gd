@@ -206,6 +206,7 @@ func _ready() -> void:
 	_mark("TrainingPlates",Vector3(-102,DECK_Y+.05,-35))
 	_mark("TrainingFoundry",Vector3(-102,DECK_Y+.05,37))
 	_mark("PlayerStart",HUB_SPAWN)
+	_prepare_party_lenses()
 
 func _style() -> void:
 	for spec: Array in [
@@ -2043,31 +2044,50 @@ func _port_profile() -> void:
 	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
 		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
 			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
-	# Glaze the two marked inboard bays beside the bridge approach.
-	# Terminate at the existing post faces and the edge of the roof tie.
-	# Keep the central 16 m access slot and the remaining open walkways.
-	for bay:Vector2 in [Vector2(-23.79,-12.21),Vector2(-11.79,-8.0)]:
+	# Retain the existing short approach pane next to the central opening.
+	# The adjacent race-support bay is now fitted around the solid support.
+	for bay:Vector2 in [Vector2(-11.79,-8.0)]:
 		var center_z:float=(bay.x+bay.y)*.5
 		var pane_height:float=post_top-DECK_Y
 		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
 		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
 		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
-	# Complete the covered port promenade enclosure at the remaining
-	# supported inboard bays. Preserve the two previously fitted panes,
-	# the 16 m bridge/lift opening, and the arrival ramp.
-	var enclosure_bays:Array[Vector2]=[
-		Vector2(-88.0,-84.21),Vector2(-83.79,-72.21),
-		Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),
-		Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),
-		Vector2(8.0,11.79),Vector2(12.21,23.79),
-		Vector2(24.21,35.79),Vector2(36.21,47.79),
-		Vector2(48.21,59.79),Vector2(60.21,71.79),Vector2(72.21,77.0)]
-	for bay:Vector2 in enclosure_bays:
+	# Extend the sheltered gallery between existing posts, with fitted
+	# transparent infill. Preserve the 16 m central access slot.
+	for bay:Vector2 in [Vector2(-88.0,-84.21),Vector2(-83.79,-72.21),Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),Vector2(8.0,11.79),Vector2(24.21,35.79),Vector2(36.21,47.79),Vector2(48.21,59.79),Vector2(60.21,71.79),Vector2(72.21,77.0)]:
 		var center_z:float=(bay.x+bay.y)*.5
 		var pane_height:float=post_top-DECK_Y
-		_box(n,"PortEnclosureWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
-		_box(n,"PortEnclosureSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
-		_box(n,"PortEnclosureHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
+		var span:float=bay.y-bay.x
+		_box(n,"PortInboardGalleryPane",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,span),"glass",true)
+		_box(n,"PortInboardGallerySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,span),"frame")
+		_box(n,"PortInboardGalleryHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,span),"frame")
+	# The two sloped race supports cross this glazing plane at z=±18.
+	# Calculate the swept opening across the pane thickness, instead of
+	# intersecting the steel with a single full-height transparent box.
+	var truss_foot:=Vector2(-73.0,DECK_Y+1.0)
+	var truss_top:=Vector2(-47.0,TRACK_Y-4.0)
+	var truss_run:Vector2=truss_top-truss_foot
+	var rise_per_m:float=truss_run.y/truss_run.x
+	var crossing_y:float=truss_foot.y+(PORT_EDGE_SUPPORT_X-truss_foot.x)*rise_per_m
+	var cut_half_y:float=.775*truss_run.length()/absf(truss_run.x)+.1*absf(rise_per_m)+.025
+	var cut_half_z:float=2.35*.5+.025
+	var cut_low:float=crossing_y-cut_half_y
+	var cut_high:float=crossing_y+cut_half_y
+	for station:float in [-18.0,18.0]:
+		var bay_start:float=station-5.79
+		var bay_end:float=station+5.79
+		var cut_start:float=station-cut_half_z
+		var cut_end:float=station+cut_half_z
+		for rect:Vector4 in [Vector4(bay_start,cut_start,DECK_Y,post_top),Vector4(cut_end,bay_end,DECK_Y,post_top),Vector4(cut_start,cut_end,DECK_Y,cut_low),Vector4(cut_start,cut_end,cut_high,post_top)]:
+			_box(n,"PortTrussGlazing",Vector3(PORT_EDGE_SUPPORT_X,(rect.z+rect.w)*.5,(rect.x+rect.y)*.5),Vector3(.20,rect.w-rect.z,rect.y-rect.x),"glass",true)
+		# Thin metal trim conceals the clearance around the angled steel.
+		# Glass and the existing structural support own physical collision.
+		for level:float in [cut_low,cut_high]:
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,level,station),Vector3(.28,.16,2.0*cut_half_z+.12),"frame")
+		for edge:float in [cut_start,cut_end]:
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,crossing_y,edge),Vector3(.28,cut_high-cut_low,.16),"frame")
+		_box(n,"PortTrussBaySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,station),Vector3(.33,.32,11.58),"frame")
+		_box(n,"PortTrussBayHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,station),Vector3(.33,.18,11.58),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
@@ -2479,9 +2499,11 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 			if not is_instance_valid(material):
 				continue
 			var x := -1.85 if j==0 else 1.85
-			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.12,0),Vector3(2.85,.24,2.8),"frame")
+			# Use shallow architectural sample tiles rather than the previous
+			# large opaque blocks. Keep the original finish and footprint.
+			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.05,0),Vector3(2.85,.10,2.8),"frame")
 			base_plate.material_override=game.get(&"trim",base_plate.material_override)
-			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.59,0),Vector3(2.48,.70,2.42),"warm")
+			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.19,0),Vector3(2.48,.18,2.42),"warm")
 			sample.material_override=material
 			sample.set_meta(&"legacy_finish",key)
 
@@ -2616,6 +2638,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			if id is int and id>=0:
 				fixture.set_meta(&"crackshot_surface_id",id)
 
+	_prepare_party_lenses()
 	return charcoal_shaders
 
 func _lift_finish(shader:Shader,tint:Color,powered:bool) -> ShaderMaterial:
@@ -2639,7 +2662,7 @@ func _detail_floor_routes() -> void:
 				_box(paths,"RecessedRouteLip",Vector3(x+lip*.125,DECK_Y+.017,row[1]),Vector3(.09,.025,span),"rim")
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
-		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
+		["MERIDIAN",Vector3(91,16.39,89.37),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
@@ -2663,6 +2686,19 @@ func _detail_floor_routes() -> void:
 		signs.add_child(label)
 		# Keep the text ahead of the .16 m backing even at grazing angles.
 		label.position=board.position+board.basis.z*.115
+		if String(arrow[0])=="MERIDIAN":
+			# Board top meets the recessed lintel underside at y=17.19.
+			# Offset the panel toward the exterior within the lintel depth,
+			# clear of the centered recessed light and its mounting seat.
+			# Both approaches have readable lettering on the same panel.
+			board.name="PhysicalSignBackingMeridian"
+			label.name="MeridianExteriorCaption"
+	var meridian_board:=signs.get_node("PhysicalSignBackingMeridian") as MeshInstance3D
+	var interior:=signs.get_node("MeridianExteriorCaption").duplicate() as Label3D
+	interior.name="MeridianInteriorCaption"
+	interior.rotation.y=PI
+	interior.position=meridian_board.position-meridian_board.basis.z*.115
+	signs.add_child(interior)
 
 func lift_landing(where: Vector3) -> int:
 	var p:=to_local(where)
@@ -2835,6 +2871,29 @@ func _paint_exhaust(index: int,tint: Color,energy: float) -> void:
 		plume.emission=tint
 		plume.emission_energy_multiplier=energy*.70
 
+# Prepare static fixture materials before music starts; reuse between shows.
+func _prepare_party_lenses() -> void:
+	var existing:Dictionary={}
+	for i in _rainbow_lenses.size():
+		if is_instance_valid(_rainbow_lenses[i]):
+			existing[_rainbow_lenses[i].get_instance_id()]=_rainbow_lens_materials[i]
+	_rainbow_lenses.clear()
+	_rainbow_lens_materials.clear()
+	_rainbow_lens_phases.clear()
+	_rainbow_lens_perimeter.clear()
+	for child in find_children("*","MeshInstance3D",true,false):
+		var mesh:=child as MeshInstance3D
+		if mesh.material_override!=_colors["light"]:
+			continue
+		var lens:StandardMaterial3D=existing.get(mesh.get_instance_id()) as StandardMaterial3D
+		if lens==null:
+			lens=(_colors["light"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+		_rainbow_lenses.append(mesh)
+		_rainbow_lens_materials.append(lens)
+		var fixture_position:=to_local(mesh.global_position)
+		_rainbow_lens_phases.append(atan2(fixture_position.z,fixture_position.x)/TAU)
+		_rainbow_lens_perimeter.append(mesh in _rainbow_perimeter)
+
 func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	var dt:=clampf(delta,0.0,.1)
 	if dt>0.0:
@@ -2874,18 +2933,11 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 				band.show()
 			for beam in _party_beams:
 				beam.show()
-			# Temporary per-fixture finishes avoid changing ordinary materials
-			# or creating additional dynamic lights.
-			for child in find_children("*","MeshInstance3D",true,false):
-				var mesh:=child as MeshInstance3D
-				if mesh.material_override==_colors["light"]:
-					var lens:=(_colors["light"] as StandardMaterial3D).duplicate() as StandardMaterial3D
-					_rainbow_lenses.append(mesh)
-					_rainbow_lens_materials.append(lens)
-					var fixture_position:=to_local(mesh.global_position)
-					_rainbow_lens_phases.append(atan2(fixture_position.z,fixture_position.x)/TAU)
-					_rainbow_lens_perimeter.append(mesh in _rainbow_perimeter)
-					mesh.material_override=lens
+			# Install prepared finishes without scene traversal or allocation.
+			for i in _rainbow_lenses.size():
+				var mesh:=_rainbow_lenses[i]
+				if is_instance_valid(mesh):
+					mesh.material_override=_rainbow_lens_materials[i]
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
 		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
 		for i in _rainbow_exhausts.size():
@@ -2932,8 +2984,12 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			if spot.visible!=light_local:
 				spot.visible=light_local
 			if light_local:
-				spot.light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
-				spot.light_energy=10.0*blend*beat
+				var spot_tint:=_party_tint(_rainbow_phase+float(i)/8.0,.88)
+				var spot_gain:=10.0*blend*beat
+				if not spot.light_color.is_equal_approx(spot_tint):
+					spot.light_color=spot_tint
+				if not is_equal_approx(spot.light_energy,spot_gain):
+					spot.light_energy=spot_gain
 			elif spot.light_energy!=0.0:
 				spot.light_energy=0.0
 		for i in _party_beams.size():
@@ -2955,10 +3011,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 		for i in _rainbow_lenses.size():
 			if is_instance_valid(_rainbow_lenses[i]):
 				_rainbow_lenses[i].material_override=_colors["light"]
-		_rainbow_lenses.clear()
-		_rainbow_lens_materials.clear()
-		_rainbow_lens_phases.clear()
-		_rainbow_lens_perimeter.clear()
+		# Keep the prepared inventory for the next performance.
 		for band in _rainbow_perimeter:
 			band.hide()
 		for spot in _party_spots:
