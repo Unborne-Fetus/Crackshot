@@ -1240,6 +1240,20 @@ func _museum() -> void:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
 	_build_utility_exhibit(n)
 
+func _exhibit_cylinder(parent:Node3D,label:String,at:Vector3,length:float,front:float,back:float,finish:String) -> void:
+	var part:=MeshInstance3D.new()
+	part.name=label
+	var mesh:=CylinderMesh.new()
+	mesh.height=length
+	mesh.top_radius=front
+	mesh.bottom_radius=back
+	mesh.radial_segments=20
+	part.mesh=mesh
+	part.material_override=_colors[finish]
+	parent.add_child(part,true)
+	part.position=at
+	part.rotation.z=PI*.5
+
 func _build_utility_exhibit(parent:Node3D) -> void:
 	var display:=Node3D.new()
 	display.name="FieldUtilityExhibit"
@@ -1259,18 +1273,35 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim")
 		match i:
 			0:
-				_box(bay,"FlashlightBody",Vector3(0,.34,0),Vector3(1.22,.34,.34),"keel")
-				_box(bay,"FlashlightHead",Vector3(-.69,.34,0),Vector3(.35,.53,.53),"frame")
-				_box(bay,"FlashlightLens",Vector3(-.875,.34,0),Vector3(.025,.38,.38),"light")
+				_exhibit_cylinder(bay,"FlashlightBody",Vector3(.04,.40,0),1.12,.18,.18,"keel")
+				_exhibit_cylinder(bay,"FlashlightHead",Vector3(-.65,.40,0),.34,.27,.19,"frame")
+				_exhibit_cylinder(bay,"FlashlightBezel",Vector3(-.84,.40,0),.085,.28,.28,"rim")
+				_exhibit_cylinder(bay,"FlashlightLens",Vector3(-.89,.40,0),.025,.23,.23,"light")
+				_exhibit_cylinder(bay,"FlashlightTailCap",Vector3(.65,.40,0),.14,.20,.20,"frame")
+				for k in 8:
+					_exhibit_cylinder(bay,"FlashlightGripRing",Vector3(-.34+k*.115,.40,0),.035,.195,.195,"rim")
+				_box(bay,"FlashlightSwitch",Vector3(-.18,.60,0),Vector3(.22,.07,.14),"warm")
+				_box(bay,"FlashlightClip",Vector3(.27,.57,.12),Vector3(.48,.055,.07),"frame")
 			1:
 				for z:float in [-.27,.27]:
 					_box(bay,"OpticsTube",Vector3(0,.36,z),Vector3(.99,.40,.43),"keel")
 					_box(bay,"OpticsFrontGlass",Vector3(-.50,.36,z),Vector3(.035,.31,.31),"glass")
 				_box(bay,"OpticsBridge",Vector3(.06,.37,0),Vector3(.42,.20,.22),"frame")
 			2:
-				_box(bay,"RadioBody",Vector3(0,.46,0),Vector3(.38,.63,.75),"keel")
-				_box(bay,"RadioFace",Vector3(-.20,.55,0),Vector3(.035,.18,.58),"light")
-				_box(bay,"RadioAntenna",Vector3(.08,1.07,.25),Vector3(.065,.65,.065),"frame")
+				_box(bay,"RadioBody",Vector3(0,.55,0),Vector3(.40,.78,.82),"keel")
+				_box(bay,"RadioFaceFrame",Vector3(-.22,.74,0),Vector3(.075,.30,.65),"frame")
+				_box(bay,"RadioFace",Vector3(-.265,.74,0),Vector3(.025,.19,.53),"light")
+				_box(bay,"RadioSpeakerPanel",Vector3(-.22,.40,0),Vector3(.055,.30,.63),"rim")
+				for k in 7:
+					_box(bay,"RadioSpeakerSlot",Vector3(-.255,.30+k*.034,0),Vector3(.023,.012,.52),"keel")
+				for z:float in [-.33,.33]:
+					_box(bay,"RadioCornerGuard",Vector3(-.12,.57,z),Vector3(.38,.80,.12),"frame")
+				for z:float in [-.23,.08]:
+					_exhibit_cylinder(bay,"RadioDial",Vector3(-.27,.94,z),.13,.09,.09,"warm")
+				_box(bay,"RadioAntennaSocket",Vector3(.08,.99,.28),Vector3(.16,.15,.16),"rim")
+				_box(bay,"RadioAntenna",Vector3(.08,1.30,.28),Vector3(.065,.55,.065),"frame")
+				_box(bay,"RadioAntennaTip",Vector3(.08,1.59,.28),Vector3(.085,.08,.085),"keel")
+				_box(bay,"RadioCarryHandle",Vector3(.12,.99,-.18),Vector3(.20,.09,.27),"frame")
 		var caption:=Label3D.new()
 		caption.name="UtilityCaption"
 		caption.text=["FLASHLIGHT","BINOCULARS","FIELD RADIO"][i]

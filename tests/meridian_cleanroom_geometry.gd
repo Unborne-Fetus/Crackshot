@@ -106,6 +106,10 @@ func _run() -> void:
 		for exhibit:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
 			_check(utility_display.has_node(exhibit+"/UtilityCaption"),"named utility exhibit: "+exhibit)
 		_check(utility_display.has_node("UtilityShelfBody") and utility_display.has_node("UtilityBackboardBody"),"equipment display has fitted solid furniture")
+		var flashlight:=utility_display.get_node("FlashlightExhibit")
+		var radio:=utility_display.get_node("RadioExhibit")
+		_check(flashlight.find_children("FlashlightGripRing*","MeshInstance3D",false,false).size()==8 and flashlight.get_node("FlashlightHead").mesh is CylinderMesh,"flashlight has sculpted cylindrical head and grip")
+		_check(radio.find_children("RadioSpeakerSlot*","MeshInstance3D",false,false).size()==7 and radio.find_children("RadioDial*","MeshInstance3D",false,false).size()==2,"radio has separate speaker slots and dials")
 		_check(cast(Vector3(105.5,13.0,29),Vector3(105.5,12.0,29)).get("collider")==utility_display.get_node("UtilityShelfBody"),"utility shelf has matching physical collision")
 	_trace(Vector3(98,11,24),Vector3(98,11,34),20,"utility display leaves the adjacent gallery aisle clear")
 	# The former entry partitions must not force both wings through

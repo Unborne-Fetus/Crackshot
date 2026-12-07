@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 496 (v0.496.0)
+
+- Refine the museum utility exhibits with a sculpted flashlight lens, bezel, tail cap, grip rings and switch, plus a radio speaker grille, separate dials, guards, antenna socket and carry handle. Add geometry regressions.
+
 ## Field Test 495 (v0.495.0)
 
 - Restore release validation for the ten report fixes introduced in Field Test 490. Correct the Farline capacity and sidearm animation assertions and recognize the Time Stop success marker.
