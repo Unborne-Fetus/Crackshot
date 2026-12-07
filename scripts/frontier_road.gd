@@ -26,6 +26,7 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter(&"pavement_character",1.0)
 		_material.set_shader_parameter(&"guide_strength",1.0)
 		_material.set_shader_parameter(&"shoulder_detail",.65)
+		_material.set_shader_parameter(&"promenade_aggregate",1.0)
 	return _material
 
 static func miter(a: Vector2,b: Vector2) -> Vector2:
