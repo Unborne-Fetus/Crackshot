@@ -56,7 +56,11 @@ func _check_score_fade() -> void:
 	if score.active>=0:
 		var voice := score.active
 		var playing_title := score.voices[voice].stream.resource_path.get_file().get_basename()
-		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic foreground score reaches the revised gain with crossfade headroom")
+		var expected_trim := Score.track_trim_db(playing_title)
+		var expected_level := Score.LEVEL_DB+expected_trim
+		check(Score.ORIGINAL_LUFS.has(playing_title) and is_equal_approx(score.voice_trim_db[voice],expected_trim),"automatic score loads the selected recording's measured trim")
+		check(is_equal_approx(score.gains[voice],1.0) and is_equal_approx(score.voices[voice].volume_db,expected_level) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic foreground score reaches its exact calibrated gain and correct bus")
+		check(score.voices[voice].volume_db>=-7.001 and score.voices[voice].volume_db<=-.999,"calibrated gain retains the bounded mixer headroom")
 		score.direct(false,Score.Mood.ROAM)
 		score._process(Score.BLEND*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
@@ -73,6 +77,7 @@ func _check_score_fade() -> void:
 		score.direct(true,Score.Mood.ROAM,manual)
 		score._process(Score.BLEND)
 		check(score.active_manual_title==manual and score.voices[score.active].stream.resource_path.ends_with(manual+".ogg"),"individual original score selects its exact audio resource")
+		check(is_equal_approx(score.voices[score.active].volume_db,Score.LEVEL_DB+Score.track_trim_db(manual)),"manual selection of an original receives the same measured calibration")
 		var manual_voice := score.active
 		score.direct(true,Score.Mood.RIDE,manual)
 		score._process(.1)
