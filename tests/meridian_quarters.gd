@@ -70,10 +70,12 @@ func _check_bow_furnishing_footprints(hub:Node3D,rooms:Node3D) -> void:
 				floor_clear=floor_clear and not floor.is_empty() and String(floor.collider.name)=="FlightDeckBody"
 				for window:MeshInstance3D in windows:
 					var local:=window.to_local(corner)
-					var window_size:Vector3=(window.mesh as BoxMesh).size
-					if absf(local.z)<window_size.z*.5+.18:
+					# Use the constructed envelope, including the asymmetric miter.
+					var window_bounds:=window.get_aabb()
+					if local.z>window_bounds.position.z-.18 and local.z<window_bounds.end.z+.18:
 						var inward:float=signf(window.to_local(hub.to_global(Vector3(91,14,70))).x)
-						hull_clear=hull_clear and local.x*inward>window_size.x*.5+.22
+						var glass_face:float=window_bounds.end.x if inward>0.0 else -window_bounds.position.x
+						hull_clear=hull_clear and local.x*inward>glass_face+.22
 	check(checked.size()==4 and floor_clear,"all four moved bow furnishing footprints are over the actual FlightDeck collider")
 	check(hull_clear,"corners of the moved displays and pod clear the actual angled glazing")
 	check(feet==2,"both armory feet sit on deck beneath the preserved display rows")
@@ -190,14 +192,16 @@ func _run() -> void:
 			break
 	check(is_instance_valid(window),"starboard glazing is available for retained mirrors")
 	if is_instance_valid(window):
-		var pane_size: Vector3 = (window.mesh as BoxMesh).size
+		var pane_size: Vector3 = window.get_meta(&"glazing_datum_size",Vector3.ZERO)
+		var pane_bounds := window.get_aabb()
+		check(pane_size.z>0.0 and absf(pane_size.x-pane_bounds.size.x)<.002 and absf(pane_size.y-pane_bounds.size.y)<.002,"fitted glazing publishes a valid nominal mounting datum")
 		var centers: Array[Vector3] = []
 		for mirror_index in 2:
 			var mount := wall_mirrors.get_node("AtriumMirror%d"%mirror_index) as Node3D
 			var local_center := window.to_local(mount.global_position)
 			centers.append(local_center)
 			check(mount.global_basis.z.dot(-window.global_basis.x)>.999,"mirror faces inward along the actual sloping window")
-			check(absf(local_center.x+pane_size.x*.5+.0445)<.003,"frame is flush with glass instead of intersecting it")
+			check(absf(local_center.x-pane_bounds.position.x+.0445)<.003,"frame is flush with the actual glass face instead of intersecting it")
 			check(absf(local_center.z)+2.465<pane_size.z*.5 and absf(local_center.y)+1.265<pane_size.y*.5,"the full mirror frame fits the glazing envelope")
 		check(centers[0].distance_to(centers[1])>5.0,"retained mirrors remain separate")
 	var panel: MeshInstance3D = wall_mirrors._panels[0]
@@ -454,6 +458,7 @@ func _exercise_rest_timeline() -> void:
 	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"one use enters the pod and closes the doors before offering rest")
 	check(absf(wrapf(game.player.rotation.y-pod_room.rest_door_yaw(),-PI,PI))<.026,"player turns to face the actual door before choosing a rest time")
 	check(game._bunk_modal_active() and not game.arena._environment_motion_active and is_equal_approx(game.arena._basin_clock,old_clock),"rest selection remains modal with no natural clock drift")
+	game.arsenal.super_charge = 17
 	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"chosen rest closes the door")
@@ -466,6 +471,7 @@ func _exercise_rest_timeline() -> void:
 		and not game.player._finisher_locked and not game._bunk_cancel.visible,
 		"early cancel safely restores movement without skipping time")
 	check(not game._bunk_modal_active() and game.arena._environment_motion_active,"cancel restores the previously active environment clock")
+	check(game.arsenal.super_charge==17,"cancel before committed rest preserves the existing charge")
 	pod_room.set_pod_open(false)
 	pod_room.tick_pod_door(.6)
 	game._process(.6)
@@ -492,6 +498,7 @@ func _exercise_rest_timeline() -> void:
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"confirmed dusk starts timed rest and shuts the real door")
 	game._tick_bunk_rest(2.02)
+	check(game.arsenal.super_charge==game.ARSENAL.SUPER_CHARGE_MAX,"committed rest restores full charge")
 	check(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0)
 		and game._bunk_rest_elapsed>=0.0 and pod_room._pod_target_open,
 		"chosen dusk updates the real Basin clock before reopening")

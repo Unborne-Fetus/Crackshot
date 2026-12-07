@@ -19,6 +19,13 @@ uniform float contour_detail : hint_range(0.0,1.0) = .16;
 uniform float contour_interval : hint_range(10.0,200.0) = 80.0;
 uniform float water_detail : hint_range(0.0,1.0) = .12;
 
+// Integrated coverage of a periodic, centered survey contour.
+// The primitive is continuous across negative and positive elevation cycles.
+float contour_integral(float coord, float half_width) {
+	float shifted = coord+half_width;
+	return floor(shifted)*(2.0*half_width)+min(fract(shifted),2.0*half_width);
+}
+
 void fragment() {
 	vec2 map_at = basin_min + vec2(UV.x,1.0-UV.y)*basin_span;
 	vec3 survey = vec3(map_at.x,UV2.x,-map_at.y);
@@ -89,9 +96,13 @@ void fragment() {
 	// Suppress the entire pattern when contours fall below the pixel footprint.
 	float contour_coord = UV2.x/contour_interval;
 	float contour_px = max(fwidth(contour_coord),.0001);
-	float contour_dist = abs(fract(contour_coord+.5)-.5);
-	float contour = (1.0-smoothstep(.012,.012+contour_px,contour_dist))
-		*(1.0-smoothstep(.05,.23,contour_px))*smoothstep(.025,.18,slope)*(1.0-water);
+	// Center the calculation in a single cycle to avoid subtracting large
+	// elevation-dependent values. Integrating coverage retains thin ink.
+	float contour_center = fract(contour_coord+.5)-.5;
+	float contour_coverage = clamp((contour_integral(contour_center+contour_px*.5,.012)
+		-contour_integral(contour_center-contour_px*.5,.012))/contour_px,0.0,1.0);
+	float contour = contour_coverage*(1.0-smoothstep(.05,.23,contour_px))
+		*smoothstep(.025,.18,slope)*(1.0-water);
 	// Use bed depth for a gentle shelf transition within the existing level lake.
 	float shelf = (1.0-smoothstep(0.0,18.0,max(0.0,water_level-UV2.x)))*water;
 	vec3 shaded = mix(base,grained,cover)*shade*(1.0-contour*contour_detail);

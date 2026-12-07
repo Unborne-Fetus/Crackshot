@@ -18,6 +18,7 @@ const BIKE_BODY_LAYER := 18 # Visible to the Atrium wall mirrors.
 const MIRROR_INTERVAL := .22
 const EXHIBIT_MIRROR_INTERVAL := .55
 const EXHIBIT_MIRROR_RANGE := 6.5
+const EXHIBIT_MIRROR_FADE_START := 4.5
 # Preserve framing while leaving room to reproject foliage, road and
 # sky between the same capped offscreen updates.
 const MIRROR_CAPTURE_FOV := 116.0
@@ -65,6 +66,7 @@ var _rear_blend_remaining := 0.0
 var _mirror_countdown := 0.0
 var _mirror_request_age := INF
 var _view_live := false
+var _exhibit_reflection_mix := 1.0
 var _mirror_last_position := Vector3.INF
 var _mirror_last_heading := Vector3.ZERO
 var _mirror_motion_origin := Vector3.INF
@@ -858,8 +860,20 @@ func _enable_glass(enabled: bool) -> void:
 	for face: MeshInstance3D in _mirrors:
 		face.material_override.set_shader_parameter(&"feed_enabled",enabled)
 
+static func exhibit_reflection_weight(distance: float) -> float:
+	return 1.0-smoothstep(EXHIBIT_MIRROR_FADE_START,EXHIBIT_MIRROR_RANGE,distance)
+
+func _set_exhibit_reflection_mix(value: float) -> void:
+	if is_equal_approx(_exhibit_reflection_mix,value):
+		return
+	_exhibit_reflection_mix=value
+	for face: MeshInstance3D in _mirrors:
+		face.material_override.set_shader_parameter(&"exhibit_reflection_mix",value)
+
 func _idle_rear_view() -> void:
 	_enable_glass(false)
+	if parked_display:
+		_set_exhibit_reflection_mix(0.0)
 	_mirror_countdown = 0.0
 	_mirror_request_age = INF
 	_mirror_last_position = Vector3.INF
@@ -897,13 +911,15 @@ func tick_parked_mirrors(delta: float,observer: Vector3,enabled: bool) -> void:
 	# physics, rider or independent processing on the preview model.
 	if not parked_display or not is_instance_valid(_assembly):
 		return
-	if not enabled or not _mirrors_enabled or not is_visible_in_tree() or observer.distance_squared_to(global_position)>EXHIBIT_MIRROR_RANGE*EXHIBIT_MIRROR_RANGE:
+	var distance := observer.distance_to(global_position)
+	if not enabled or not _mirrors_enabled or not is_visible_in_tree() or distance>=EXHIBIT_MIRROR_RANGE:
 		if is_instance_valid(_rear_view):
 			_idle_rear_view()
 		return
 	if not is_instance_valid(_rear_view):
 		_setup_rear_view()
 	_share_rear_world()
+	_set_exhibit_reflection_mix(exhibit_reflection_weight(distance))
 	_mirror_countdown-=maxf(delta,0.0)
 	if _mirror_countdown>0.0:
 		return

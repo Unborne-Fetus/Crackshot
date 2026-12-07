@@ -1,0 +1,29 @@
+name: Stage original Western score
+description: Render and verify the original composed soundtrack before Godot import
+runs:
+  using: composite
+  steps:
+    - name: Cache verified original score
+      uses: actions/cache@v4
+      id: original-score-cache
+      with:
+        path: ${{ runner.temp }}/crackshot-original-score
+        key: crackshot-original-score-timgm6mb-v1-${{ runner.os }}-${{ hashFiles('tools/compose_frontier_score.py', 'tools/stage_original_score.py') }}
+    - name: Verify cached bank or render original arrangements
+      shell: bash
+      env:
+        SCORE_BANK: ${{ runner.temp }}/crackshot-original-score
+        CACHE_HIT: ${{ steps.original-score-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        if [[ "$CACHE_HIT" == "true" ]] && python3 tools/stage_original_score.py "$SCORE_BANK" --verify-only; then
+          python3 tools/stage_original_score.py "$SCORE_BANK"
+          exit 0
+        fi
+        sudo apt-get update -qq
+        sudo apt-get install -y fluidsynth timgm6mb-soundfont ffmpeg python3-venv
+        python3 -m venv "$RUNNER_TEMP/crackshot-score-venv"
+        "$RUNNER_TEMP/crackshot-score-venv/bin/python" -m pip install mido==1.3.3
+        mkdir -p "$SCORE_BANK"
+        "$RUNNER_TEMP/crackshot-score-venv/bin/python" tools/compose_frontier_score.py --output "$SCORE_BANK"
+        python3 tools/stage_original_score.py "$SCORE_BANK" --seal

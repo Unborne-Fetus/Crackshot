@@ -48,6 +48,13 @@ static func pressure_crack(age: float, width: float) -> float:
 # Farline is one acoustic event: an asymmetric muzzle transient, a rapidly
 # damped stock/action response, then one diffuse space tail. No oscillators,
 # swept tones or repeated pitched notes anywhere in this clip.
+static func _report_peak(value: float) -> float:
+	# Give reports a firm ceiling without a flattened, repeated hard-clip peak.
+	var magnitude := absf(value)
+	if magnitude <= .70:
+		return value
+	return signf(value)*(.70+.24*(1.0-exp(-(magnitude-.70)/.24)))
+
 static func _rifle_report(take: int) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 314964 + take*1873
@@ -72,7 +79,7 @@ static func _rifle_report(take: int) -> AudioStreamWAV:
 		var air := (fast-middle)*when(t,.0005,.0003,.0025)*.36
 		var action := pressure_crack(t-.018,.00092)*.19-pressure_crack(t-.0203,.00112)*.14
 		action += (middle-near)*when(t,.016,.001,.0037)*.33
-		direct[i] = shock+body+air+action
+		direct[i] = shock*1.28+body+air*1.14+action
 	var output := PackedFloat32Array()
 	output.resize(count)
 	for i in direct.size():
@@ -97,9 +104,9 @@ static func _rifle_report(take: int) -> AudioStreamWAV:
 		var t := float(i)/RATE
 		# Keep the opening crack untouched; fill in the brief low body directly
 		# behind it instead of raising the whole report or its reflection tail.
-		var body_emphasis := 1.0 + .27*smoothstep(.006,.009,t)*(1.0-smoothstep(.019,.034,t))
+		var body_emphasis := 1.0 + .55*smoothstep(.003,.008,t)*(1.0-smoothstep(.020,.034,t))
 		var value := output[i]*body_emphasis*minf(t*4000.0,1.0)*(1.0-smoothstep(.25,.32,t))
-		bytes.encode_s16(i*2,roundi(clampf(value,-.94,.94)*32767.0))
+		bytes.encode_s16(i*2,roundi(_report_peak(value)*32767.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE
@@ -127,6 +134,7 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 	var middle := 0.0
 	var fast := 0.0
 	var shift := float(take)*2.8
+	var close_report := cue==&"scatter" or cue==&"pistol"
 	for i in count:
 		var t := float(i)/RATE
 		var raw := rng.randf_range(-1.0,1.0)
@@ -140,16 +148,15 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 		var out := 0.0
 		match cue:
 			&"scatter":
-				# Close, broad low pressure with three fast receding cavity modes.
-				# Almost all of the transient lives below 220 Hz after the first milliseconds.
-				out = .65*sweep(t,67.0+shift,-59.0)*when(t,0.0,.007,.043)
-				out += .32*sweep(t,129.0+shift,-155.0)*when(t,.002,.004,.037)
-				out += .19*sweep(t,216.0,-375.0)*when(t,.001,.002,.021)
-				# Brief leading edge above the soft body; stays inside the same SFX voice.
+				# A short broad slam, not a second bang or a long bass note.
+				out = .82*sweep(t,67.0+shift,-55.0)*when(t,0.0,.005,.043)
+				out += .38*sweep(t,129.0+shift,-157.0)*when(t,.002,.003,.033)
+				out += .19*sweep(t,216.0,-375.0)*when(t,.001,.002,.019)
 				var bite := pressure_crack(t,.00175)-.37*pressure_crack(t-.00082,.00205)
-				out += bite*.48 + pressure_crack(t,.0068)*.25
-				out += (warm*.30 + air*.137)*when(t,0.0,.00048,.0032)
-				out += sweep(t-.058,81.0,-98.0)*when(t,.058,.006,.031)*.19
+				out += bite*.44 + pressure_crack(t,.0076)*.34
+				out += (warm*.30 + air*.12)*when(t,0.0,.00048,.0033)
+				out += (lower-slow)*.46*when(t,.005,.003,.016)
+				out += sweep(t-.058,81.0,-98.0)*when(t,.058,.006,.031)*.12
 			&"automatic":
 				# Hard narrow rifle bark: very fast crack and short metal cycling, no bloom.
 				out = (air*.81+snap*.53)*when(t,0.0,.0004,.015)+warm*.46*when(t,.002,.001,.023)
@@ -161,14 +168,16 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 			&"pistol":
 				# A single cinematic crack, a chesty body, and a fast diffuse decay.
 				# Controls stay on the ordinary effects bus, not a separate loudness path.
-				out = .69*pressure_crack(t,.0038) + (.74*air+.40*snap)*when(t,0.0,.0005,.009)
-				out += .49*sweep(t,117.0+shift,-320.0)*when(t,.001,.0017,.023)
-				out += .37*warm*when(t,.002,.002,.026) + .17*middle*when(t,.011,.004,.034)
+				out = .80*pressure_crack(t,.0031) + (.82*air+.45*snap)*when(t,0.0,.0004,.007)
+				out += .64*sweep(t,123.0+shift,-330.0)*when(t,.001,.0016,.025)
+				out += .47*warm*when(t,.002,.002,.023) + .20*middle*when(t,.011,.004,.032)
+				out += .22*pressure_crack(t-.002,.0085)
 				# One short, softened reply: the second hard pulse read like a
 				# separate padded hit rather than the decay of the same shot.
 				out += .13*pressure_crack(t-.027,.0057)
 				out += .035*warm*when(t,.042,.003,.020)
 				out += (air*.13+warm*.16)*when(t,.039,.009,.039)
+				out *= 1.0-.30*smoothstep(.035,.047,t)
 			&"minigun":
 				out = (air*.66+snap*.59)*when(t,0.0,.0004,.019)
 				out += sweep(t,276.0+shift,-1080.0)*when(t,.004,.001,.023)*.32
@@ -272,7 +281,9 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 			&"menu":
 				out = chime(t,0.0,588.0,.056)*.48+chime(t,.019,933.0,.049)*.23
 		var fade := minf(t*1400.0,1.0)*(1.0-smoothstep(duration-.025,duration,t))
-		data.encode_s16(i*2,roundi(32767.0*clampf(out*fade,-.94,.94)))
+		# Keep unrelated cues, especially Gridline, byte-for-byte identical.
+		var peak := _report_peak(out*fade) if close_report else clampf(out*fade,-.94,.94)
+		data.encode_s16(i*2,roundi(32767.0*peak))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE

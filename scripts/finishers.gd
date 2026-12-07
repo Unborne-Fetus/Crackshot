@@ -12,6 +12,110 @@ const HAMMER := 8
 const CROSSCHECK := 9
 const RAIL_SHOVE := 14
 const NORMAL_STYLES := [0,1,2,3,4,5,HAMMER,CROSSCHECK,10,11,12,13,RAIL_SHOVE,15,16,17]
+# Normal live rotation is now this game-only sidearm track. The original
+# choreography stays available for its independent animation regression.
+const SIDEARM_STYLES := [18,19,20,21,22,23,24,25,27,28,29,30]
+const SIDEARM_NAMES := ["Dust Spark","Ivory Arc","Ghost Echo","High Noon","Low Lantern","Cross Ember","Turnabout","Last Light",
+	"Spur Loop","Sundial","Signal Break","Dusk Rebound"]
+const SIDEARM_PATH := [
+	[Vector3(.10,-.03,.07),Vector3(-.18,.04,-.13),Vector3(-.26,.09,-.08),Vector3(.11,.21,-.23),Vector3(-.13,.08,-.04)],
+	[Vector3(.16,.06,.13),Vector3(-.22,.09,-.19),Vector3(-.31,.07,-.06),Vector3(-.14,-.63,.51),Vector3(.24,-1.1,-.30)],
+	[Vector3(-.08,-.12,.08),Vector3(-.29,-.05,-.15),Vector3(-.20,.06,-.02),Vector3(.27,.09,.31),Vector3(.10,-.06,.22)],
+	[Vector3(.02,.17,.13),Vector3(-.11,.12,-.23),Vector3(-.04,.08,-.14),Vector3(-.26,.16,-.20),Vector3(-.16,-.04,.32)],
+	[Vector3(.16,-.07,.08),Vector3(-.09,-.10,-.25),Vector3(-.15,-.05,-.15),Vector3(.18,-.32,-.49),Vector3(.20,.18,-.38)],
+	[Vector3(-.12,.12,.08),Vector3(-.32,.03,-.20),Vector3(-.40,-.04,-.12),Vector3(-.18,.62,.38),Vector3(.13,-.41,.53)],
+	[Vector3(.14,.02,.05),Vector3(-.08,.04,-.29),Vector3(-.27,.11,-.13),Vector3(.23,-.51,-.67),Vector3(-.24,-.89,.23)],
+	[Vector3(.02,.07,.09),Vector3(-.23,-.005,-.32),Vector3(-.18,.09,-.11),Vector3(.10,.26,.25),Vector3(-.22,.12,-.16)],
+]
+const SIDEARM_PULSES := [18,20,21,25]
+const EMPTY_SIDEARM := 26
+# Four stylized broad prop flourishes. The prop stays in camera space;
+# none aims at a target point or simulates another firing or contact event.
+# Rows: windup position, sweep position, resolve position, and their rotations.
+const ARCADE_START := 27
+const ARCADE_PHASES := [Vector3(.20,.40,.74),Vector3(.27,.48,.69),Vector3(.31,.45,.79),Vector3(.18,.37,.72)]
+const ARCADE_PATHS := [
+	[Vector3(.15,-.12,.06),Vector3(.22,.11,-.06),Vector3(-.28,-.13,-.25),Vector3(-.13,.00,-.06),
+		Vector3(-.13,-.55,-.92),Vector3(-.31,.23,.85),Vector3(.14,-.75,.31),Vector3(.19,-.36,-.27)],
+	[Vector3(.10,.10,-.08),Vector3(-.15,.19,-.15),Vector3(-.19,.03,-.24),Vector3(.12,-.22,-.12),
+		Vector3(-.42,.25,.49),Vector3(-.64,-.18,.70),Vector3(.14,-.80,-.32),Vector3(.37,.21,-.35)],
+	[Vector3(-.05,-.25,-.02),Vector3(-.27,-.15,-.12),Vector3(.11,.015,-.23),Vector3(.23,-.065,-.05),
+		Vector3(.42,.57,-.23),Vector3(.21,.83,-.84),Vector3(-.09,.73,.27),Vector3(.20,.26,.52)],
+	[Vector3(.20,-.07,.10),Vector3(-.18,.14,-.06),Vector3(-.04,-.11,-.27),Vector3(-.24,.11,-.11),
+		Vector3(.31,.51,.19),Vector3(-.09,-.50,-.71),Vector3(.34,-.85,.16),Vector3(-.28,-.39,.62)]
+]
+const ARCADE_TINTS := [Color("#8de9e4"),Color("#f6b966"),Color("#c2aefa"),Color("#f59e79")]
+const ARCADE_BRACE := [-1.39,1.27,-1.22,1.44]
+const ARCADE_IMPACT := [1.43,1.27,-1.61,-1.33]
+const ARCADE_PITCH := [1.11,.81,.91,.73]
+const ARCADE_FOCUS := [Vector2(-.032,.028),Vector2(.023,.024),Vector2(-.018,-.031),Vector2(.031,-.027)]
+const PROP_HOME := Vector3(0,-.29,.14)
+const PROP_HOME_ROT := Vector3(.22,.18,-.24)
+const EMPTY_CLICK_BEATS := [.15,.24,.33]
+const EMPTY_INSPECT_START := .38
+const EMPTY_INSPECT_END := .50
+static var _empty_click: AudioStreamWAV
+
+# A short synthetic metallic tick, deliberately unlike the report cue.
+static func empty_click() -> AudioStreamWAV:
+	if _empty_click != null:
+		return _empty_click
+	const RATE := 24000
+	var pcm := PackedByteArray()
+	pcm.resize(2*int(.052*RATE))
+	for i in pcm.size()/2:
+		var t := float(i)/RATE
+		var edge := minf(t*1500.0,1.0)*exp(-t*145.0)
+		var body := .38*sin(TAU*1147.0*t)+.27*sin(TAU*1861.0*t)+.16*sin(TAU*3019.0*t)
+		pcm.encode_s16(2*i,roundi(26000.0*edge*body))
+	_empty_click = AudioStreamWAV.new()
+	_empty_click.format = AudioStreamWAV.FORMAT_16_BITS
+	_empty_click.mix_rate = RATE
+	_empty_click.data = pcm
+	return _empty_click
+
+static func _empty_pose(t: float) -> Dictionary:
+	var ready := smoothstep(.02,.12,t)
+	var inspect := smoothstep(EMPTY_INSPECT_START,.42,t)*(1.0-smoothstep(.47,EMPTY_INSPECT_END,t))
+	var contact := smoothstep(EMPTY_INSPECT_END,.567,t)*(1.0-smoothstep(.60,.73,t))
+	var pulse := 0.0
+	for beat: float in EMPTY_CLICK_BEATS:
+		pulse += smoothstep(beat-.009,beat+.013,t)*(1.0-smoothstep(beat+.015,beat+.047,t))
+	var release := smoothstep(.79,1.0,t)
+	var pos := Vector3(0,-.29,.14).lerp(Vector3(-.12,.035,-.17),ready)
+	pos = pos.lerp(Vector3(-.07,.17,-.055),inspect)
+	pos = pos.lerp(Vector3(-.31,.03,-.29),contact)
+	pos += Vector3(.015,.022,.026)*pulse
+	var rot := Vector3(.22,.18,-.24).lerp(Vector3(.02,-.045,-.08),ready)
+	rot = rot.lerp(Vector3(-.27,-.34,.48),inspect)
+	rot = rot.lerp(Vector3(.13,-.88,-.40),contact)
+	rot += Vector3(.12,.035,-.025)*pulse
+	return {"pos":pos.lerp(Vector3(0,-.29,.14),release),
+		"rot":rot.lerp(Vector3(.22,.18,-.24),release)}
+
+static func uses_sidearm(style: int) -> bool:
+	return style == EMPTY_SIDEARM or style in SIDEARM_STYLES
+
+static func sidearm_pulse(style: int) -> bool:
+	return style in SIDEARM_PULSES
+
+static func _arcade(style: int) -> bool:
+	return style>=ARCADE_START and style<ARCADE_START+ARCADE_PATHS.size()
+
+static func _flourish(path: Array, first: int, home: Vector3, beats: Vector3, t: float) -> Vector3:
+	if t<beats.x:
+		return home.lerp(path[first],smoothstep(.045,beats.x,t))
+	if t<beats.y:
+		return (path[first] as Vector3).lerp(path[first+1],smoothstep(beats.x,beats.y,t))
+	if t<.567:
+		return (path[first+1] as Vector3).lerp(path[first+2],smoothstep(beats.y,.567,t))
+	if t<beats.z:
+		return (path[first+2] as Vector3).lerp(path[first+3],smoothstep(.567,beats.z,t))
+	return (path[first+3] as Vector3).lerp(home,smoothstep(beats.z,.995,t))
+
+static func _sidearm_index(style: int) -> int:
+	return style-SIDEARM_STYLES[0]
+
 const LEFT_HOME := Vector3(-0.48, -0.62, -0.44)
 const RIGHT_HOME := Vector3(0.51, -0.62, -0.41)
 const BOOT_HOME := Vector3(0.44, -0.85, -0.38)
@@ -32,7 +136,7 @@ const IMPACT_SCALES := [1.0, -1.4, 1.62, 1.22, -1.78, 1.92, -0.86, 2.20, 2.13, -
 const RELEASE_START := [0.73, 0.76, 0.72, 0.70, 0.76, 0.81, 0.82, 0.76, 0.83, 0.77]
 
 static func uses_weapon(style: int) -> bool:
-	return style in [STOCK,RAIL_SHOVE]
+	return style in [STOCK,RAIL_SHOVE] or uses_sidearm(style)
 
 static func _track(start: Vector3, prep: Vector3, strike: Vector3, through: Vector3, t: float, gather: Vector2, release: float) -> Vector3:
 	return start.lerp(prep, smoothstep(gather.x, gather.y, t)).lerp(strike, smoothstep(gather.y, 0.567, t)).lerp(through, smoothstep(0.567, 0.71, t)).lerp(start, smoothstep(release, 1.0, t))
@@ -49,6 +153,31 @@ static func hands(style: int, t: float) -> Dictionary:
 	var boot_rotation := Vector3.ZERO
 	var weapon_pos := Vector3.ZERO
 	var weapon_rot := Vector3.ZERO
+	if style == EMPTY_SIDEARM:
+		var pose := _empty_pose(t)
+		return {"left":l,"right":r,"left_rotation":lr,"right_rotation":rr,
+			"finger_angle":finger,"left_visible":false,"right_visible":false,
+			"right_palm":false,"boot":boot,"boot_rotation":boot_rotation,
+			"weapon_pos":pose.pos,"weapon_rot":pose.rot}
+	if _arcade(style):
+		var index := style-ARCADE_START
+		var path: Array = ARCADE_PATHS[index]
+		var beats: Vector3 = ARCADE_PHASES[index]
+		return {"left":l,"right":r,"left_rotation":lr,"right_rotation":rr,
+			"finger_angle":finger,"left_visible":false,"right_visible":false,
+			"right_palm":false,"boot":boot,"boot_rotation":boot_rotation,
+			"weapon_pos":_flourish(path,0,PROP_HOME,beats,t),"weapon_rot":_flourish(path,4,PROP_HOME_ROT,beats,t)}
+	if uses_sidearm(style):
+		var index := _sidearm_index(style)
+		var path: Array = SIDEARM_PATH[index]
+		var gather := Vector2(.07+float(index%3)*.03,.33+float(index%3)*.025)
+		var settle := .78+float(index%3)*.023
+		weapon_pos = _track(Vector3(0,-.29,.14),path[0],path[1],path[2],t,gather,settle)
+		weapon_rot = _track(Vector3(.22,.18,-.24),path[3],path[4],(path[4] as Vector3)*.58,t,gather,settle)
+		return {"left":l,"right":r,"left_rotation":lr,"right_rotation":rr,
+			"finger_angle":finger,"left_visible":false,"right_visible":false,
+			"right_palm":false,"boot":boot,"boot_rotation":boot_rotation,
+			"weapon_pos":weapon_pos,"weapon_rot":weapon_rot}
 	if style >= 10:
 		var new_style := style-10
 		var shove := new_style == 4
@@ -128,31 +257,77 @@ static func preview_beat(style: int, t: float) -> float:
 	return smoothstep(0.17, 0.30, t) * (1.0 - smoothstep(0.31, 0.45, t)) if style == 1 else 0.0
 
 static func brace_scale(style: int) -> float:
+	if _arcade(style):
+		return ARCADE_BRACE[style-ARCADE_START]
+	if style == EMPTY_SIDEARM:
+		return 1.0
+	if uses_sidearm(style):
+		return [1.05,-1.15,1.15,.92,-.95,1.2,-1.24,.90][_sidearm_index(style)]
 	return BRACE_SCALES[style] if style<10 else [1.03,-0.67,0.70,1.49,-0.34,-1.20,1.32,0.22][style-10]
 
 static func impact_scale(style: int) -> float:
+	if _arcade(style):
+		return ARCADE_IMPACT[style-ARCADE_START]
+	if style == EMPTY_SIDEARM:
+		return 1.55
+	if uses_sidearm(style):
+		return [1.34,-1.12,1.05,1.42,-1.47,1.23,-1.6,1.55][_sidearm_index(style)]
 	return IMPACT_SCALES[style] if style<10 else [-1.1,1.5,-1.8,2.6,2.0,-2.2,1.8,-1.5][style-10]
 
 static func camera_angle(style: int, brace: float, impact: float, beat: float) -> Vector3:
+	if _arcade(style):
+		var focus: Vector2 = ARCADE_FOCUS[style-ARCADE_START]
+		return Vector3(.025,focus.x,focus.y)*brace+Vector3(.048,-focus.x,focus.y*.50)*impact
+	if style == EMPTY_SIDEARM:
+		return Vector3(.025,-.035,.015)*brace+Vector3(.073,.055,.068)*impact
+	if uses_sidearm(style):
+		var rotation: Vector3 = SIDEARM_PATH[_sidearm_index(style)][4]
+		return rotation*.065*brace+Vector3(.085,-rotation.y*.085,rotation.z*.08)*impact
 	if style>=10:
 		return (Extra.CAMERA[style-10][2] as Vector3)*(impact-brace*0.27)
 	return WIND[style] * brace + IMPACT[style] * impact + Vector3(0.016,-0.039,0.031) * beat
 
 static func camera_offset(style: int, brace: float, impact: float) -> Vector3:
+	if _arcade(style):
+		var focus: Vector2 = ARCADE_FOCUS[style-ARCADE_START]
+		return Vector3(focus.x,.010,.008)*brace+Vector3(-focus.x*.80,focus.y*.40,.035)*impact
+	if style == EMPTY_SIDEARM:
+		return Vector3(-.018,-.009,.02)*brace+Vector3(.05,.018,.047)*impact
+	if uses_sidearm(style):
+		var stage: Vector3 = SIDEARM_PATH[_sidearm_index(style)][0]
+		return stage*.26*brace+Vector3(-stage.x*.31,.022,.057)*impact
 	if style>=10:
 		return (Extra.CAMERA[style-10][0] as Vector3)*brace+(Extra.CAMERA[style-10][1] as Vector3)*impact
 	return LEAN[style] * brace + KICK[style] * impact
 
 static func shutdown_start(style: int) -> float:
+	if _arcade(style):
+		return (ARCADE_PHASES[style-ARCADE_START] as Vector3).z
+	if style == EMPTY_SIDEARM:
+		return .80
+	if uses_sidearm(style):
+		return .77+float(_sidearm_index(style)%3)*.037
 	if style>=10:
 		return [0.79,0.85,0.83,0.75,0.82,0.89,0.79,0.85][style-10]
 	return [0.91, 0.93, 0.78, 0.82, 0.87, 0.80, 0.79, 0.75, 0.79, 0.84][style]
 
 static func impact_pitch(style: int) -> float:
+	if _arcade(style):
+		return ARCADE_PITCH[style-ARCADE_START]
+	if style == EMPTY_SIDEARM:
+		return .90
+	if uses_sidearm(style):
+		return [.96,.83,1.05,.91,.75,1.07,.86,.98][_sidearm_index(style)]
 	return [0.82,1.01,0.62,0.74,1.12,0.69,0.80,0.80,0.64,1.04,
 		0.87,0.73,0.99,0.61,1.11,0.90,0.76,1.03][style]
 
 static func impact_tint(style: int) -> Color:
+	if _arcade(style):
+		return ARCADE_TINTS[style-ARCADE_START]
+	if style == EMPTY_SIDEARM:
+		return Color("#b7d5e6")
+	if uses_sidearm(style):
+		return Color("#ffd8a0") if sidearm_pulse(style) else Color("#b7d5e6")
 	return [Color("#9fffd2"),Color("#c9f5ff"),Color("#ed9864"),Color("#ffb771"),
 		Color("#9ad9ff"),Color("#b4f5bc"),Color.WHITE,Color.WHITE,Color("#ffcc90"),Color("#cee2ff"),
 		Color("#ffcfaa"),Color("#b6d9f8"),Color("#cfffa4"),Color("#ff9c73"),

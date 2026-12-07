@@ -1,0 +1,84 @@
+name: Crackshot workshop regressions
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/workshop_*.gd'
+      - 'scripts/surface_workshop.gd'
+      - 'scripts/physical_sign_fit.gd'
+      - 'tests/surface_workshop.gd'
+      - 'scripts/basin_flora.gd'
+      - 'shaders/basin_understory.gdshader'
+      - 'shaders/canopy_bark.gdshader'
+      - 'tools/bake_workshop_models.gd'
+      - 'tests/workshop_*.gd'
+      - '.github/workflows/workshop-regression.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  workshop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Reuse the checked soundtrack encode
+        id: radio-cache
+        uses: actions/cache@v4
+        with:
+          path: assets/bundled_vector_radio
+          key: crackshot-radio-v1-${{ runner.os }}-${{ hashFiles('tools/stage_vector_radio.py', 'scripts/field_radio_catalog.gd') }}
+      - name: Stage offline radio
+        shell: bash
+        env:
+          HAVE_CACHED_BANK: ${{ steps.radio-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAVE_CACHED_BANK" == "true" ]] && python3 tools/stage_vector_radio.py --verify-staged; then
+            exit 0
+          fi
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
+      - name: Import project
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee /tmp/workshop-import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/workshop-import.log
+      - name: Verify model gallery, camera-facing LOD and miniature map
+        shell: bash
+        run: |
+          set -uo pipefail
+          result=0
+          for suite in workshop_model_gallery workshop_facing_lod workshop_frontier_replica surface_workshop; do
+            log="/tmp/workshop-$suite.log"
+            timeout 120s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log" || result=1
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log" || result=1
+            case "$suite" in
+              workshop_model_gallery) witness='CRACKSHOT WORKSHOP GALLERY PASS' ;;
+              workshop_facing_lod) witness='CRACKSHOT WORKSHOP FACING LOD PASS' ;;
+              workshop_frontier_replica) witness='CRACKSHOT WORKSHOP FRONTIER REPLICA PASS' ;;
+              surface_workshop) witness='CRACKSHOT SURFACE WORKSHOP PASS' ;;
+            esac
+            grep -F "$witness" "$log" || result=1
+          done
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-workshop-regression-logs
+          path: /tmp/workshop-*.log
+          if-no-files-found: ignore

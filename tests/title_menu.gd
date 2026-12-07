@@ -1,5 +1,6 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
+const Reporter := preload("res://scripts/playtest_report.gd")
 
 var errors: int
 
@@ -31,6 +32,9 @@ func _run() -> void:
 		names.append(bodies[i].name)
 		check(bodies[i].mesh is SphereMesh and bodies[i].material_override.get_shader_parameter(&"body_kind")==i,"each body has real separate planet geometry and materials")
 	check(names==expected and bodies[1].has_node("SkyGiantRings") and solar.stage.has_node("SystemStar"),"the playable world, all three skybox bodies and a central star are present")
+	var planet_shader: Shader = bodies[3].material_override.shader
+	check(planet_shader.code.contains("fwidth(projection)") and planet_shader.code.contains("resolved_field(projection*31.0")
+		and planet_shader.code.contains("clouds=mix(clouds"),"tiny title planets filter unresolved fine detail and preserve cloud coverage")
 	check(solar.survey!=null and solar.survey.get_size()==Vector2(48,48)
 		and bodies[0].material_override.get_shader_parameter(&"basin_survey")==solar.survey,"the playable planet samples actual world surface data")
 	if DisplayServer.get_name()!="headless":
@@ -57,7 +61,16 @@ func _run() -> void:
 	check(title.visible and title.buttons["TitleChangelog"].has_focus(),"Changelog returns to title focus")
 	var report: Button = title.buttons["TitlePlaytest"]
 	game._playtest_folder = "user://title-report-"+suffix
+	var headless := DisplayServer.get_name()=="headless"
+	check(game._title_report_screenshot.is_empty(),"opening the title alone doesn't capture a report image")
 	report.pressed.emit()
+	if not headless:
+		check(title.is_visible_in_tree() and not game._title_report_card.visible,"awaiting the exact completed title frame before showing the form")
+		await RenderingServer.frame_post_draw
+		await process_frame
+	var photo: PackedByteArray = game._title_report_screenshot
+	check(photo.is_empty()==headless and game._title_report_include_photo.disabled==headless,
+		"ready graphics produces a game screenshot; headless retains a text-only draft")
 	check(game._title_report_card.is_visible_in_tree() and not title.visible and not game.started
 		and game._title_report_note.has_focus(),"Report Issue opens the writer without starting a run")
 	game._submit_title_report(false)
@@ -72,17 +85,43 @@ func _run() -> void:
 		var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		check(payload is Dictionary and payload.version==game.version and payload.source=="title_screen"
 			and payload.important_notes[0].description==description and payload.timeline.size()==1
-			and not payload.timeline[0].has("position_m") and not payload.has("frame"),
+			and not payload.timeline[0].has("position_m") and payload.has("frame")==(not headless),
 			"export has the full typed description and build, not previous gameplay")
+		if not headless and payload.has("frame"):
+			var bytes := Marshalls.base64_to_raw(payload.frame.data)
+			var decoded := Image.new()
+			check(bytes==photo and bytes.size()<=Reporter.TITLE_MAX_JPEG_BYTES and decoded.load_jpg_from_buffer(bytes)==OK
+				and maxi(decoded.get_width(),decoded.get_height())<=Reporter.TITLE_MAX_EDGE,
+				"export includes exactly the bounded JPEG taken before the title form appeared")
 		DirAccess.remove_absolute(path)
+	if not headless:
+		game._title_report_include_photo.set_pressed_no_signal(false)
+		game._title_report_card.get_node("ExportTitleReport").pressed.emit()
+		var opted_out := DirAccess.get_files_at(game._playtest_folder)
+		check(opted_out.size()==1,"unchecked screenshot still exports the report")
+		if opted_out.size()==1:
+			var path: String = game._playtest_folder.path_join(opted_out[0])
+			var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			check(not payload.has("frame") and payload.important_notes[0].description==description,
+				"privacy checkbox excludes all image bytes but keeps the written report")
+			DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(game._playtest_folder)
 	var escape := InputEventKey.new()
 	escape.physical_keycode = KEY_ESCAPE
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
 	game._input(escape)
-	check(title.visible and report.has_focus() and game._title_report_note.text.is_empty(),
+	check(title.visible and report.has_focus() and game._title_report_note.text.is_empty() and game._title_report_screenshot.is_empty(),
 		"Escape cancels the draft and restores title focus")
+	var fixture := Image.create_empty(1300,730,false,Image.FORMAT_RGB8)
+	fixture.fill(Color("#bbaacc"))
+	var fixture_jpeg := Reporter.encode_title_screenshot(fixture)
+	var fixture_data := Reporter.title_report("0.561.0",description,fixture_jpeg)
+	var fixture_decoded := Image.new()
+	check(not fixture_jpeg.is_empty() and fixture_jpeg.size()<=Reporter.TITLE_MAX_JPEG_BYTES
+		and fixture_decoded.load_jpg_from_buffer(Marshalls.base64_to_raw(fixture_data.frame.data))==OK
+		and maxi(fixture_decoded.get_width(),fixture_decoded.get_height())==Reporter.TITLE_MAX_EDGE,
+		"the actual encoder writes bounded valid JPEG bytes and the local report uses its existing frame schema")
 	title.update_campaign(true,true)
 	check(play.text.begins_with("CONTINUE") and title.buttons["TitleClearSave"].visible,"existing campaign is represented as Continue with a separate clear action")
 	# Packaged Windows adds an updater row; include it in the worst-case
@@ -94,7 +133,7 @@ func _run() -> void:
 		title._style_button(updater,false)
 		title.actions.add_child(updater)
 		title.buttons["TitleUpdates"] = updater
-	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(864,648),Vector2(2520,1080)]:
+	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(864,648),Vector2(320,640),Vector2(400,480),Vector2(640,320),Vector2(640,160),Vector2(2520,1080)]:
 		for face: String in ["Georgia","Liberation Serif","DejaVu Serif"]:
 			var font := SystemFont.new()
 			font.font_names = PackedStringArray([face])
@@ -127,10 +166,28 @@ func assert_no_type_overlap(title: Panel, viewport: Vector2, face: String) -> vo
 	for item: Control in [title.chapter,title.masthead,title.context,title.status,title.actions,title.build,title.caption,title.detail]:
 		if not item.visible:
 			continue
-		var rect := item.get_rect()
+		var rect := Rect2(item.position,item.size*item.scale)
+		check(is_equal_approx(item.scale.x,item.scale.y) and item.scale.x>0.0,"uniform title scale")
 		check(bounds.encloses(rect),"text/action is inside %s with %s: %s"%( [viewport,face,item.text if item is Label else item.name]))
 		for prior in rects:
 			check(not prior.intersects(rect),"title text and actions do not overlap at %s with %s: %s vs %s"%[viewport,face,prior,rect])
 		rects.append(rect)
-	check(not title.masthead.get_rect().intersects(title.solar.get_rect()),"wordmark does not overlap the planet panel")
-	check(title.actions.get_rect().end.y<title.build.position.y,"actions leave room for build info")
+	var masthead_rect := Rect2(title.masthead.position,title.masthead.size*title.masthead.scale)
+	var solar_rect := Rect2(title.solar.position,title.solar.size*title.solar.scale)
+	var action_rect := Rect2(title.actions.position,title.actions.size*title.actions.scale)
+	check(bounds.encloses(solar_rect),"orbital artwork stays in the viewport")
+	check(not masthead_rect.intersects(solar_rect),"wordmark does not overlap the planet panel")
+	check(action_rect.end.y<title.build.position.y,"actions leave room for build info")
+	for button: Button in title.buttons.values():
+		if button.visible:
+			var button_rect := Rect2(title.actions.position+button.position*title.actions.scale,
+				button.size*title.actions.scale)
+			# Container pixel rounding can extend a scaled row by a fraction
+			# of a pixel; retain a strict subpixel tolerance, not a row margin.
+			check(action_rect.grow(.5).encloses(button_rect),"every visible action remains inside its column")
+	if viewport.x>=648.0 and viewport.y>=648.0:
+		check(title.actions.scale.is_equal_approx(Vector2.ONE),"desktop restores normal size")
+	else:
+		var expected_canvas := Vector2(1152,648) if viewport.x/viewport.y>=1.22 else (Vector2(648,1152) if viewport.x/viewport.y<.75 else Vector2(648,648))
+		var expected_scale := minf(viewport.x/expected_canvas.x,viewport.y/expected_canvas.y)
+		check(is_equal_approx(title.actions.scale.x,expected_scale),"compact title uses a fitted, stable canvas")
