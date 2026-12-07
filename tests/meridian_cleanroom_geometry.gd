@@ -118,6 +118,24 @@ func _run() -> void:
 		for child in plumes:
 			var plume:=child as MeshInstance3D
 			_check(plume.mesh is ArrayMesh and plume.get_aabb().size.y>13.0,"long irregular modeled exhaust replaces cone")
+			var finish:=plume.material_override as StandardMaterial3D
+			_check(finish.vertex_color_use_as_albedo and finish.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"plume uses the submitted opacity gradient")
+			var arrays:=plume.mesh.surface_get_arrays(0)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+			_check(vertices.size()==colors.size() and not colors.is_empty(),"every exhaust vertex has a fade value")
+			if vertices.size()==colors.size():
+				var root_count:=0
+				var tip_count:=0
+				for i in vertices.size():
+					var depth:=clampf((-vertices[i].y-.76)/14.0,0.0,1.0)
+					_check(absf(colors[i].a-(1.0-smoothstep(.20,1.0,depth)))<.008,"exhaust alpha follows axial fade")
+					_check(colors[i].r>.99 and colors[i].g>.99 and colors[i].b>.99,"neutral fade preserves dynamic exhaust tint")
+					if depth<.01 and colors[i].a>.99:
+						root_count+=1
+					if depth>.99 and colors[i].a<.01:
+						tip_count+=1
+				_check(root_count>0 and tip_count>0,"exhaust root remains visible and tip fades out")
 		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).is_empty(),"old grate louvers removed")
 		var bells:=keel.find_children("ThrusterNozzle*","MeshInstance3D",false,false)
 		_check(bells.size()==4,"four tapered nozzle bells per keel")
