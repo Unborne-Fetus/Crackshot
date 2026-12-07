@@ -119,6 +119,27 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
 
+	var atlas_control: Control = game.atlas
+	for viewport_size: Vector2 in [Vector2(640,160),Vector2(200,80),Vector2(120,60),Vector2(24,16)]:
+		game._layout_atlas_for(viewport_size)
+		var visual := atlas_control.size*atlas_control.scale
+		check.call(visual.x<=viewport_size.x+.1 and visual.y<=viewport_size.y+.1
+			and atlas_control.pivot_offset.is_equal_approx(atlas_control.size*.5),
+			"compact atlas logical canvas fits and stays centered")
+		var compact_map: Rect2 = atlas_control._map_rect()
+		check.call(compact_map.size.x>0.0 and compact_map.size.y>0.0
+			and Rect2(Vector2.ZERO,atlas_control.size).encloses(compact_map),
+			"compact atlas retains a drawable map")
+		var sample := compact_map.position+compact_map.size*Vector2(.3,.7)
+		var mapped: Vector2 = atlas_control._map_point(sample,compact_map)
+		check.call(atlas_control._screen(mapped,compact_map).distance_to(sample)<.05,
+			"compact atlas preserves map pointer coordinate round trips")
+	game._layout_atlas_for(Vector2(1152,648))
+	check.call(atlas_control.scale.is_equal_approx(Vector2.ONE) and atlas_control.anchor_left==0.0
+		and atlas_control.anchor_right==1.0 and atlas_control.anchor_bottom==1.0,
+		"desktop atlas restores full viewport anchoring")
+	game._layout_atlas()
+
 	var notice_font := ThemeDB.fallback_font
 	for width: float in [575.0,300.0,120.0,24.0]:
 		for ui: float in [1.0,2.0,3.0]:
