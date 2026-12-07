@@ -56,7 +56,7 @@ func _check_score_fade() -> void:
 	if score.active>=0:
 		var voice := score.active
 		var playing_title := score.voices[voice].stream.resource_path.get_file().get_basename()
-		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic foreground score reaches the revised gain with crossfade headroom")
+		check(is_equal_approx(score.voices[voice].volume_db,Score.GAMEPLAY_LEVEL_DB) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic score leaves additional headroom for foreground effects")
 		score.direct(false,Score.Mood.ROAM)
 		score._process(Score.FADE_OUT*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
@@ -73,6 +73,7 @@ func _check_score_fade() -> void:
 		score.direct(true,Score.Mood.ROAM,manual)
 		score._process(Score.BLEND)
 		check(score.active_manual_title==manual and score.voices[score.active].stream.resource_path.ends_with(manual+".ogg"),"individual original score selects its exact audio resource")
+		check(is_equal_approx(score.voices[score.active].volume_db,Score.LEVEL_DB),"explicit jukebox score keeps its original mix level")
 		var manual_voice := score.active
 		score.direct(true,Score.Mood.RIDE,manual)
 		score._process(.1)
@@ -124,11 +125,19 @@ func _check_menu_and_context_score() -> void:
 	if score.active>=0:
 		var menu_voice := score.active
 		check(score.voices[menu_voice].stream.resource_path==Score.recording_path(Score.MENU_TITLE),"title uses the existing original score recording")
+		check(is_equal_approx(score.voices[menu_voice].volume_db,Score.LEVEL_DB),"title keeps the original foreground music gain")
 		score.direct(true,Score.Mood.ROAM)
 		score._process(Score.CONTEXT_BLEND)
 		check(not score.active_menu and score.active!=menu_voice and score.voices[menu_voice].stream==null,"leaving title releases menu audio within the context blend")
+		# Initiate the same overlap as a natural track ending, then change mood.
+		var outgoing := score.active
+		score._start(Score.Mood.ROAM)
+		score._process(.2)
+		check(score.active!=outgoing and score.gains[outgoing]>.9 and score._blend_seconds==Score.BLEND,"natural track ending retains its long blend")
 		var roaming := score.active
 		score.direct(true,Score.Mood.FIGHT)
+		score._process(Score.CONTEXT_BLEND)
+		check(score.voices[outgoing].stream==null and score.current==Score.Mood.ROAM,"queued context accelerates the old lane without cutting the current recording")
 		score._process(Score.CONTEXT_BLEND)
 		check(score.current==Score.Mood.FIGHT and score.active!=roaming and score.voices[roaming].stream==null,"ambient yields rapidly to combat score")
 		score.direct(false,Score.Mood.FIGHT)
