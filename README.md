@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 608 (v0.608.0)
+
+- Retain the 28 physical museum window profiles, while restoring single-owner collision on both angled glazed returns. Keep the native museum walkthrough invariant and check that each return has one solid pane and three decorative profiles.
+
 ## Field Test 607 (v0.607.0)
 
 - Match the physical collision of all 28 museum window profiles and six angled gallery-return profiles to the existing visible steel framing. Preserve the bridge opening and gallery layout; extend the geometry regression to verify each profile and exposed frame contact.

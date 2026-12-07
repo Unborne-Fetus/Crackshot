@@ -1619,7 +1619,9 @@ func _museum() -> void:
 		for t:float in [.08,.50,.92]:
 			var foot:=wall_a.lerp(wall_b,t)+Vector3.UP*.55
 			var top:=wall_d.lerp(wall_c,t)-Vector3.UP*.14
-			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame",true)
+			# The return pane already owns the collision across this wall.
+			# Do not stack narrow colliders on its continuous physical surface.
+			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame")
 		# Use the very same center edge at both heights, not an
 		# overlapping strip with a different slope and thickness.
 		var canopy_a:=roof_high+Vector3.RIGHT*(side*CENTER_HALF_WIDTH)

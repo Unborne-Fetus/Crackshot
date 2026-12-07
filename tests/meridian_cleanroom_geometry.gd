@@ -254,8 +254,12 @@ func _run() -> void:
 	for at:Vector3 in [Vector3(72,16,-20),Vector3(110,16,-20)]:
 		var exposed:=cast(at+Vector3.RIGHT*.30,at+Vector3.RIGHT*.14)
 		_check(not exposed.is_empty() and String(exposed.collider.name).begins_with("MuseumGlazingMullion"),"exposed window profile has collision")
-	_check_matching_frame_solids(n.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3)
-	_check_matching_frame_solids(n.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3)
+	var framed_return:=n.get_node("CoveredMuseumAtriumWalk")
+	for return_side:String in ["Inboard","Outboard"]:
+		_check(framed_return.find_children(return_side+"WindowMullion*","MeshInstance3D",false,false).size()==3,"three visual return profiles per side")
+		_check(framed_return.find_children(return_side+"WindowMullion*","StaticBody3D",false,false).is_empty(),"continuous angled glazing owns collision without stacked profiles")
+		var return_body:=framed_return.get_node_or_null(return_side+"DiagonalReturnBody") as StaticBody3D
+		_check(return_body!=null and return_body.get_child_count()==1,"one physical owner for the angled return")
 	for gallery_frame:MeshInstance3D in gallery_frames:
 		_check(absf(gallery_frame.position.y+gallery_frame.get_aabb().position.y-12.04)<.001
 			and absf(gallery_frame.position.y+gallery_frame.get_aabb().end.y-21.405)<.001,"museum profile fits exactly between sill and crown")
