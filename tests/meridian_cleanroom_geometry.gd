@@ -736,6 +736,25 @@ func _run() -> void:
 	var middle_glass:=port.get_node("SharedRoomEntryInfill") as MeshInstance3D
 	_check(link_glass.material_override==glazing and middle_glass.material_override==glazing,"former opaque connector and garage opening use shared glass")
 	_check(is_equal_approx(link_glass.position.x,middle_glass.position.x) and is_equal_approx((link_glass.mesh as BoxMesh).size.x,(middle_glass.mesh as BoxMesh).size.x),"joined entry panes share plane and thickness")
+	# Middle frontage must meet both adjacent wings without coplanar
+	# glass. Check the actual local bounds and preserve collision on
+	# either side of each joint at three standing/upper heights.
+	var middle_bounds:=middle_glass.transform*middle_glass.get_aabb()
+	var middle_wings:=port.find_children("PressureHallEntryWing*","MeshInstance3D",false,false)
+	_check(middle_wings.size()==2,"both original pressure hall entry wings remain")
+	for wing:MeshInstance3D in middle_wings:
+		var wing_bounds:=wing.transform*wing.get_aabb()
+		var lower_side:=wing.position.z<middle_glass.position.z
+		var seam:float=middle_bounds.position.z if lower_side else middle_bounds.end.z
+		var edge:float=wing_bounds.end.z if lower_side else wing_bounds.position.z
+		_check(absf(seam-edge)<.001 and absf(wing_bounds.position.x-middle_bounds.position.x)<.001 and absf(wing_bounds.end.x-middle_bounds.end.x)<.001,"middle frontage meets wing without planar overlap")
+		for height:float in [12.4,14.4,16.5]:
+			for offset:float in [-.025,.025]:
+				var sample:=Vector3(-87,height,seam+offset)
+				var hit:=cast(sample+Vector3.RIGHT,sample-Vector3.RIGHT)
+				var is_infill:bool=(offset>0.0)==lower_side
+				var expected:String="SharedRoomEntryInfill" if is_infill else "PressureHallEntryWing"
+				_check(not hit.is_empty() and String(hit.collider.name).begins_with(expected),"seam remains solid on the correct panel at "+str(sample))
 	for z:float in [30.0,35.0,40.0,43.0,46.0,47.5,49.0,52.0]:
 		_check(not cast(Vector3(-85.8,14.4,z),Vector3(-88.2,14.4,z)).is_empty(),"continuous solid glazed frontage at "+str(z))
 	_check(connector.has_node("LinkEntryGlazingSill") and connector.has_node("LinkEntryGlazingHeader"),"connector framing caps both ends of pane height")

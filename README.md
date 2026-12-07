@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 656 (v0.656.0)
+
+- Fit the middle port training-room infill exactly to its two adjacent window wings, eliminating two 8 cm coplanar glass overlaps. Verify both seams at three heights on both sides without changing the shared walking route.
+
 ## Field Test 655 (v0.655.0)
 
 - Adapt the bow glazing surface-contact regression to the fitted convex collider, sampling its actual interior face and shared miter edge. Preserve the same-pane contact and obstruction assertions.

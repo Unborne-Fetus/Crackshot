@@ -1884,8 +1884,9 @@ func _port_rooms() -> void:
 			_box(n,"TutorialPortalTransom",Vector3(-87,15.63,z),Vector3(.50,2.46,3.6),"glass",true)
 			_box(n,"TutorialPortalHeader",Vector3(-87,14.46,z),Vector3(.64,.12,3.6),"frame")
 		if i==1:
-			# The former middle garage opening now joins the adjacent fixed panes.
-			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.16),"glass",true)
+			# The former middle garage opening meets the two 6 m wings at
+			# z +/-5 exactly. An extra 8 cm per end caused coplanar glass.
+			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.0),"glass",true)
 			_box(n,"SharedRoomGlazingSill",Vector3(-87,11.29,z),Vector3(.65,.58,22.0),"frame",false)
 			_box(n,"SharedRoomGlazingHeader",Vector3(-87,17.64,z),Vector3(.65,.30,22.0),"frame",false)
 			for edge_z:float in [z-11.0,z-5.0,z,z+5.0,z+11.0]:
