@@ -305,10 +305,12 @@ func _run() -> void:
 		var exhibit := group as Node3D
 		check(exhibit.get_child_count()==4,"each display has two supported material specimens")
 		var aligned:=false
+		var shelf_bounds:=AABB()
 		for node in shelves:
 			var shelf:=node as MeshInstance3D
 			if is_equal_approx(exhibit.position.x,shelf.position.x) and is_equal_approx(exhibit.position.z,shelf.position.z):
 				aligned=true
+				shelf_bounds=shelf.transform*shelf.mesh.get_aabb()
 		check(aligned,"material exhibits move together with their shelf")
 		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
 		for child in exhibit.get_children():
@@ -318,6 +320,11 @@ func _run() -> void:
 				continue
 			var bounds: AABB = specimen.mesh.get_aabb()
 			check(absf(specimen.position.x)+bounds.size.x*.5<3.75 and absf(specimen.position.z)+bounds.size.z*.5<2.45,"each specimen stays on its existing lit datum")
+			var fitted:AABB=exhibit.transform*specimen.transform*bounds
+			check(fitted.position.x>=shelf_bounds.position.x-.001 and fitted.end.x<=shelf_bounds.end.x+.001 and fitted.position.z>=shelf_bounds.position.z-.001 and fitted.end.z<=shelf_bounds.end.z+.001,"each sample fits its actual rotated shelf footprint")
+			check(fitted.position.y>=shelf_bounds.end.y-.001 and fitted.end.y<=shelf_bounds.end.y+.281,"shallow sample retains the panoramic sightline")
+			if not specimen.has_meta(&"legacy_finish"):
+				check(absf(fitted.position.y-shelf_bounds.end.y)<.001,"sample support seats flush against the shelf")
 			if specimen.has_meta(&"legacy_finish"):
 				var key: StringName = specimen.get_meta(&"legacy_finish")
 				finish_keys[key]=true
