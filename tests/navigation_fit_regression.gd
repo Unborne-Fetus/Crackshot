@@ -118,6 +118,24 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
 
+	var map_control: Control = game.minimap
+	for mobile: bool in [false,true]:
+		for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160),Vector2(120,60),Vector2(24,16),Vector2(1152,648)]:
+			game._layout_minimap_for(viewport_size,mobile)
+			var extent := map_control.size*map_control.scale
+			var left := map_control.offset_left if mobile else viewport_size.x+map_control.offset_right-extent.x
+			check.call(left>=-.1 and left+extent.x<=viewport_size.x+.1
+				and map_control.offset_top>=-.1 and map_control.offset_top+extent.y<=viewport_size.y+.1,
+				"minimap stays inside the viewport in desktop and touch modes")
+			check.call(is_equal_approx(extent.x,extent.y) and map_control.scale.x>0.0,
+				"minimap remains circular and nonempty")
+			if viewport_size==Vector2(1152,648):
+				check.call(map_control.scale.is_equal_approx(Vector2.ONE)
+					and is_equal_approx(map_control.size.x,112.0 if mobile else 160.0)
+					and is_equal_approx(map_control.offset_top,22.0 if mobile else 19.0),
+					"minimap restores its original desktop or touch geometry")
+	game._layout_minimap()
+
 	var top_panel: Panel = game.boss_panel
 	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160),Vector2(120,60),Vector2(24,16),Vector2(1152,648)]:
 		game._layout_top_status_panel_for(viewport_size)

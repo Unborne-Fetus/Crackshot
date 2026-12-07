@@ -1528,6 +1528,26 @@ func _set_radio_status_text(status: String) -> bool:
 func _layout_radio_status() -> void:
 	_layout_radio_status_for(get_viewport().get_visible_rect().size)
 
+func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
+	if not is_instance_valid(minimap):
+		return
+	var diameter := 112.0 if mobile else 160.0
+	var side := minf(16.0 if mobile else 20.0,visible_size.x*.08)
+	var top := minf(22.0 if mobile else 19.0,visible_size.y*.08)
+	var factor := clampf(minf(visible_size.x*.38/diameter,
+		(visible_size.y*.5-top)/diameter),.001,1.0)
+	var extent := Vector2.ONE*diameter
+	if mobile:
+		_dock(minimap,Vector2.ZERO,Vector2(side,top),extent)
+		minimap.pivot_offset = Vector2.ZERO
+	else:
+		_dock(minimap,Vector2(1,0),Vector2(-diameter-side,top),extent)
+		minimap.pivot_offset = Vector2(diameter,0)
+	minimap.scale = Vector2.ONE*factor
+
+func _layout_minimap() -> void:
+	_layout_minimap_for(get_viewport().get_visible_rect().size,touch_mode)
+
 func _layout_top_status_panel_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(boss_panel):
 		return
@@ -5258,10 +5278,8 @@ func _build_ui() -> void:
 	minimap.actor = player
 	minimap.atlas = atlas
 	hud.add_child(minimap)
-	if touch_mode:
-		_dock(minimap,Vector2.ZERO,Vector2(16,22),Vector2(112,112))
-	else:
-		_dock(minimap,Vector2(1,0),Vector2(-180,19),Vector2(160,160))
+	get_viewport().size_changed.connect(_layout_minimap)
+	_layout_minimap()
 	minimap.hide()
 	# The model gallery renders above the gameplay HUD.
 	var marker_layer := CanvasLayer.new()

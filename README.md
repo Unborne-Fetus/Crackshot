@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 663 (v0.663.0)
+
+- Keep the minimap inside compact viewports in both desktop and touch layouts, preserving its logical map range, circular proportions and normal-size placement. Verify both layouts and restoration in presentation regression.
+
 ## Field Test 662 (v0.662.0)
 
 - Author twenty species-specific wildlife idle-break poses instead of deriving every secondary gesture from its primary idle. Preserve locomotion, collision, population, and shared world/Workshop preview binding. Audit every preview pose, locomotion suppression and cycle wrap.
