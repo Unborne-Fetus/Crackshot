@@ -160,7 +160,13 @@ func _run() -> void:
 	await settle(4)
 	check(rider.motorcycle_active and game.bike_view.visible and not game.arsenal.active,
 		"V mounts on the racetrack and blocks held equipment")
+	# Exercise the actual input transition before braking or a physics tick
+	# can obscure the retained world velocity.
+	var pre_exit_velocity:=Vector3(18.0,0.0,-24.0)
+	rider.velocity=pre_exit_velocity
 	tap(game,KEY_V)
+	check(not rider.motorcycle_active and rider.velocity.is_equal_approx(pre_exit_velocity*.5),
+		"manual dismount retains exactly half the incoming travel vector")
 	await settle(5)
 	check(not rider.motorcycle_active,"V dismounts the motorcycle")
 	await settle(24)
