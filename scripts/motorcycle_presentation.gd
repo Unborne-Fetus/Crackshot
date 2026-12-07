@@ -105,6 +105,7 @@ var _pose_tuck := 0.0
 var _terrain_up := Vector3.UP
 var _idle: AudioStreamPlayer
 var _drive: AudioStreamPlayer
+var _show_growl: AudioStreamPlayer
 var _transition: AudioStreamPlayer
 var _impacts: AudioStreamPlayer
 var _mounted := false
@@ -130,6 +131,7 @@ func _ready() -> void:
 		return
 	_idle = _audio_player("EngineIdle")
 	_drive = _audio_player("EngineLoad")
+	_show_growl = _audio_player("ShowEngineResonance")
 	_transition = _audio_player("IgnitionAndStop")
 	_impacts = _audio_player("ImpactAudio")
 	hide()
@@ -167,6 +169,7 @@ func set_mounted(enabled: bool,audible: bool=true,animated: bool=false) -> void:
 	if not enabled:
 		_idle.stop()
 		_drive.stop()
+		_show_growl.stop()
 	if audible and _audio:
 		_one_shot(_transition,&"start" if enabled else &"stop",-12.0)
 
@@ -177,6 +180,7 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	if not _audio:
 		_idle.stop()
 		_drive.stop()
+		_show_growl.stop()
 		_transition.stop()
 		_impacts.stop()
 	if not _mounted:
@@ -232,6 +236,20 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 		_drive.pitch_scale=(.82+_rpm*.74)*lerpf(1.0,.86,mix)
 		_idle.volume_db=lerpf(-14.5,-25.0,_rpm)-duck*16.0+mix*4.0
 		_drive.volume_db=lerpf(-51.0,-15.0,_rpm)-duck*12.0+mix*6.0
+		_update_show_growl(mix,duck)
+
+# A low-register layer of the original fictional sound, using the
+# already cached idle recording. No new synthesis or sample allocation.
+func _update_show_growl(mix:float,duck:float) -> void:
+	if not is_instance_valid(_show_growl):
+		return
+	if not _mounted or not _audio or mix<=.015:
+		_show_growl.stop()
+		return
+	_start_loop(_show_growl,&"idle")
+	_show_growl.pitch_scale=lerpf(.59,.82,_rpm)
+	# Keep the additional layer below the main engines and on SFX.
+	_show_growl.volume_db=lerpf(-26.0,-22.0,_rpm)+linear_to_db(maxf(.001,mix))-duck*12.0
 
 func tick_dismount_visual(delta: float,enabled: bool) -> void:
 	# A brief art-only transition; it never delays the on-foot controller.
