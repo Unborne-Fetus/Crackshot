@@ -265,6 +265,10 @@ func _run() -> void:
 	assert(header.size()==1 and header[0].basis.z.is_equal_approx(Vector3.BACK),"the gallery header faces the arrival aisle only")
 	for id in DISPLAY_TOTAL:
 		var stand: Vector3 = room._positions[id]
+		var visitor_offset: Vector3 = room.to_local(room.inspect_position(id))-stand
+		visitor_offset.y=0.0
+		var inward: Vector3 = visitor_offset.normalized()
+		assert(inward.length_squared()>.99 and (-room._mounts[id].basis.z).dot(inward)>.999,"display mount faces its actual inspection aisle: %d"%id)
 		var display_name: String = String(room._factory.catalog[id].title).to_upper()
 		var faces := labels.filter(func(node): return node.has_meta(&"specimen_name_caption") and node.get_meta(&"specimen_id")==id)
 		assert(faces.size()==2 and faces[0].basis.z.dot(faces[1].basis.z)<-.99,"both walking directions get a correctly oriented plinth name")
