@@ -230,7 +230,18 @@ func _run() -> void:
 		var side_vertices:=side_roof.mesh.get_faces()
 		var seam_x:=91.0+canopy_side*19.1
 		for seam_point:Vector3 in [Vector3(seam_x,22.20,35.80),Vector3(seam_x,17.85,canopy_join_z)]:
-			_check(center_vertices.has(seam_point) and side_vertices.has(seam_point),"center and return share exact seam endpoint: "+label_)
+			# Mesh packing and arithmetic can differ by a float32 ULP.
+			# Check both independently against the authored point, then
+			# directly compare the nearest vertices across the joint.
+			var center_nearest:=Vector3.INF
+			var side_nearest:=Vector3.INF
+			for vertex:Vector3 in center_vertices:
+				if vertex.distance_squared_to(seam_point)<center_nearest.distance_squared_to(seam_point):
+					center_nearest=vertex
+			for vertex:Vector3 in side_vertices:
+				if vertex.distance_squared_to(seam_point)<side_nearest.distance_squared_to(seam_point):
+					side_nearest=vertex
+			_check(center_nearest.distance_to(seam_point)<.0001 and side_nearest.distance_to(seam_point)<.0001 and center_nearest.distance_to(side_nearest)<.0001,"center and return share seam endpoint within 0.1mm: "+label_+" center="+str(center_nearest)+" return="+str(side_nearest))
 		_check(side_roof.material_override==gallery_center.material_override,"roof finish is continuous across shared seam")
 		for probe_z:float in [40.5,45.5,50.5]:
 			var expected_y:=lerpf(22.20,17.85,(probe_z-35.80)/(canopy_join_z-35.80))
