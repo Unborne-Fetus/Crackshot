@@ -91,14 +91,17 @@ func _validate_soffit(hub: Node3D) -> MeshInstance3D:
 	var underside := soffit.mesh.get_aabb()
 	var up: PackedVector3Array = roof.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	var down: PackedVector3Array = soffit.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
-	_check(source.size.is_equal_approx(underside.size) and (source.position+Vector3.DOWN*.01).is_equal_approx(underside.position),"underside matches all four authored roof bounds")
+	_check(absf(source.size.x-underside.size.x)<.002 and absf(source.size.z-underside.size.z)<.002 and absf(underside.size.y-.24)<.002 and (source.position+Vector3.DOWN*.24).is_equal_approx(underside.position),"closed underside matches the roof footprint and is 24cm deep")
 	var top_faces := 0
 	var underside_faces := 0
 	for normal in up:
 		top_faces += int(normal.y>.99)
 	for normal in down:
 		underside_faces += int(normal.y<-.99)
-	_check(up.size()==6 and down.size()==6 and top_faces==6 and underside_faces==6,"opposite faces for overhead cladding: "+str(up)+" / "+str(down))
+	var fascia_faces:=0
+	for normal in down:
+		fascia_faces+=int(absf(normal.y)<.01)
+	_check(up.size()==6 and down.size()==30 and top_faces==6 and underside_faces==6 and fascia_faces==24,"closed overhead cladding has opposing skins and four vertical fascia faces")
 	_check(roof.material_override==soffit.material_override and soffit.material_override is ShaderMaterial,"same live finish above and below")
 	_check(arrival.has_node("IntegratedBowOverhangBody") and not arrival.has_node("IntegratedBowSoffitBody") and soffit.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"existing physical roof is the only collision and caster")
 	return soffit

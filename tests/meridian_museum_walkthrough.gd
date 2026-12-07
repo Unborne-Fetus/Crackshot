@@ -404,9 +404,12 @@ func _run() -> void:
 				var to:=hub.to_global(Vector3(114.35+side*1.0,y,z))
 				var join_ray:=PhysicsRayQueryParameters3D.create(from,to,1,[game.player.get_rid()])
 				var join_hit:=space.intersect_ray(join_ray)
-				check(not join_hit.is_empty() and (String(join_hit.collider.name).begins_with("OutboardDiagonalReturn")
-					or String(join_hit.collider.name).begins_with("OutboardReturnSill")
-					or String(join_hit.collider.name).begins_with("HubGlazedWing") or String(join_hit.collider.name).begins_with("HubLowerGlazingSill")),
+				var join_name:=String(join_hit.collider.name) if not join_hit.is_empty() else ""
+				var glazing_join:=join_name.begins_with("OutboardDiagonalReturn") or join_name.begins_with("OutboardReturnSill") or join_name.begins_with("HubGlazedWing") or join_name.begins_with("HubLowerGlazingSill")
+				# Only the upper seam can be enclosed by the new roof fascia.
+				# At sill and standing height require the original glazing.
+				var sealed_roof_join:=y>17.60 and (join_name.begins_with("IntegratedBowOverhang") or join_name.begins_with("GalleryWalkCanopyReturn"))
+				check(not join_hit.is_empty() and (glazing_join or sealed_roof_join),
 					"no visible or solid seam between diagonal and bow glazing at %s m / %s m"%[z,y])
 	for support_body: Node in track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false):
 		check(support_body.get_child_count()==1 and support_body.get_child(0) is CollisionShape3D,"each structural truss has matching collision")
