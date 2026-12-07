@@ -33,15 +33,19 @@ float cloud(vec2 q) {
 
 // A marble-like vein cut: thin overlapping, curved bands, not geometric
 // flakes or a self-lit decal. Secondary lilac wisps trace only some seams.
-vec3 stone_tint(vec2 q, vec2 seed) {
+vec3 stone_tint(vec2 q, vec2 seed, float footprint) {
+	// The caller measures derivatives before selecting active projections.
+	// Avoid both undefined branch-local derivatives and invisible noise work.
+	float grain_detail=1.0-smoothstep(.035,.15,footprint);
+	if (grain_detail<=.001) {
+		return vec3(.091,.032,.143);
+	}
 	vec2 at=q+seed;
 	float low=cloud(at*2.8);
 	float curl=cloud(at*5.1+vec2(low*3.5,-low*2.8));
 	float band=at.x*5.83+at.y*4.40 + (low-.5)*2.18 + (curl-.5)*1.30;
 	float edge=abs(fract(band)-.50);
-	float footprint=max(length(fwidth(at)),.0001);
 	float aa=clamp(footprint*9.0,.012,.16);
-	float grain_detail=1.0-smoothstep(.035,.15,footprint);
 	float intact = smoothstep(.19,.65,cloud(at*vec2(5.1,1.5)+vec2(-low*2.2,low)));
 	float halo = (1.0-smoothstep(.082,.34,edge))*.63*intact;
 	float thread = (1.0-smoothstep(.016,.092+aa,edge))*.69*intact;
@@ -54,6 +58,7 @@ vec3 stone_tint(vec2 q, vec2 seed) {
 }
 
 void fragment() {
+	vec3 footprint = fwidth(part_metres);
 	vec3 axis = abs(normalize(part_normal));
 	vec3 weights = axis*axis*axis*axis;
 	weights /= max(dot(weights,vec3(1)),.001);
@@ -64,17 +69,18 @@ void fragment() {
 		weights /= max(dot(weights,vec3(1)),.001);
 		vec3 field = vec3(0.);
 		if (weights.x>.0) {
-			field += stone_tint(part_metres.zy,vec2(1.22,8.52))*weights.x;
+			field += stone_tint(part_metres.zy,vec2(1.22,8.52),max(length(footprint.zy),.0001))*weights.x;
 		}
 		if (weights.y>.0) {
-			field += stone_tint(part_metres.xz,vec2(4.61,2.73))*weights.y;
+			field += stone_tint(part_metres.xz,vec2(4.61,2.73),max(length(footprint.xz),.0001))*weights.y;
 		}
 		if (weights.z>.0) {
-			field += stone_tint(part_metres.xy,vec2(8.11,4.18))*weights.z;
+			field += stone_tint(part_metres.xy,vec2(8.11,4.18),max(length(footprint.xy),.0001))*weights.z;
 		}
 		ALBEDO = field*finish_value;
-		float rough_detail=1.0-smoothstep(.004,.017,length(fwidth(part_metres.xz)));
-		ROUGHNESS = polish_roughness + .015*(cloud(part_metres.xz*61.0)-.5)*rough_detail;
+		float rough_detail=1.0-smoothstep(.004,.017,length(footprint.xz));
+		float rough_grain = rough_detail>.001 ? (cloud(part_metres.xz*61.0)-.5)*rough_detail : 0.0;
+		ROUGHNESS = polish_roughness + .015*rough_grain;
 		METALLIC = .045;
 		SPECULAR = .72; // broad actual grazing reflection, no emission
 	} else {
@@ -82,9 +88,10 @@ void fragment() {
 		// quiet directional grain is moved with the assembly, never aged by
 		// the stationary hub's polisher state.
 		vec2 u = part_metres.zy;
-		float close_detail = 1.0-smoothstep(.18,.85,length(fwidth(u*vec2(31.0,326.0))));
-		float grind = (cloud(u*vec2(31.0,326.0))-.5)*close_detail;
-		float bloom = cloud(part_metres.xz*11.1+vec2(1.39,5.11))-.5;
+		float close_detail = 1.0-smoothstep(.18,.85,length(footprint.zy*vec2(31.0,326.0)));
+		float grind = close_detail>.001 ? (cloud(u*vec2(31.0,326.0))-.5)*close_detail : 0.0;
+		float bloom_detail = 1.0-smoothstep(.23,1.15,length(footprint.xz*11.1));
+		float bloom = bloom_detail>.001 ? (cloud(part_metres.xz*11.1+vec2(1.39,5.11))-.5)*bloom_detail : 0.0;
 		vec3 gold_copper = vec3(.724,.390,.231);
 		vec3 rose_copper = vec3(.616,.297,.177);
 		vec3 alloy = mix(gold_copper,rose_copper,.52+.64*bloom);

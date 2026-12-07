@@ -35,7 +35,9 @@ void fragment() {
 	float mottle = grain_cloud(uv*vec2(5.8,22.0));
 	float drift = (grain_cloud(uv*vec2(3.1,24.0))-.5)*.68;
 	float line = uv.y*142.0+drift+(grain_cloud(uv*vec2(12.0,94.0))-.5)*.51;
-	float aa = max(.009,fwidth(line));
+	// Noise can cancel the linear grain derivative at isolated pixels.
+	// The underlying fiber spacing remains the minimum footprint.
+	float aa = max(.009,max(fwidth(line),fwidth(uv.y)*142.0));
 	float width = mix(.065,.217,mottle);
 	float vein = (1.0-smoothstep(width,width+.059+aa*.4,abs(fract(line)-.5)))
 		*(1.0-smoothstep(.21,1.0,aa));
@@ -46,8 +48,8 @@ void fragment() {
 	vec3 russet = vec3(.212,.065,.052);
 	vec3 heart = mix(burgundy,russet,quiet*.83);
 	heart = mix(heart,plum,vein*.72);
-	float pore = grain_cloud(uv*vec2(54.0,650.0));
 	float detail = 1.0-smoothstep(.18,.80,length(fwidth(uv*vec2(54.0,650.0))));
+	float pore = detail>.001 ? grain_cloud(uv*vec2(54.0,650.0)) : .5;
 	float sheen = pow(1.0-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0),2.6);
 	ALBEDO=heart*finish_value*(1.005+.13*(pore-.5)*detail)+vec3(.021,.006,.008)*sheen;
 	ROUGHNESS=.48+.09*vein+.035*(pore-.5)*detail-.039*sheen;
