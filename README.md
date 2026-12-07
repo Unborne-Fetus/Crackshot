@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 549 (v0.549.0)
+
+- Guide the first Meridian outing to the actual Ghostlight Stoop Relay, not the relocated fortress. Remove the marked redundant exterior sign without removing nearby boards.
+- Keep the arrival ramp shoulder solid from above but clear beneath it, freeing the recorded Basin walking point. Add a low survey wreck and persistent scout encounter on the marked sparse forest leg.
+- Give waypoint towers continuous detailed shells; remove intermediate platforms and ladder-side cubes. Climb directly into the summit arena, keep existing relay unlocks, and safely recover older saves on removed platforms.
+- Give the Ghostlight relay guard readable non-text shield panels, a distinct split halo, and alternating floor-sweep and shard patterns.
+
 ## Field Test 548 (v0.548.0)
 
 - Connect the cleaning spray reservoir, neck collar, pump head, nozzle outlet and animated trigger with fitted inserts, support cheeks and a moving hinge pin. Keep the existing material batches, grip, mist origin and contact behavior. Add baked geometry and trigger-pivot regression checks.

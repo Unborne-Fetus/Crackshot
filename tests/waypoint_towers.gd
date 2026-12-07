@@ -87,8 +87,8 @@ func _run() -> void:
 	_check(towers._live.has(added_id) and towers._live.size()<=3,
 		"only nearby added towers stream in")
 	var added_lift: Vector3 = towers._challenge_point(towers._items[added_id])
-	_check(added_lift.y>added_apron.y+50.0 and towers.command_lift_id(added_lift)==added_id
-		and not world.command_arena_active(),"new tower lift waits on the summit without spawning a guard")
+	_check(added_lift.y>added_apron.y+50.0 and towers._roofs.has(added_id)
+		and not world.command_arena_active(),"physical new tower roof streams without spawning a guard")
 	var id := &"basin_relay_23"
 	var rec: Dictionary = towers._items[id]
 	var c := towers._center(rec)
@@ -100,7 +100,7 @@ func _run() -> void:
 	root.add_child(p)
 	p.global_position = c+Vector3(-3.02,.28,11.42)
 	await _ticks(12)
-	_check(claimed.is_empty() and not towers.command_lift_target(apron).is_finite(),
+	_check(claimed.is_empty() and not world.command_lift_target(apron).is_finite(),
 		"no command arena access at the tower base")
 	var hub: StaticBody3D = towers._live[id]
 	var relay_label := hub.get_node("RelaySign") as Label3D
@@ -115,9 +115,15 @@ func _run() -> void:
 	_check(ground_guide.get("climb",false) and (ground_guide.get("target",Vector3.INF) as Vector3).distance_to(apron)<.01
 		and float(ground_guide.get("height",0.0))>100.0,"ground guide explicitly sends players to the ladder")
 	var summit_guide: Dictionary = towers.nearest_command_guide(towers._challenge_point(rec))
-	_check(not summit_guide.get("climb",true) and summit_guide.get("title","").contains("SUMMIT LIFT"),"on the roof the guide switches to the exact lift")
-	_check(not hub.has_node("Ramp0") and hub.has_node("ServiceFloor_29") and hub.has_node("LadderRest_25"),
-		"30-storey summit, actual intermediate floor and physical rest bays replace ramps")
+	_check(not summit_guide.get("climb",true) and summit_guide.get("title","").contains("SUMMIT ARENA"),"on the roof the guide leads directly into the open arena")
+	_check(hub.has_node("MonolithicRelayShell") and hub.has_node("RelayShellCollision0") and hub.has_node("RelayShellCollision1")
+		and hub.has_node("EmbossedSkinPanels") and hub.has_node("VerticalConduit"),"one continuous detailed tower shares its solid shell and trim")
+	for child: Node in hub.get_children():
+		_check(not child.name.begins_with("ServiceFloor") and not child.name.begins_with("LadderRest")
+			and child.name!="LadderMarkers","obsolete ladder cubes and intermediate landings are gone")
+	var saved_old_floor := c+Vector3(2,15,6)
+	_check(towers.recover_interior_checkpoint(saved_old_floor).distance_to(apron)<.1,
+		"legacy checkpoint stranded on a removed deck returns to apron")
 	_check((hub.get_node("LadderRungs") as MultiMeshInstance3D).multimesh.instance_count>=240,
 		"full rung geometry is instanced")
 	await _walk(p,&"move_right",c.x-.1,0,true,true)
@@ -137,9 +143,14 @@ func _run() -> void:
 	_check(p.is_on_floor() and p.global_position.y>=c.y+summit-.3 and p.global_position.z<c.z+9.0,
 		"actual player climbed 30 floors and crested a solid summit: %s"%str(p.global_position-c))
 	var crest: Vector3 = p.global_position
-	p.relocate_player(towers._challenge_point(rec))
-	var landing := towers.command_lift_target(p.global_position)
-	_check(landing.is_finite() and world.command_arena_active(),"roof command lift opens its isolated fight")
+	var room := hub.get_node("SummitArena") as Node3D
+	_check(not world.command_arena_active() and not room.has_node("Roof") and room.has_node("Deck"),
+		"ladder crest is a real open-air floor, gated until the player steps inward")
+	await _walk(p,&"move_forward",0.0,c.z+4.8,false,false)
+	var landing := p.global_position
+	_check(world.command_arena_active() and world.active_relay_room()==room and not world.command_arena_is_enclosed()
+		and absf(landing.y-(c.y+summit))<.27,
+		"walking straight ahead starts the summit duel without relocation")
 	var boss = world._commander
 	_check(is_instance_valid(boss) and boss.is_commander,"summit challenge spawns a recognized commander")
 	# Real damage/phase progression is exercised in waypoint_combat.gd.
@@ -154,7 +165,8 @@ func _run() -> void:
 			var size := SignFit.dimensions(caption)
 			var area: Vector2 = caption.get_meta(&"sign_safe_area",Vector2.ZERO)
 			_check(caption.text.contains("RELAY ONLINE") and size.x<=area.x+.001 and size.y<=area.y+.001,"unlocked caption refits to its authored size")
-	_check(world.command_lift_target(landing).is_finite(),"summit lift has a return route")
+	_check(not world.command_lift_target(landing).is_finite() and not world.command_arena_active() and is_instance_valid(room),
+		"clearing the fight retains the physical roof and opens ordinary return by ladder")
 	p.relocate_player(crest)
 	Input.action_press(&"move_back")
 	var negative_motion := false
@@ -182,10 +194,14 @@ func _run() -> void:
 		await _ticks(24)
 		_check(p.is_on_floor() and absf(p.global_position.y-expected_summit)<.1,
 			"summit deck physically supports the arriving player: %s"%travel_id)
+	p.relocate_player(apron)
+	await _ticks(2)
 	towers.set_unlocked([str(id),"invalid"])
 	towers.update_view(c+Vector3(1000,0,0),true)
 	await _ticks(5)
 	towers.update_view(apron,true)
-	_check(towers.command_lift_id(towers._challenge_point(rec))==&"" and towers.nearest_command_guide(apron).is_empty() and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
+	_check(not world.command_arena_active() and towers.nearest_command_guide(apron).is_empty() and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
+	towers.update_summit_encounter(towers._challenge_point(rec),true)
+	_check(not world.command_arena_active(),"re-entering unlocked rooftop cannot respawn its guard")
 	print("CRACKSHOT WAYPOINT TOWERS %s"%("PASS" if failures==0 else "FAIL"))
 	quit(0 if failures==0 else 1)

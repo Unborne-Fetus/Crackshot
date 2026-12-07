@@ -170,8 +170,9 @@ func _run() -> void:
 		if structure==null:
 			continue
 		var summit := wide_towers._challenge_point(tower_row)
-		expect(wide_towers.command_lift_id(summit)==id and wide_towers.command_lift_target(summit).is_finite(),
-			"real summit lift opens an isolated commander encounter")
+		expect(wide_towers._roofs.has(id) and wide_towers._roofs[id].contains_feet(summit),
+			"streamed summit is a physical roof above terrain")
+		wide_towers.update_summit_encounter(summit,true)
 		var commander: Node = wide._commander
 		expect(is_instance_valid(commander) and wide.command_arena_active(),"commander instantiated")
 		if is_instance_valid(commander):

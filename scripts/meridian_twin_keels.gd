@@ -922,7 +922,12 @@ func _arrival() -> void:
 			_quad(apron,foot+inner,ARRIVAL_THRESHOLD+inner,ARRIVAL_THRESHOLD+outer,foot+outer)
 		else:
 			_quad(apron,foot+outer,ARRIVAL_THRESHOLD+outer,ARRIVAL_THRESHOLD+inner,foot+inner)
-		_finish(n,"ArrivalRampMetalShoulderLeft" if side<0.0 else "ArrivalRampMetalShoulderRight",apron,"rim",true)
+		var shoulder_label := "ArrivalRampMetalShoulderLeft" if side<0.0 else "ArrivalRampMetalShoulderRight"
+		_finish(n,shoulder_label,apron,"rim",true)
+		# Retain top support while removing the plane that can pinch
+		# the walking capsule against Basin terrain below the ramp.
+		var shoulder_shape := (n.get_node(shoulder_label+"Body").get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+		shoulder_shape.backface_collision = false
 		var o:=Vector3(side*5.52,.16,0)
 		_beam(n,"RoadGuard",foot+o+Vector3.UP*.40,ARRIVAL_THRESHOLD+o+Vector3.UP*.40,.83,"rim",true)
 		_beam(n,"RoadEdgeLight",foot+o+Vector3.UP*.84,ARRIVAL_THRESHOLD+o+Vector3.UP*.84,.08,"light")

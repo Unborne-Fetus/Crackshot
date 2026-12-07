@@ -50,8 +50,9 @@ func _run() -> void:
 			"the roof remains quiet while the player finishes the ladder: %s"%id)
 		p.is_ladder_climbing = false
 		var origin := towers._challenge_point(row)
-		var landing := towers.command_lift_target(origin)
-		_check(landing.is_finite(),"marked summit is reachable through its command lift: %s"%id)
+		towers.update_summit_encounter(origin,true)
+		_check(world.active_relay_room()!=null,"crossing the physical threshold engages the summit arena: %s"%id)
+		var landing := origin
 		p.relocate_player(landing)
 		world.update_view(landing,true)
 		var boss: CharacterBody3D = world._commander
@@ -80,9 +81,9 @@ func _run() -> void:
 			p._frontier_ground = world
 			p._tick_health_regen(20.0)
 			_check(p.health==hurt,"camping cannot regenerate during a live duel")
-			world.command_lift_target(landing)
+			towers.update_summit_encounter(roof+Vector3(0,0,9.),true)
 			await _step(2)
-			landing = towers.command_lift_target(origin)
+			towers.update_summit_encounter(origin,true)
 			boss = world._commander
 			armor = boss.health
 			p.health = 100.0
@@ -100,7 +101,7 @@ func _run() -> void:
 		for frame in 2100:
 			await physics_frame
 			elapsed = float(frame)/60.0
-			if not boss.enabled or p.health<=0.0:
+			if not is_instance_valid(boss) or not boss.enabled or p.health<=0.0:
 				break
 			for wave: Dictionary in boss._events:
 				if wave.kind=="arena_intercept" and not avoided.has(wave.marker.get_instance_id()):
@@ -124,10 +125,10 @@ func _run() -> void:
 		_check(elapsed>8.0 and p.health>0 and intercept_seen and opening_seen==[true,true,true] and breaks_seen[1] and breaks_seen[2],
 			"continuous oversized hits still require real volleys and dodge windows, elapsed %.2fs HP %.1f: %s"%[elapsed,p.health,id])
 		print("CRACKSHOT COMMANDER ARENA PRESSURE %s %.2fs HP %.1f"%[id,elapsed,p.health])
-		_check(not boss.enabled and towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),
+		_check((not is_instance_valid(boss) or not boss.enabled) and towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),
 			"a clean follow-up ends only this challenge and unlocks its own waypoint: %s"%id)
-		var back: Vector3 = world.command_lift_target(landing)
-		_check(back.distance_to(origin)<.02 and not world.command_arena_active(),"safe round trip to summit: %s"%id)
+		await _step(2)
+		_check(not world.command_arena_active() and towers._roofs.has(id),"roof stays after boss defeat; no return teleport: %s"%id)
 		await _step(2)
 		claimed.clear()
 	if failures==0:

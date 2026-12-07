@@ -412,7 +412,7 @@ func _ready() -> void:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
 		touch_controls.setup(player,func(): _pause(false),_touch_map_button,arsenal,_move_gear_wheel,_toggle_binoculars,_cycle_observation_zoom)
-	var landing := _campaign_landing()
+	var landing: Vector3 = waypoint_towers.recover_interior_checkpoint(_campaign_landing())
 	if web_start:
 		_browser_startup("Streaming the landing area")
 		await arena.open_world.warm_web_spawn(landing)
@@ -459,7 +459,7 @@ static func meridian_zone_title(zone: int) -> String:
 	return RANGE_NAMES[zone]
 
 func _sync_zone_view(at:Vector3,next_zone:int) -> void:
-	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_active()
+	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_is_enclosed()
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
 	arena.update_carrier_shadow_receiver(at)
 	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
@@ -2246,6 +2246,8 @@ func _update_browser_quality(delta: float) -> void:
 	if not is_equal_approx(view.scaling_3d_scale, scale_target):
 		view.scaling_3d_scale = scale_target
 
+var _starter_route := preload("res://scripts/starter_route_guidance.gd").new()
+
 func _update_atlas() -> void:
 	if atlas.visible and (not playing or not capture_confirmed or dead or arsenal.is_melee_active()):
 		_set_atlas_open(false)
@@ -2300,10 +2302,21 @@ func _update_atlas() -> void:
 				destination = String(guide.title)
 				if bool(guide.climb):
 					hint = "CLIMB LADDER / %.0f FT UP"%(float(guide.height)*3.28084) if distance<12.0 or player.is_ladder_climbing else "LADDER  /  "+ATLAS.relative_direction(horizontal,facing,distance)
-				elif distance<=3.0 and (arena.open_world.command_lift_site(player.global_position)>=0 or waypoint_towers.command_lift_id(player.global_position)!=&""):
+				elif distance<=3.0 and arena.open_world.command_lift_site(player.global_position)>=0:
 					hint = ("USE" if touch_mode else "X")+"  /  ENTER BOSS ARENA"
+				elif distance<=5.0 and guide.get("rooftop",false):
+					hint = "WALK INTO SUMMIT ARENA"
 				else:
 					hint = ATLAS.relative_direction(horizontal,facing,distance)
+		# Only fill an otherwise empty HUD. Personal pins, nearby boss
+		# approaches and all existing objective prompts keep their priority.
+		if destination.is_empty() and hint.is_empty() and not arena.open_world.command_arena_active():
+			var forward: Vector3 = -player.camera.global_basis.z
+			if player.motorcycle_active or Vector2(forward.x,forward.z).length_squared()<.01:
+				forward = -player.global_basis.z
+			var starter: Dictionary = _starter_route.sample(arena.open_world,waypoint_towers,player.global_position,forward)
+			destination = starter.get("title","")
+			hint = starter.get("hint","")
 	if navigation_hint.text!=hint:
 		navigation_hint.text = hint
 	navigation_hint.visible = not hint.is_empty()
@@ -2372,8 +2385,6 @@ func _use_command_lift() -> bool:
 	var returning: bool = world.command_arena_active()
 	var outside: Vector3 = player.global_position
 	var landing: Vector3 = world.command_lift_target(outside)
-	if not landing.is_finite() and not returning and not player.is_ladder_climbing:
-		landing = waypoint_towers.command_lift_target(outside)
 	if not landing.is_finite():
 		return false
 	_prepare_relocation()
@@ -2389,7 +2400,7 @@ func _atlas_travel(id: StringName) -> void:
 	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active() or _lift_in_transit():
 		return
 	if arena.open_world.command_arena_active():
-		atlas.travel_blocked_hint = "RETURN TO THE COMMAND LIFT FIRST"
+		atlas.travel_blocked_hint = "LEAVE THE SUMMIT ARENA FIRST" if arena.open_world.active_relay_room()!=null else "RETURN TO THE COMMAND LIFT FIRST"
 		atlas.queue_redraw()
 		return
 	if current_range==ARENA.RangeId.TUTORIAL:
@@ -2593,7 +2604,7 @@ func _load_campaign_player() -> bool:
 	if _campaign.is_empty():
 		return false
 	_prepare_relocation()
-	var landing := _campaign_landing()
+	var landing: Vector3 = waypoint_towers.recover_interior_checkpoint(_campaign_landing())
 	if _checkpoint_in_meridian_hull(landing):
 		landing = arena.open_world.spawn_at_base()
 	arena.open_world.update_view(landing,false,true)
@@ -2702,8 +2713,6 @@ func _update_score() -> void:
 		var status := threats if not nearby_bots.is_empty() and site_name != "MERIDIAN EXCHANGE" else "%d SQ MI"%displayed_area
 		if not relay.is_empty():
 			status = relay
-		if command.is_empty() and not player.is_ladder_climbing and waypoint_towers.command_lift_id(player.global_position)!=&"":
-			command = "X  /  TAKE SUMMIT COMMAND LIFT"
 		if not command.is_empty():
 			status = command
 		if _world_message_time>0.0:

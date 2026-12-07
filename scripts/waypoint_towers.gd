@@ -4,6 +4,8 @@ extends Node3D
 signal unlocked(id: StringName)
 const World := preload("res://scripts/open_world.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
+const CommandArena := preload("res://scripts/commander_arena.gd")
+const Commander := preload("res://scripts/commander.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const RELAY_SIGN_AREA := Vector2(3.18,.70)
 const SUMMIT_SIGN_AREA := Vector2(5.18,.75)
@@ -27,6 +29,8 @@ const ADDITIONAL_RELAYS := [
 const INFILL_MIN_SPACING := 680.0
 const INFILL_FOOTPRINT := 19.0
 const LADDER_Z := 10.0
+const ARENA_ORIGIN_Z := -23.8
+const ARENA_START_Z := 28.75
 const MINT := Color("#75ffe5")
 const AMBER := Color("#ffa256")
 const PAD_TOP := 0.16
@@ -41,6 +45,7 @@ var _records: Array[Dictionary] = []
 var _items: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _live: Dictionary = {}
+var _roofs: Dictionary = {}
 var _cache: Dictionary = {}
 var _poll := 0.2
 var _focus := Vector3.INF
@@ -133,12 +138,16 @@ func _claim_commander(id: StringName) -> void:
 	if not _items.has(id) or _unlocked.has(id):
 		return
 	_unlocked[id]=true
+	# The deck is part of the tower and survives fight cleanup.
+	var room := _roofs.get(id) as CommandArena
+	if is_instance_valid(room):
+		_world.finish_relay_rooftop.call_deferred(room.get_instance_id())
 	if _live.has(id):
 		_refresh_light(id)
 	unlocked.emit(id)
 
 func _challenge_point(row: Dictionary) -> Vector3:
-	return _center(row)+Vector3(0,summit_height(row)+.09,5.35)
+	return _center(row)+Vector3(0,summit_height(row)+.09,ARENA_ORIGIN_Z+CommandArena.ENTRY.z)
 
 func nearest_command_guide(at: Vector3) -> Dictionary:
 	if _world.command_arena_active():
@@ -157,25 +166,27 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 		best = distance
 		var summit := _challenge_point(row)
 		var below := at.y<summit.y-2.0
-		guide = {"target":apron if below else summit,"title":"TOWER BOSS / SUMMIT LIFT",
+		guide = {"target":apron if below else summit,"title":"TOWER BOSS / SUMMIT ARENA","rooftop":true,
 			"climb":below,"height":maxf(0.0,summit.y-at.y)}
 	return guide
 
-func command_lift_id(at: Vector3) -> StringName:
-	if _world.command_arena_active():
-		return &""
-	for id: StringName in _live:
-		if not _unlocked.has(id) and at.distance_squared_to(_challenge_point(_items[id]))<=2.8*2.8:
-			return id
-	return &""
-
-func command_lift_target(at: Vector3) -> Vector3:
-	var id := command_lift_id(at)
-	if id==&"":
-		return Vector3.INF
-	var row: Dictionary = _items[id]
-	return _world.enter_relay_command_arena(_challenge_point(row),int(row.profile),
-		String(row.title).to_upper(),float(row.health),_claim_commander.bind(id))
+func update_summit_encounter(at: Vector3, eligible: bool) -> void:
+	var running := _world.active_relay_room() as CommandArena
+	if is_instance_valid(running):
+		if not running.contains_feet(at):
+			_world.close_command_arena()
+		return
+	if not eligible or _world.command_arena_active():
+		return
+	for id: StringName in _roofs:
+		if _unlocked.has(id):
+			continue
+		var room := _roofs[id] as CommandArena
+		if not room.contains_feet(at) or room.to_local(at).z>ARENA_START_Z:
+			continue
+		var row: Dictionary = _items[id]
+		_world.begin_relay_rooftop(room,int(row.profile),float(row.health),_claim_commander.bind(id))
+		return
 
 func landing(id: StringName) -> Vector3:
 	if not _items.has(id) or not _unlocked.has(id):
@@ -184,6 +195,16 @@ func landing(id: StringName) -> Vector3:
 	update_view(_access_point(row),true)
 	# Stream the tower from its apron, then land on the clear summit deck.
 	return _challenge_point(row)+Vector3.UP*0.12
+
+func recover_interior_checkpoint(at: Vector3) -> Vector3:
+	# Older saves may point to a removed service floor or rest balcony.
+	# Keep unlocked IDs/rooftop arrivals; recover only the former interior.
+	for row in _records:
+		var center := _center(row)
+		var local := at-center
+		if local.y>PAD_TOP+.3 and local.y<summit_height(row)-.15 and absf(local.x)<5.8 and local.z>-8.7 and local.z<11.7:
+			return _access_point(row)+Vector3.UP*.04
+	return at
 
 func _center(row: Dictionary) -> Vector3:
 	var at: Vector2 = row.map
@@ -259,12 +280,16 @@ func _choose_position(index: int,center: Vector2,fort: bool,infill: bool=false,p
 	return result
 
 func _physics_process(delta: float) -> void:
-	_poll -= delta
-	if _poll>0.0 or not is_instance_valid(_world):
+	if not is_instance_valid(_world):
 		return
-	_poll = 0.25
-	var player := get_tree().get_first_node_in_group(&"player") as Node3D
-	if is_instance_valid(player):
+	var player := get_tree().get_first_node_in_group(&"player") as CharacterBody3D
+	if not is_instance_valid(player):
+		return
+	if not _roofs.is_empty():
+		update_summit_encounter(player.global_position,player.active and player.is_on_floor() and not player.is_ladder_climbing and not player.motorcycle_active)
+	_poll -= delta
+	if _poll<=0.0:
+		_poll = 0.25
 		update_view(player.global_position)
 
 func update_view(at: Vector3,force: bool=false) -> void:
@@ -282,6 +307,7 @@ func update_view(at: Vector3,force: bool=false) -> void:
 			var structure: Node3D = _live[id]
 			structure.queue_free()
 			_live.erase(id)
+			_roofs.erase(id)
 
 func _mesh(size: Vector3,tint: Color,energy: float=0.0) -> BoxMesh:
 	var key := str(size)+str(tint)+str(energy)
@@ -333,6 +359,78 @@ func _repeat_boxes(parent: Node3D, label: String, size: Vector3, tint: Color,
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part)
 
+func _shell_profile(y: float,half_x: float,back: float,front: float,bevel: float) -> Array[Vector3]:
+	return [Vector3(-half_x+bevel,y,front),Vector3(half_x-bevel,y,front),
+		Vector3(half_x,y,front-bevel),Vector3(half_x,y,back+bevel),
+		Vector3(half_x-bevel,y,back),Vector3(-half_x+bevel,y,back),
+		Vector3(-half_x,y,back+bevel),Vector3(-half_x,y,front-bevel)]
+
+func _build_tower_shell(hub: StaticBody3D,summit: float,floors: int) -> void:
+	# One chamfered, rising shell. Exact hull and exterior share vertices.
+	# The heavily flared upper shoulder visually supports the broad roof.
+	var base := _shell_profile(0.0,4.77,-8.40,8.18,.82)
+	var waist := _shell_profile(summit*.74,4.31,-8.15,8.18,.72)
+	var cap := _shell_profile(summit-.58,24.50,ARENA_ORIGIN_Z-26.0,8.18,3.15)
+	var ring := [base,waist,cap]
+	var surf := SurfaceTool.new()
+	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var metal := StandardMaterial3D.new()
+	metal.vertex_color_use_as_albedo = true
+	metal.albedo_color = Color.WHITE
+	metal.metallic = .37
+	metal.roughness = .66
+	var facets := [Color("#34444e"),Color("#4a5960"),Color("#303e49"),Color("#465560"),
+		Color("#364752"),Color("#4a5960"),Color("#2b3740"),Color("#465560")]
+	for n in range(ring.size()-1):
+		for face in 8:
+			var j := (face+1)%8
+			var quad: Array[Vector3] = [ring[n][face],ring[n][j],ring[n+1][j],ring[n+1][face]]
+			var mid := (quad[0]+quad[1]+quad[2]+quad[3])*.25
+			var normal := (quad[2]-quad[0]).cross(quad[1]-quad[0]).normalized()
+			var invert_order := normal.dot(Vector3(mid.x,0,mid.z+float(n)*7.0))<0.0
+			if invert_order:
+				normal = -normal
+			for i: int in ([0,2,1,0,3,2] if invert_order else [0,1,2,0,2,3]):
+				surf.set_color(facets[face].lightened(.04*float(n)))
+				surf.set_normal(normal)
+				surf.add_vertex(quad[i])
+	surf.set_material(metal)
+	var shell := MeshInstance3D.new()
+	shell.name = "MonolithicRelayShell"
+	shell.mesh = surf.commit()
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hub.add_child(shell)
+	# The waist deliberately tapers inward, so use two convex sections
+	# instead of a single convex envelope that would create invisible walls.
+	for n in range(ring.size()-1):
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = PackedVector3Array(ring[n]+ring[n+1])
+		var fixture := CollisionShape3D.new()
+		fixture.name = "RelayShellCollision%d"%n
+		fixture.shape = shape
+		hub.add_child(fixture)
+	var panels: Array[Transform3D] = []
+	var warning: Array[Transform3D] = []
+	for floor in range(1,floors):
+		var y := PAD_TOP+floor*FLOOR_HEIGHT
+		if y>=summit*.72:
+			break
+		for side: float in [-1.0,1.0]:
+			var x := side*lerpf(3.66,3.32,y/(summit*.74))
+			panels.append(Transform3D(Basis.IDENTITY,Vector3(x,y,8.23)))
+			if floor%4==0:
+				warning.append(Transform3D(Basis.IDENTITY,Vector3(x,y+.35,8.30)))
+	_repeat_boxes(hub,"EmbossedSkinPanels",Vector3(.62,2.45,.13),Color("#24333e"),panels)
+	_repeat_boxes(hub,"FlushServiceLamps",Vector3(.19,.13,.07),Color("#b7d5e6"),warning,.33)
+	for side: float in [-1.0,1.0]:
+		for x: float in [2.08,2.37]:
+			_part(hub,"VerticalConduit",Vector3(.10,summit-.81,.10),Vector3(side*x,(summit-.81)*.5,8.255),Color("#677786"))
+		# One flush accent follows the broad upper front shoulder.
+		var start := Vector3(side*4.05,summit*.74,8.25)
+		var end := Vector3(side*19.90,summit-.77,8.25)
+		var axis := (end-start).normalized()
+		_part(hub,"ShoulderAccent",Vector3(.24,start.distance_to(end),.075),(start+end)*.5,Color("#8da4ad"),false,.27,Basis(Quaternion(Vector3.UP,axis)))
+
 func _build_tower(row: Dictionary) -> void:
 	var hub := StaticBody3D.new()
 	hub.name = "Waypoint_%s"%row.id
@@ -356,12 +454,9 @@ func _build_tower(row: Dictionary) -> void:
 	var summit := summit_height(row)
 	var floors: int = row.floors
 	var paint := Color("#3e5060")
-	for side: float in [-1,1]:
-		for z: float in [-8.3,8.3]:
-			_part(hub,"ContinuousTowerLeg",Vector3(.71,summit,.71),Vector3(side*5.06,summit*.5,z),paint,true)
-	_part(hub,"CentralMast",Vector3(.90,summit,.90),Vector3(0,summit*.5,-.25),paint,true)
-	# Offset the shaft outside the floor fronts. Travel stays clear even with
-	# full floors; side openings every five levels lead to physical rest bays.
+	_build_tower_shell(hub,summit,floors)
+	# The ladder stands clear of the continuous outer shell. There are no
+	# side pegs, external landings, or stacked walkable mid-level decks.
 	_part(hub,"LadderLeft",Vector3(.12,summit+1.10,.15),Vector3(-.79,(summit+1.10)*.5,LADDER_Z),AMBER)
 	_part(hub,"LadderRight",Vector3(.12,summit+1.10,.15),Vector3(.79,(summit+1.10)*.5,LADDER_Z),AMBER)
 	var ladder := Marker3D.new()
@@ -382,40 +477,20 @@ func _build_tower(row: Dictionary) -> void:
 	for i in rung_count:
 		rungs.append(Transform3D(Basis.IDENTITY,Vector3(0,FIRST_RUNG+i*STEP,LADDER_Z)))
 	_repeat_boxes(hub,"LadderRungs",Vector3(1.53,.074,.10),Color("#c6ab81"),rungs)
-	var bands: Array[Transform3D] = []
-	var beacons: Array[Transform3D] = []
-	for floor in range(1,floors):
-		var y := PAD_TOP+floor*FLOOR_HEIGHT
-		_part(hub,"ServiceFloor_%02d"%floor,Vector3(10.1,.30,15.8),Vector3(0,y-.15,-.15),TRACE_TINT,true)
-		bands.append(Transform3D(Basis.IDENTITY,Vector3(0,y+.06,7.80)))
-		beacons.append(Transform3D(Basis.IDENTITY,Vector3(-1.06,y+.40,LADDER_Z+.04)))
-		if floor%5==0:
-			_part(hub,"LadderRest_%02d"%floor,Vector3(3.84,.34,3.05),Vector3(2.86,y-.17,9.48),TRACE_TINT,true)
-			_part(hub,"LadderRestRail",Vector3(.14,1.1,3.03),Vector3(4.80,y+.52,9.48),paint,true)
-			_part(hub,"LadderRestRail",Vector3(3.45,1.1,.13),Vector3(3.02,y+.52,11.01),paint,true)
-	_repeat_boxes(hub,"FloorFascias",Vector3(10.32,.14,.12),paint,bands)
-	_repeat_boxes(hub,"LadderMarkers",Vector3(.17,.15,.16),AMBER,beacons,.35)
-	# The only opening in the summit rail is aligned with the real ladder.
-	_part(hub,"SummitDeck",Vector3(10.50,.70,18.58),Vector3(0,summit-.35,-.09),TRACE_TINT,true)
-	for side: float in [-1,1]:
-		_part(hub,"SummitSideRail",Vector3(.21,1.42,18.45),Vector3(side*5.27,summit+.71,-.09),paint,true)
-		_part(hub,"SummitFrontRail",Vector3(4.12,1.42,.20),Vector3(side*3.19,summit+.71,9.20),paint,true)
-	_part(hub,"SummitRearRail",Vector3(10.55,1.42,.21),Vector3(0,summit+.71,-9.41),paint,true)
-	_part(hub,"SummitEdging",Vector3(10.44,.16,.16),Vector3(0,summit-.08,9.21),MINT,false,.65)
-	# Solid comms cabinets give a solo player a lateral break in sight.
-	# Keep the central entry and the ladder dismount completely clear.
-	for side: float in [-1.0,1.0]:
-		var cabinet := Vector3(side*2.99,summit+1.14,3.34 if side<0.0 else 1.26)
-		_part(hub,"SummitSignalCabinet",Vector3(1.55,2.28,.78),cabinet,paint,true)
-		_part(hub,"SummitSignalShield",Vector3(1.39,1.68,.05),cabinet+Vector3(0,-.05,.40),TRACE_TINT)
-		_part(hub,"SummitSignalBand",Vector3(1.34,.07,.05),cabinet+Vector3(0,.68,.44),AMBER,false,.42)
-	# Tall lens clearly reads from an approach, without covering the arena.
-	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,-9.40),paint,true)
-	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,-9.40),TRACE_TINT,true)
-	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,-9.40),AMBER,false,1.65)
+	var roof := CommandArena.new()
+	roof.name = "SummitArena"
+	roof.position = Vector3(0,summit,ARENA_ORIGIN_Z)
+	hub.add_child(roof)
+	roof.build(String(row.title).to_upper(),Commander.PROFILES[int(row.profile)][2],true)
+	_roofs[row.id] = roof
+	# Terrain-lit rear lens and support frame are outside the clear crest.
+	var beacon_z := ARENA_ORIGIN_Z-31.80
+	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,beacon_z),paint,true)
+	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,beacon_z),TRACE_TINT,true)
+	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,beacon_z),AMBER,false,1.65)
 	_part(hub,"ConsoleLamp",Vector3(1.31,.073,.43),Vector3(0,1.47,8.13),AMBER,false,.8,Basis(Vector3.RIGHT,-0.25))
 	_part(hub,"RelaySignBack",Vector3(3.40,.88,.09),Vector3(0,2.35,8.38),TRACE_TINT)
-	_part(hub,"SummitSignBack",Vector3(5.40,.93,.09),Vector3(0,summit+2.4,-8.99),TRACE_TINT)
+	_part(hub,"SummitSignBack",Vector3(5.40,.93,.09),Vector3(0,summit+1.82,beacon_z+.04),TRACE_TINT)
 	var sign := Label3D.new()
 	sign.name = "RelaySign"
 	sign.position = Vector3(0,2.35,8.45)
@@ -426,20 +501,19 @@ func _build_tower(row: Dictionary) -> void:
 	hub.add_child(sign)
 	var challenge := Label3D.new()
 	challenge.name = "SummitChallenge"
-	challenge.position = Vector3(0,summit+2.4,-8.92)
+	challenge.position = Vector3(0,summit+1.82,beacon_z+.11)
 	challenge.pixel_size = .014
 	challenge.font_size = 76
 	challenge.outline_size = 10
 	challenge.modulate = AMBER
 	hub.add_child(challenge)
-	_part(hub,"SummitLiftThreshold",Vector3(2.64,.03,2.25),Vector3(0,summit+.017,5.35),AMBER,false,.55)
 	_refresh_light(row.id)
 
 func _refresh_light(id: StringName) -> void:
 	var hub: StaticBody3D = _live[id]
 	var lit := _unlocked.has(id)
 	var challenge := hub.get_node("SummitChallenge") as Label3D
-	challenge.text = "RELAY ONLINE" if lit else "◆  BOSS ARENA / COMMAND LIFT"
+	challenge.text = "RELAY ONLINE" if lit else "◆  SUMMIT ARENA"
 	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
 	var tint := MINT if lit else AMBER
 	var top := hub.get_node("BeaconLens") as MeshInstance3D

@@ -161,6 +161,10 @@ const FRONTIER_POSTS := [
 	[31006,Vector2(-256,452)], [31007,Vector2(-1800,2530)], [31008,Vector2(-2230,6610)],
 	[31009,Vector2(1250,8180)], [31010,Vector2(-666,8510)],
 ]
+# An authored stop on the otherwise sparse forest leg south of Meridian.
+const FOREST_SCOUT_ID := 31011
+const FOREST_SCOUT_MARKER := Vector2(69.0,6162.0)
+const FOREST_SCOUT_SPOTS := [Vector2(72.0,6176.5),Vector2(86.0,6192.5)]
 const WANDERING_PATROL_ID_START := 32000
 const PATROL_APPEARANCE_RADIUS := 143.0
 # A queued guard can replace a distant slot, not a live local patrol.
@@ -319,6 +323,7 @@ var _commander: CharacterBody3D
 var _commander_site := -1
 var _commander_hp: Dictionary = {}
 var _command_arena: CommandArena
+var _command_rooftop := false
 var _command_return := Vector3.INF
 var _optics_cells: Array[Vector2i] = []
 var _retained_pursuers: Dictionary = {}
@@ -2989,6 +2994,8 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_tunnel_works(holder,key,p)
 	if windows_expansion_enabled():
 		preload("res://scripts/friendly_frontier.gd").build_chunk(holder,p,extent,Callable(self,&"_rendered_height"))
+		if key==_cell(FOREST_SCOUT_MARKER):
+			_build_forest_survey(holder,p)
 	for fort: int in _fort_cells.get(key,_empty):
 		var center: Vector2 = site_map(fort)
 		var ground := Callable(self,&"_rendered_height")
@@ -4010,6 +4017,10 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.55,0.18,0.43),relay+Vector3(0.90,1.10,-0.015),_lamp,false)
 		_sign(place,relay+Vector3(0.90,1.64,0),"DISPATCH RELAY",Color("#c6f1eb"))
 	for next: int in _sign_links[index]:
+		# This is the marked sign beside Meridian's promenade, not the
+		# separate Ghostlight outpost signage or other route boards.
+		if index==HUB_SITE and next==GHOSTLIGHT_SITE:
+			continue
 		var waypoint: Vector2 = site_map(next)
 		var direction := (waypoint-pos).normalized()
 		var offset := direction*(34.0 if index in FORT_IDS else (123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0)))
@@ -4111,6 +4122,31 @@ func _sign(holder: Node3D, at: Vector3, title: String, ink: Color) -> void:
 	text.position = at
 	holder.add_child(text)
 
+func _build_forest_survey(holder: Node3D, cell_origin: Vector2) -> void:
+	# The discontinuous lights make a discoverable stop rather than a new sign
+	# or a permanent navigation prompt. No runtime lights or collider added.
+	var relic := Node3D.new()
+	relic.name = "ForestSurveyRelic"
+	holder.add_child(relic)
+	relic.position = _world(FOREST_SCOUT_MARKER-cell_origin,_rendered_height(FOREST_SCOUT_MARKER))-Vector3(0,0,NORTH)
+	var crystal := CylinderMesh.new()
+	crystal.top_radius = .26
+	crystal.bottom_radius = .62
+	crystal.height = .54
+	crystal.radial_segments = 7
+	crystal.rings = 0
+	crystal.material = _stone
+	var wedges: Array = []
+	var lights: Array = []
+	for i in 5:
+		var side := float(i)-2.0
+		var at := Vector3(side*.80,.10,sin(side)*.45)
+		wedges.append(Transform3D(Basis(Vector3.BACK,side*.23).scaled_local(Vector3(.60+.13*cos(side),.75,.67)),at))
+		lights.append(Transform3D(Basis(Vector3.UP,side*.32).scaled_local(Vector3(.95,.52,.95)),at+Vector3(0,.22,0)))
+	_batch(relic,"BrokenSurveyFins",crystal,wedges)
+	_batch(relic,"SubduedAmberWitnesses",_glow_pin_mesh,lights,
+		[Color("#db8d56"),Color("#e5a36a"),Color("#edb57c"),Color("#d99362"),Color("#c8865d")])
+
 func _safe_patrol_position(at: Vector2,key: Vector2i) -> bool:
 	# Never start the random roll in the road, inside a tunnel or near a
 	# village pad. The collider still decides where the guards may roam.
@@ -4127,6 +4163,12 @@ func _safe_patrol_position(at: Vector2,key: Vector2i) -> bool:
 func _frontier_patrol_for(key: Vector2i) -> Array:
 	if key.y<=1 or not _core_key(key) or _fort_cells.has(key) or _site_cells.has(key) or _route_feature_bins.has(key) or key==_cell(HUB_MAP):
 		return []
+	if windows_expansion_enabled() and key==_cell(FOREST_SCOUT_MARKER):
+		var scouts := PackedVector2Array()
+		for at: Vector2 in FOREST_SCOUT_SPOTS:
+			scouts.append(at if _safe_patrol_position(at,key) else Vector2.INF)
+		if scouts[0].is_finite() or scouts[1].is_finite():
+			return [FOREST_SCOUT_ID,scouts,&"survey"]
 	for post: Array in FRONTIER_POSTS:
 		var at: Vector2 = post[1]
 		if _cell(at)==key and _safe_patrol_position(at,key):
@@ -4206,6 +4248,12 @@ func commander_blocks_regen_at(at: Vector3) -> bool:
 func command_arena_active() -> bool:
 	return is_instance_valid(_command_arena)
 
+func command_arena_is_enclosed() -> bool:
+	return command_arena_active() and not _command_rooftop
+
+func active_relay_room() -> CommandArena:
+	return _command_arena if _command_rooftop else null
+
 func commander_pending(site: int) -> bool:
 	return site in FORT_IDS and not _defeated.has("%d:0"%[COMMANDER_ID+site])
 
@@ -4238,13 +4286,15 @@ func command_lift_site(at: Vector3) -> int:
 
 func command_lift_prompt(at: Vector3) -> String:
 	if command_arena_active():
+		if _command_rooftop:
+			return "SUMMIT ARENA  /  NO PASSIVE HEALING"
 		if _command_exit_reachable(at):
 			return "X  /  RETURN TO LIFT ENTRANCE"
 		return "COMMAND ARENA  /  NO PASSIVE HEALING" if is_instance_valid(_commander) and _commander.enabled else "COMMAND ARENA  /  SECURED"
 	return "X  /  TAKE COMMAND LIFT" if command_lift_site(at)>=0 else ""
 
 func _command_exit_reachable(at: Vector3) -> bool:
-	return _command_arena.contains_feet(at) and at.distance_squared_to(_command_arena.to_global(CommandArena.ENTRY))<=CommandArena.EXIT_DISTANCE*CommandArena.EXIT_DISTANCE
+	return not _command_rooftop and _command_arena.contains_feet(at) and at.distance_squared_to(_command_arena.to_global(CommandArena.ENTRY))<=CommandArena.EXIT_DISTANCE*CommandArena.EXIT_DISTANCE
 
 func command_lift_target(at: Vector3) -> Vector3:
 	if command_arena_active():
@@ -4286,11 +4336,9 @@ func _open_command_room(center: Vector3, return_to: Vector3, title: String, tint
 	_command_return = return_to
 	return room
 
-func enter_relay_command_arena(at: Vector3, profile: int, title: String, armor: float, on_win: Callable) -> Vector3:
-	if command_arena_active():
-		return Vector3.INF
-	var center := Vector3(at.x,CommandArena.DECK_Y,at.z)
-	var room := _open_command_room(center,at,title,Commander.PROFILES[profile][2])
+func begin_relay_rooftop(room: CommandArena, profile: int, armor: float, on_win: Callable) -> bool:
+	if command_arena_active() or not is_instance_valid(room):
+		return false
 	var guard := Commander.new()
 	guard.name = "SummitCommander"
 	guard.set_meta(&"super_combat_credit",true)
@@ -4300,14 +4348,21 @@ func enter_relay_command_arena(at: Vector3, profile: int, title: String, armor: 
 	guard.position = CommandArena.BOSS
 	guard.rotation.y = PI
 	room.add_child(guard)
-	guard.set_arena_combat(CommandArena.DECK_Y,room.global_position)
+	guard.set_arena_combat(room.global_position.y,room.global_position)
 	guard.defeated.connect(on_win,CONNECT_ONE_SHOT)
-	guard.active = false
+	guard.active = true
+	_command_rooftop = true
+	_command_arena = room
 	_commander = guard
 	enemies.append(guard)
-	return room.to_global(CommandArena.ENTRY)
+	return true
 
-func close_command_arena() -> void:
+func finish_relay_rooftop(room_instance_id: int) -> void:
+	# Keep the existing short death animation on the persistent roof.
+	if _command_rooftop and is_instance_valid(_command_arena) and _command_arena.get_instance_id()==room_instance_id:
+		close_command_arena(true)
+
+func close_command_arena(show_defeat := false) -> void:
 	if not command_arena_active():
 		return
 	if is_instance_valid(_commander):
@@ -4315,10 +4370,15 @@ func close_command_arena() -> void:
 		enemies.erase(_commander)
 		_commander.active = false
 		_commander.collision_layer = 0
-		_commander.queue_free()
+		if show_defeat and _command_rooftop and not _commander.enabled:
+			get_tree().create_timer(1.60,false).timeout.connect(_commander.queue_free,CONNECT_ONE_SHOT)
+		else:
+			_commander.queue_free()
 	_commander = null
 	_commander_site = -1
-	_command_arena.queue_free()
+	if not _command_rooftop:
+		_command_arena.queue_free()
+	_command_rooftop = false
 	_command_arena = null
 	_command_return = Vector3.INF
 

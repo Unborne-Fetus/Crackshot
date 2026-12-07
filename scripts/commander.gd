@@ -60,6 +60,9 @@ var _ward := 0.0
 var _ghostlight_ward_used := false
 var _ghostlight_close_impacts := 0
 var _ward_visual: MeshInstance3D
+var _ghostlight_shield: Node3D
+var _ghostlight_leaves: Array[Node3D] = []
+var _ghostlight_open := 0.0
 var _events: Array[Dictionary] = []
 var _glow: StandardMaterial3D
 var _duel_target_locked := false
@@ -156,6 +159,71 @@ func _ready() -> void:
 	_ward_visual = _make_ring(self,0.14,0.24,commander_color)
 	_ward_visual.position = Vector3.UP*(_boss_size*0.95)
 	_ward_visual.scale = Vector3(6,5,6)
+	_ward_visual.hide()
+	if _is_ghostlight_relay():
+		_build_ghostlight_protection()
+
+func _is_ghostlight_relay() -> bool:
+	return _profile==GHOSTLIGHT_PROFILE and commander_title.ends_with(" / RELAY GUARD")
+
+func _build_ghostlight_protection() -> void:
+	# Place the split visor above the regular silhouette, not over the face.
+	# A dark void between the broad paired pieces reads even without bloom.
+	var crown := _pivot(_finisher_torso,"GhostlightSplitHalo",Vector3(0,.76,.24))
+	var obsidian := _mat(Color("#131e24"),0.0,.28)
+	var teal := _mat(Color("#52cbc3"),.82,.05)
+	for side: float in [-1.0,1.0]:
+		for i in 4:
+			var angle := float(i)*TAU/10.0+.36
+			var at := Vector3(side*cos(angle)*.48,sin(angle)*.56,0)
+			_fracture(crown,Vector3(.24,.19,.105),at,obsidian,Vector3(0,0,side*angle),190+i)
+			_box(crown,Vector3(.14,.025,.025),at+Vector3(0,.02,-.071),teal)
+	_batch_details(crown)
+	# Four waist-to-shoulder leaves, with color and motion both indicating
+	# impact mitigation. Mount on the boss root so locomotion can't hide it.
+	_ghostlight_shield = _pivot(self,"GhostlightWardShell",Vector3.UP*(_boss_size*.86))
+	var panel := _mat(Color("#51c3bd"),.24,.04)
+	panel.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	panel.albedo_color.a=.39
+	panel.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var edge := _mat(Color("#9fffe9"),.90,.04)
+	for face in 4:
+		var wing := _pivot(_ghostlight_shield,"GhostlightWardLeaf%d"%face,Vector3.ZERO)
+		var crystal := CylinderMesh.new()
+		crystal.top_radius=.69
+		crystal.bottom_radius=.49
+		crystal.height=1.54
+		crystal.radial_segments=4
+		crystal.rings=0
+		var pane := MeshInstance3D.new()
+		pane.mesh=crystal
+		pane.material_override=panel
+		pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pane.scale=Vector3(1.0,1.0,.24)
+		wing.add_child(pane)
+		_box(wing,Vector3(.028,1.43,.025),Vector3(0,0,.135),edge)
+		_box(wing,Vector3(.33,.035,.025),Vector3(0,.51,.135),edge)
+		_ghostlight_leaves.append(wing)
+	_sync_ghostlight_ward(0.0)
+	_ghostlight_shield.hide()
+
+func _sync_ghostlight_ward(delta: float) -> void:
+	if not is_instance_valid(_ghostlight_shield):
+		return
+	var protected_now := is_finite(_arena_floor) and (_arena_exposed<=0.0 or _arena_recovery>0.0)
+	# The full shell state matches the actual armor logic, not the text HUD.
+	# Retract briskly at the start of exposure so the player sees a
+	# state change instead of an armor cue over the entire opening.
+	_ghostlight_open=move_toward(_ghostlight_open,0.0 if protected_now else 1.0,delta*(13.0 if protected_now else 7.5))
+	_ghostlight_shield.visible=enabled and active and is_finite(_arena_floor) and (protected_now or _ghostlight_open<.94)
+	var t := smoothstep(0.0,1.0,_ghostlight_open)
+	for face in _ghostlight_leaves.size():
+		var yaw := PI*.5*float(face)+PI*.25
+		var axis := Vector3(sin(yaw),0,cos(yaw))
+		var wing := _ghostlight_leaves[face]
+		wing.position=axis*(.96+1.41*t)+Vector3.UP*(.56*t)
+		wing.rotation=Vector3(-t*.82,yaw,0)
+		wing.scale=Vector3.ONE*lerpf(1.0,.26,t)
 	_ward_visual.hide()
 
 func _sight_origin() -> Vector3:
@@ -353,6 +421,8 @@ func _physics_process(delta: float) -> void:
 	if not enabled or not active or not _valid_target() or (is_finite(_arena_floor) and _arena_center.is_finite() and not live_duel):
 		if not _events.is_empty() or _ward>0.0:
 			_clear_patterns()
+		if is_instance_valid(_ghostlight_shield):
+			_ghostlight_shield.hide()
 		return
 	_boss_hud_hold = maxf(0.0,_boss_hud_hold-delta)
 	_ward = maxf(0.0,_ward-delta)
@@ -372,12 +442,18 @@ func _physics_process(delta: float) -> void:
 			_events.remove_at(i)
 			_apply_pattern(wave)
 			marker.queue_free()
+		elif String(wave.kind)=="ghostlight_lane":
+			# Slats brighten in the final beat; the visible footprint never
+			# changes size, so the safe edge stays where it was first drawn.
+			var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
+			((marker as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier=lerpf(.38,1.25,ratio*ratio)
 		elif String(wave.kind) not in ["line","drain"]:
 			var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
 			var size := float(wave.radius)*(0.86+0.14*sin((1.0-ratio)*PI))
 			marker.scale = Vector3(size,1,size)
 	if is_finite(_arena_floor):
 		_tick_arena_cycle(delta)
+		_sync_ghostlight_ward(delta)
 	elif _events.is_empty():
 		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
 
@@ -471,9 +547,12 @@ func _shoot(destination: Vector3) -> void:
 			_queue_zone(feet,.84,4.0,38.0,"zone")
 		GHOSTLIGHT_PROFILE:
 			commander_telegraph = "FLANKING SHARDS"
-			_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
-			_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")
-			_queue_line(start,destination,1.15,28.0,.58)
+			if _is_ghostlight_relay() and is_finite(_arena_floor) and _sequence%2==0:
+				_queue_ghostlight_sweep(feet)
+			else:
+				_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
+				_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")
+				_queue_line(start,destination,1.15,28.0,.58)
 		7:
 			commander_telegraph = "MAGMA STEPPING TRAPS"
 			for j in 4:
@@ -516,6 +595,40 @@ func _shoot(destination: Vector3) -> void:
 		else:
 			_queue_zone(feet,.99 if _arena_stage==0 else .85,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
 			commander_telegraph += " / MOVE OFF MARKER"
+
+func _queue_ghostlight_sweep(feet: Vector3) -> void:
+	var axis := Vector3.RIGHT if _sequence%4==0 else Vector3.BACK
+	var across := Vector3.UP.cross(axis)
+	# One committed wide strip and a delayed neighboring strip. Halt or
+	# cross the safe seam instead of permanently holding the same orbit.
+	var drift := _arena_drift.dot(across)
+	var direction := signf(drift) if absf(drift)>ARENA_INTERCEPT_MIN_SPEED else (-1.0 if _sequence%4==0 else 1.0)
+	var center := Vector3(_arena_center.x,_arena_floor,_arena_center.z)
+	var lateral := clampf((feet-center).dot(across),-16.5,16.5)
+	# Keep the second strip toward the interior whenever near the rail.
+	if absf(lateral+direction*8.0)>20.0:
+		direction=-direction
+	_queue_ghostlight_lane(center+across*lateral,axis,1.02,2.65,26.0)
+	_queue_ghostlight_lane(center+across*(lateral+direction*8.0),axis,1.32,2.75,31.0)
+
+func _queue_ghostlight_lane(center: Vector3, axis: Vector3, wait: float, half_width: float, damage: float) -> void:
+	var half_length := 24.0
+	var deck := PlaneMesh.new()
+	deck.size=Vector2(half_width*2.0,half_length*2.0)
+	var marker := MeshInstance3D.new()
+	marker.name="GhostlightLaneWarning"
+	marker.mesh=deck
+	marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glow := _mat(Color("#ff9b46"),.38,0.0)
+	glow.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color.a=.52
+	glow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker.material_override=glow
+	marker.top_level=true
+	add_child(marker)
+	marker.global_transform=Transform3D(Basis(Quaternion(Vector3.BACK,axis)),center+Vector3.UP*.086)
+	_events.append({"marker":marker,"time":wait,"duration":wait,"target":center,"axis":axis,
+		"half_length":half_length,"radius":half_width,"damage":damage,"kind":"ghostlight_lane"})
 
 func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
 	var mark := MeshInstance3D.new()
@@ -565,7 +678,16 @@ func _apply_pattern(wave: Dictionary) -> void:
 	var radius: float = wave.radius
 	var kind: String = wave.kind
 	var aim := _player_center()
-	if kind in ["line","drain"]:
+	if kind=="ghostlight_lane":
+		var axis: Vector3 = wave.axis
+		var across := Vector3.UP.cross(axis)
+		var delta := player.global_position-target
+		if absf(delta.dot(axis))>float(wave.half_length) or absf(delta.dot(across))>radius or absf(delta.y)>1.40:
+			return
+		from = target+axis*delta.dot(axis)+Vector3.UP*.25
+		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
+			return
+	elif kind in ["line","drain"]:
 		var direction := from.direction_to(target)
 		var nearest := Geometry3D.get_closest_point_to_segment(aim,from,target+direction*1.2)
 		if nearest.distance_squared_to(aim)>radius*radius or not _ray_reaches_player(from,aim):
@@ -607,3 +729,6 @@ func _clear_patterns() -> void:
 	_ward = 0.0
 	if is_instance_valid(_ward_visual):
 		_ward_visual.hide()
+	if is_instance_valid(_ghostlight_shield):
+		_ghostlight_shield.hide()
+	_ghostlight_open=0.0
