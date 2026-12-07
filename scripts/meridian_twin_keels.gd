@@ -202,6 +202,7 @@ func _ready() -> void:
 	_mark("TrainingPlates",Vector3(-102,DECK_Y+.05,-35))
 	_mark("TrainingFoundry",Vector3(-102,DECK_Y+.05,37))
 	_mark("PlayerStart",HUB_SPAWN)
+	_prepare_party_lenses()
 
 func _style() -> void:
 	for spec: Array in [
@@ -2254,6 +2255,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			if id is int and id>=0:
 				fixture.set_meta(&"crackshot_surface_id",id)
 
+	_prepare_party_lenses()
 	return charcoal_shaders
 
 func _lift_finish(shader:Shader,tint:Color,powered:bool) -> ShaderMaterial:
@@ -2474,6 +2476,29 @@ func _paint_exhaust(index: int,tint: Color,energy: float) -> void:
 		plume.emission=tint
 		plume.emission_energy_multiplier=energy*.70
 
+# Prepare static fixture materials before music starts; reuse between shows.
+func _prepare_party_lenses() -> void:
+	var existing:Dictionary={}
+	for i in _rainbow_lenses.size():
+		if is_instance_valid(_rainbow_lenses[i]):
+			existing[_rainbow_lenses[i].get_instance_id()]=_rainbow_lens_materials[i]
+	_rainbow_lenses.clear()
+	_rainbow_lens_materials.clear()
+	_rainbow_lens_phases.clear()
+	_rainbow_lens_perimeter.clear()
+	for child in find_children("*","MeshInstance3D",true,false):
+		var mesh:=child as MeshInstance3D
+		if mesh.material_override!=_colors["light"]:
+			continue
+		var lens:StandardMaterial3D=existing.get(mesh.get_instance_id()) as StandardMaterial3D
+		if lens==null:
+			lens=(_colors["light"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+		_rainbow_lenses.append(mesh)
+		_rainbow_lens_materials.append(lens)
+		var fixture_position:=to_local(mesh.global_position)
+		_rainbow_lens_phases.append(atan2(fixture_position.z,fixture_position.x)/TAU)
+		_rainbow_lens_perimeter.append(mesh in _rainbow_perimeter)
+
 func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	var dt:=clampf(delta,0.0,.1)
 	if dt>0.0:
@@ -2513,18 +2538,11 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 				band.show()
 			for beam in _party_beams:
 				beam.show()
-			# Temporary per-fixture finishes avoid changing ordinary materials
-			# or creating additional dynamic lights.
-			for child in find_children("*","MeshInstance3D",true,false):
-				var mesh:=child as MeshInstance3D
-				if mesh.material_override==_colors["light"]:
-					var lens:=(_colors["light"] as StandardMaterial3D).duplicate() as StandardMaterial3D
-					_rainbow_lenses.append(mesh)
-					_rainbow_lens_materials.append(lens)
-					var fixture_position:=to_local(mesh.global_position)
-					_rainbow_lens_phases.append(atan2(fixture_position.z,fixture_position.x)/TAU)
-					_rainbow_lens_perimeter.append(mesh in _rainbow_perimeter)
-					mesh.material_override=lens
+			# Install prepared finishes without scene traversal or allocation.
+			for i in _rainbow_lenses.size():
+				var mesh:=_rainbow_lenses[i]
+				if is_instance_valid(mesh):
+					mesh.material_override=_rainbow_lens_materials[i]
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
 		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
 		for i in _rainbow_exhausts.size():
@@ -2571,8 +2589,12 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			if spot.visible!=light_local:
 				spot.visible=light_local
 			if light_local:
-				spot.light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
-				spot.light_energy=10.0*blend*beat
+				var spot_tint:=_party_tint(_rainbow_phase+float(i)/8.0,.88)
+				var spot_gain:=10.0*blend*beat
+				if not spot.light_color.is_equal_approx(spot_tint):
+					spot.light_color=spot_tint
+				if not is_equal_approx(spot.light_energy,spot_gain):
+					spot.light_energy=spot_gain
 			elif spot.light_energy!=0.0:
 				spot.light_energy=0.0
 		for i in _party_beams.size():
@@ -2594,10 +2616,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 		for i in _rainbow_lenses.size():
 			if is_instance_valid(_rainbow_lenses[i]):
 				_rainbow_lenses[i].material_override=_colors["light"]
-		_rainbow_lenses.clear()
-		_rainbow_lens_materials.clear()
-		_rainbow_lens_phases.clear()
-		_rainbow_lens_perimeter.clear()
+		# Keep the prepared inventory for the next performance.
 		for band in _rainbow_perimeter:
 			band.hide()
 		for spot in _party_spots:
