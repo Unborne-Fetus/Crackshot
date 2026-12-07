@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 566 (v0.566.0)
+
+- Recompose all 33 original Western score cues with written melodies, diatonic harmony, varied acoustic accompaniment and a reproducible sampled-instrument renderer. Verify the complete score during Windows and web packaging, restore the omitted ambient cue without changing saved jukebox IDs, and retain outgoing audio across interrupted crossfades. The separate manual jukebox addition and existing audio routing remain intact.
+
 ## Field Test 565 (v0.565.0)
 
 - Includes the Field Test 564 report fixes. The packed party check now verifies the actual Earth shader binding, alongside the rendered globe gradient checks.

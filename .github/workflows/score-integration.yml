@@ -1,0 +1,79 @@
+name: Focused original score integration
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/score-integration.yml'
+      - '.github/actions/stage-original-score/**'
+      - 'tools/compose_frontier_score.py'
+      - 'tools/stage_original_score.py'
+      - 'scripts/frontier_score.gd'
+      - 'tests/field_radio.gd'
+      - 'tests/widescreen.gd'
+      - 'tests/charging_pod_tv.gd'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+      - name: Reuse the checked soundtrack encode
+        id: radio-cache
+        uses: actions/cache@v4
+        with:
+          path: assets/bundled_vector_radio
+          key: crackshot-radio-v1-${{ runner.os }}-${{ hashFiles('tools/stage_vector_radio.py', 'scripts/field_radio_catalog.gd') }}
+      - name: Stage all offline radio tracks
+        shell: bash
+        env:
+          HAVE_CACHED_BANK: ${{ steps.radio-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAVE_CACHED_BANK" == "true" ]] && python3 tools/stage_vector_radio.py --verify-staged; then
+            exit 0
+          fi
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
+      - name: Import and verify focused presentation regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/score
+          touch build/.gdignore
+          godot --headless --path . --editor --import --quit 2>&1 | tee build/score/import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/score/import.log
+          for entry in 'field_radio|CRACKSHOT FIELD RADIO PASS' 'charging_pod_tv|CRACKSHOT CHARGING POD TV PASS' 'widescreen|CRACKSHOT WIDESCREEN PASS' 'frontier_score_comfort|CRACKSHOT SCORE COMFORT PASS'; do
+            IFS='|' read -r suite marker <<< "$entry"
+            CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 CRACKSHOT_TV_REQUIRE_REEL=1 timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/score/$suite.log"
+            grep -F "$marker" "build/score/$suite.log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "build/score/$suite.log"
+          done
+      - name: Verify score in the exported pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --export-pack Web build/score/score.pck 2>&1 | tee build/score/export.log
+          test -s build/score/score.pck
+          CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 timeout 100s godot --headless --main-pack build/score/score.pck --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/score/exported-radio.log
+          grep -F 'CRACKSHOT FIELD RADIO PASS' build/score/exported-radio.log
+          grep -F 'CRACKSHOT ORIGINAL SCORE WITNESS: 33 selectable recordings' build/score/exported-radio.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/score/exported-radio.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: score-integration-logs
+          path: build/score/*.log

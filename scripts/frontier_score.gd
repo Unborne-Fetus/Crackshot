@@ -25,6 +25,8 @@ const AMBIENT := [
 	"prairie_post_at_midnight",
 	"home_by_the_north_star"
 ]
+const EXTRA_AMBIENT := ["a_spur_in_the_dark"]
+const ROAM_POOL := AMBIENT + EXTRA_AMBIENT
 const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenade"]
 const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 # Jukebox requests only. Never enter either automatic shuffle bag.
@@ -59,7 +61,7 @@ func _ready() -> void:
 		voices.append(voice)
 
 static func manual_track_count() -> int:
-	return AMBIENT.size()+RIDING.size()+1+MANUAL_ONLY.size()
+	return AMBIENT.size()+RIDING.size()+1+MANUAL_ONLY.size()+EXTRA_AMBIENT.size()
 
 static func manual_title(index: int) -> String:
 	if index<0 or index>=manual_track_count():
@@ -70,7 +72,12 @@ static func manual_title(index: int) -> String:
 	if index<RIDING.size():
 		return RIDING[index]
 	index-=RIDING.size()
-	return SPECIAL[Mood.FIGHT] if index==0 else MANUAL_ONLY[index-1]
+	if index==0:
+		return SPECIAL[Mood.FIGHT]
+	index-=1
+	if index<MANUAL_ONLY.size():
+		return MANUAL_ONLY[index]
+	return EXTRA_AMBIENT[index-MANUAL_ONLY.size()]
 
 static func manual_display_title(index: int) -> String:
 	var title := manual_title(index)
@@ -133,7 +140,7 @@ func _draw_track(pool: Array,bag: Array[String],previous: String) -> String:
 func _next_score_title(mood: Mood) -> String:
 	match mood:
 		Mood.ROAM:
-			_last_ambient=_draw_track(AMBIENT,_ambient_bag,_last_ambient)
+			_last_ambient=_draw_track(ROAM_POOL,_ambient_bag,_last_ambient)
 			return _last_ambient
 		Mood.RIDE:
 			_last_riding=_draw_track(RIDING,_riding_bag,_last_riding)
@@ -160,7 +167,10 @@ func _start(mood: Mood) -> void:
 	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
 	if stream == null:
 		return
-	active = 0 if active < 0 else 1-active
+	if active < 0:
+		active = 0 if float(gains[0])<=float(gains[1]) else 1
+	else:
+		active = 1-active
 	current = mood
 	active_manual_title = requested_title
 	voices[active].bus = _bus_for_title(title)

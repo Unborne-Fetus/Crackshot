@@ -77,6 +77,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
       - name: Cross-export and validate the Windows executable
         shell: bash
         run: |
@@ -152,6 +154,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
       - name: Verify source update, mirror, and focused regressions
         shell: bash
         env:
@@ -257,7 +261,7 @@ jobs:
           for entry in "${suites[@]}"; do
             IFS='|' read -r suite marker <<< "$entry"
             log="build/windows/$suite.log"
-            timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
+            CRACKSHOT_TV_REQUIRE_REEL=1 timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log"
             grep -F "$marker" "$log"
           done
@@ -429,7 +433,7 @@ jobs:
             '.version == $version and .commit == $commit and .assets[0].sha256 == $sha' native-input/windows-release.json
           mkdir -p build/windows
           touch build/.gdignore
-          godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
+          CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/offline-radio.log
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/motorcycle_nitrous.gd" 2>&1 | tee build/windows/motorcycle-nitrous.log

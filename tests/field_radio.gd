@@ -30,12 +30,12 @@ func _check_score_shuffle() -> void:
 	var previous := ""
 	for cycle in 3:
 		var heard := {}
-		for i in Score.AMBIENT.size():
+		for i in Score.ROAM_POOL.size():
 			var title := score._next_score_title(Score.Mood.ROAM)
-			check(title!=previous and title not in heard and title in Score.AMBIENT,"ambient shuffle plays every title once without adjacent repeats")
+			check(title!=previous and title not in heard and title in Score.ROAM_POOL,"ambient shuffle plays every title once without adjacent repeats")
 			heard[title]=true
 			previous=title
-		check(heard.size()==Score.AMBIENT.size(),"ambient cycle covers the whole original soundtrack")
+		check(heard.size()==Score.ROAM_POOL.size(),"ambient cycle covers the whole original soundtrack")
 	previous=""
 	for cycle in 4:
 		var heard := {}
@@ -55,7 +55,8 @@ func _check_score_fade() -> void:
 	check(score.active>=0,"score begins in an active voice")
 	if score.active>=0:
 		var voice := score.active
-		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==&"Music","automatic foreground score reaches the revised gain with crossfade headroom")
+		var playing_title := score.voices[voice].stream.resource_path.get_file().get_basename()
+		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic foreground score reaches the revised gain with crossfade headroom")
 		score.direct(false,Score.Mood.ROAM)
 		score._process(Score.BLEND*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
@@ -87,12 +88,74 @@ func _check_score_fade() -> void:
 		var title := Score.manual_title(i)
 		check(not title.is_empty() and title not in titles and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"every individual original score has a distinct packaged resource")
 		titles[title]=true
+	check(Score.manual_track_count()==34 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="house_of_the_rising_sun" and Score.manual_title(33)=="a_spur_in_the_dark","existing selection IDs remain stable and all original cues are accessible")
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
+func _check_interrupted_score_fade() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(0))
+	score._process(Score.BLEND)
+	var outgoing := score.active
+	var original:AudioStream=score.voices[outgoing].stream
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(1))
+	score._process(Score.BLEND*.25)
+	check(score.active!=outgoing and is_equal_approx(score.gains[outgoing],.75),"initial crossfade leaves the outgoing recording audible")
+	score.direct(false,Score.Mood.ROAM)
+	score._process(Score.BLEND*.25)
+	check(score.active==-1 and is_equal_approx(score.gains[outgoing],.50) and score.voices[outgoing].stream==original,"interrupted transition retains the fading recording after the incoming voice stops")
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(2))
+	score._process(Score.BLEND*.10)
+	check(score.active!=outgoing and score.voices[outgoing].stream==original and is_equal_approx(score.gains[outgoing],.40),"re-enable never replaces an audible outgoing voice")
+	check(score.active>=0 and is_equal_approx(score.gains[score.active],.10) and score.voices[score.active].stream.resource_path.ends_with(Score.manual_title(2)+".ogg"),"selected recording fades in from the silent voice")
+	score._process(Score.BLEND)
+	check(score.voices[outgoing].stream==null and is_zero_approx(score.gains[outgoing]),"old audio is released only after fade completion")
+	score.free()
+
+func _check_recomposed_bank() -> void:
+	const WITNESS := "res://audio/frontier_score/recomposition_manifest.json"
+	if not FileAccess.file_exists(WITNESS):
+		check(OS.get_environment("CRACKSHOT_REQUIRE_RECOMPOSED_SCORE")!="1","export contains the recomposed score manifest")
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(WITNESS))
+	if not data is Dictionary:
+		check(false,"score manifest parses as a dictionary")
+		return
+	check(data.get("format")==1 and str(data.get("composer_sha256","")).length()==64,"score manifest identifies the authored source")
+	var rows: Array = data.get("tracks",[])
+	var expected := {}
+	for row: Dictionary in rows:
+		expected[str(row.get("title",""))] = row
+	check(rows.size()==33 and expected.size()==33,"all 33 recomposed source recordings are represented")
+	var matched := 0
+	for i in Score.manual_track_count():
+		var title := Score.manual_title(i)
+		if title in Score.MANUAL_ONLY:
+			check(not expected.has(title) and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"separate manual-only recording remains accessible: "+title)
+			continue
+		if not expected.has(title):
+			check(false,"score manifest includes "+title)
+			continue
+		var stream := load("res://audio/frontier_score/%s.ogg"%title) as AudioStreamOggVorbis
+		var row: Dictionary = expected[title]
+		if stream==null:
+			check(false,"recomposed recording loads: "+title)
+			continue
+		check(str(row.get("sha256","")).length()==64,"staged recording has a source digest: "+title)
+		if absf(stream.get_length()-float(row.get("seconds",-1.0)))<.25:
+			matched+=1
+		else:
+			check(false,"recomposed recording duration matches manifest: "+title)
+	check(matched==33 and matched+Score.MANUAL_ONLY.size()==Score.manual_track_count(),"all selectable cues match the recomposed durations")
+	print("CRACKSHOT ORIGINAL SCORE WITNESS: ",matched," selectable recordings match staged durations")
+
 func _run() -> void:
+	_check_recomposed_bank()
 	_check_score_shuffle()
 	_check_score_fade()
+	_check_interrupted_score_fade()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.
