@@ -88,7 +88,8 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(title_height>=title.get_theme_font("font").get_multiline_string_size(
 			long_title,HORIZONTAL_ALIGNMENT_CENTER,title_width,title.get_theme_font_size("font_size")).y,
 			"destination has enough height for every line")
-		check.call(label.offset_top>=title.offset_bottom,"wrapped title does not overlap directions")
+		check.call(label.offset_top>=title.offset_top+title.size.y*title.scale.y-.1,
+			"wrapped title does not overlap directions after visual scaling")
 	var prior_title_visible: bool = game.navigation_title.visible
 	var prior_hint_visible: bool = game.navigation_hint.visible
 	game.navigation_title.show()
@@ -102,7 +103,8 @@ static func check_layout(game: Node,check: Callable) -> void:
 		var title_bottom := title.offset_top+title.size.y*title.scale.y
 		var hint_bottom := hint.offset_top+hint.size.y*hint.scale.y
 		check.call(title.offset_top>=0.0 and title_bottom<=hint.offset_top+.1 and hint_bottom<=viewport_size.y*.6+.1,
-			"compact navigation stack retains all lines without overlap")
+			"compact navigation stack retains all lines without overlap at %s (title bottom %.2f, hint %.2f–%.2f)"%[
+				viewport_size,title_bottom,hint.offset_top,hint_bottom])
 		check.call(toast.offset_top>=hint_bottom and toast.offset_top+toast.size.y*toast.scale.y<=viewport_size.y+.1
 			and toast.size.x*toast.scale.x<=viewport_size.x+.1,"reward toast fits below compact directions")
 		if viewport_size==Vector2(1152,648):

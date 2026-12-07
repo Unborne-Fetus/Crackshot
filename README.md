@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 642 (v0.642.0)
+
+- Correct compact navigation placement using captured logical extents and rounded scaled offsets. Check transformed bounds rather than unscaled label offsets.
+
 ## Field Test 641 (v0.641.0)
 
 - Preserve complete navigation text and reward notices in short windows by fitting the measured vertical stack and logical toast together; retain desktop layout and add compact viewport regressions.

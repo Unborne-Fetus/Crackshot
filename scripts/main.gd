@@ -2698,6 +2698,8 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
 	var title_height := ceilf(maxf(20.0*scale,title_font.get_multiline_string_size(
 		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0))
+	navigation_title.scale = Vector2.ONE
+	navigation_hint.scale = Vector2.ONE
 	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,title_height))
 	# Label minimum size and pixel snapping can expand the assigned rectangle.
 	# Place the next line after the actual bottom, with a small visual gap.
@@ -2705,15 +2707,21 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,hint_top),Vector2(width,ceilf(hint_height)))
 	# Compress the whole vertical stack, not the text rectangles, so wrapped
 	# lines remain intact and a compact window still has room for notices.
-	var bottom := navigation_hint.offset_bottom
-	var factor := clampf(visible_size.y*.6/maxf(1.0,bottom),.001,1.0)
+	# Capture both complete logical rectangles before changing any offsets.
+	# Changing a single Control offset can temporarily resize that control.
+	var title_extent := navigation_title.size
+	var hint_extent := navigation_hint.size
+	var title_top := navigation_title.offset_top
+	var gap := 2.0
+	var bottom := title_top+title_extent.y+gap+hint_extent.y
+	var factor := clampf((visible_size.y*.6-2.0)/maxf(1.0,bottom),.001,1.0)
+	var scaled_title_top := floorf(title_top*factor)
+	var scaled_hint_top := ceilf(scaled_title_top+title_extent.y*factor+gap*factor)
+	_dock(navigation_title,Vector2(.5,0),Vector2(-title_extent.x*.5,scaled_title_top),title_extent)
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-hint_extent.x*.5,scaled_hint_top),hint_extent)
 	for line: Label in [navigation_title,navigation_hint]:
 		line.pivot_offset = Vector2(line.size.x*.5,0)
 		line.scale = Vector2.ONE*factor
-		var new_top := line.offset_top*factor
-		var height := line.size.y
-		line.offset_top = new_top
-		line.offset_bottom = new_top+height
 	_layout_reward_notice()
 
 func _sync_modal_directional_input() -> void:
