@@ -610,10 +610,25 @@ func _run() -> void:
 		_check(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("PortInboardRoofPost"),"post has matching physical surface")
 		_check(cast(Vector3(-68.5,13.0,roof_post.position.z-.30),Vector3(-68.5,13.0,roof_post.position.z+.30)).is_empty(),"new support does not obstruct adjacent walking path")
 	var approach_windows:=port_elevation.find_children("PortApproachWindow*","MeshInstance3D",false,false).filter(func(part:Node) -> bool: return not String(part.name).contains("Sill") and not String(part.name).contains("Header"))
-	_check(approach_windows.size()==2,"two fitted window bays beside the marked port approach")
-	for z:float in [-18.0,-10.0]:
-		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
-		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
+	_check(approach_windows.size()==1,"short approach pane remains beside the marked bridge access")
+	var approach_hit:=cast(Vector3(-69.0,14.0,-10.0),Vector3(-67.4,14.0,-10.0))
+	_check(not approach_hit.is_empty() and String(approach_hit.collider.name).begins_with("PortApproachWindow"),"short approach pane has matching collision")
+	_check_matching_frame_solids(port_elevation,"PortTrussGlazing",8)
+	for truss_pane:MeshInstance3D in port_elevation.find_children("PortTrussGlazing*","MeshInstance3D",false,false):
+		var probe:=PhysicsShapeQueryParameters3D.new()
+		var fitted_box:=BoxShape3D.new()
+		fitted_box.size=truss_pane.get_aabb().size-Vector3.ONE*.002
+		probe.shape=fitted_box
+		probe.transform=truss_pane.global_transform
+		probe.collision_mask=1
+		for overlap:Dictionary in root.world_3d.direct_space_state.intersect_shape(probe,64):
+			_check(not String(overlap.collider.name).begins_with("ExternalRaceTruss"),"glass never intersects the sloped structural support")
+	for station:float in [-18.0,18.0]:
+		for sample_y:float in [12.0,16.5]:
+			var pane_hit:=cast(Vector3(-68.1,sample_y,station),Vector3(-67.3,sample_y,station))
+			_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortTrussGlazing"),"fitted glazing closes the bay below and above the support")
+		var truss_hit:=cast(Vector3(-70.5,14.0,station),Vector3(-66.6,14.0,station))
+		_check(not truss_hit.is_empty() and String(truss_hit.collider.name).begins_with("ExternalRaceTruss"),"original support remains the sole solid at the center of its opening")
 	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
 	# Additional sheltered gallery panes fit the existing posts, with
 	# no duplicate collision and no encroachment into the bridge access.

@@ -2035,19 +2035,16 @@ func _port_profile() -> void:
 	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
 		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
 			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
-	# Glaze the two marked inboard bays beside the bridge approach.
-	# Terminate at the existing post faces and the edge of the roof tie.
-	# Keep the central 16 m access slot and the remaining open walkways.
-	for bay:Vector2 in [Vector2(-23.79,-12.21),Vector2(-11.79,-8.0)]:
+	# Retain the existing short approach pane next to the central opening.
+	# The adjacent race-support bay is now fitted around the solid support.
+	for bay:Vector2 in [Vector2(-11.79,-8.0)]:
 		var center_z:float=(bay.x+bay.y)*.5
 		var pane_height:float=post_top-DECK_Y
 		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
 		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
 		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
 	# Extend the sheltered gallery between existing posts, with fitted
-	# transparent infill. Preserve the 16 m central access and the
-	# positive-z race support bay until its intersecting geometry can
-	# be enclosed with a purpose-built return rather than a clipping pane.
+	# transparent infill. Preserve the 16 m central access slot.
 	for bay:Vector2 in [Vector2(-83.79,-72.21),Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),Vector2(8.0,11.79),Vector2(24.21,35.79),Vector2(36.21,47.79),Vector2(48.21,59.79),Vector2(60.21,71.79)]:
 		var center_z:float=(bay.x+bay.y)*.5
 		var pane_height:float=post_top-DECK_Y
@@ -2055,6 +2052,33 @@ func _port_profile() -> void:
 		_box(n,"PortInboardGalleryPane",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,span),"glass",true)
 		_box(n,"PortInboardGallerySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,span),"frame")
 		_box(n,"PortInboardGalleryHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,span),"frame")
+	# The two sloped race supports cross this glazing plane at z=±18.
+	# Calculate the swept opening across the pane thickness, instead of
+	# intersecting the steel with a single full-height transparent box.
+	var truss_foot:=Vector2(-73.0,DECK_Y+1.0)
+	var truss_top:=Vector2(-47.0,TRACK_Y-4.0)
+	var truss_run:Vector2=truss_top-truss_foot
+	var rise_per_m:float=truss_run.y/truss_run.x
+	var crossing_y:float=truss_foot.y+(PORT_EDGE_SUPPORT_X-truss_foot.x)*rise_per_m
+	var cut_half_y:float=.775*truss_run.length()/absf(truss_run.x)+.1*absf(rise_per_m)+.025
+	var cut_half_z:float=2.35*.5+.025
+	var cut_low:float=crossing_y-cut_half_y
+	var cut_high:float=crossing_y+cut_half_y
+	for station:float in [-18.0,18.0]:
+		var bay_start:float=station-5.79
+		var bay_end:float=station+5.79
+		var cut_start:float=station-cut_half_z
+		var cut_end:float=station+cut_half_z
+		for rect:Vector4 in [Vector4(bay_start,cut_start,DECK_Y,post_top),Vector4(cut_end,bay_end,DECK_Y,post_top),Vector4(cut_start,cut_end,DECK_Y,cut_low),Vector4(cut_start,cut_end,cut_high,post_top)]:
+			_box(n,"PortTrussGlazing",Vector3(PORT_EDGE_SUPPORT_X,(rect.z+rect.w)*.5,(rect.x+rect.y)*.5),Vector3(.20,rect.w-rect.z,rect.y-rect.x),"glass",true)
+		# Thin metal trim conceals the clearance around the angled steel.
+		# Glass and the existing structural support own physical collision.
+		for level:float in [cut_low,cut_high]:
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,level,station),Vector3(.28,.16,2.0*cut_half_z+.12),"frame")
+		for edge:float in [cut_start,cut_end]:
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,crossing_y,edge),Vector3(.28,cut_high-cut_low,.16),"frame")
+		_box(n,"PortTrussBaySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,station),Vector3(.33,.32,11.58),"frame")
+		_box(n,"PortTrussBayHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,station),Vector3(.33,.18,11.58),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
