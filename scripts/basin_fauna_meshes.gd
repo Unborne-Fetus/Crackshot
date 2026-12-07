@@ -369,30 +369,29 @@ static func _new_species(kind: int) -> Dictionary:
 		points.append(Vector3(0,mat_center+float(rise[i])*h,l*(.54-.20*i)))
 		widths.append(w*float(ribs[i]))
 		heights.append(maxf(.018,h*float(ribs[i])*(.27 if kind==12 else .38)))
-	_loft(body,points,widths,heights,skin,dark,10,.07,kind)
+	# Preserve the authored torso and head topology. The face mesh is
+	# temporarily retained only to locate each real eye/skin intersection.
 	var height_scale := h*.29
 	var head_point := Vector3(0,mat_center+(height_scale*.21 if gait==Species.Gait.STALK else 0.0),-.40*l)
-	var antler_head: ArrayMesh
-	if kind not in [12,14,19]:
+	var face_mesh: ArrayMesh
+	var eye_center := head_point
+	if kind in [12,14,19]:
+		var torso_surface := _surface()
+		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind)
+		face_mesh = _finish(torso_surface)
+		body.append_from(face_mesh,0,Transform3D.IDENTITY)
+		eye_center=Vector3(points[3])
+	else:
+		_loft(body,points,widths,heights,skin,dark,10,.07,kind)
 		var throat: Vector3 = head_point+Vector3(0,-.04*h,.22*l)
 		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
-		var head_surface := _surface() if kind==18 else body
+		var head_surface := _surface()
 		_loft(head_surface,[throat,head_point,snout],[w*.35,w*.52,w*.14],[height_scale*.5,height_scale*.68,height_scale*.25],skin.lerp(flash,.22),dark,8,.09,kind)
-		if kind==18:
-			antler_head = _finish(head_surface)
-			body.append_from(antler_head,0,Transform3D.IDENTITY)
+		face_mesh = _finish(head_surface)
+		body.append_from(face_mesh,0,Transform3D.IDENTITY)
 	var eye_seats := PackedVector3Array()
 	for side: float in [-1.0,1.0]:
-		if kind==18:
-			var seat := _antler_eye(light,antler_head,head_point,side,w,h,flash,dark)
-			eye_seats.append(seat)
-			continue
-		var eye: Vector3 = head_point+Vector3(side*w*.30,.035*h,-.050*l)
-		if kind in [12,14,19]:
-			# These species have no separate head loft. Attach the eye to
-			# the fourth actual body cross-section instead of empty space.
-			eye=Vector3(points[3])+Vector3(side*float(widths[3])*.81,float(heights[3])*.27,0)
-		_loft(light,[eye+Vector3(0,0,.05*l),eye,eye-Vector3(0,0,.055*l)],[.013,.024,.011],[.012,.022,.010],flash,flash.darkened(.35),6,.02,kind)
+		eye_seats.append(_fitted_eye(light,face_mesh,eye_center,side,w,h,flash,dark,kind))
 	var limbs: Array = []
 	var chains: Array = []
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash)
@@ -429,9 +428,8 @@ static func _new_species(kind: int) -> Dictionary:
 					flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
 		limbs.append([_finish(leg_mesh),Vector3.ZERO])
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
-	if kind==18:
-		art.light.set_meta(&"eye_seats",eye_seats)
-		art.light.set_meta(&"eye_head_faces",antler_head.get_faces())
+	art.light.set_meta(&"eye_seats",eye_seats)
+	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
 	if not chains.is_empty():
 		art.chains = chains
 		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
@@ -439,7 +437,7 @@ static func _new_species(kind: int) -> Dictionary:
 
 # Fit the eye to the actual sculpted head surface, not a guessed offset.
 # Dark orbital rim, iris and dark pupil are one closed mesh with no new draw.
-static func _antler_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side: float,w: float,h: float,flash: Color,dark: Color) -> Vector3:
+static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side: float,w: float,h: float,flash: Color,dark: Color,kind: int) -> Vector3:
 	var axis := Vector3(side,0,0)
 	var origin := center+axis*w*2.0+Vector3.UP*h*.035
 	var seat := center+axis*w*.43+Vector3.UP*h*.035
@@ -450,13 +448,13 @@ static func _antler_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 		if hit is Vector3 and origin.distance_squared_to(hit)<nearest:
 			nearest=origin.distance_squared_to(hit)
 			seat=hit
-	var r := clampf(w*.092,.025,.052)
+	var r := clampf(w*.092,.025,.052) if kind==18 else clampf(w*.080,.020,.045)
 	var rim := dark.darkened(.36)
-	var iris := flash.lerp(Color("#927347"),.53)
+	var iris := flash.lerp(Color("#927347"),.53) if kind==18 else flash.lerp(dark,.27)
 	var pupil := Color("#15171a")
 	_loft(light,[seat-axis*r*.70,seat,seat+axis*r*.40,seat+axis*r*.68],
 		[r*.82,r,r*.67,r*.29],[r*.74,r*.86,r*.59,r*.27],
-		iris,rim,8,.0,18,[],[rim,rim,iris,pupil])
+		iris,rim,8 if kind==18 else 6,.0,kind,[],[rim,rim,iris,pupil])
 	return seat
 
 # Integrated surface relief adds detail without new materials or draw calls.

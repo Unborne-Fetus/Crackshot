@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 572 (v0.572.0)
+
+- Fit the eyes of the seventeen newer Basin creatures to their real sculpted head or torso surfaces, retaining individual iris colors and dark orbital rims and pupils. Check both eyes on every species against its actual face triangles without adding mesh instances. Carry forward Field Test 571's celebration rendering optimization.
+
 ## Field Test 571 (v0.571.0)
 
 - Reduce celebration billboard fragment work by calculating the shared animation timing at vertices while retaining the four original patterns, colors and fades.

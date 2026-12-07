@@ -57,11 +57,11 @@ func _run() -> void:
 				draws+=1
 				var mesh_arrays: Array = node.mesh.surface_get_arrays(surface)
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
-		if i==18:
+		if i>=Species.FIRST:
 			var eye_mesh: Mesh = actor._signal_mesh.mesh
 			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())
 			var faces: PackedVector3Array = eye_mesh.get_meta(&"eye_head_faces",PackedVector3Array())
-			_check(seats.size()==2 and not faces.is_empty(),"Ridge Antler eyes use the actual head geometry")
+			_check(seats.size()==2 and not faces.is_empty(),"paired eyes use the actual head or torso geometry: "+actor.species_name)
 			var eye_points: PackedVector3Array = eye_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			for seat: Vector3 in seats:
 				var attached := false
@@ -78,7 +78,7 @@ func _run() -> void:
 					if point.distance_to(seat)<.08:
 						inward=inward or absf(point.x)<absf(seat.x)-.005
 						outward=outward or absf(point.x)>absf(seat.x)+.005
-				_check(attached and inward and outward,"Ridge Antler eye crosses the actual head surface rather than floating")
+				_check(attached and inward and outward,"eye crosses the actual face surface rather than floating: "+actor.species_name)
 		if i>=Species.FIRST:
 			max_instances=maxi(max_instances,draws)
 			worst_triangles=maxi(worst_triangles,triangles)
