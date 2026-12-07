@@ -159,6 +159,7 @@ var _reward_notice_detail: Label
 var _reward_notice_mark: Label
 var _reward_notice_progress: ColorRect
 var _reward_notice_time := 0.0
+var _reward_notice_layout_key: Array = []
 var _reward_notice_queue: Array[Dictionary] = []
 const REWARD_NOTICE_DETAILS := {
 	&"minigun": "HEAVY KIT  /  GEAR WHEEL",
@@ -685,21 +686,30 @@ func _layout_reward_notice() -> void:
 		return
 	# Keep the announcement out of the side map lanes on narrow windows.
 	var width := minf(clampf(hud.size.x-360.0,190.0,350.0),maxf(1.0,hud.size.x-24.0))
+	var top := 87.0
+	for hint: Label in [navigation_title,navigation_hint]:
+		if is_instance_valid(hint) and hint.visible:
+			top = maxf(top,hint.get_rect().end.y+8.0)
+	var key: Array = [width,top,_reward_notice_title.text,_reward_notice_detail.text]
+	if key==_reward_notice_layout_key:
+		_update_reward_notice_progress()
+		return
+	_reward_notice_layout_key = key
 	var text_width := maxf(1.0,width-60.0)
 	var title_font := _reward_notice_title.get_theme_font("font")
 	var detail_font := _reward_notice_detail.get_theme_font("font")
 	var title_height := maxf(23.0,title_font.get_multiline_string_size(_reward_notice_title.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,13).y+4.0)
 	var detail_height := maxf(19.0,detail_font.get_multiline_string_size(_reward_notice_detail.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,10).y+4.0)
 	var height := title_height+detail_height+11.0
-	var top := 87.0
-	for hint: Label in [navigation_title,navigation_hint]:
-		if is_instance_valid(hint) and hint.visible:
-			top = maxf(top,hint.get_rect().end.y+8.0)
 	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
 	_place(_reward_notice_mark,Vector2(7,5),Vector2(36,height-14))
 	_place(_reward_notice_title,Vector2(48,3),Vector2(text_width,title_height))
 	_place(_reward_notice_detail,Vector2(48,3+title_height),Vector2(text_width,detail_height))
-	_place(_reward_notice_progress,Vector2(8,height-6),Vector2(maxf(0.0,width-16)*clampf(_reward_notice_time/5.0,0.0,1.0),2))
+	_update_reward_notice_progress()
+
+func _update_reward_notice_progress() -> void:
+	var extent := _reward_notice.size
+	_place(_reward_notice_progress,Vector2(8,extent.y-6),Vector2(maxf(0.0,extent.x-16)*clampf(_reward_notice_time/5.0,0.0,1.0),2))
 
 func _tick_reward_notice(delta: float) -> void:
 	if not is_instance_valid(_reward_notice):
