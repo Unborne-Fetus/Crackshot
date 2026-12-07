@@ -36,11 +36,13 @@ const BLEND := 4.0 # Natural phrase overlap.
 const CONTEXT_BLEND := 0.8 # Intentional gameplay/menu changes.
 const FADE_OUT := 0.55 # Yield promptly to radio, pause, death and loading.
 const MENU_TITLE := "meridian_daybreak"
-const LEVEL_DB := -4.0 # Leave headroom for equal-power crossfades.
+const LEVEL_DB := -4.0 # Preserve title and explicitly selected music.
+const GAMEPLAY_LEVEL_DB := -8.0 # Foreground effects have room in the automatic mix.
 const SOFT_SCORE_BUS := &"FrontierScoreSoft"
 const SOFT_SCORE_TITLES := ["iron_horse_overdrive", "wire_over_arroyo", "the_salt_wire"]
 var voices: Array[AudioStreamPlayer] = []
 var gains := [0.0, 0.0]
+var voice_levels := [LEVEL_DB, LEVEL_DB]
 var active := -1
 var _ambient_bag: Array[String] = []
 var _riding_bag: Array[String] = []
@@ -127,6 +129,10 @@ func _process(delta: float) -> void:
 	else:
 		release_hold = maxf(0.0, release_hold-delta)
 	var next := Mood.ROAM if requested_menu else (desired if release_hold <= 0.0 or desired >= current else current)
+	# If automatic context changes during a natural overlap, retire the old
+	# lane quickly before starting the queued context. Never cut a live lane.
+	if audible and fading and (active_menu!=requested_menu or (not requested_menu and requested_title.is_empty() and active_manual_title.is_empty() and current!=next)):
+		_blend_seconds = CONTEXT_BLEND
 	if audible and not fading:
 		var ending := active < 0
 		if active >= 0:
@@ -138,7 +144,7 @@ func _process(delta: float) -> void:
 		var target := 1.0 if audible and i == active and voices[i].playing else 0.0
 		var duration := _blend_seconds if audible else FADE_OUT
 		gains[i] = move_toward(gains[i], target, delta/duration)
-		var level := LEVEL_DB + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
+		var level := float(voice_levels[i]) + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
 		# Stable gain requires no repeated mixer update. Release only a fully
 		# silent, non-target voice; retain both resources throughout crossfades.
 		if not is_equal_approx(voices[i].volume_db,level):
@@ -208,6 +214,7 @@ func _start(mood: Mood, reuse_active: bool = false) -> void:
 	current = mood
 	active_manual_title = requested_title
 	active_menu = requested_menu
+	voice_levels[active] = LEVEL_DB if requested_menu or not requested_title.is_empty() else GAMEPLAY_LEVEL_DB
 	voices[active].bus = _bus_for_title(title)
 	voices[active].stream = stream
 	voices[active].volume_db = -80
