@@ -4244,6 +4244,14 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
+func _update_playtest_marker_layout() -> void:
+	_layout_playtest_marker_for(get_viewport().get_visible_rect().size)
+
+func _layout_playtest_marker_for(viewport_size: Vector2) -> void:
+	const EXTENT := Vector2(430,188)
+	var available := viewport_size-Vector2(24,24)
+	_playtest_marker_editor.scale=Vector2.ONE*clampf(minf(available.x/EXTENT.x,available.y/EXTENT.y),.1,1.0)
+
 func _playtest_description_limits() -> Vector2i:
 	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
 		return Vector2i(_playtest_stream.description_word_limit,_playtest_stream.description_byte_limit)
@@ -5109,6 +5117,7 @@ func _build_ui() -> void:
 	_playtest_marker_editor.name = "PlaytestMarkerDescription"
 	_playtest_marker_editor.add_theme_stylebox_override("panel",_style(Color("#0e1a26f8"),Color("#986f9f"),9))
 	marker_layer.add_child(_playtest_marker_editor)
+	_playtest_marker_editor.pivot_offset=Vector2(215,94)
 	_dock(_playtest_marker_editor,Vector2(.5,.5),Vector2(-215,-94),Vector2(430,188))
 	_place(_label(_playtest_marker_editor,"DESCRIBE THIS MOMENT",20),Vector2(18,11),Vector2(390,30))
 	_playtest_marker_detail = _label(_playtest_marker_editor,"Keep without text, save a description, or cancel with Esc.",12,MUTED)
@@ -5131,6 +5140,8 @@ func _build_ui() -> void:
 	marker_cancel.pressed.connect(func(): _finish_playtest_marker("",true,true))
 	marker_keep.pressed.connect(func(): _finish_playtest_marker("",true))
 	marker_save.pressed.connect(func(): _finish_playtest_marker(_playtest_marker_text.text,true))
+	get_viewport().size_changed.connect(_update_playtest_marker_layout)
+	_update_playtest_marker_layout()
 	_playtest_marker_editor.hide()
 
 	boss_panel = Panel.new()

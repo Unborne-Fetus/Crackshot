@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 600 (v0.600.0)
+
+- Fit the playtest description dialog within narrow and short viewports while preserving its existing controls and validation.
+
 ## Field Test 599 (v0.599.0)
 
 - Keep full frontier dialogue visible with measured wrapping and responsive placement. Cover narrow and wide screen layouts in shared regressions.
