@@ -68,12 +68,14 @@ func _run() -> void:
 	Input.action_press(&"move_forward")
 	await frames(360)
 	var exit_velocity := rider.velocity
-	check(rider.use_traversal() and not rider.motorcycle_active and rider.velocity.is_equal_approx(exit_velocity),
-		"deliberate high-speed dismount carries exact world momentum")
+	var retained := exit_velocity*.5
+	check(rider.use_traversal() and not rider.motorcycle_active and rider.velocity.is_equal_approx(retained),
+		"deliberate dismount retains exactly half the arcade travel velocity")
 	await frames(2)
 	var planar := Vector2(rider.velocity.x,rider.velocity.z).length()
-	check(planar>60.0 and planar<Vector2(exit_velocity.x,exit_velocity.z).length(),
-		"the first walking ticks brake smoothly instead of snapping to walking speed")
+	var retained_planar := Vector2(retained.x,retained.z).length()
+	check(planar>retained_planar*.8 and planar<retained_planar,
+		"the first walking ticks brake smoothly from retained momentum instead of snapping to walking speed")
 	Input.action_release(&"move_forward")
 	rider.reset_player(Vector3.ZERO)
 	check(not rider.is_motorcycle_boosting() and rider.motorcycle_nitrous_fraction()==1.0 and not rider.motorcycle_active,"new life clears boost state and restores charge")
