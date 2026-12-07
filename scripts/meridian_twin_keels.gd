@@ -1227,15 +1227,15 @@ func _museum() -> void:
 			# 8.76 m deck. Cut both glazing and sill collision, not just art.
 			for span: Vector2 in [Vector2(-82.0,-4.40),Vector2(4.40,36.0)]:
 				var mid := (span.x+span.y)*.5
-				_box(n,"MuseumGalleryGlass",Vector3(face_x,16.7,mid),Vector3(.22,10.0,span.y-span.x),"glass",true)
+				_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,mid),Vector3(.22,10.12,span.y-span.x),"glass",true)
 			for span: Vector2 in [Vector2(-82.5,-4.40),Vector2(4.40,36.5)]:
 				_box(n,"MuseumBaseRail",Vector3(face_x,11.52,(span.x+span.y)*.5),Vector3(.44,1.04,span.y-span.x),"rim",true)
-			_box(n,"MuseumBridgeTransom",Vector3(face_x,19.05,0),Vector3(.22,5.30,8.80),"glass",true)
+			_box(n,"MuseumBridgeTransom",Vector3(face_x,19.11,0),Vector3(.22,5.42,8.80),"glass",true)
 			_box(n,"MuseumBridgeLintel",Vector3(face_x,16.55,0),Vector3(.56,.30,8.80),"panel",true)
 			for z: float in [-4.65,4.65]:
 				_box(n,"MuseumBridgeJamb",Vector3(face_x,13.77,z),Vector3(.58,5.54,.44),"frame",true)
 		else:
-			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.7,-23),Vector3(.22,10.0,118),"glass",true)
+			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,-23),Vector3(.22,10.12,118),"glass",true)
 			_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
 		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel")
 		for z: int in range(-80,38,10):
@@ -1245,7 +1245,8 @@ func _museum() -> void:
 	# Both museum wings open into the covered atrium, rather than
 	# leaving an internal glass wall and a single narrow doorway.
 	# The boundary glazing below now follows the exterior shoulders.
-	_box(n,"MuseumEndGlass",Vector3(91,16.62,-82.0),Vector3(38,10.73,.24),"glass",true)
+	# Extend the existing solid pane behind the decorative sill to the deck.
+	_box(n,"MuseumEndGlass",Vector3(91,16.4825,-82.0),Vector3(38,11.005,.24),"glass",true)
 	# The glass already supplies the collision at both ends.
 	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.44,1.04,.44),"rim")
 	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.44,.75,.42),"panel")

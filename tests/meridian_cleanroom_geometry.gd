@@ -110,6 +110,17 @@ func _run() -> void:
 	_check(cast(lower-side_offset,lower+side_offset).is_empty(),"port return preserves the walk-through at head height")
 	var museum:=n.get_node("StarboardPanoramicMuseum")
 	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
+	# The three upper panes and bridge transom used to stop 6cm short
+	# of the roof's lower face. Probe the former open strip in both directions.
+	for at:Vector3 in [Vector3(72,21.73,-15),Vector3(72,21.73,15),Vector3(110,21.73,-15),Vector3(72,21.73,0)]:
+		var left_hit:=cast(at-Vector3.RIGHT*.75,at+Vector3.RIGHT*.75)
+		var right_hit:=cast(at+Vector3.RIGHT*.75,at-Vector3.RIGHT*.75)
+		var prefix: String="MuseumBridgeTransom" if is_zero_approx(at.z) else "MuseumGalleryGlass"
+		_check(not left_hit.is_empty() and not right_hit.is_empty() and String(left_hit.collider.name).begins_with(prefix) and String(right_hit.collider.name).begins_with(prefix),"museum roof seam sealed both ways: "+str(at))
+	var end_at:=Vector3(91,11.10,-82)
+	var end_body:=museum.get_node("MuseumEndGlassBody")
+	_check(cast(end_at-Vector3.BACK*.7,end_at+Vector3.BACK*.7).get("collider")==end_body and cast(end_at+Vector3.BACK*.7,end_at-Vector3.BACK*.7).get("collider")==end_body,"rear glass reaches deck behind decorative sill")
+	_check(cast(Vector3(71,12.5,0),Vector3(73,12.5,0)).is_empty(),"higher transom preserves bridge entrance clearance")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
 	_check(museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false).size()==6,"six structural gallery crossbeams")
