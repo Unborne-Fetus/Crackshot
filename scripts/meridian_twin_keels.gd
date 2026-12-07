@@ -433,7 +433,7 @@ func _keel(side: float) -> void:
 		if is_instance_valid(band):
 			band.hide()
 			_rainbow_perimeter.append(band)
-			_add_party_far_trim(n,band.position,Vector3(12,(low_b-low_a).length(),12),band.basis)
+			_add_party_far_trim(n,band.position,Vector3(12,(low_b-low_a).length(),12),band.basis,.20,.38)
 		# The small raised quarters-side infill is intentionally absent.
 		# Keep the lower recessed rim and the actual quarters building.
 	# One welded shell per finish: the rail and light share each miter,
@@ -468,12 +468,16 @@ func _keel(side: float) -> void:
 		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_exhaust_plumes.append(vapor)
 		_exhaust_meshes.append(plume)
-		_add_party_far_trim(n,center-Vector3.UP*14.0,Vector3(14.0,27.0,14.0),Basis.IDENTITY)
+		_add_party_far_trim(n,center-Vector3.UP*14.0,Vector3(14.0,27.0,14.0),Basis.IDENTITY,4.10,.28)
 
-func _add_party_far_trim(parent:Node3D,at:Vector3,size:Vector3,orientation:Basis) -> void:
+func _add_party_far_trim(parent:Node3D,at:Vector3,size:Vector3,orientation:Basis,physical_width:float,opacity:float) -> void:
 	var accent:=_box(parent,"DistantRainbowTrim",at,size,"light",false,orientation)
 	var mat:=ShaderMaterial.new()
 	mat.shader=DISTANT_TRIM_SHADER
+	mat.set_shader_parameter(&"strip_axis",Vector3.UP)
+	mat.set_shader_parameter(&"proxy_width",size.x)
+	mat.set_shader_parameter(&"physical_width",physical_width)
+	mat.set_shader_parameter(&"glow_opacity",opacity)
 	accent.material_override=mat
 	accent.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	accent.extra_cull_margin=PARTY_BEAM_CULL_MARGIN

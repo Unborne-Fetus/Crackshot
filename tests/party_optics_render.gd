@@ -485,6 +485,22 @@ func _run() -> void:
 	print("PARTY OPTICS magnified hull trim: ",trim_rows," rows, physical height ",natural_height)
 	check(trim_rows>=2 and float(trim_rows)<=ceil(natural_height)+4.0,"magnified hull trim stays readable without inflated thickness")
 	check(zoom_trim.save_png(OUT+"08b-magnified-hull-trim.png")==OK,"capture narrow-optics trim")
+	# Use the same physical-width and opacity values as the actual hull.
+	# The proxy must remain visible but lose the oversized magnified box.
+	accent.set_shader_parameter(&"physical_width",.20)
+	accent.set_shader_parameter(&"glow_opacity",.38)
+	var fitted_trim:=await capture()
+	var fitted_energy:=0.0
+	var fitted_rows:=0
+	for row in range(trim_center.y-25,trim_center.y+26):
+		var row_seen:=false
+		for column in range(trim_center.x-5,trim_center.x+6):
+			var change:=maxf(0.0,fitted_trim.get_pixel(column,row).get_luminance()-zoom_trim_control.get_pixel(column,row).get_luminance())
+			fitted_energy+=change
+			row_seen=row_seen or change>.025
+		fitted_rows+=int(row_seen)
+	check(fitted_energy>.1 and fitted_rows<trim_rows,"physical hull strip stays visible without the bulky magnified box")
+	check(fitted_trim.save_png(OUT+"08c-fitted-hull-trim.png")==OK,"capture corrected hull glow")
 	camera.fov=previous_fov
 
 	# Render the exact imported Kickstart show mesh and its real exhaust

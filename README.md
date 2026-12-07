@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 538 (v0.538.0)
+
+- Refine distant Meridian show lighting: preserve the true long axis of each hull and exhaust accent, shrink only its cross-section under magnified optics, retain minimum angular readability, and reduce excessive additive glow. Add a real-renderer comparison of the corrected hull strip.
+
 ## Field Test 537 (v0.537.0)
 
 - Remove the yellow Workshop map pin's visible block while retaining the surveyed coordinate. Mirror actual Earth and motorcycle folding, raising and rotation state, and add tiny synchronized spotlight cones with no additional dynamic lights or collision. Add both survey extent regressions.

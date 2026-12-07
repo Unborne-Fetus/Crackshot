@@ -2,11 +2,15 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, blend_add;
 uniform float clip_far = 0.0;
 uniform float show_gain = 0.0;
+// Source box length runs along strip_axis; scale only its cross-section.
+uniform vec3 strip_axis = vec3(1.0,0.0,0.0);
+uniform float proxy_width = 12.0;
+uniform float physical_width = 12.0;
+uniform float glow_opacity = 0.62;
 uniform vec4 tint : source_color = vec4(1.0);
 varying float distance_gain;
 void vertex(){
 	vec3 center=(VIEW_MATRIX*vec4(MODEL_MATRIX[3].xyz,1.0)).xyz;
-	vec4 view=MODELVIEW_MATRIX*vec4(VERTEX,1.0);
 	float range_m=length(center);
 	distance_gain=smoothstep(1900.0,3900.0,range_m);
 	// Preserve a minimum screen-space thickness for distant emissive trim.
@@ -15,8 +19,12 @@ void vertex(){
 	// The minimum thickness is a screen-space readability aid, not a
 	// world-space enlargement. Narrow optics already magnify the strip.
 	float optics_scale=min(1.0,1.73205/max(abs(PROJECTION_MATRIX[1][1]),0.001));
-	float thickness_gain=mix(1.0,max(1.0,range_m*0.004*optics_scale/12.0),distance_gain);
-	view.y=center.y+(view.y-center.y)*thickness_gain;
+	float target_width=max(physical_width,range_m*0.004*optics_scale);
+	float thickness_gain=mix(1.0,target_width/max(0.001,proxy_width),distance_gain);
+	vec3 axis=normalize(strip_axis);
+	vec3 along=axis*dot(VERTEX,axis);
+	vec3 local=along+(VERTEX-along)*thickness_gain;
+	vec4 view=MODELVIEW_MATRIX*vec4(local,1.0);
 	// Preserve skyline bearing and occlusion without streaming more terrain.
 	float farthest=-center.z+120.0;
 	if (clip_far>0.0 && farthest>clip_far*.98){
@@ -26,5 +34,5 @@ void vertex(){
 }
 void fragment(){
 	ALBEDO=tint.rgb;
-	ALPHA=show_gain*distance_gain*.62;
+	ALPHA=show_gain*distance_gain*glow_opacity;
 }
