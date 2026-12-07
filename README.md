@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 514 (v0.514.0)
+
+- Close the roof and deck seams on the straight port training elevation and its three chamfered glazing returns. Align all four brow and sill pairs with the roof/deck datums and add matched trim collision; verify eight two-sided seam probes without changing entrance widths.
+
 ## Field Test 513 (v0.513.0)
 
 - Skip tile hashes, rainbow palette and seam shading on the fully distant performance globe while preserving the same geographic silhouette, color and roughness. Extend rendered regression coverage for far-detail invariance. GPU frame-time gains remain unmeasured.

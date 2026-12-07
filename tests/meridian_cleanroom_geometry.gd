@@ -161,6 +161,22 @@ func _run() -> void:
 	var port_span:float=(port_glass.mesh as BoxMesh).size.z
 	_check(is_equal_approx(port_glass.position.z-port_span*.5,-88.0) and is_equal_approx(port_glass.position.z+port_span*.5,77.0),"port glazing matches both straight roof endpoints")
 	_check(cast(Vector3(-115.8,14.0,-86.5),Vector3(-114.3,14.0,-86.5)).get("collider")==port_elevation.get_node("IntegratedOutboardTrainingGlassBody"),"formerly unglazed stern edge is now solid")
+	# Every perimeter section must seal the roof and deck, including the
+	# formerly non-solid narrow strip above the glass.
+	for prefix:String in ["IntegratedOutboard","PortBow","PortSternOuter","PortSternInner"]:
+		var upper_frame:=port_elevation.get_node(prefix+"Brow") as MeshInstance3D
+		var lower_frame:=port_elevation.get_node(prefix+"Sill") as MeshInstance3D
+		_check(upper_frame.position.y+(upper_frame.mesh as BoxMesh).size.y*.5>=n.PORT_ROOF_Y,"brow overlaps roof: "+prefix)
+		_check(lower_frame.position.y-(lower_frame.mesh as BoxMesh).size.y*.5<=n.DECK_Y,"sill overlaps deck: "+prefix)
+		for section:String in ["Brow","Sill"]:
+			var trim:=port_elevation.get_node(prefix+section) as MeshInstance3D
+			var witness:=trim.position
+			witness.y=18.68 if section=="Brow" else 11.15
+			var reach:=trim.basis.x*.8
+			var hit:=cast(witness-reach,witness+reach)
+			var reverse_hit:=cast(witness+reach,witness-reach)
+			var expected:=port_elevation.get_node(prefix+section+"Body")
+			_check(hit.get("collider")==expected and reverse_hit.get("collider")==expected,"sealed trim is solid in both directions: "+prefix+section)
 	# Test each new chamfer independently of the straight glass.
 	for label:String in ["Bow","SternOuter","SternInner"]:
 		var pane:=port_elevation.get_node("Port"+label+"Glass") as MeshInstance3D

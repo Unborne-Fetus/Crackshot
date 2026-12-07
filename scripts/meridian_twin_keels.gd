@@ -51,6 +51,10 @@ const LIFT_DOOR_TOP := 3.34
 const LIFT_CLEARANCE := .12
 const GLASS_TINT_STRENGTH := .25
 const PORT_ROOF_Y := 18.77
+const PORT_GLAZING_BROW_TOP := PORT_ROOF_Y+.03
+const PORT_GLAZING_BROW_BOTTOM := 17.98
+const PORT_GLAZING_SILL_BOTTOM := DECK_Y-.03
+const PORT_GLAZING_SILL_TOP := 11.635
 # The outer boundary of the continuous port roof, including its stern shoulder.
 static var _port_roof_outline := PackedVector2Array([Vector2(-67,-99),Vector2(-83,-108),Vector2(-110,-99),Vector2(-115,-88),Vector2(-115,77),Vector2(-104,94.8),Vector2(-78,94.8),Vector2(-67,77)])
 const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
@@ -1519,8 +1523,7 @@ func _port_profile() -> void:
 	var glazing_mid:float=(GLAZING_STERN+GLAZING_BOW)*.5
 	var glazing_span:float=GLAZING_BOW-GLAZING_STERN
 	_box(n,"IntegratedOutboardTrainingGlass",Vector3(-115,14.92,glazing_mid),Vector3(.21,7.30,glazing_span),"glass",true)
-	_box(n,"IntegratedOutboardBrow",Vector3(-115,18.36,glazing_mid),Vector3(.63,.76,glazing_span),"frame")
-	_box(n,"IntegratedOutboardSill",Vector3(-115,11.32,glazing_mid),Vector3(.71,.63,glazing_span),"frame")
+	_port_glazing_frame(n,"IntegratedOutboard",Vector3(-115,0,glazing_mid),glazing_span,Basis.IDENTITY)
 	for i in 22:
 		var z:=lerpf(GLAZING_STERN,GLAZING_BOW,float(i)/21.0)
 		_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
@@ -1539,12 +1542,19 @@ func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) 
 	var midpoint:=(start+end)*.5
 	var span:=axis.length()+.12
 	_box(parent,"Port"+label+"Glass",midpoint+Vector3.UP*14.92,Vector3(.21,7.30,span),"glass",true,orientation)
-	_box(parent,"Port"+label+"Brow",midpoint+Vector3.UP*18.36,Vector3(.63,.76,span),"frame",false,orientation)
-	_box(parent,"Port"+label+"Sill",midpoint+Vector3.UP*11.32,Vector3(.71,.63,span),"frame",false,orientation)
+	_port_glazing_frame(parent,"Port"+label,midpoint,span,orientation)
 	var divisions:=maxi(1,ceili(axis.length()/7.71))
 	for i in range(1,divisions+1):
 		var at:=start.lerp(end,float(i)/divisions)
 		_box(parent,"Port"+label+"Mullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
+
+func _port_glazing_frame(parent:Node3D,label:String,midpoint:Vector3,span:float,orientation:Basis) -> void:
+	# Seal the narrow strips above and below each pane, matching the
+	# roof and deck datums. Both trim sections have physical thickness.
+	var brow_y:float=(PORT_GLAZING_BROW_TOP+PORT_GLAZING_BROW_BOTTOM)*.5
+	var sill_y:float=(PORT_GLAZING_SILL_TOP+PORT_GLAZING_SILL_BOTTOM)*.5
+	_box(parent,label+"Brow",midpoint+Vector3.UP*brow_y,Vector3(.63,PORT_GLAZING_BROW_TOP-PORT_GLAZING_BROW_BOTTOM,span),"frame",true,orientation)
+	_box(parent,label+"Sill",midpoint+Vector3.UP*sill_y,Vector3(.71,PORT_GLAZING_SILL_TOP-PORT_GLAZING_SILL_BOTTOM,span),"frame",true,orientation)
 
 func _lift_tower() -> void:
 	var n:=_parent("PortGlassLift")
