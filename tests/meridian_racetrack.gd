@@ -37,6 +37,23 @@ func _run() -> void:
 			sign.position.z>panel.position.z+size.z*.5 and
 			is_equal_approx(sign.position.x,panel.position.x) and
 			is_equal_approx(sign.position.y,panel.position.y),"caption faces outward and clears the centered plaque")
+		var supports := 0
+		for child in panel.get_parent().get_children():
+			if not child is MeshInstance3D:
+				continue
+			var post := child as MeshInstance3D
+			if post.mesh==null:
+				continue
+			var dimensions := post.mesh.get_aabb().size
+			if not is_equal_approx(dimensions.x,.19) or not is_equal_approx(dimensions.z,.24):
+				continue
+			if absf(post.position.x-panel.position.x)+dimensions.x*.5>=size.x*.5:
+				continue
+			if absf(post.position.y-panel.position.y)+size.y*.5>dimensions.y*.5:
+				continue
+			if is_equal_approx(post.position.z+dimensions.z*.5,panel.position.z-size.z*.5):
+				supports+=1
+		expect(supports==2,"caption backing seats directly on both interior shaft mullions")
 	var track:MeshInstance3D=hub.get_node("OpenSkyCircularTrack/ContinuousRingRoad")
 	expect(track.mesh.get_surface_count()==1 and track.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()==128*6,
 		"perimeter is continuous one-batch asphalt, not an enclosed old road")
