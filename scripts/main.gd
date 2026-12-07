@@ -647,7 +647,11 @@ func _layout_reward_notice() -> void:
 		return
 	# Keep the announcement out of the side map lanes on narrow windows.
 	var width := clampf(hud.size.x-360.0,190.0,350.0)
-	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,87),Vector2(width,50))
+	var top := 87.0
+	for hint: Label in [navigation_title,navigation_hint]:
+		if is_instance_valid(hint) and hint.visible:
+			top = maxf(top,hint.get_rect().end.y+8.0)
+	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,50))
 	_place(_reward_notice_title,Vector2(8,3),Vector2(width-16,23))
 	_place(_reward_notice_detail,Vector2(8,27),Vector2(width-16,19))
 
@@ -656,8 +660,10 @@ func _tick_reward_notice(delta: float) -> void:
 		return
 	var clear: bool = playing and capture_confirmed and not dead and not atlas.visible and not atlas.travel_loading \
 		and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _bunk_modal_active() \
-		and not is_instance_valid(_surface_workshop) and not (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible)
-	if clear:
+		and not is_instance_valid(_surface_workshop) and not (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible) \
+		and not (is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible)
+	if clear and _reward_notice_time>0.0:
+		_layout_reward_notice()
 		_reward_notice_time = maxf(0.0,_reward_notice_time-maxf(0.0,delta))
 	_reward_notice.visible = clear and _reward_notice_time>0.0
 
