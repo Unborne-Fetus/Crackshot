@@ -120,7 +120,7 @@ static func check_layout(game: Node,check: Callable) -> void:
 
 	var radio: Label = game.radio_status_label
 	var previous: String = radio.text
-	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480)]:
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480),Vector2(640,160),Vector2(120,60),Vector2(24,16)]:
 		for sample: String in ["","RADIO OFF","J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  A VERY LONG FIELD RADIO TRACK TITLE"]:
 			radio.text=sample
 			game._layout_radio_status_for(viewport_size)
@@ -132,10 +132,16 @@ static func check_layout(game: Node,check: Callable) -> void:
 				"radio readout preserves the full title and instructions")
 			check.call(height>=font.get_multiline_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y,
 				"radio readout allocates room for wrapped text")
-			check.call(is_equal_approx(radio.offset_bottom,-92.0) and is_equal_approx(width,minf(254.0,viewport_size.x-40.0)),
+			var bottom := viewport_size.y+radio.offset_bottom
+			check.call(is_equal_approx(radio.offset_bottom,-minf(92.0,viewport_size.y*.5))
+				and bottom-radio.size.y*radio.scale.y>=-.1 and bottom<=viewport_size.y+.1
+				and radio.offset_left+radio.size.x*radio.scale.x<=viewport_size.x+.1,
 				"radio readout grows upward within the viewport")
+			check.call(radio.scale.x>0.0 and is_equal_approx(radio.scale.x,radio.scale.y),
+				"radio text scales uniformly")
 	game._layout_radio_status_for(Vector2(1152,648))
-	check.call(is_equal_approx(radio.offset_right-radio.offset_left,254.0),"desktop radio width restores")
+	check.call(is_equal_approx(radio.offset_right-radio.offset_left,254.0)
+		and radio.scale.is_equal_approx(Vector2.ONE),"desktop radio width and scale restore")
 	var previous_visibility: bool = radio.visible
 	game._set_radio_status_text("RADIO STATUS A")
 	check.call(not game._set_radio_status_text("RADIO STATUS A"),
@@ -147,6 +153,26 @@ static func check_layout(game: Node,check: Callable) -> void:
 	radio.text=previous
 	radio.visible=previous_visibility
 	game._layout_radio_status()
+
+	# Exercise the actual updater layout helper even in headless editor runs,
+	# where the production Windows updater node is intentionally absent.
+	var update_label := Label.new()
+	update_label.text = "UPDATE READY   /   INSTALL FROM PAUSE MENU"
+	update_label.add_theme_font_size_override("font_size",13)
+	update_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	game.hud.add_child(update_label)
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160),Vector2(120,60),Vector2(24,16),Vector2(1152,648)]:
+		game._layout_windows_update_notice_for(update_label,viewport_size)
+		var bottom := viewport_size.y+update_label.offset_bottom
+		var extent := update_label.size*update_label.scale
+		check.call(extent.x<=viewport_size.x+.1 and bottom-extent.y>=-.1 and bottom<=viewport_size.y+.1,
+			"update notification stays inside the viewport")
+		check.call(update_label.scale.x>0.0 and is_equal_approx(update_label.scale.x,update_label.scale.y),
+			"update notification retains uniform text scale")
+		if viewport_size==Vector2(1152,648):
+			check.call(update_label.scale.is_equal_approx(Vector2.ONE)
+				and is_equal_approx(update_label.offset_bottom,-181.0),"desktop update position restores")
+	update_label.free()
 
 	var lift: Label = game.lift_hint
 	var previous_lift: String = lift.text

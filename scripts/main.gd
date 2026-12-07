@@ -1529,13 +1529,34 @@ func _layout_radio_status() -> void:
 	_layout_radio_status_for(get_viewport().get_visible_rect().size)
 
 func _layout_radio_status_for(visible_size: Vector2) -> void:
-	var width := minf(254.0,maxf(1.0,visible_size.x-40.0))
+	var side := minf(20.0,visible_size.x*.1)
+	var available_width := maxf(1.0,visible_size.x-2.0*side)
+	var width := minf(254.0,maxf(160.0,available_width))
 	var font := radio_status_label.get_theme_font("font")
 	var point_size := radio_status_label.get_theme_font_size("font_size")
 	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
 		radio_status_label.text,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y)+2.0)
-	# Grow upward, keeping the bottom edge above the existing HUD panel.
-	_dock(radio_status_label,Vector2(0,1),Vector2(20,-92-height),Vector2(width,height))
+	# Fit around the bottom-left pivot, preserving the full wrapped text.
+	var bottom := minf(92.0,visible_size.y*.5)
+	var top := minf(8.0,visible_size.y*.05)
+	var factor := clampf(minf(available_width/width,(visible_size.y-bottom-top)/height),.001,1.0)
+	_dock(radio_status_label,Vector2(0,1),Vector2(side,-bottom-height),Vector2(width,height))
+	radio_status_label.pivot_offset = Vector2(0,radio_status_label.size.y)
+	radio_status_label.scale = Vector2.ONE*factor
+
+func _layout_windows_update_notice_for(label: Label,visible_size: Vector2) -> void:
+	const WIDTH := 400.0
+	var font := label.get_theme_font("font")
+	var height := maxf(28.0,ceilf(font.get_multiline_string_size(
+		label.text,HORIZONTAL_ALIGNMENT_CENTER,WIDTH,label.get_theme_font_size("font_size")).y)+4.0)
+	var side := minf(12.0,visible_size.x*.1)
+	var bottom := minf(181.0,visible_size.y*.5)
+	var top := minf(8.0,visible_size.y*.05)
+	var factor := clampf(minf((visible_size.x-2.0*side)/WIDTH,
+		(visible_size.y-bottom-top)/height),.001,1.0)
+	_dock(label,Vector2(.5,1),Vector2(-WIDTH*.5,-bottom-height),Vector2(WIDTH,height))
+	label.pivot_offset = Vector2(label.size.x*.5,label.size.y)
+	label.scale = Vector2.ONE*factor
 
 func _stop_utility() -> void:
 	_cancel_radio_taps()
@@ -5346,7 +5367,11 @@ func _build_ui() -> void:
 		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
 		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_dock(update_notice,Vector2(.5,1),Vector2(-200,-209),Vector2(400,28))
+		update_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
+		get_viewport().size_changed.connect(func():
+			_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
+		)
 		update_notice.hide()
 		updates.update_staged.connect(func(_version: String):
 			if playing:

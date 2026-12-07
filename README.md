@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 647 (v0.647.0)
+
+- Fit the radio status and Windows update notice in short and narrow viewports using stable logical text widths and bottom pivots. Preserve desktop margins, update the notice on resize, and exercise compact and restored layouts in presentation regression.
+
 ## Field Test 646 (v0.646.0)
 
 - Join both bow window headers to their returns with a shared four-vertex miter instead of overlapping rectangular faces. Preserve the original glass, frame material, and collision. Check both shared seams and cap counts.
