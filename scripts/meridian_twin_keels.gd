@@ -1779,8 +1779,8 @@ func _port_rooms() -> void:
 				var center_z:=z+side*3.4
 				_box(n,"TutorialPortalGlass",Vector3(-87,13.93,center_z),Vector3(.50,5.86,3.2),"glass",true)
 				_box(n,"TutorialPortalSill",Vector3(-87,11.18,center_z),Vector3(.64,.36,3.2),"frame")
-				_box(n,"TutorialPortalJamb",Vector3(-87,13.93,z+side*1.88),Vector3(.64,5.86,.16),"frame")
-				_box(n,"TutorialOuterMullion",Vector3(-87,13.93,z+side*5.0),Vector3(.64,5.86,.16),"frame")
+				_box(n,"TutorialPortalJamb",Vector3(-87,14.11,z+side*1.88),Vector3(.64,5.50,.16),"frame")
+				_box(n,"TutorialOuterMullion",Vector3(-87,14.11,z+side*5.0),Vector3(.64,5.50,.16),"frame")
 			_box(n,"TutorialPortalTransom",Vector3(-87,15.63,z),Vector3(.50,2.46,3.6),"glass",true)
 			_box(n,"TutorialPortalHeader",Vector3(-87,14.46,z),Vector3(.64,.12,3.6),"frame")
 		if i==1:
@@ -1789,7 +1789,10 @@ func _port_rooms() -> void:
 			_box(n,"SharedRoomGlazingSill",Vector3(-87,11.29,z),Vector3(.65,.58,22.0),"frame",false)
 			_box(n,"SharedRoomGlazingHeader",Vector3(-87,17.64,z),Vector3(.65,.30,22.0),"frame",false)
 			for edge_z:float in [z-11.0,z-5.0,z,z+5.0,z+11.0]:
-				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.4,edge_z),Vector3(.63,6.8,.22),"frame",false)
+				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.535,edge_z),Vector3(.63,5.91,.22),"frame",false)
+		# Bridge the 45 mm gap between the lens and roof underside with
+		# a shallow steel seat, without changing light position or output.
+		_box(n,rooms[i]+"CeilingLightSeat",Vector3(-100,17.7175,z),Vector3(10.12,.055,.49),"frame")
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
 	var link:=Node3D.new()
@@ -1806,7 +1809,8 @@ func _port_rooms() -> void:
 	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.0),"glass",true)
 	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.0),"frame",false)
 	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.0),"frame",false)
-	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.4,49.0),Vector3(.63,6.8,.22),"frame",false)
+	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.535,49.0),Vector3(.63,5.91,.22),"frame",false)
+	_box(link,"LinkCeilingLightSeat",Vector3(-103.50,17.7175,47.50),Vector3(3.82,.055,.50),"frame")
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.
 	# The overlap with the portal sightline is deliberate; both flanks

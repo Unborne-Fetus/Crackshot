@@ -562,6 +562,29 @@ func _run() -> void:
 	_check(connector.has_node("LinkEntryGlazingSill") and connector.has_node("LinkEntryGlazingHeader"),"connector framing caps both ends of pane height")
 	_check(port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false).size()==5,"fixed middle frontage has five mullions")
 	_check(connector.find_children("LinkEntryGlazing*","StaticBody3D",false,false).is_empty(),"trim does not duplicate glass collision")
+	var entry_profiles:=port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false)
+	entry_profiles.append_array(connector.find_children("LinkEntryGlazingMullion*","MeshInstance3D",false,false))
+	_check(entry_profiles.size()==6,"shared frontage retains six continuous rail infill posts")
+	for entry_profile:MeshInstance3D in entry_profiles:
+		_check(absf(entry_profile.position.y+entry_profile.get_aabb().position.y-11.58)<.001
+			and absf(entry_profile.position.y+entry_profile.get_aabb().end.y-17.49)<.001,"shared frontage post fits between sill and header")
+	var tutorial_profiles:=port.find_children("TutorialPortalJamb*","MeshInstance3D",false,false)
+	tutorial_profiles.append_array(port.find_children("TutorialOuterMullion*","MeshInstance3D",false,false))
+	_check(tutorial_profiles.size()==4,"tutorial retains all four upright profiles")
+	for tutorial_profile:MeshInstance3D in tutorial_profiles:
+		_check(absf(tutorial_profile.position.y+tutorial_profile.get_aabb().position.y-11.36)<.001
+			and absf(tutorial_profile.position.y+tutorial_profile.get_aabb().end.y-16.86)<.001,"tutorial post fits from sill to lintel")
+	for fixture:Array in [[port,"Tutorial"],[port,"PressureHall"],[port,"SentryFoundry"],[connector,"Link"]]:
+		var room_node:Node3D=fixture[0]
+		var fixture_prefix:String=fixture[1]
+		var light_mesh:=room_node.get_node(fixture_prefix+"CeilingLight") as MeshInstance3D
+		var seat_mesh:=room_node.get_node(fixture_prefix+"CeilingLightSeat") as MeshInstance3D
+		var roof_mesh:=room_node.get_node(fixture_prefix+"Roof") as MeshInstance3D
+		var seat_top:=seat_mesh.position.y+seat_mesh.get_aabb().end.y
+		var seat_bottom:=seat_mesh.position.y+seat_mesh.get_aabb().position.y
+		_check(absf(seat_top-roof_mesh.position.y-roof_mesh.get_aabb().position.y-.005)<.001
+			and absf(light_mesh.position.y+light_mesh.get_aabb().end.y-seat_bottom-.005)<.001,"ceiling light seat connects both physical surfaces: "+fixture_prefix)
+		_check(not room_node.has_node(fixture_prefix+"CeilingLightSeatBody"),"decorative seat introduces no new collision")
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	var dome:=n.get_node("OpenSkyCircularTrack/RetractableTrackDome") as MeshInstance3D
 	var dome_body:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody") as StaticBody3D

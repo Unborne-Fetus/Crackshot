@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 594 (v0.594.0)
+
+- Fit ten training-gallery window posts between their existing rails and lintels; seat four previously floating ceiling lenses against their actual roofs. Preserve glass collision and light positions, and regress all fourteen joins.
+
 ## Field Test 593 (v0.593.0)
 
 - Reduce redundant celebration rendering by retaining settled billboard positions and hiding only the fully transparent animation tail. Independent regression covers four animation patterns, both fixture groups, exact phase visibility and restart. Frame-rate impact is not yet measured.
