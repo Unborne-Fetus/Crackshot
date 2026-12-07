@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 708 (v0.708.0)
+
+- Keep exterior illumination consistent when descending from the port roof onto the inboard race supports; add coverage of the recorded route and preserve the covered deck profile.
+
 ## Field Test 707 (v0.707.0)
 
 - Correct the typed festival-origin lookup for Godot compilation, retaining the unpublished 706 visual and glazing changes.
