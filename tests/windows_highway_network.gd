@@ -72,6 +72,34 @@ func _run() -> void:
 				var footprint := Rect2(Vector2(low.x,low.z),Vector2(box.size.x,box.size.z))
 				_expect(footprint.has_point(sample),"nearest approach solid supports former ramp gap at %s"%sample)
 		fixture.free()
+	# All four authored roadside worksite families use the same physical
+	# bollard housing, including the widened shoulder on the pump terrace.
+	# Exercise the real batching/collision path in both platform layouts.
+	for marker_world:World in [wide,core]:
+		for marker_kind:int in range(4):
+			var marker_land:=Landscape.new()
+			var marker_shoulder:=9.0 if marker_kind==2 else 6.3
+			marker_land.build_feature(Vector3.ZERO,Vector2.RIGHT,marker_kind,7,func(_at:Vector3) -> float: return 0.0,marker_shoulder)
+			var marker_fixture:=Node3D.new()
+			marker_world.add_child(marker_fixture)
+			marker_world._flush_landscape(marker_fixture,marker_land,"BollardFixture")
+			var marker_body:=marker_fixture.get_node("BollardFixtureCollision") as StaticBody3D
+			var physical_markers:=0
+			for marker_index:int in range(4):
+				var expected_at:=Vector3(float(marker_index*9-14),.28,-marker_shoulder)
+				var housing_matches:=0
+				var visual_matches:=0
+				for marker_transform:Transform3D in marker_land.groups[0]:
+					if marker_transform.origin.is_equal_approx(expected_at) and marker_transform.basis.get_scale().is_equal_approx(Vector3(.18,.68,.20)):
+						visual_matches+=1
+				for marker_node:CollisionShape3D in marker_body.get_children():
+					var marker_shape:=marker_node.shape as BoxShape3D
+					if marker_node.position.is_equal_approx(expected_at) and marker_shape!=null and marker_shape.size.is_equal_approx(Vector3(.18,.68,.20)) and not marker_node.disabled:
+						housing_matches+=1
+				_expect(visual_matches==1 and housing_matches==1,"one exact physical roadside housing at %s"%expected_at)
+				physical_markers+=housing_matches
+			_expect(physical_markers==4 and marker_body.collision_layer==1,"four physical bollards per worksite")
+			marker_fixture.free()
 	var network_data := wide.road_network_inputs()
 	var network := Route.build_network(network_data.roads,network_data.count)
 	var origins: Array[Vector2] = [World.HUB_MAP,Vector2(-8700,7500),Vector2(7100,-3700)]

@@ -89,7 +89,9 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 	for i in 4:
 		var marker := at+axis*float(i*9-14)-cross*marker_shoulder
 		marker.y = sample.call(marker)
-		part(marker+Vector3.UP*0.28,Vector3(0.18,0.68,0.20),yaw,STEEL)
+		# The visible steel housing is physical. The tiny luminous cap
+		# is decorative, and shares the existing footprint.
+		part(marker+Vector3.UP*0.28,Vector3(0.18,0.68,0.20),yaw,STEEL,true)
 		part(marker+Vector3.UP*0.64,Vector3(0.17,0.12,0.20),yaw,tint,false,true)
 
 func _wind_relay_crown(top: Vector3, road_axis: Vector3, outside: Vector3, main: bool) -> void:

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 621 (v0.621.0)
+
+- Give roadside bollard housings matching physical collision across all four worksite families, retaining decorative light caps and shoulder placement. Validate exact mesh/shape alignment through the actual world batching path on both platform layouts.
+
 ## Field Test 620 (v0.620.0)
 
 - Keep nine pause, settings, radio and reporting dialogs centered and within the viewport; exercise narrow, short and desktop restoration in the shared HUD regression.
