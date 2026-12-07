@@ -284,6 +284,25 @@ func _run() -> void:
 		_check(not n._port_roof_contains(shaft_cabin_corner),"cabin remains outside roof footprint")
 		_check(cast(shaft_cabin_corner+Vector3.UP*.35,shaft_cabin_corner-Vector3.UP*.4).is_empty(),"cabin clears roof plane")
 	var bridge:=n.get_node("SkybridgeBelowTrack")
+	var bridge_roof_mesh:=bridge.get_node("BridgeRoof") as MeshInstance3D
+	var port_roof_mesh:=bridge.get_node("PortBridgeNeckRoof") as MeshInstance3D
+	var museum_roof_mesh:=bridge.get_node("MuseumBridgeNeckRoof") as MeshInstance3D
+	var roof_main_size:Vector3=(bridge_roof_mesh.mesh as BoxMesh).size
+	var port_end:float=port_roof_mesh.position.x+(port_roof_mesh.mesh as BoxMesh).size.x*.5
+	var museum_start:float=museum_roof_mesh.position.x-(museum_roof_mesh.mesh as BoxMesh).size.x*.5
+	_check(absf(port_end-(bridge_roof_mesh.position.x-roof_main_size.x*.5))<.001 and absf(museum_start-(bridge_roof_mesh.position.x+roof_main_size.x*.5))<.001,"roof sections meet exactly without gaps or coplanar overlap")
+	for roof_seam:float in [port_end,museum_start]:
+		for seam_offset:float in [-.04,.04]:
+			for across:float in [-3.4,0.0,3.4]:
+				var at:=Vector3(roof_seam+seam_offset,n.DECK_Y+5.22,across)
+				var roof_hit:=cast(at+Vector3.UP*.4,at-Vector3.UP*.4)
+				_check(not roof_hit.is_empty() and absf((roof_hit.get("position",Vector3.ZERO) as Vector3).y-(n.DECK_Y+5.495))<.002,"roof seam retains a level solid top")
+	for port_wall_name:String in ["PortBridgeNeckWallNorth","PortBridgeNeckWallSouth"]:
+		var port_wall:=bridge.get_node(port_wall_name) as MeshInstance3D
+		_check(absf(port_wall.position.x+(port_wall.mesh as BoxMesh).size.x*.5+65.9)<.001,"port return stops at the continuous glass end plane")
+	for port_trim_node:Node in bridge.find_children("PortNeckLowerGlazingTrim*","MeshInstance3D",false,false):
+		var port_trim:=port_trim_node as MeshInstance3D
+		_check(absf(port_trim.position.x+(port_trim.mesh as BoxMesh).size.x*.5+65.9)<.001,"port shoe rail meets main trim without overlap")
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
 		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)
 		_check(trims.size()==2,"two metal trim spans: "+part)

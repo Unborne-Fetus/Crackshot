@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 541 (v0.541.0)
+
+- Align the skybridge's port and museum roof joins to the exact main roof end planes, and fit the port return walls and lower glazing trim flush with the continuous panes. Preserve the original roof exterior extents, headroom and walking width. Add seam and support probes.
+
 ## Field Test 540 (v0.540.0)
 
 - Give distant Kickstart display panels, cradle, exhaust and sky beams a shared depth projection to retain true relative occlusion. Keep the original near-view projection and clear the shared mode when the show retracts. Add a real-renderer rear-light occlusion witness.
