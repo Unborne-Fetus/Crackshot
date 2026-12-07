@@ -223,6 +223,9 @@ func _start_sparks(endpoint: Vector3) -> void:
 		var slice := float(i)*2.399963
 		var height := rng.randf_range(-.50,.78)
 		_spark_directions.append(Vector3(cos(slice),height,sin(slice))*rng.randf_range(1.7,3.35))
+	# Upload the new show before exposing the reused multimesh. Otherwise
+	# a frame can display stale particles from the preceding show.
+	_update_spark_visuals(0.0)
 	_spark_node.show()
 	set_process(true)
 
@@ -234,7 +237,9 @@ func _process(delta: float) -> void:
 		if cooldown<=0.0:
 			set_process(false)
 		return
-	var time := SHOW_LENGTH-_spark_life
+	_update_spark_visuals(SHOW_LENGTH-_spark_life)
+
+func _update_spark_visuals(time: float) -> void:
 	var visible_scale := smoothstep(.0,.15,time)*(1.0-smoothstep(1.6,SHOW_LENGTH,time))
 	for i in SPARK_COUNT:
 		var travel := _spark_directions[i]*minf(time,1.35)

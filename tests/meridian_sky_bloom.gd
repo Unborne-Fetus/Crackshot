@@ -27,7 +27,25 @@ func land_on_pad(game: Node, station: Node3D) -> void:
 		if game.player.is_on_floor():
 			break
 
+func _check_spark_restart() -> void:
+	var display := BLOOM.new()
+	root.add_child(display)
+	display.build()
+	var first := display.to_global(Vector3(1,4,2))
+	var second := display.to_global(Vector3(-2,6,3))
+	display._start_sparks(first)
+	display._process(.7)
+	display._start_sparks(second)
+	check(display._spark_node.visible and display._spark_at.is_equal_approx(display.to_local(second)),"reused display adopts the new visual origin immediately")
+	if DisplayServer.get_name()!="headless":
+		for i in BLOOM.SPARK_COUNT:
+			var pose := display._spark_mesh.get_instance_transform(i)
+			check(pose.origin.is_equal_approx(display.to_local(second)),"restart uploads the fresh spark pose before showing it")
+			check(pose.basis.get_scale().is_equal_approx(Vector3.ONE*.015),"fresh spark starts at the initial visual scale")
+	display.free()
+
 func _run() -> void:
+	_check_spark_restart()
 	var game := GAME.instantiate()
 	var key := str(Time.get_ticks_usec())
 	game.campaign_save_path="user://sky-bloom-"+key+".cfg"
