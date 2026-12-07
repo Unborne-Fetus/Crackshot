@@ -15,6 +15,8 @@ const Commander = preload("res://scripts/commander.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
 const Flora = preload("res://scripts/basin_flora.gd")
+const FLORA_CANOPY := preload("res://materials/basin_canopy_bark.tres")
+const FLORA_UNDERSTORY := preload("res://shaders/basin_understory.gdshader")
 const Turret = preload("res://scripts/fortress_turret.gd")
 const RampSentinel := preload("res://scripts/ramp_sentinel.gd")
 const CleaningSpray := preload("res://scripts/hub_cleaning_spray.gd")
@@ -39,6 +41,24 @@ var _active_id := -1
 var _frame_size := 2.5
 var _center := Vector3.ZERO
 var _weapon_models: RefCounted
+var _flora_canopy_material: ShaderMaterial
+var _flora_understory_material: ShaderMaterial
+
+func _flora_material(canopy: bool) -> ShaderMaterial:
+	# The detailed gallery uses the field's exact UV shading, but keeps
+	# specimen roots and silhouettes static for physical display bounds.
+	if canopy:
+		if _flora_canopy_material==null:
+			_flora_canopy_material=FLORA_CANOPY.duplicate() as ShaderMaterial
+			_flora_canopy_material.set_shader_parameter(&"museum_preview",true)
+			_flora_canopy_material.set_meta(&"workshop_bake_tint",Color.WHITE)
+		return _flora_canopy_material
+	if _flora_understory_material==null:
+		_flora_understory_material=ShaderMaterial.new()
+		_flora_understory_material.shader=FLORA_UNDERSTORY
+		_flora_understory_material.set_shader_parameter(&"museum_preview",true)
+		_flora_understory_material.set_meta(&"workshop_bake_tint",Color.WHITE)
+	return _flora_understory_material
 
 func _ready() -> void:
 	layer = 70
@@ -349,10 +369,7 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			target.set_meta(&"preview_variant",variant)
 		&"canopy", &"understory":
 			var plants := Flora.new()
-			var paint := StandardMaterial3D.new()
-			paint.vertex_color_use_as_albedo = true
-			paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-			paint.roughness = .87
+			var paint := _flora_material(source==&"canopy")
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = plants.canopy(variant,paint) if source==&"canopy" else plants.understory(variant,paint)
 			target.add_child(mesh)
@@ -382,10 +399,7 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 				turret.collision_layer = 0
 		&"secondary_plant":
 			var plants := Flora.new()
-			var paint := StandardMaterial3D.new()
-			paint.vertex_color_use_as_albedo=true
-			paint.cull_mode=BaseMaterial3D.CULL_DISABLED
-			paint.roughness=.87
+			var paint := _flora_material(false)
 			var specimen := MeshInstance3D.new()
 			specimen.mesh=plants.understory(variant,paint)
 			target.add_child(specimen)

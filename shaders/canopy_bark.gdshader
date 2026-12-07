@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 global uniform float crackshot_basin_motion_seconds;
 uniform float flora_time = -1.0;
+uniform bool museum_preview = false;
 // World instances share a pause-aware clock; museum previews keep TIME.
 uniform bool use_environment_clock = false;
 // One mipmapped tap contains tangent relief (RG) and fissure pigment (B).
@@ -22,8 +23,10 @@ void vertex() {
 	bark_scale = vec2(clamp(floor(length(MODEL_MATRIX[0].xz)*.39+.5),1.0,4.0),
 		clamp(length(MODEL_MATRIX[1].xyz)*.105,0.85,2.15));
 	bark_phase=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(.411,.615)))*1991.37);
-	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
-		1.0,UV2.x,flora_time<0.0 ? (use_environment_clock ? crackshot_basin_motion_seconds : TIME) : flora_time, use_environment_clock);
+	if (!museum_preview) {
+		basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
+			1.0,UV2.x,flora_time<0.0 ? (use_environment_clock ? crackshot_basin_motion_seconds : TIME) : flora_time, use_environment_clock);
+	}
 }
 
 void fragment() {

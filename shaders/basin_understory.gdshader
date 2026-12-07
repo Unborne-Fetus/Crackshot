@@ -3,12 +3,16 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 global uniform float crackshot_basin_motion_seconds;
 uniform float flora_time = -1.0;
+uniform bool museum_preview = false;
 #include "res://shaders/basin_foliage_motion.gdshaderinc"
 #include "res://shaders/basin_leaf_detail.gdshaderinc"
 
 varying float site_pigment;
 
 void vertex() {
+	if (museum_preview) {
+		site_pigment=.5;
+	} else {
 	// Stable individual growth habits without animations, new instances, or
 	// changes to authored ground placement. Hold every planted root fixed.
 	vec2 site=MODEL_MATRIX[3].xz;
@@ -34,13 +38,14 @@ void vertex() {
 	site_pigment=phase;
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
 		0.0,1.0,flora_time<0.0 ? crackshot_basin_motion_seconds : flora_time, true);
+	}
 }
 
 void fragment() {
 	// Maintain the underlying species pigment and standard matte response.
 	// The same species can age toward russet or keep pale new leaves.
 	vec3 age = mix(vec3(1.10,.83,.69),vec3(.76,1.04,1.16),site_pigment);
-	ALBEDO = COLOR.rgb*age;
+	ALBEDO = COLOR.rgb*(museum_preview ? vec3(1.0) : age);
 	ROUGHNESS = .88;
 	METALLIC = 0.0;
 	SPECULAR = .50;

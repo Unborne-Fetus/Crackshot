@@ -377,6 +377,17 @@ func _run() -> void:
 			assert(not bike._view_live and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"mirror quality Off releases render work")
 		if entry.source in [&"canopy",&"understory",&"secondary_plant"]:
 			plants += 1
+			var specimen := content.get_child(0) as MeshInstance3D
+			assert(specimen!=null and specimen.mesh!=null,"live plant mesh exists")
+			var skin := specimen.get_active_material(0) as ShaderMaterial
+			assert(skin!=null and skin.get_shader_parameter(&"museum_preview")==true,"field texture with stationary museum geometry")
+			var expected := "res://shaders/canopy_bark.gdshader" if entry.source==&"canopy" else "res://shaders/basin_understory.gdshader"
+			assert(skin.shader.resource_path==expected,"live exhibit uses its field shader")
+			assert(skin.get_meta(&"workshop_bake_tint")==Color.WHITE,"static bake retains species pigment")
+			var plant_arrays := specimen.mesh.surface_get_arrays(0)
+			assert(plant_arrays[Mesh.ARRAY_TEX_UV]!=null and plant_arrays[Mesh.ARRAY_TEX_UV].size()==plant_arrays[Mesh.ARRAY_VERTEX].size(),"leaf and bark UVs survive in museum")
+			if entry.source==&"canopy":
+				assert(skin.get_shader_parameter(&"bark_relief")!=null,"same mipmapped bark atlas is bound")
 		if entry.source==&"fauna":
 			var animal: Fauna = payload.get_child(0).get_child(0)
 			assert(animal.species==entry.variant and animal.species_name.to_lower()==String(entry.title).to_lower(),entry.id)
