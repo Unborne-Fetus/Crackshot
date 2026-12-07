@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 536 (v0.536.0)
+
+- Restore the charging pod TV’s original audio at low volume. It fades out by six meters and follows the Effects volume control. The black-and-white picture and jukebox audio are unchanged.
+
 ## Field Test 535 (v0.535.0)
 
 - Fit framed side panes and a glazed transom into the oversized Tutorial entrance, preserving an always-open central pedestrian passage without restoring the shutter. Close the three training lintel-to-roof slots and verify glass collision, doorway clearance, framing and the independent existing entrances.

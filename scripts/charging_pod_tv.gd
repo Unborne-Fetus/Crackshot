@@ -3,6 +3,10 @@ extends Node3D
 const DEFAULT_REEL := "res://art/pod_tv/western_loop.ogv"
 const SIZE := Vector2i(320,240)
 const RANGE_SQUARED := 100.0
+const AUDIO_NEAR_METERS := 1.35
+const AUDIO_FAR_METERS := 6.0
+const AUDIO_NEAR_DB := -18.0
+const AUDIO_OFF_DB := -80.0
 var _player: VideoStreamPlayer
 var _display: SubViewport
 var _clock := 0.0
@@ -43,7 +47,8 @@ func _ready() -> void:
 	_player.name = "WesternLoop"
 	_player.stream = reel
 	_player.loop = true
-	_player.volume_db = -80
+	_player.volume_db = AUDIO_OFF_DB
+	_player.bus = &"SFX"
 	_player.expand = true
 	_player.size = Vector2(SIZE)
 	_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -54,12 +59,23 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		return
+	var eye := get_viewport().get_camera_3d()
+	var distance_squared := global_position.distance_squared_to(eye.global_position) if eye!=null else INF
+	# Fade by distance on the effects bus; the picture stays on farther
+	# away than the audio carries. Smooth each gain change to avoid steps.
+	var target := reel_volume_at_distance(sqrt(distance_squared))
+	_player.volume_db = target if target<=AUDIO_OFF_DB else lerpf(_player.volume_db,target,1.0-exp(-delta*13.0))
 	_clock += delta
 	if _clock<.20:
 		return
 	_clock = 0.0
-	var eye := get_viewport().get_camera_3d()
-	set_reel_active(eye!=null and global_position.distance_squared_to(eye.global_position)<RANGE_SQUARED)
+	set_reel_active(distance_squared<RANGE_SQUARED)
+
+static func reel_volume_at_distance(distance: float) -> float:
+	if distance>=AUDIO_FAR_METERS:
+		return AUDIO_OFF_DB
+	var amplitude := 1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,distance)
+	return maxf(AUDIO_OFF_DB,AUDIO_NEAR_DB+linear_to_db(maxf(amplitude,.0008)))
 
 func set_reel_active(active: bool) -> void:
 	if not is_instance_valid(_player):
