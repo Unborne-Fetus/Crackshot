@@ -15,6 +15,7 @@ static func check_torso(player: Node3D,check: Callable) -> void:
 			"actual imported armor is visible on the steep downward glance")
 		check.call((camera.cull_mask & torso.layers)!=0,"the primary camera renders the armor layer")
 		check.call(torso.mesh is ArrayMesh,"visible armor comes from the imported contact mesh")
+	_check_reflection_garment(body,camera,check)
 
 static func check_slide_pose(body: Node3D,check: Callable) -> void:
 	var marshal: Node3D = body._marshal
@@ -44,8 +45,27 @@ static func check_slide_pose(body: Node3D,check: Callable) -> void:
 	var left := body.to_local(rig.to_global(rig.get_bone_global_pose(left_index).origin))
 	var right := body.to_local(rig.to_global(rig.get_bone_global_pose(right_index).origin))
 	check.call(animator.current_animation=="field_pose/slide","slide pose selects the fitted local animation")
+	_check_reflection_garment(body,null,check)
 	check.call(left.z<-.26 and right.z>-.15 and right.y>=.02 and right.z-left.z>.38,
 		"imported slide retains the leading boot and tucked heel silhouette")
 	for frame in 18:
 		body.pose(pose_root,Vector3.ZERO,0.0,true,false,false,false,1.0/60.0)
 	check.call(animator.current_animation!="field_pose/slide","idle presentation exits the slide clip")
+
+static func _check_reflection_garment(body: Node3D,camera: Camera3D,check: Callable) -> void:
+	var drape: MeshInstance3D = body._reflection_drape
+	check.call(is_instance_valid(drape),"the imported reflection garment exists")
+	if not is_instance_valid(drape):
+		return
+	check.call(drape.is_visible_in_tree(),"reflection garment remains visible in the active body pose")
+	check.call(drape.transform.is_equal_approx(body._chest_pose),
+		"reflection garment follows the current chest pose without a stale transform")
+	check.call(drape.mesh is ArrayMesh and drape.mesh.get_meta(&"source_region","")=="drape",
+		"reflection garment is the authored cloth region")
+	var bounds := drape.get_aabb()
+	check.call(bounds.position.is_finite() and bounds.size.is_finite()
+		and bounds.size.x>0.0 and bounds.size.y>0.0 and bounds.size.z>0.0,
+		"reflection garment has finite, nonempty geometry")
+	if is_instance_valid(camera):
+		check.call((camera.cull_mask & drape.layers)==0,
+			"reflection-only garment cannot obscure the primary camera")
