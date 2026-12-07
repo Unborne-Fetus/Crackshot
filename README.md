@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 598 (v0.598.0)
+
+- Merge fifteen opaque training-room structural panels into four room-local surfaces, retaining the original collision and separate transparent panes. Report mounted moving garage surfaces separately from the historical fixed-room budget, which retains its original limit and now includes the connector.
+
 ## Field Test 597 (v0.597.0)
 
 - Keep complete radio status text, interaction prompts and destination names visible with responsive wrapping and measured layout. Verify narrow and wide HUD layouts.

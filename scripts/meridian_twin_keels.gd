@@ -1797,6 +1797,7 @@ func _port_rooms() -> void:
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
 		_batch_training_trim(n,first_part,"TrainingGlazingBatch"+str(i))
+		_batch_training_panels(n,first_part,"TrainingPanelBatch"+str(i))
 	var link:=Node3D.new()
 	link.name="CombatSimConnection"
 	n.add_child(link)
@@ -1819,6 +1820,7 @@ func _port_rooms() -> void:
 	# remain open and the connecting centerline has walkable clearance.
 	_box(link,"LiveLaneBaffle",Vector3(-103.50,12.60,41.45),Vector3(7.5,3.2,.48),"panel",true)
 	_batch_training_trim(link,0,"TrainingGlazingBatch3")
+	_batch_training_panels(link,0,"TrainingPanelBatch3")
 
 func _batch_training_trim(parent:Node3D,first_part:int,label_:String) -> void:
 	# A single static surface per room retains independent room culling.
@@ -1839,6 +1841,30 @@ func _batch_training_trim(parent:Node3D,first_part:int,label_:String) -> void:
 	batch.name=label_
 	batch.mesh=builder.commit()
 	batch.material_override=parts[0].material_override
+	batch.set_meta(&"source_part_count",parts.size())
+	parent.add_child(batch)
+	for part:MeshInstance3D in parts:
+		part.hide()
+
+func _batch_training_panels(parent:Node3D,first_part:int,label_:String) -> void:
+	# The roof, structural wall panels and lintels share one opaque
+	# world-projected finish. Keep their independent collision shapes
+	# and leave transparent glass and animated fixtures unmerged.
+	var builder:=SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts:Array[MeshInstance3D]=[]
+	for i in range(first_part,parent.get_child_count()):
+		var part:=parent.get_child(i) as MeshInstance3D
+		if part==null or not part.visible or part.material_override!=_colors["panel"]:
+			continue
+		builder.append_from(part.mesh,0,part.transform)
+		parts.append(part)
+	if parts.size()<2:
+		return
+	var batch:=MeshInstance3D.new()
+	batch.name=label_
+	batch.mesh=builder.commit()
+	batch.material_override=_colors["panel"]
 	batch.set_meta(&"source_part_count",parts.size())
 	parent.add_child(batch)
 	for part:MeshInstance3D in parts:

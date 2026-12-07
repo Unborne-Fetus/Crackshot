@@ -577,6 +577,15 @@ func _run() -> void:
 			source_frame_count+=1
 			_check(not original.visible,"batched source does not produce an extra render draw")
 	_check(merged_count==source_frame_count and merged_count>=24,"every fixed frame is represented exactly once in a merged surface")
+	var panel_batches:=port.find_children("TrainingPanelBatch*","MeshInstance3D",true,false)
+	_check(panel_batches.size()==4,"opaque architectural panels share four room-local draw surfaces")
+	var panel_count:=0
+	for panel_batch:MeshInstance3D in panel_batches:
+		var count:int=panel_batch.get_meta(&"source_part_count",0)
+		panel_count+=count
+		_check(panel_batch.visible and panel_batch.mesh.get_surface_count()==1
+			and panel_batch.mesh.get_faces().size()==count*36,"every opaque panel retains its original triangles")
+	_check(panel_count==15,"all fifteen fixed room and connector panels are batched without changing their collision")
 	var entry_profiles:=port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false)
 	entry_profiles.append_array(connector.find_children("LinkEntryGlazingMullion*","MeshInstance3D",false,false))
 	_check(entry_profiles.size()==6,"shared frontage retains six continuous rail infill posts")
