@@ -207,7 +207,12 @@ func _run() -> void:
 	var glass:=dome.material_override as ShaderMaterial
 	_check(trim.visible and steel.shader==n.TRACK_DOME_STEEL_SHADER and steel.shader!=glass.shader,"physical steel renders separately from translucent glazing")
 	for key:StringName in [&"radius",&"height",&"base_y",&"thickness",&"trim_depth",&"opening"]:
-		_check(is_equal_approx(float(steel.get_shader_parameter(key)),float(glass.get_shader_parameter(key))),"steel geometry matches pane parameter "+String(key))
+		var steel_value:Variant=steel.get_shader_parameter(key)
+		var glass_value:Variant=glass.get_shader_parameter(key)
+		var numeric:bool=(steel_value is float or steel_value is int) and (glass_value is float or glass_value is int)
+		_check(numeric,"explicit numeric dome parameter "+String(key))
+		if numeric:
+			_check(is_equal_approx(float(steel_value),float(glass_value)),"steel geometry matches pane parameter "+String(key))
 	var trim_arrays:Array=trim.mesh.surface_get_arrays(0)
 	var trim_vertices:PackedVector3Array=trim_arrays[Mesh.ARRAY_VERTEX]
 	var trim_tags:PackedColorArray=trim_arrays[Mesh.ARRAY_COLOR]

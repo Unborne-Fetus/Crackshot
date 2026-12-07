@@ -1037,10 +1037,11 @@ func _build_track_dome(parent:Node3D) -> void:
 	skin.set_shader_parameter(&"trim_depth",TRACK_DOME_TRIM_DEPTH)
 	skin.set_shader_parameter(&"outside_tint",TRACK_DOME_OUTSIDE_TINT)
 	skin.set_shader_parameter(&"inside_tint",TRACK_DOME_INSIDE_TINT)
+	skin.set_shader_parameter(&"opening",0.0)
 	_track_dome.material_override=skin
 	var steel:=ShaderMaterial.new()
 	steel.shader=TRACK_DOME_STEEL_SHADER
-	for uniform_name:StringName in [&"radius",&"height",&"base_y",&"thickness",&"trim_depth"]:
+	for uniform_name:StringName in [&"radius",&"height",&"base_y",&"thickness",&"trim_depth",&"opening"]:
 		steel.set_shader_parameter(uniform_name,skin.get_shader_parameter(uniform_name))
 	_track_dome_trim.material_override=steel
 	_track_dome_trim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

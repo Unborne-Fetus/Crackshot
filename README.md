@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 503 (v0.503.0)
+
+- Explicitly initialize the glass and opaque steel opening uniforms before the first update. Guard the geometry regression against missing shader parameters so failures are reported without aborting the test runner.
+
 ## Field Test 502 (v0.502.0)
 
 - Add a bounded low-register motorcycle show resonance using the original cached engine loop. Crossfade with the existing show mix, route through SFX, and stop independently on ordinary music, dismount or audio suspension. Add playback, fade, cache reuse and lifecycle tests.
