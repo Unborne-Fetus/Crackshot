@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 481 (v0.481.0)
+
+- Remember the selected utility across restarts using validated control preferences. Preserve the selection when resetting audio or adjusting other options.
+- Reduce the outdoor wind/water-like ambience component from .66 to .36, raise the original manually selected background score by 4 dB and the automatic score by 2 dB. Preserve independent volume controls and quiet radio variants. Add the ambience warmup regression to Windows source gates.
+
 ## Field Test 480 (v0.480.0)
 
 - Separate station show lighting from the YMCA-only settlement effects; extend Kickstart red to Arena interior fixtures and route-guide lighting with normal day/night restoration. Avoid repeatedly updating stationary hatch collisions, hidden globe reflections, unchanged unfolding uniforms and paused exhaust transforms.

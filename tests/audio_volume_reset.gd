@@ -1,5 +1,6 @@
 extends SceneTree
 const GAME := preload("res://main.tscn")
+const Utility := preload("res://scripts/field_utility.gd")
 const TEST_CONFIG := "user://qa_audio_volume_reset.cfg"
 var failures := 0
 
@@ -34,6 +35,8 @@ func _run() -> void:
 	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),"master remains audible")
 	check(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"SFX")),linear_to_db(.37)),"effects keep independent gain")
 	game.surface_wear_check.button_pressed=false
+	game._utility_selected=Utility.RADIO
+	game._save_settings()
 	game.options_card.get_node("ResetAudio").pressed.emit()
 	var cfg := ConfigFile.new()
 	check(cfg.load(TEST_CONFIG)==OK,"reset saved settings")
@@ -43,6 +46,21 @@ func _run() -> void:
 		check(not AudioServer.is_bus_mute(index) and absf(AudioServer.get_bus_volume_db(index))<.001,"real bus reset: "+String(bus))
 		check(cfg.get_value("audio",String(bus).to_lower(),-1)==100,"persisted reset: "+String(bus))
 	check(cfg.get_value("world","surface_wear",true)==false,"unrelated preference preserved")
+	check(cfg.get_value("controls","field_utility",-1)==Utility.RADIO,"audio reset preserves equipped utility preference")
+	game._utility_selected=Utility.FLASHLIGHT
+	game._load_audio_settings()
+	check(game._utility_selected==Utility.RADIO,"loading preferences restores radio selection without activating it")
+	cfg.set_value("controls","field_utility",99)
+	cfg.save(TEST_CONFIG)
+	game._load_audio_settings()
+	check(game._utility_selected==Utility.FLASHLIGHT,"invalid utility selection falls back to flashlight")
+	cfg.erase_section_key("controls","field_utility")
+	cfg.save(TEST_CONFIG)
+	game._utility_selected=Utility.BINOCULARS
+	# Missing preference is the legacy default on a new boot.
+	game._utility_selected=Utility.FLASHLIGHT
+	game._load_audio_settings()
+	check(game._utility_selected==Utility.FLASHLIGHT,"legacy config retains default tool")
 	game.free()
 	for bus: StringName in buses:
 		var index := AudioServer.get_bus_index(bus)

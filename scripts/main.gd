@@ -1286,7 +1286,9 @@ func _close_utility(equip: bool) -> void:
 			if _utility_selected==Utility.RADIO:
 				_utility_radio.stop_station()
 			_utility_light.hide()
-		_utility_selected = utility_wheel.selection
+		if _utility_selected!=utility_wheel.selection:
+			_utility_selected = utility_wheel.selection
+			_save_settings()
 		_update_utility_label()
 	utility_wheel.hide()
 	arsenal.input_suspended = atlas.visible or wheel_open or gear_wheel.visible
@@ -1366,7 +1368,9 @@ func _toggle_binoculars() -> void:
 	if not _binoculars_active and _can_use_binoculars():
 		if not is_instance_valid(_surface_workshop):
 			_utility_light.hide()
-			_utility_selected = Utility.BINOCULARS
+			if _utility_selected!=Utility.BINOCULARS:
+				_utility_selected = Utility.BINOCULARS
+				_save_settings()
 		_set_binoculars(true)
 	else:
 		_set_binoculars(false)
@@ -3297,6 +3301,11 @@ func _load_audio_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(audio_settings_path)==OK:
 		player.set_difficulty(config.get_value(&"gameplay",&"difficulty",1))
+		var saved_utility:Variant=config.get_value(&"controls",&"field_utility",Utility.FLASHLIGHT)
+		if saved_utility is int and saved_utility>=Utility.FLASHLIGHT and saved_utility<=Utility.RADIO:
+			_utility_selected=saved_utility
+		else:
+			_utility_selected=Utility.FLASHLIGHT
 		for bus_name: StringName in VOLUME_BUSES:
 			var saved: Variant = config.get_value(&"audio",String(bus_name).to_lower(),100)
 			if (saved is float or saved is int) and is_finite(float(saved)):
@@ -3355,6 +3364,7 @@ func _save_settings() -> void:
 	for bus_name: StringName in VOLUME_BUSES:
 		config.set_value(&"audio",String(bus_name).to_lower(),_volume_levels[bus_name])
 	config.set_value(&"world",&"surface_wear",_surface_age.enabled)
+	config.set_value(&"controls",&"field_utility",_utility_selected)
 	for action: StringName in TOGGLE_CONTROLS:
 		config.set_value(&"controls",action,_control_toggles[action])
 	config.save(audio_settings_path)

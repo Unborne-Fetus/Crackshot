@@ -12,7 +12,7 @@ func check(ok: bool,label: String) -> void:
 		printerr("AMBIENCE WARMUP FAIL: ",label)
 
 func _run() -> void:
-	check(Ambience.SCORE_VOLUME_DB==-14.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.66),"outdoor weather is attenuated separately from the foreground score")
+	check(Ambience.SCORE_VOLUME_DB==-10.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.36),"outdoor weather is attenuated separately from the foreground score")
 	var bed := Ambience.new()
 	root.add_child(bed)
 	var deck := Ambience.Zone.DECK
