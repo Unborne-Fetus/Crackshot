@@ -417,6 +417,16 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	if not is_instance_valid(hub):
 		return -1.0
 	var local:=hub.to_local(world_position)
+	# The exposed port roof shoulder and the two inboard race supports
+	# overlap the lower deck's rectangular HUD zone. A recorded descent
+	# from the roof onto the z=18 support briefly inherited indoor light.
+	# Use a bounded spatial blend independent of that HUD classification.
+	var truss_z:=absf(absf(local.z)-18.0)
+	if local.x>=-71.0 and local.x<=-57.0 and truss_z<4.5 and local.y>=14.0 and local.y<=24.0:
+		var zone_mix:=1.0 if _zone in [RangeId.EXTERIOR,RangeId.WORLD,RangeId.RACETRACK] else 0.0
+		var influence:=smoothstep(-71.0,-68.0,local.x)*(1.0-smoothstep(2.0,4.5,truss_z))*smoothstep(14.0,15.5,local.y)
+		var exposed:=maxf(smoothstep(-69.0,-66.5,local.x),smoothstep(17.5,18.65,local.y))
+		return lerpf(zone_mix,exposed,influence)
 	# The moving glass car rises from the sheltered port deck into open air.
 	# Its HUD zone can be WORLD mid-ride; use the actual shaft and landing
 	# instead of that zone or the old binary lift-floor interaction radius.
