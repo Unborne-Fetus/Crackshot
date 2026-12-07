@@ -331,7 +331,26 @@ func _run() -> void:
 	for room_index:int in 3:
 		var room_z:float=[60.0,35.0,-35.0][room_index]
 		var room_name:String=["Tutorial","PressureHall","SentryFoundry"][room_index]
-		_check(cast(Vector3(-85.8,17.65,room_z),Vector3(-88.2,17.65,room_z)).get("collider")==port.get_node(room_name+"LintelCapBody"),"lintel-to-roof joint is sealed")
+		var cap:=port.get_node(room_name+"LintelCap") as MeshInstance3D
+		var cap_body:=port.get_node(room_name+"LintelCapBody") as StaticBody3D
+		var cap_shape:BoxShape3D=(cap_body.get_child(0) as CollisionShape3D).shape
+		var lintel:=port.get_node(room_name+"Lintel") as MeshInstance3D
+		var room_roof:=port.get_node(room_name+"Roof") as MeshInstance3D
+		_check(cap_body.position.is_equal_approx(cap.position) and cap_shape.size.is_equal_approx((cap.mesh as BoxMesh).size),"lintel cap collision matches visible trim: "+room_name)
+		_check(absf(cap.position.y-cap_shape.size.y*.5-(lintel.position.y+lintel.get_aabb().end.y))<.001
+			and absf(cap.position.y+cap_shape.size.y*.5-(room_roof.position.y+room_roof.get_aabb().position.y))<.001,"cap exactly joins lintel and roof: "+room_name)
+		for offset:float in [-4.0,0.0,4.0]:
+			var joint_hit:=cast(Vector3(-85.8,17.65,room_z+offset),Vector3(-88.2,17.65,room_z+offset))
+			_check(not joint_hit.is_empty(),"lintel-to-roof joint is physically sealed: "+room_name+" "+str(offset))
+			# Verify the cap itself even when an overlapping existing solid
+			# (for example an exterior architectural fixture) is nearer.
+			var probe:=PhysicsRayQueryParameters3D.create(Vector3(-86.76,17.65,room_z+offset),Vector3(-87.24,17.65,room_z+offset))
+			if not joint_hit.is_empty() and joint_hit.get("collider")!=cap_body:
+				var other:CollisionObject3D=joint_hit.get("collider") as CollisionObject3D
+				if other!=null:
+					probe.exclude=[other.get_rid()]
+			var cap_hit:=root.world_3d.direct_space_state.intersect_ray(probe)
+			_check(cap_hit.get("collider")==cap_body,"cap supplies collision at exact trim plane: "+room_name+" "+str(offset)+" hit="+str(cap_hit.get("collider")))
 	_check(port.find_children("TutorialPortalSill*","MeshInstance3D",false,false).size()==2 and port.find_children("TutorialPortalJamb*","MeshInstance3D",false,false).size()==2 and port.has_node("TutorialPortalHeader"),"side and overhead glazing have fitted framing")
 	_check(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both requested partitions removed")
 	_check(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"third requested partition removed")
