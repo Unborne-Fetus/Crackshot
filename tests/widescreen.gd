@@ -233,6 +233,7 @@ func _run() -> void:
 	await _resize(Vector2i(1512,648))
 	RewardRegression.check_notices(game,_check)
 	# Include narrow status feedback alongside the shared layout checks.
+	# Include centered rest and radio menus in shared layout coverage.
 	NavigationFit.check_layout(game,_check)
 	# Shared checks include radio, lift prompts, wrapped destination titles, dialogue and report editor.
 	_check_cosmetic_cache_lifetime(game)

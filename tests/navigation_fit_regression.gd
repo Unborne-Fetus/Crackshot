@@ -110,3 +110,15 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(is_equal_approx(feedback.offset_top,115.0),"status feedback preserves its anchor")
 	feedback.text=old_feedback
 	game._update_playtest_hint_layout()
+
+	for card: Control in [game._bunk_rest_choice,game._jukebox_card]:
+		var original_scale := card.scale
+		var original_size := card.size
+		for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,200)]:
+			game._fit_centered_card(card,original_size,viewport_size)
+			var extent := card.size*card.scale
+			check.call(extent.x<=viewport_size.x-24.0 and extent.y<=viewport_size.y-24.0,
+				"centered menu fits narrow and short viewports")
+			check.call(card.pivot_offset.is_equal_approx(original_size*.5),
+				"centered menu scales around its center")
+		card.scale=original_scale

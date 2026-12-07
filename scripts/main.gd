@@ -2215,6 +2215,8 @@ func _build_pod_rest_ui() -> void:
 	_bunk_rest_choice.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
 	surface.add_child(_bunk_rest_choice)
 	_dock(_bunk_rest_choice,Vector2(.5,.5),Vector2(-210,-92),Vector2(420,184))
+	get_viewport().size_changed.connect(_update_bunk_choice_layout)
+	_update_bunk_choice_layout()
 	_place(_label(_bunk_rest_choice,"CHARGING POD / REST UNTIL",21),Vector2(20,16),Vector2(380,38))
 	for i in 2:
 		var target := "DAWN" if i==0 else "DUSK"
@@ -4268,6 +4270,17 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
+func _update_bunk_choice_layout() -> void:
+	_fit_centered_card(_bunk_rest_choice,Vector2(420,184),get_viewport().get_visible_rect().size)
+
+func _update_jukebox_layout() -> void:
+	_fit_centered_card(_jukebox_card,Vector2(500,274),get_viewport().get_visible_rect().size)
+
+func _fit_centered_card(card: Control,extent: Vector2,viewport_size: Vector2) -> void:
+	card.pivot_offset=extent*.5
+	var available := viewport_size-Vector2(24,24)
+	card.scale=Vector2.ONE*clampf(minf(available.x/extent.x,available.y/extent.y),.1,1.0)
+
 func _update_playtest_marker_layout() -> void:
 	_layout_playtest_marker_for(get_viewport().get_visible_rect().size)
 
@@ -4613,6 +4626,8 @@ func _build_options() -> void:
 	_jukebox_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
 	menu.add_child(_jukebox_card)
 	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-137),Vector2(500,274))
+	get_viewport().size_changed.connect(_update_jukebox_layout)
+	_update_jukebox_layout()
 	_place(_label(_jukebox_card,"RADIO TRACK PICKER",26),Vector2(28,18),Vector2(444,39))
 	_place(_label(_jukebox_card,"RADIO / ORIGINAL SCORE / AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
 	jukebox_picker = OptionButton.new()
