@@ -368,8 +368,8 @@ func _run() -> void:
 			art_failed=true
 		for roll:float in [.25,.62]:
 			var neighbor:=FLORA.canopy_tint(biome,roll)
-			var baseline:=Color.WHITE.lerp(FLORA.DRY_CAST[biome].lerp(FLORA.WET_CAST[biome],smoothstep(.22,.78,roll)),.74)
-			if not neighbor.is_equal_approx(baseline) or Vector3(stained.r-neighbor.r,stained.g-neighbor.g,stained.b-neighbor.b).length()<.05:
+			var baseline_cast:=Color.WHITE.lerp(FLORA.DRY_CAST[biome].lerp(FLORA.WET_CAST[biome],smoothstep(.22,.78,roll)),.74)
+			if not neighbor.is_equal_approx(baseline_cast) or Vector3(stained.r-neighbor.r,stained.g-neighbor.g,stained.b-neighbor.b).length()<.05:
 				art_failed=true
 	print("BASIN PIGMENT PALETTES: six habitats, five ground and five canopy casts")
 	if cover_profiles.size()!=6 or textured_cover!=6:
