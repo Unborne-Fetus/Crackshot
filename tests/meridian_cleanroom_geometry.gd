@@ -253,6 +253,26 @@ func _run() -> void:
 					shared_vertices[Vector3i((shared_at*1000.0).round())]=true
 		_check(shared_vertices.size()==4,"four identical miter vertices join the bow and return header")
 		_check(not arrival.has_node(opposite_name+"Body"),"header trim adds no duplicate collision")
+	var bow_sills:=arrival.find_children("HubLowerGlazingSill*","MeshInstance3D",false,false)
+	_check(bow_sills.size()==2,"both bow sill runs retained")
+	var return_sill:=arrival.get_node("PortalGlazingReturnSill") as MeshInstance3D
+	for sill:MeshInstance3D in bow_sills:
+		if sill.position.x<91.0:
+			_check(sill.mesh is BoxMesh,"open port route keeps its original sill")
+			continue
+		_check(sill.mesh.get_faces().size()==30 and return_sill.mesh.get_faces().size()==30,"sill sections omit the shared internal cap")
+		var joint_vertices:Dictionary={}
+		for vtx:Vector3 in sill.mesh.get_faces():
+			var at:Vector3=sill.transform*vtx
+			for other:Vector3 in return_sill.mesh.get_faces():
+				if at.distance_to(return_sill.transform*other)<.001:
+					joint_vertices[Vector3i((at*1000.0).round())]=true
+		_check(joint_vertices.size()==4,"starboard sill shares four exact miter vertices")
+		for part:MeshInstance3D in [sill,return_sill]:
+			var center:=part.position
+			var outside:=part.basis.x*.55
+			var hit:=cast(center+outside,center-outside)
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("HubLowerGlazingSill" if part==sill else "PortalGlazingReturnSill"),"fitted sill retains physical lateral obstruction")
 	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
 	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
 	for side:float in [-1.0,1.0]:
