@@ -30,7 +30,9 @@ func set_materials(water: ShaderMaterial, offshore: ShaderMaterial) -> void:
 	_offshore = offshore
 
 func wake(world: Node3D, delta: float, feet: Vector3, riding: bool, active: bool) -> void:
-	_clock += maxf(delta,0.0)
+	if not is_finite(delta) or delta<=0.0:
+		return
+	_clock += delta
 	if _until >= 0.0 and (_clock >= _until or _clock-_submitted_at >= CLOCK_INTERVAL-0.000001):
 		_upload_clock()
 		if _clock >= _until:
@@ -40,9 +42,13 @@ func wake(world: Node3D, delta: float, feet: Vector3, riding: bool, active: bool
 	if not active or not feet.is_finite() or not last.is_finite() or feet.distance_squared_to(last)>72.0:
 		_wet = false
 		return
-	if feet.y>world.WATER_LEVEL+.12 or (feet-last).length_squared()<.00009:
-		if feet.y>world.WATER_LEVEL+.12:
-			_wet = false
+	if feet.y>world.WATER_LEVEL+.12:
+		_wet = false
+		return
+	# Gate genuine motion, not distance per frame: the original fixed
+	# threshold rejected slow steps more often at higher render rates.
+	# The separate distance/cooldown gate below still bounds emission.
+	if (feet-last).length_squared()<pow(.05*delta,2.0):
 		return
 	# Use the same map, rendered bed, and tunnel test as water movement, but
 	# allow much shallower water to disturb even when it cannot start swimming.

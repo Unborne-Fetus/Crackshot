@@ -126,6 +126,21 @@ func _run() -> void:
 	_check(int(wake._events.size())==6,"constant ring buffer capacity")
 	world.update_water_disturbance(2.0,foot,false,false)
 	_check(wake._clock>=wake._submitted_at and wake._until<0.0,"shader simulation settles and stops uploading")
+	# A slow step of 18 cm/s at 60 Hz used to be discarded by the fixed
+	# per-frame displacement threshold. It must register once on entry.
+	var slow_cursor:int=wake._cursor
+	world.update_water_disturbance(1.0/60.0,foot,false,true)
+	var slow_foot:=foot+Vector3(.003,0,0)
+	world.update_water_disturbance(1.0/60.0,slow_foot,false,true)
+	_check(wake._cursor==posmod(slow_cursor+1,6),"slow wet steps register at normal frame cadence")
+	var after_slow:int=wake._cursor
+	for i in 20:
+		world.update_water_disturbance(.05,slow_foot,false,true)
+	_check(wake._cursor==after_slow,"slow-step correction does not emit while stationary")
+	var valid_clock:float=wake._clock
+	world.update_water_disturbance(NAN,slow_foot,false,true)
+	_check(is_equal_approx(wake._clock,valid_clock),"invalid delta does not corrupt water animation time")
+	world.update_water_disturbance(2.0,foot,false,false)
 	if DisplayServer.get_name()!="headless":
 		await _visible_test(world,at)
 	if failures==0:
