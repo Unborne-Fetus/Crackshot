@@ -6,7 +6,7 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 ## Field Test 712 (v0.712.0)
 
-- Smooth the robot catch step, keep landed feet steady through the weight shift and ease the close-range camera in and out without a sharp roll.
+- Retain the existing close-range animations pending preview approval.
 
 ## Field Test 711 (v0.711.0)
 
@@ -14,7 +14,6 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 ## Field Test 710 (v0.710.0)
 
-- Keep incoming NPC movement and facing during close-range animation. The chest stays rigid relative to the hips, feet and other joints carry weight, and the camera and authored poses transition more smoothly.
 - Keep the road texture aligned through the near-to-distant mesh transition without flattening close-up surface relief.
 
 ## Field Test 709 (v0.709.0)

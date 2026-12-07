@@ -147,7 +147,7 @@ func _run() -> void:
 		foe.pose_finisher(1.0, 0.6, 0.0)
 		foe.take_damage(10000.0)
 		foe.pose_finisher(0.0, 0.2, 0.9)
-		_expect(foe.visible and not foe.enabled and foe._visual_root.position.y < -.25 and foe._finisher_torso.transform.is_equal_approx(initial),
+		_expect(foe.visible and not foe.enabled and foe._finisher_torso.position.y < 0.3,
 			"finisher keeps each model visible through its defeat animation")
 		foe.end_finisher()
 		_expect(not foe.visible, "defeated model hides on finisher completion")

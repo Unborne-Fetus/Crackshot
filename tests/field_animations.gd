@@ -74,89 +74,7 @@ func arcade_presentation() -> void:
 			expect(separation>.60,"new routes differ substantially across four beats")
 		routes.append(route)
 
-func moving_finisher_continuity() -> void:
-	for exterior: bool in [false,true]:
-		var foe := guard(Vector3(0,.03,12),exterior)
-		foe.global_rotation.y = .42
-		foe.phase = 1.29
-		foe._pose_motion(.57)
-		var left_before: Transform3D = foe.leg_left.global_transform
-		var right_before: Transform3D = foe.leg_right.global_transform
-		var foot_before: Transform3D = foe._feet[0].global_transform if not exterior else Transform3D.IDENTITY
-		foe.velocity = Vector3(2.1,0,.4)
-		var origin: Vector3 = foe.global_position
-		var chest: Transform3D = foe._finisher_torso.global_transform
-		foe.begin_finisher(Vector3(-4,.03,13))
-		expect(foe._finisher_torso.global_transform.is_equal_approx(chest),"the existing chest pose is preserved on entry")
-		expect(foe.leg_left.global_transform.is_equal_approx(left_before)
-			and foe.leg_right.global_transform.is_equal_approx(right_before),
-			"both hips or mantle pivots retain the exact live pose at handoff")
-		if not exterior:
-			expect(foe._feet[0].global_transform.is_equal_approx(foot_before),"no ankle snap when the action takes over from a stride")
-		var plate: Transform3D = foe._finisher_torso.transform
-		var prior: Vector3 = origin
-		var early_motion := 0.0
-		for f in range(121):
-			var phase := float(f)/120
-			if f==68:
-				foe.take_damage(10000.0)
-			foe.pose_finisher(smoothstep(0.0,.3,phase),smoothstep(.567,.64,phase)*(1.0-smoothstep(.64,.84,phase)),
-				smoothstep(.60,.99,phase),phase)
-			expect(absf(foe.global_rotation.y-.42)<.001,"hold never turns the target into a staged pose")
-			expect(foe._finisher_torso.transform.is_equal_approx(plate),"the chest plate does not bend, translate or shear against its frame")
-			var drift: float = foe.global_position.distance_to(prior)
-			expect(drift<.045,"no scripted step or teleport")
-			if f>2 and f<18:
-				early_motion += drift
-			prior=foe.global_position
-		expect(early_motion>.18 and foe.global_position.x>origin.x+.40,"normal movement carries into the reaction instead of stopping at entry")
-		expect(foe.visible and not foe.enabled,"actual hit remains the outcome; body is visible through the reaction")
-		foe.end_finisher()
-		foe.reset_enemy()
-		expect(foe.visible and foe.enabled and foe._visual_root.transform.is_equal_approx(Transform3D.IDENTITY),
-			"reset releases the pose and restores the whole rig")
-		foe.free()
-
-func finisher_support_contact() -> void:
-	for movement: Vector3 in [Vector3(2.1,0,.4),Vector3(-2.1,0,-.4)]:
-		var foe := guard(Vector3(0,.03,12))
-		foe.global_rotation.y = .42
-		foe.phase = 1.29
-		foe._pose_motion(.57)
-		foe.velocity = movement
-		var feet: Array[Node3D] = foe._feet
-		var start: Array[Vector3] = [feet[0].global_position,feet[1].global_position]
-		foe.begin_finisher(Vector3.ZERO)
-		var planted_first: Vector3
-		var planted_second: Vector3
-		var first: int = foe._stride_first
-		var first_lift := 0.0
-		var second_lift := 0.0
-		for f in range(101):
-			var phase := f/120.0
-			foe.pose_finisher(smoothstep(0,.30,phase),0.0,0.0,phase)
-			if phase>.11 and phase<.23:
-				first_lift = maxf(first_lift,feet[first].global_position.y-start[first].y)
-			if phase>.35 and phase<.50:
-				second_lift = maxf(second_lift,feet[1-first].global_position.y-start[1-first].y)
-			if f==42:
-				planted_first = feet[first].global_position
-			if f>42:
-				expect(feet[first].global_position.distance_to(planted_first)<.019,
-					"the first landed ankle stays planted while the other foot comes through")
-			if f==76:
-				planted_second = feet[1-first].global_position
-			if f>76:
-				expect(feet[1-first].global_position.distance_to(planted_second)<.019,"the second foot settles without drifting")
-		expect(first_lift>.043 and second_lift>.043,"catch steps alternate with visible toe clearance")
-		expect((planted_first-start[first]).dot(movement.normalized())>.25
-			and (planted_second-start[1-first]).dot(movement.normalized())>.25,
-			"both feet carry through in the actor’s actual incoming direction")
-		foe.end_finisher()
-		foe.free()
-
 func finishers() -> void:
-	finisher_support_contact()
 	arcade_presentation()
 	var player := Player.new()
 	player.position = Vector3(0,.01,20)
@@ -463,7 +381,6 @@ func _run() -> void:
 	ground.position.y = -.5
 	ground.add_child(collider)
 	root.add_child(ground)
-	moving_finisher_continuity()
 	await finishers()
 	await deaths(guard(Vector3(7,.04,0)),4,10)
 	await deaths(guard(Vector3(7,.04,0),true),3,9)

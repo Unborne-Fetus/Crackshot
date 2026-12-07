@@ -1226,29 +1226,23 @@ func _tick_finisher(previous: float, delta: float) -> void:
 	var impact := 0.0
 	if t >= MELEE_IMPACT:
 		var hit_time: float = t - MELEE_IMPACT
-		impact = smoothstep(0.0,.085,hit_time) * (1.0-smoothstep(.085,.29,hit_time))
+		impact = smoothstep(0.0, 0.035, hit_time) * cos(hit_time * 20.0) * exp(-hit_time * 10.0)
 	# A visual feint can move the shell without dealing damage.
 	var early_beat := FINISHERS.preview_beat(_finisher_style, t / MELEE_DURATION)
-	var phase := t / MELEE_DURATION
-	var lowering := smoothstep(.60,.99,phase)
-	var release := smoothstep(FINISHERS.shutdown_start(_finisher_style),1.0,phase)
+	var lowering := smoothstep(FINISHERS.shutdown_start(_finisher_style), MELEE_DURATION, t)
 	if is_instance_valid(_melee_target):
 		if _melee_target.has_method(&"pose_finisher"):
-			_melee_target.call(&"pose_finisher", brace * FINISHERS.brace_scale(_finisher_style), impact * FINISHERS.impact_scale(_finisher_style) + early_beat * 0.38, lowering, phase)
+			_melee_target.call(&"pose_finisher", brace * FINISHERS.brace_scale(_finisher_style), impact * FINISHERS.impact_scale(_finisher_style) + early_beat * 0.38, lowering)
 		if _actor.has_method(&"set_finisher_camera"):
 			var aim: Vector3 = _finisher_basis.inverse() * (_aim_point(_melee_target) + Vector3.UP * 0.10 - _camera.global_position)
 			var depth: float = maxf(0.15, -aim.z)
 			var desired := Vector3(clampf(atan2(aim.y, depth), -0.46, 0.42), clampf(-atan2(aim.x, depth), -0.57, 0.57), 0.0)
 			_finisher_focus = _finisher_focus.lerp(desired, 1.0 - exp(-12.0 * delta))
-			var focus_weight := smoothstep(0.02, 0.24, t) * (1.0 - release)
+			var focus_weight := smoothstep(0.02, 0.24, t) * (1.0 - lowering)
 			var camera_scale := 0.23 if "camera_motion" in _actor and not bool(_actor.get("camera_motion")) else 1.0
-			# Easing and reduced roll keep the horizon from lurching across
-			# the blend in and out. This is presentation only.
-			var camera_envelope := smoothstep(0.0,.20,phase)*(1.0-smoothstep(.65,1.0,phase))
-			var offset := FINISHERS.camera_offset(_finisher_style, brace, impact) * camera_scale * camera_envelope * .50
-			var accent := FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat) * camera_scale * camera_envelope * .48
-			accent.z *= .55
-			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight * camera_scale + accent)
+			var offset := FINISHERS.camera_offset(_finisher_style, brace, impact) * camera_scale
+			var accent := FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat) * camera_scale
+			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + accent)
 
 func _aim_point(node: Node3D) -> Vector3:
 	if node.has_method(&"aim_point"):

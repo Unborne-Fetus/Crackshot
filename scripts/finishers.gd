@@ -102,30 +102,16 @@ static func sidearm_pulse(style: int) -> bool:
 static func _arcade(style: int) -> bool:
 	return style>=ARCADE_START and style<ARCADE_START+ARCADE_PATHS.size()
 
-static func _through_velocity(a: Vector3,b: Vector3) -> Vector3:
-	var v := Vector3.ZERO
-	for k in 3:
-		if a[k]*b[k]>.000001:
-			v[k]=2.0*a[k]*b[k]/(a[k]+b[k])
-	return v
-
-static func _flow_pose(points: Array[Vector3],times: Array[float],t:float) -> Vector3:
-	if t<=times[0] or t>=1.0:
-		return points[0]
-	for i in times.size()-1:
-		if t>times[i+1]:
-			continue
-		var d := times[i+1]-times[i]
-		var v := (points[i+1]-points[i])/d
-		var in_v := _through_velocity((points[i]-points[i-1])/(times[i]-times[i-1]),v) if i>0 else Vector3.ZERO
-		var out_v := _through_velocity(v,(points[i+2]-points[i+1])/(times[i+2]-times[i+1])) if i<times.size()-2 else Vector3.ZERO
-		var u := (t-times[i])/d
-		return points[i].lerp(points[i+1],u*u*(3.0-2.0*u))+d*u*(1.0-u)*(in_v*(1.0-u)-out_v*u)
-	return points[0]
-
-static func _flourish(path: Array,first: int,home: Vector3,beats: Vector3,t:float) -> Vector3:
-	return _flow_pose([home,path[first],path[first+1],path[first+2],path[first+3],home],
-		[.018,beats.x,beats.y,.567,beats.z,1.0],t)
+static func _flourish(path: Array, first: int, home: Vector3, beats: Vector3, t: float) -> Vector3:
+	if t<beats.x:
+		return home.lerp(path[first],smoothstep(.045,beats.x,t))
+	if t<beats.y:
+		return (path[first] as Vector3).lerp(path[first+1],smoothstep(beats.x,beats.y,t))
+	if t<.567:
+		return (path[first+1] as Vector3).lerp(path[first+2],smoothstep(beats.y,.567,t))
+	if t<beats.z:
+		return (path[first+2] as Vector3).lerp(path[first+3],smoothstep(.567,beats.z,t))
+	return (path[first+3] as Vector3).lerp(home,smoothstep(beats.z,.995,t))
 
 static func _sidearm_index(style: int) -> int:
 	return style-SIDEARM_STYLES[0]
@@ -186,10 +172,8 @@ static func hands(style: int, t: float) -> Dictionary:
 		var path: Array = SIDEARM_PATH[index]
 		var gather := Vector2(.07+float(index%3)*.03,.33+float(index%3)*.025)
 		var settle := .78+float(index%3)*.023
-		var times: Array[float] = [gather.x*.35,gather.y,.567,settle,1.0]
-		weapon_pos = _flow_pose([PROP_HOME,PROP_HOME.lerp(path[0],.85),path[1],path[2],PROP_HOME],times,t)
-		weapon_rot = _flow_pose([PROP_HOME_ROT,PROP_HOME_ROT.lerp(path[3],.81),PROP_HOME_ROT.lerp(path[4],.87),
-			PROP_HOME_ROT.lerp((path[4] as Vector3)*.58,.76),PROP_HOME_ROT],times,t)
+		weapon_pos = _track(Vector3(0,-.29,.14),path[0],path[1],path[2],t,gather,settle)
+		weapon_rot = _track(Vector3(.22,.18,-.24),path[3],path[4],(path[4] as Vector3)*.58,t,gather,settle)
 		return {"left":l,"right":r,"left_rotation":lr,"right_rotation":rr,
 			"finger_angle":finger,"left_visible":false,"right_visible":false,
 			"right_palm":false,"boot":boot,"boot_rotation":boot_rotation,
