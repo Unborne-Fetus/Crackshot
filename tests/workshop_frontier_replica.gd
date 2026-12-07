@@ -160,6 +160,32 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	_expect(show_anchor.find_children("*","CollisionObject3D",true,false).is_empty() and room.find_children("MiniatureSpotlight*","Light3D",true,false).is_empty(),"miniature show is display-only without dynamic lights")
 	source.free()
 	var site_holder := room.get_node("BasinSiteMiniatures")
+	var fort_batch:=site_holder.get_node("Outposts") as MultiMeshInstance3D
+	var fort_poses:Array=fort_batch.get_meta(&"submitted_poses")
+	var expected_rows: Array = []
+	for site_index in world.POIS.size():
+		if String(world.POIS[site_index][2])!="outpost":
+			continue
+		for bin: Array in world._proxy_bins.values():
+			for row: Array in bin:
+				if int(row[1])==site_index and int(row[2]) in [7,8] and bounds.has_point(row[0]):
+					expected_rows.append(row)
+	_expect(fort_poses.size()==expected_rows.size() and fort_poses.size()>world.FORT_IDS.size()*5 and fort_batch.multimesh.use_colors,
+		"actual indexed building and perimeter masses replace the generic fort symbols")
+	var horizontal:=Room.MODEL_SPAN/bounds.size.x
+	var geometry_ok:=fort_poses.size()==expected_rows.size()
+	if geometry_ok:
+		for j in expected_rows.size():
+			var row: Array=expected_rows[j]
+			var pose: Transform3D=fort_poses[j]
+			var spec: Vector4=row[3]
+			var point: Vector2=row[0]
+			var expected_center:=_model_point(point,bounds)
+			var actual_scale:=pose.basis.get_scale()
+			geometry_ok=geometry_ok and Vector2(pose.origin.x,pose.origin.z).distance_to(expected_center)<.0001
+			geometry_ok=geometry_ok and absf(actual_scale.x-spec.x*horizontal)<.00001 and absf(actual_scale.z-spec.z*horizontal)<.00001
+			geometry_ok=geometry_ok and pose.basis.x.normalized().dot(Basis(Vector3.UP,spec.w).x)>.999
+	_expect(geometry_ok,"all miniature fortress masses retain real horizontal positions, dimensions and orientation")
 	var station:=site_holder.get_node("Meridian") as MultiMeshInstance3D
 	var station_poses:Array=station.get_meta(&"submitted_poses")
 	_expect(station.multimesh.instance_count==34 and station_poses.size()==34,"current Meridian icon retains two keels, bridge, lift and 24 ring segments")

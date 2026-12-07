@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 589 (v0.589.0)
+
+- Replace generic miniature fortress symbols with the existing indexed exterior architecture, retaining real horizontal positions, footprints, orientations and individual finish colors. Reuse a single display batch with relief-relative heights and no duplicate streamed scenes. Check every submitted miniature pose on both survey extents.
+
 ## Field Test 588 (v0.588.0)
 
 - Retain nearby and centered museum specimens at full detail through vertical camera pitch and small mouse movements, while deliberate turns still update the selection. Preserve original material pigments in baked displays and discard invisible celebration fragments. Verify all 128 gallery models, field-textured flora, the detail cap and both miniature map extents in an independent workshop test workflow.

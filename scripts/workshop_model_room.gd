@@ -667,6 +667,17 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 	var locations: Array[Vector2] = []
 	var completed: Array[int] = []
 	var fort_span: float = terrain_source.FORT_SIDE/bounds.size.x*MODEL_SPAN
+	var fort_rows: Dictionary = {}
+	var fort_tints: Array[Color] = []
+	# The world has already indexed the real simplified exterior geometry.
+	# Reuse this snapshot instead of constructing any duplicate district.
+	for bin: Array in terrain_source._proxy_bins.values():
+		for row: Array in bin:
+			if int(row[2]) in [7,8] and bounds.has_point(row[0]):
+				var site_id: int = row[1]
+				if not fort_rows.has(site_id):
+					fort_rows[site_id]=[]
+				fort_rows[site_id].append(row)
 	for id in terrain_source.POIS.size():
 		var site: Array = terrain_source.POIS[id]
 		var at: Vector2 = terrain_source.site_map(id)
@@ -676,14 +687,32 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 		pos.y -= MAP_ROUTE_CLEARANCE
 		match String(site[2]):
 			"outpost":
-				# Four perimeter walls and a center tower show the actual
-				# surveyed fort footprint, not a generic oversized map pin.
-				var half := fort_span*.5
-				var thick := maxf(.004,fort_span*.055)
-				for side: float in [-1.,1.]:
-					_map_site_box(groups[0],pos+Vector3(side*half,0,0),Vector3(thick,.028,fort_span))
-					_map_site_box(groups[0],pos+Vector3(0,0,side*half),Vector3(fort_span,.028,thick))
-				_map_site_box(groups[0],pos,Vector3(fort_span*.23,.064,fort_span*.23))
+				# Real exterior masses at survey scale. The relief's vertical
+				# scale is intentionally emphasized, just like the terrain.
+				var horizontal:=MODEL_SPAN/bounds.size.x
+				var vertical:=maxf(MODEL_RISE/span,horizontal*2.0)
+				var rows: Array = fort_rows.get(id,[])
+				for row: Array in rows:
+					var point: Vector2 = row[0]
+					var spec: Vector4 = row[3]
+					var ground:=_map_route_vertex(_map_uv(point,bounds),elevations,low,span)-Vector3.UP*MAP_ROUTE_CLEARANCE
+					var base_height: float = row[5]
+					if is_finite(base_height):
+						ground.y+=maxf(0.0,base_height-terrain_source.height_at(point))*vertical
+					var size:=Vector3(spec.x*horizontal,spec.y*vertical,spec.z*horizontal)
+					var pose:=Transform3D(Basis(Vector3.UP,spec.w).scaled_local(size),ground+Vector3.UP*size.y*.5)
+					groups[0].append(pose)
+					var tint: Color = row[4] if int(row[2])==7 else Color("#697782")
+					fort_tints.append(tint.lerp(MAP_SITE_COLORS[0],.28))
+				# Guard against a future sparse terrain source missing skyline
+				# records: preserve a readable footprint as the fallback.
+				if rows.is_empty():
+					var half:=fort_span*.5
+					for side:float in [-1.,1.]:
+						_map_site_box(groups[0],pos+Vector3(side*half,0,0),Vector3(.004,.028,fort_span))
+						_map_site_box(groups[0],pos+Vector3(0,0,side*half),Vector3(fort_span,.028,.004))
+						fort_tints.append(MAP_SITE_COLORS[0])
+						fort_tints.append(MAP_SITE_COLORS[0])
 				# Read only existing campaign completion state. A small red
 				# sword-shaped map icon sits on the miniature's center tower.
 				if terrain_source._defeated.get("%d:0"%[terrain_source.COMMANDER_ID+id],false):
@@ -752,7 +781,9 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 			continue
 		var cube := BoxMesh.new()
 		cube.size=Vector3.ONE
-		var marker_finish := _paint(colors[i],.73)
+		var marker_finish := _paint(Color.WHITE if i==0 else colors[i],.73)
+		if i==0:
+			marker_finish.vertex_color_use_as_albedo=true
 		# Waypoint state and friendly-stop colors stay distinct in the hall.
 		# No lights, shadows or extra draw calls are added.
 		if i>=5:
@@ -762,14 +793,17 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 		cube.material=marker_finish
 		var mm := MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_colors=i==0
 		mm.mesh=cube
 		mm.instance_count=poses.size()
 		for j in poses.size():
 			mm.set_instance_transform(j,poses[j])
+			if i==0:
+				mm.set_instance_color(j,fort_tints[j])
 		var batch := MultiMeshInstance3D.new()
 		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays","FriendlyStops"][i]
 		batch.multimesh=mm
-		if i==3 or i>=5:
+		if i==0 or i==3 or i>=5:
 			# The exact submitted instance poses are also available to the
 			# headless survey regression (the dummy renderer has no GPU buffer).
 			batch.set_meta(&"submitted_poses",poses.duplicate())
