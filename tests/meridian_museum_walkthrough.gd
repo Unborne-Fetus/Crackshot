@@ -357,6 +357,25 @@ func _run() -> void:
 				finish_keys[key]=true
 				check(specimen.material_override==rooms.get_parent()._materials.get(key),"specimen reuses the original Meridian material resource")
 	check(finish_keys.size()==14,"all fourteen selected legacy finishes are represented once")
+	# Structural finish pieces must remain solid without depending on
+	# generated sibling name suffixes. Match their actual local geometry.
+	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1]]:
+		var owner_node: Node = fixture[0]
+		var prefix: String = fixture[1]
+		var meshes := owner_node.find_children(prefix+"*","MeshInstance3D",false,false)
+		var bodies := owner_node.find_children(prefix+"Body*","StaticBody3D",false,false)
+		check(meshes.size()==int(fixture[2]) and bodies.size()==meshes.size(),"structural fixture counts match: "+prefix)
+		for node in meshes:
+			var visible_part := node as MeshInstance3D
+			var matches := 0
+			for body_node in bodies:
+				var solid_part := body_node as StaticBody3D
+				if not solid_part.transform.is_equal_approx(visible_part.transform) or solid_part.get_child_count()!=1:
+					continue
+				var hit_shape := solid_part.get_child(0) as CollisionShape3D
+				if hit_shape!=null and hit_shape.shape is BoxShape3D and visible_part.mesh is BoxMesh and not hit_shape.disabled and hit_shape.transform.is_equal_approx(Transform3D.IDENTITY) and (hit_shape.shape as BoxShape3D).size.is_equal_approx((visible_part.mesh as BoxMesh).size):
+					matches+=1
+			check(matches==1,"visible structural fixture has one aligned solid: "+prefix)
 	var end_sills := hall.find_children("MuseumEndSill*","MeshInstance3D",false,false)
 	check(end_sills.size()==1 and hall.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"rear sill remains decorative without duplicate collision")
 	for node in end_sills:
