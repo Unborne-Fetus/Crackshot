@@ -214,7 +214,11 @@ func _build_jukebox() -> void:
 		_part(cabinet,"SpeakerGrille",Vector3(0,.30+row*.075,-.355),Vector3(.70,.038,.046),_rubber,.008)
 	for side: float in [-1.,1.]:
 		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
-	SignFit.fit(_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.44),.0038,WARM),Vector2(.81,.19))
+	# The header sits above the record window and meets the cabinet.
+	_part(cabinet,"JukeboxNameplate",Vector3(0,1.611,-.395),Vector3(.81,.126,.13),_frame,.005,false)
+	var heading:=_label(cabinet,"JUKEBOX",Vector3(0,1.611,-.471),.0038,WARM)
+	heading.double_sided=false
+	SignFit.fit(heading,Vector2(.75,.104))
 	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
 	_build_apollo_soyuz(cabinet)
 
@@ -242,7 +246,9 @@ func _build_apollo_soyuz(cabinet: Node3D) -> void:
 	var ratio := minf(.78/bounds.size.x,.45/bounds.size.z)
 	miniature.scale = Vector3.ONE*ratio
 	miniature.position = Vector3(-bounds.get_center().x*ratio,.142-bounds.position.y*ratio,-bounds.get_center().z*ratio)
-	var plaque := _label(exhibit,"APOLLO–SOYUZ",Vector3(0,.032,-.268),.0008,WARM)
+	_part(exhibit,"MiniatureNameplate",Vector3(0,.020,-.272),Vector3(.50,.038,.014),_frame,.001,false)
+	var plaque := _label(exhibit,"APOLLO–SOYUZ",Vector3(0,.020,-.282),.0008,WARM)
+	plaque.double_sided=false
 	SignFit.fit(plaque,Vector2(.47,.030))
 
 func _add_soyuz_orbital_shell(miniature:Node3D) -> void:
