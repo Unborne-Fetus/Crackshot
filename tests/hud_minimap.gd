@@ -94,8 +94,14 @@ func _run() -> void:
 	RewardRegression.check_notices(game,check)
 	await process_frame
 	await process_frame
-	check(game.minimap.offset_top<30.0 and (game.touch_mode or game.minimap.anchor_right==1.0),
-		"minimap sits in the upper safe margin without an empty status row")
+	check((game.touch_mode and game.minimap.offset_top>=34.0) or
+		(not game.touch_mode and game.minimap.offset_top<30.0 and game.minimap.anchor_right==1.0),
+		"desktop minimap keeps its upper margin; touch keeps the frame meter clear")
+	game._layout_minimap_for(Vector2(390,844),true)
+	var frame_meter := game.hud.get_node("FrameMeter") as Label
+	check(game.minimap.offset_top>=frame_meter.position.y+frame_meter.size.y,
+		"portrait minimap does not overlap the actual frame meter")
+	game._layout_minimap()
 	check(not game.hud.has_node("ScorePanel") and not game.score_label.is_visible_in_tree(),
 		"in-play upper corner no longer shows the status plaque")
 	var build_stamp := game.menu_card.get_node_or_null("PauseBuildStamp") as Label

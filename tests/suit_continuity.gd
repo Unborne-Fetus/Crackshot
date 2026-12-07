@@ -61,20 +61,21 @@ func _test() -> void:
 	root.add_child(target)
 	target.active = false
 	await physics_frame
-	for i in Moves.NORMAL_STYLES.size():
+	for i in Moves.SIDEARM_STYLES.size():
 		gun._next_finisher = i
 		gun._melee_remaining = 0.0
 		check(gun.melee_attack(),"actual regular finisher dispatches")
-		var style: int = Moves.NORMAL_STYLES[i]
+		var style: int = Moves.SIDEARM_STYLES[i]
 		for phase: float in [.001,.09,.43,.567,.75,.96,.999]:
 			gun._melee_elapsed = Gun.MELEE_DURATION*phase
 			gun._process(.016)
-			check(gun._view.is_visible_in_tree()==Moves.uses_weapon(style),"only weapon-driven attacks show the weapon, including terminal frames")
+			check(Moves.uses_sidearm(style) and gun._models[2].is_visible_in_tree(),"the cosmetic sidearm remains visible throughout each finisher")
 			check(gun._suit_links[4].visible==(style==Moves.BOOT) and gun._suit_links[5].visible==(style==Moves.BOOT),"only boot attack has both connected leg segments")
-			if gun._grab_glove.visible:
-				var wrist := player.camera.to_local(gun._grab_glove.to_global(Vector3(0,-.026,.19)))
-				var link: Node3D = gun._suit_links[1]
-				check(link.visible and (link.transform*Vector3(0,.5,0)).is_equal_approx(wrist),"support sleeve reaches the moving glove")
+			var firing_hand: Node3D = gun._viewmodel_rigs[2].firing
+			var wrist := player.camera.to_local(firing_hand.to_global(Vector3(0,-.026,.19)))
+			var link: Node3D = gun._suit_links[3]
+			check(link.visible and (link.transform*Vector3(0,.5,0)).is_equal_approx(wrist),
+				"the continuous firing sleeve tracks the visible sidearm grip")
 		gun.cancel_finisher()
 		check(gun._view.is_visible_in_tree() and not gun._suit_links[5].visible,"interruption restores gun and clears boot")
 	if errors==0:

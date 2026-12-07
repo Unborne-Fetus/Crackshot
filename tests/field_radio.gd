@@ -768,7 +768,7 @@ func _run() -> void:
 	check(low_sweep>32.0,"all plate vertices stay above the roofline during deployment and reverse stowage")
 
 	check(is_equal_approx(float(hub.PARTY_BALL_RADIUS),320.0) and party_ball.mesh.get_aabb().size.x<640.01,"globe diameter is halved")
-	check(hub._rainbow_lens_phases.size()==hub._rainbow_lenses.size() and hub._rainbow_lens_perimeter.size()==hub._rainbow_lenses.size(),"fixed fixture data is cached once per party activation")
+	check(hub._rainbow_lens_phases.size()==hub._rainbow_lenses.size() and hub._rainbow_lens_perimeter.size()==hub._rainbow_lenses.size(),"fixed fixture data is prepared before party activation")
 	check(not hub._track_dome.visible and hub._track_dome_body.collision_layer==0 and is_equal_approx(float(hub._track_dome_open),1.0),"dome fully opens before deployed globe")
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
@@ -862,6 +862,18 @@ func _run() -> void:
 		meridian.update_sentry_party(0.0,0.0)
 		check(left_arm.elbow.position.is_equal_approx(left_home) and left.party_model.position.is_equal_approx(left.party_position),"linked arm and shell both return to their original position")
 		check(left.party_model.rotation.is_equal_approx(left.party_pose) and right.party_model.rotation.is_equal_approx(right.party_pose),"both shells return to their ordinary pose")
+		var festival_left:MeshInstance3D=left.festival_aurora
+		var festival_right:MeshInstance3D=right.festival_aurora
+		var ordinary_left:int=left.pulses
+		var ordinary_right:int=right.pulses
+		check(not festival_left.visible and not festival_right.visible,"festival accents vanish when the show stops")
+		meridian.update_sentry_party(3.12/6.0,1.0)
+		check(festival_left.visible and festival_right.visible and festival_left.scale.is_equal_approx(festival_right.scale),"paired decorative accents appear together on the shared phrase beat")
+		check(festival_left.global_position.y>left.party_model.global_position.y and festival_right.global_position.y>right.party_model.global_position.y,"both accents rise visually above the models")
+		meridian.update_sentry_party(3.7/6.0,1.0)
+		check(not festival_left.visible and not festival_right.visible,"accents remain intermittent between beats")
+		check(left.pulses==ordinary_left and right.pulses==ordinary_right,"festival visuals do not change ordinary pulse state")
+		meridian.update_sentry_party(0.0,0.0)
 	var cabin_tint:Color=hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")
 	var cabin_lantern:Color=hub._cabin_side_finish.get_shader_parameter(&"steel_tint")
 	var old_pose:Basis=hub._party_beams[0].basis
@@ -921,7 +933,10 @@ func _run() -> void:
 		check(hub._party_hatch_panels[i].position.is_zero_approx() and hub._party_hatch_bodies[i].collision_layer==1,"closed hatch restores flush floor support")
 	for spot in hub._party_reflections:
 		check(not spot.visible,"mirror reflections stop after retraction")
-	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
+	check(not hub._rainbow_active and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
+	check(hub._rainbow_lenses.size()>16 and hub._rainbow_lenses.size()==hub._rainbow_lens_materials.size(),"inactive show retains prepared fixture inventory")
+	for fixture:MeshInstance3D in hub._rainbow_lenses:
+		check(fixture.material_override==hub._colors["light"],"inactive fixture uses ordinary material, not cached show finish")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:
 		check(not band.visible,"party perimeter is hidden when manually paused")

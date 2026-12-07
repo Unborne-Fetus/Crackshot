@@ -4,6 +4,7 @@ extends CharacterBody3D
 signal defeated
 signal disturbed(point: Vector3, hit: bool)
 
+const ContactFX = preload("res://scripts/basin_contact_fx.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const Species = preload("res://scripts/basin_fauna_species.gd")
@@ -160,6 +161,7 @@ func _configure_profile(kind: int) -> void:
 
 func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 	# Can be called before insertion; the saved home is in world coordinates.
+	ContactFX.clear_actor(self)
 	_configure_profile(kind)
 	home = where
 	player = actor
@@ -279,6 +281,7 @@ func take_damage(amount: float) -> void:
 	react_to_disturbance(cue,true)
 	disturbed.emit(cue,true)
 	health = maxf(0.0,health-amount)
+	ContactFX.hit(self,aim_point(),health<=0.0,_radius*1.9)
 	if health<=0.0:
 		enabled = false
 		behavior_state = State.DOWN

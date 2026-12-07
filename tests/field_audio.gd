@@ -204,6 +204,17 @@ func _run() -> void:
 	var scatter: AudioStreamWAV = Sounds.sample(&"scatter")
 	var auto: AudioStreamWAV = Sounds.sample(&"automatic")
 	var pistol: AudioStreamWAV = Sounds.sample(&"pistol")
+	# Every rotating take needs a clear direct hit, without flattening peaks
+	# or trading the extra presence for a louder prolonged tail.
+	var floor_power := {&"scatter":.091,&"pistol":.039,&"long":.030}
+	for cue: StringName in floor_power:
+		for take in 4:
+			var clip := Sounds.sample(cue,take)
+			var peak := 0
+			for byte in range(0,clip.data.size(),2):
+				peak = maxi(peak,absi(clip.data.decode_s16(byte)))
+			check(power(clip,0.0,.065)>float(floor_power[cue]) and peak<30000,
+				"each %s take has a punchy onset and bounded headroom (%d)"%[cue,take])
 	var metallic: AudioStreamWAV = Sounds.sample(&"hit_metal")
 	var sandy: AudioStreamWAV = Sounds.sample(&"hit_grit")
 	check(power(long,.10,.14)>0.00009 and power(pistol,0.0,.008)>power(pistol,.10,.14)*25.0,"sidearm has a stronger attack than its short reverb tail")

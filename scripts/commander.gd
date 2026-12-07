@@ -44,6 +44,9 @@ const ARENA_WAVE_LIMIT := 5
 const ARENA_VOLLEYS_REQUIRED := 2
 const ARENA_EXPOSURE := 2.8
 const ARENA_INTERCEPT_TIME := .91
+const ARENA_ORBIT_BAND_WIDTH := 1.70
+const ARENA_ORBIT_BAND_WARNING := 1.02
+const ARENA_ORBIT_SIMILAR_DISTANCE := 1.10
 const ARENA_INTERCEPT_MIN_SPEED := 3.2
 const ARENA_LOCKED_MULTIPLIER := .30
 const ARENA_ARMOR_FLOORS := [.76,.39,.09]
@@ -84,6 +87,8 @@ var _arena_last_feet := Vector3.INF
 var _arena_drift := Vector3.ZERO
 var _arena_prev_motion := Vector3.ZERO
 var _arena_turn_rate := 0.0
+var _arena_orbit_range := INF
+var _arena_orbit_repeat := 0
 
 func set_arena_combat(deck_y: float,center := Vector3.INF) -> void:
 	_arena_floor = deck_y
@@ -373,6 +378,8 @@ func _reset_arena_motion() -> void:
 	_arena_drift = Vector3.ZERO
 	_arena_prev_motion = Vector3.ZERO
 	_arena_turn_rate = 0.0
+	_arena_orbit_range = INF
+	_arena_orbit_repeat = 0
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
@@ -620,6 +627,12 @@ func _show_pattern_impact(wave: Dictionary) -> void:
 		var beam := _box(_impact_field,Vector3(radius*.9,radius*.9,source.distance_to(visible_end)),Vector3.ZERO,mat)
 		beam.top_level = true
 		beam.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),source.lerp(visible_end,.5))
+	elif kind=="arena_orbit_band":
+		var band := _make_ring(_impact_field,float(wave.inner_radius),radius,Color.WHITE)
+		band.material_override = mat
+		band.top_level = true
+		band.global_position = target+Vector3.UP*.32
+		band.scale.y = .08
 	elif kind=="ghostlight_lane":
 		var axis: Vector3 = wave.axis
 		var length: float = wave.half_length
@@ -778,7 +791,10 @@ func _shoot(destination: Vector3) -> void:
 			var replaced: Dictionary = _events.pop_back()
 			(replaced.marker as Node3D).queue_free()
 		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
-		if intercept:
+		var fixed_range := _remember_arena_orbit(feet,intercept)
+		if intercept and (_sequence%3==0 or fixed_range) and _queue_arena_orbit_band(feet):
+			commander_telegraph += " / STEP INSIDE OR OUTSIDE THE BAND"
+		elif intercept:
 			# Integrate a projected turn, not just the current tangent: a
 			# steady walking orbit should meet the marked intercept. Snapshot
 			# once so reversing, stopping or cutting inward can beat it.
@@ -797,6 +813,45 @@ func _shoot(destination: Vector3) -> void:
 			_queue_zone(feet,pulse_wait,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
 			_promote_latest_pattern(pulse_wait)
 			commander_telegraph += " / MOVE OFF MARKER"
+
+func _remember_arena_orbit(feet: Vector3, moving: bool) -> bool:
+	# A reversal is a good answer to the projected spot, but not a change
+	# in spacing. Learn only when successive volleys observe the same arc.
+	var offset := feet-_arena_center
+	offset.y = 0.0
+	var radius := offset.length()
+	if not moving or radius<8.0 or radius>27.0 or absf(offset.normalized().dot(_arena_drift.normalized()))>.42:
+		_arena_orbit_range = INF
+		_arena_orbit_repeat = 0
+		return false
+	if absf(radius-_arena_orbit_range)>ARENA_ORBIT_SIMILAR_DISTANCE:
+		_arena_orbit_range = radius
+		_arena_orbit_repeat = 0
+		return false
+	_arena_orbit_repeat += 1
+	return _arena_orbit_repeat>=1
+
+func _queue_arena_orbit_band(feet: Vector3) -> bool:
+	# A continued arc and an instant reversal share the same radius. Commit
+	# this readable beat to that radius rather than guessing their direction.
+	var offset := feet-_arena_center
+	offset.y = 0.0
+	var radius := offset.length()
+	if radius < 8.0 or radius > 27.0:
+		return false
+	if absf(offset.normalized().dot(_arena_drift.normalized()))>.42:
+		return false
+	var center := Vector3(_arena_center.x,_arena_floor,_arena_center.z)
+	var inner := radius-ARENA_ORBIT_BAND_WIDTH
+	var outer := radius+ARENA_ORBIT_BAND_WIDTH
+	var mark := _make_ring(self,inner,outer,commander_color.lerp(Color("#fff2bd"),.58))
+	mark.top_level = true
+	mark.global_position = center+Vector3.UP*.075
+	mark.scale.y = .025
+	_append_pattern({"marker":mark,"time":ARENA_ORBIT_BAND_WARNING,"duration":ARENA_ORBIT_BAND_WARNING,
+		"target":center,"radius":outer,"inner_radius":inner,"damage":30.0+8.0*float(_arena_stage),"kind":"arena_orbit_band"})
+	_promote_latest_pattern(ARENA_ORBIT_BAND_WARNING)
+	return true
 
 func _queue_ghostlight_sweep(feet: Vector3) -> void:
 	var axis := Vector3.RIGHT if _sequence%4==0 else Vector3.BACK
@@ -880,7 +935,16 @@ func _apply_pattern(wave: Dictionary) -> void:
 	var radius: float = wave.radius
 	var kind: String = wave.kind
 	var aim := _player_center()
-	if kind=="ghostlight_lane":
+	if kind=="arena_orbit_band":
+		var feet: Vector3 = player.global_position
+		var horizontal := Vector2(feet.x-target.x,feet.z-target.z).length()
+		if horizontal < float(wave.inner_radius) or horizontal > radius or absf(feet.y-target.y)>1.40:
+			return
+		# The field originates from this part of the floor, not the center.
+		from = Vector3(feet.x,target.y+.25,feet.z)
+		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
+			return
+	elif kind=="ghostlight_lane":
 		var axis: Vector3 = wave.axis
 		var across := Vector3.UP.cross(axis)
 		var delta := player.global_position-target

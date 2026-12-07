@@ -46,7 +46,7 @@ func _run() -> void:
 	expect(a._applied_outdoor_mix>.99,"ramp foot inherits the outdoor Basin rig")
 	var h:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)+.10
 	var ramp:Vector3=hub.to_global(Vector3(91.0,h,101.0))
-	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.15 and a._applied_outdoor_mix<.6,
+	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and absf(a._applied_outdoor_mix-smoothstep(96.0,151.0,101.0))<.002,
 		"actual ramp near the canopy blends without a visual jump")
 	for x:float in [86.5,91.0,95.5]:
 		var low:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)
@@ -137,6 +137,17 @@ func _run() -> void:
 			"former outdoor-looking deck section uses dark Meridian Atrium treatment: "+str(local))
 		expect(switch(game,at+Vector3.UP*1.65)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 			"ordinary jumping on the same deck does not flip the rig")
+	# Report 465: port roof departure crosses an Atrium zone sliver,
+	# then lands on ExternalRaceTrussBody3. Sample the actual recorded
+	# local trajectory, including interpolation between telemetry points.
+	var descent:Array[Vector3]=[Vector3(-67.80,18.77,17.92),Vector3(-66.16,18.66,17.82),Vector3(-64.50,17.63,17.73),Vector3(-63.55,16.12,17.67),Vector3(-62.37,16.52,17.61)]
+	for i in range(descent.size()-1):
+		for step in range(11):
+			var at:Vector3=hub.to_global(descent[i].lerp(descent[i+1],float(step)/10.0))
+			switch(game,at)
+			expect(a._applied_outdoor_mix>.98 and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY,"exposed port truss descent retains the daylight rig: "+str(hub.to_local(at)))
+	switch(game,hub.to_global(Vector3(-78.0,11.05,18.0)))
+	expect(rig(a).is_equal_approx(indoor),"port deck beneath the roof remains indoors")
 	_check_keel_perimeters(game,hub,indoor)
 	for roof_feet:Vector3 in [Vector3(91.,17.90,67.0),Vector3(91.,22.69,0.0)]:
 		expect(switch(game,hub.to_global(roof_feet))==ARENA.RangeId.WORLD and rig(a).is_equal_approx(exterior),

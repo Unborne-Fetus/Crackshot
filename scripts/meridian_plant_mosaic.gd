@@ -1,5 +1,5 @@
 extends RefCounted
-## A dense dry-soil meadow on the southeast Meridian hillside, instead of
+## Dense dry-soil meadows on the Meridian hillsides, instead of
 ## multiplying the world-wide scatter budget. Plant art is original low-poly
 ## closed leaf geometry, sharing the Basin's ground-cover material and wind.
 const LABELS := [&"CopperNeedles",&"VesperFans",&"ChalksporeWands",&"SilverwakeLeaves",&"MulberryCrowns"]
@@ -9,6 +9,11 @@ const PATCH := Rect2(Vector2(232.,4979.),Vector2(140.,140.))
 # outside the original meadow. A separate lobe leaves the original intact.
 const SOUTH_CENTER := Vector2(311.,5212.)
 const SOUTH_PATCH := Rect2(Vector2(251.,5152.),Vector2(120.,120.))
+# Fill the previously unplanted west shoulder beyond the station foundations.
+# Keep the original east and south fields and their exact draw order intact.
+const WEST_PATCH := Rect2(Vector2(-373.,4902.),Vector2(203.,450.))
+const WEST_STEP := 3.1
+const WEST_TILE_CAP := 440
 const STEP := 2.35
 const SOUTH_STEP := 1.50
 const TILE_CAP := 920
@@ -19,12 +24,22 @@ const TIP := [Color("#c79371"),Color("#b06a9c"),Color("#d1ba8d"),Color("#87a9a8"
 const BLOOM := [Color("#d5a25d"),Color("#f6a7b2"),Color("#e9d4aa"),Color("#a9ccc6"),Color("#dc8c8d")]
 
 static func contains(p: Vector2) -> bool:
-	return PATCH.has_point(p) or SOUTH_PATCH.has_point(p)
+	return PATCH.has_point(p) or SOUTH_PATCH.has_point(p) or WEST_PATCH.has_point(p)
 
 static func intersects(tile: Rect2) -> bool:
-	return PATCH.intersects(tile) or SOUTH_PATCH.intersects(tile)
+	return PATCH.intersects(tile) or SOUTH_PATCH.intersects(tile) or WEST_PATCH.intersects(tile)
 
 static func coverage(p: Vector2) -> float:
+	if WEST_PATCH.has_point(p):
+		# Three staggered colonies cross the long shoulder without a uniform ring.
+		var north := p-Vector2(-256.,5011.)
+		var center := p-Vector2(-283.,5118.)
+		var south := p-Vector2(-241.,5249.)
+		var upper := (Vector2(north.x-.24*north.y,north.y)/Vector2(73.,91.)).length()
+		var middle := (Vector2(center.x+.11*center.y,center.y)/Vector2(53.,88.)).length()
+		var lower := (Vector2(south.x+.19*south.y,south.y)/Vector2(72.,89.)).length()
+		var fringe := .075*sin(p.x*.17+p.y*.19)+.047*cos(p.y*.31-p.x*.12)
+		return 1.-smoothstep(.70,1.04,minf(upper,minf(middle,lower))+fringe)
 	if SOUTH_PATCH.has_point(p):
 		var v := p-SOUTH_CENTER
 		var lobe := (Vector2(v.x+.18*v.y,v.y)/Vector2(51.,53.)).length()
@@ -46,7 +61,8 @@ static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline:
 	# Fill the original meadow first, then use only the remaining budget
 	# for the denser southern field. Both use globally aligned grids.
 	var kept := _sample_region(out,tile,PATCH,STEP,TILE_CAP,clear,height_at,waterline,false)
-	_sample_region(out,tile,SOUTH_PATCH,SOUTH_STEP,TILE_CAP-kept,clear,height_at,waterline,true)
+	kept+=_sample_region(out,tile,SOUTH_PATCH,SOUTH_STEP,TILE_CAP-kept,clear,height_at,waterline,true)
+	_sample_region(out,tile,WEST_PATCH,WEST_STEP,mini(TILE_CAP-kept,WEST_TILE_CAP),clear,height_at,waterline,false)
 	for batch: Array in out:
 		batch.sort_custom(func(a: Array,b: Array) -> bool: return a[0]<b[0])
 	return out

@@ -5,6 +5,9 @@ signal unlocked(id: StringName)
 signal commander_cleared(id: StringName)
 signal security_card_collected(id: StringName)
 const TERMINAL_SITE:=Vector3(-21.9,0,19.85)
+# RearBarrier's inside face is z=-32.0. The console stays just right
+# of the central beacon, with its interaction face toward the deck.
+const GHOSTLIGHT_TERMINAL_SITE:=Vector3(3.8,0,-31.20)
 const TERMINAL_SECONDS:=2.30
 const TERMINAL_GATES:= [.78,1.56]
 const TERMINAL_ACTIONS:= ["Tune relay channel","Transmit relay code"]
@@ -43,6 +46,8 @@ const HOIST_SPEED := 14.5
 const HOIST_DOOR_TIME := .30
 const HOIST_APRON_WIDTH := 10.3
 const HOIST_APRON_END := 12.10
+const HOIST_STAIR_RUN := 5.10
+const HOIST_MAX_RISER := .22
 const HOIST_POCKET_REAR := 9.29
 const HOIST_POCKET_FRONT := 11.67
 const HOIST_POCKET_SIDE := .96
@@ -233,7 +238,8 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 		var summit := _challenge_point(row)
 		var below := at.y<summit.y-2.0
 		var ready:=_defeated_pending.has(id)
-		var terminal:Vector3=(_roofs[id] as Node3D).to_global(TERMINAL_SITE+Vector3.BACK)
+		var terminal_site := GHOSTLIGHT_TERMINAL_SITE if id==GHOSTLIGHT else TERMINAL_SITE
+		var terminal:Vector3=(_roofs[id] as Node3D).to_global(terminal_site+Vector3.BACK)
 		var needs_card:=_dropped_cards.has(id)
 		var card:Vector3=(_roofs[id] as Node3D).to_global(_dropped_cards[id]) if needs_card else terminal
 		var target:=apron if below else (card if ready else summit)
@@ -563,16 +569,19 @@ func _build_tower(row: Dictionary) -> void:
 	else:
 		_part(hub,"Apron",Vector3(10.3,3.4,24.2),Vector3(0,PAD_TOP-1.70,0),TRACE_TINT,true)
 		_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
-	var pad_map: Vector2 = row.map
-	var toe: float = _world._rendered_height(pad_map+Vector2(-3.03,-16.9))-float(row.ground)
-	# Stagger short ground treads to the travel apron; no sloped approach.
-	var tread_rise := absf(PAD_TOP-toe)
-	var step_count := maxi(6,ceili(tread_rise/.24))
-	for step in step_count:
-		var y := lerpf(toe+.10,PAD_TOP,float(step+1)/step_count)
-		var depth := 5.1/step_count
-		_part(hub,"ApronTread",Vector3(3.4,1.3,depth+.02),
-			Vector3(-3.03,y-.65,17.20-(step+.5)*depth),TRACE_TINT,true)
+	if hostile:
+		_build_ghost_apron_stairs(hub,row)
+	else:
+		var pad_map: Vector2 = row.map
+		var toe: float = _world._rendered_height(pad_map+Vector2(-3.03,-16.9))-float(row.ground)
+		# Ordinary relays keep their authored stair width and route.
+		var tread_rise := absf(PAD_TOP-toe)
+		var step_count := maxi(6,ceili(tread_rise/.24))
+		for step in step_count:
+			var y := lerpf(toe+.10,PAD_TOP,float(step+1)/step_count)
+			var depth := 5.1/step_count
+			_part(hub,"ApronTread",Vector3(3.4,1.3,depth+.02),
+				Vector3(-3.03,y-.65,17.20-(step+.5)*depth),TRACE_TINT,true)
 	var summit := summit_height(row)
 	var floors: int = row.floors
 	var paint := Color("#3e5060")
@@ -668,6 +677,21 @@ func _build_relay_crest_teeth(hub:Node3D,summit:float) -> void:
 		_part(hub,"RemnantOxideInset",Vector3(.92,4.2,.16),Vector3(side*21.68,summit+2.32,ARENA_ORIGIN_Z-31.77),
 			HOSTILE_RUST,false,.19,lean)
 
+func _build_ghost_apron_stairs(hub:StaticBody3D,row:Dictionary) -> void:
+	var pad_map:Vector2=row.map
+	var toe_z:=HOIST_APRON_END+HOIST_STAIR_RUN
+	var toe:=PAD_TOP-.09
+	# Start flush at the lowest shoulder. A slight uphill side can meet
+	# a later tread without creating a tall first riser on the low side.
+	for x:float in [-4.95,-3.0,0.0,3.0,4.95]:
+		toe=minf(toe,_world._rendered_height(pad_map+Vector2(x,-toe_z))-float(row.ground))
+	var count:=maxi(6,ceili((PAD_TOP-toe)/HOIST_MAX_RISER))
+	var depth:=HOIST_STAIR_RUN/float(count)
+	for i in count:
+		var top:=lerpf(toe,PAD_TOP,float(i+1)/float(count))
+		var z:=toe_z-(float(i)+.5)*depth
+		_part(hub,"FoundryApronTread%02d"%i,Vector3(HOIST_APRON_WIDTH,1.3,depth),Vector3(0,top-.65,z),TRACE_TINT,true)
+
 func _hoist_apron_piece(hub:StaticBody3D,label:String,x0:float,x1:float,z0:float,z1:float) -> void:
 	_part(hub,label,Vector3(x1-x0,3.4,z1-z0),Vector3((x0+x1)*.5,PAD_TOP-1.70,(z0+z1)*.5),TRACE_TINT,true)
 
@@ -722,9 +746,8 @@ func _build_ghost_hoist(hub:StaticBody3D,summit:float) -> void:
 			HOSTILE_RUST,false,0,Basis(Vector3.FORWARD,side*-.20))
 	_part(hub,"HoistLowerRearGuard",Vector3(2.01,1.70,.15),Vector3(0,.95,9.29),HOSTILE_IRON,true)
 	_part(hub,"HoistMachineryCrown",Vector3(2.82,.57,1.57),Vector3(0,summit+3.07,HOIST_Z-.28),HOSTILE_IRON)
-	# A free-standing manual call lever, not the removed illuminated sign.
-	_part(hub,"OreCallPedestal",Vector3(.32,1.17,.33),Vector3(-2.09,.745,11.15),HOSTILE_IRON,true)
-	_part(hub,"OreCallLever",Vector3(.09,.28,.13),Vector3(-2.09,1.39,11.13),HOSTILE_RUST,false,0,Basis(Vector3.FORWARD,-.43))
+	# The lower landing itself is the call interaction zone. The old
+	# freestanding prop and its obstacle are not required by the hoist.
 	_part(hub,"SummitCageThreshold",Vector3(1.92,.16,.12),Vector3(0,summit-.08,9.24),TRACE_TINT,true)
 	_part(car,"DoorHeader",Vector3(1.85,.125,2.27),Vector3(0,2.17,0),HOSTILE_IRON)
 	_part(car,"RideConsole",Vector3(.14,.42,.34),Vector3(-.843,1.00,-.22),HOSTILE_IRON)
@@ -869,9 +892,12 @@ func _release_hoist_passenger() -> void:
 func _build_terminal(roof:Node3D,id:StringName) -> void:
 	var kiosk:=StaticBody3D.new()
 	kiosk.name="SummitLinkTerminal"
-	kiosk.position=TERMINAL_SITE
+	kiosk.position=GHOSTLIGHT_TERMINAL_SITE if id==GHOSTLIGHT else TERMINAL_SITE
 	kiosk.collision_mask=0
 	roof.add_child(kiosk)
+	if id==GHOSTLIGHT:
+		# A wall mount meets the barrier without obstructing the deck aisle.
+		_part(kiosk,"FoundryTerminalWallMount",Vector3(1.04,1.03,.43),Vector3(0,.71,-.592),HOSTILE_IRON)
 	_part(kiosk,"AnchoredTerminalFoot",Vector3(1.62,.25,1.10),Vector3(0,.125,0),HOSTILE_IRON,true)
 	_part(kiosk,"SealedRelayCabinet",Vector3(1.29,1.15,.78),Vector3(0,.81,0),HOSTILE_IRON,true)
 	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST,false)

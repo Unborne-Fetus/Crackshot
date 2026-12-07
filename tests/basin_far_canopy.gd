@@ -1,0 +1,157 @@
+extends SceneTree
+const World := preload("res://scripts/open_world.gd")
+var failures := 0
+
+func _initialize()->void:
+	call_deferred("_run")
+
+func check(ok:bool,label:String)->void:
+	if not ok:
+		failures+=1
+		printerr("FAR CANOPY FAIL: ",label)
+
+func _drain(w:Node)->Vector2i:
+	var frames:=0
+	var peak:=0
+	for i in 360:
+		if w._far_canopy.queue.is_empty() and w._far_canopy.packet.is_empty(): break
+		var at:=Time.get_ticks_usec()
+		w._far_canopy.step(w)
+		peak=maxi(peak,Time.get_ticks_usec()-at)
+		frames+=1
+	check(w._far_canopy.queue.is_empty() and w._far_canopy.packet.is_empty(),"bounded staging completes")
+	return Vector2i(frames,peak)
+
+func _amount(w:Node,key:Vector2i)->int:
+	var n:=0
+	var layer:Node3D=w._far_canopy.groups[key].draw
+	if not is_instance_valid(layer): return 0
+	for draw:MultiMeshInstance3D in layer.get_children():
+		check(draw.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"far layer does not cast shadows")
+		n+=draw.multimesh.instance_count
+	return n
+
+func _run()->void:
+	var render:bool="--render" in OS.get_cmdline_user_args()
+	var mode:=int("--expanded" in OS.get_cmdline_user_args())
+	var w:=World.new()
+	w.expansion_mode=mode
+	root.add_child(w)
+	check(w._far_canopy!=null,"normal game world loads export-ready asset")
+	if w._far_canopy==null:
+		quit(1)
+		return
+	var cell:=w._cell(Vector2(40,5250))
+	var focus:Vector2=w._origin(cell)+w._cell_extent(cell)*.5
+	w._focus=cell
+	w.set_graphics_horizon(6 if mode==1 else 2)
+	w.set_far_canopy_allowed(true)
+	var distant:=w._cell(focus+(Vector2(2925,1280) if mode==1 else Vector2(1785,690)))
+	var g:Vector2i=w._coarse_key(distant)
+	w._build_coarse(g)
+	var coarse:Node3D=w._coarse[g]
+	var group:Dictionary=w._far_canopy.groups[g]
+	check(not group.picked.is_empty(),"distant terrain owns authored trees")
+	if group.picked.is_empty():
+		quit(1)
+		return
+	var first:=_drain(w)
+	var amount:=_amount(w,g)
+	var farthest:=0.0
+	var witness:=distant
+	for k:Vector2i in group.picked:
+		var center:Vector2=w._origin(k)+w._cell_extent(k)*.5
+		if center.distance_to(focus)>farthest:
+			farthest=center.distance_to(focus)
+			witness=k
+	var old_corner := (float(w.VIEW_RADIUS)+.5)*float(w.CELL)*sqrt(2.)
+	check(farthest >= (5.*old_corner if mode==1 else 1920.),"verify scenery reach against baseline detailed-cell footprint")
+	check(amount>50 and w.colliders.is_empty(),"matching visible instances without far collision")
+	check(coarse.get_node_or_null("FarCanopy")!=null,"far batches parent on same coarse terrain node")
+	print("BASIN FAR CANOPY mode=",mode," distance target cell=",farthest," cells=",group.picked.size(),
+		" instances=",amount," slices=",first.x," peak headless slice us=",first.y)
+	if render:
+		await _render_pair(w,g,focus,witness,mode)
+	var expected:=int(w._far_canopy.counts[w._far_canopy._id(witness)])
+	# Use the same world ownership hook as when optics streams a detailed tile.
+	w._ensure_chunk(witness)
+	w._flush_detail_transitions()
+	check(not group.picked.has(witness),"fine tile immediately owns this cell")
+	check(not is_instance_valid(group.draw),"coarse tree batch hidden before next frame")
+	_drain(w)
+	check(_amount(w,g)==amount-expected,"exact authored tree count removed on fine handoff")
+	w._forget_chunk(witness)
+	w._flush_detail_transitions()
+	_drain(w)
+	check(_amount(w,g)==amount,"exact authored tree count restored after leaving")
+	w.set_far_canopy_allowed(false)
+	check(group.picked.is_empty() and not is_instance_valid(group.draw),"Short preference keeps baseline no-far rendering")
+	w.set_far_canopy_allowed(true)
+	_drain(w)
+	check(_amount(w,g)==amount,"returning to default restores the same canopy")
+	w._prune_coarse(g+Vector2i(9,9),2)
+	check(not w._far_canopy.groups.has(g),"pruned terrain drops canopy controller state")
+	w.free()
+	if failures==0: print("CRACKSHOT FAR CANOPY PASS")
+	quit(mini(1,failures))
+
+func _render_pair(w:Node,g:Vector2i,focus:Vector2,witness:Vector2i,mode:int)->void:
+	var target:Vector2=w._origin(witness)+w._cell_extent(witness)*.5
+	var env:=WorldEnvironment.new()
+	env.environment=Environment.new()
+	env.environment.background_mode=Environment.BG_COLOR
+	env.environment.background_color=Color(.54,.63,.72)
+	env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color=Color.WHITE
+	env.environment.ambient_light_energy=.7
+	root.add_child(env)
+	var sun:=DirectionalLight3D.new()
+	sun.rotation_degrees=Vector3(-55,-35,0)
+	root.add_child(sun)
+	var cam:=Camera3D.new()
+	cam.far=8700. if mode==1 else 2900.
+	cam.fov=24.
+	root.add_child(cam)
+	cam.current=true
+	cam.position=w._world(focus,maxf(w._rendered_height(focus),w._rendered_height(target))+115.)
+	cam.look_at(w._world(target,w._rendered_height(target)+4.))
+	var layer:Node3D=w._far_canopy.groups[g].draw
+	layer.hide()
+	for i in 4: await RenderingServer.frame_post_draw
+	var before:=root.get_texture().get_image()
+	var before_p95:=await _frame_p95()
+	layer.show()
+	for i in 4: await RenderingServer.frame_post_draw
+	var after:=root.get_texture().get_image()
+	var after_p95:=await _frame_p95()
+	check(before!=null and after!=null and not before.is_empty() and not after.is_empty(),"actual Compatibility images captured")
+	if before==null or after==null or before.is_empty() or after.is_empty(): return
+	var changed:=0
+	for y in range(0,after.get_height(),2):
+		for x in range(0,after.get_width(),2):
+			var a:=before.get_pixel(x,y)
+			var b:=after.get_pixel(x,y)
+			changed+=int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.055)
+	check(changed>5,"actual long-view foliage changes pixels")
+	var output:=ProjectSettings.globalize_path("res://build/far-canopy")
+	for arg:String in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture-dir="): output=arg.trim_prefix("--capture-dir=")
+	check(DirAccess.make_dir_recursive_absolute(output)==OK,"capture directory available")
+	check(before.save_png(output.path_join("%d-off.png"%mode))==OK,"saved baseline frame")
+	check(after.save_png(output.path_join("%d-on.png"%mode))==OK,"saved far-canopy frame")
+	print("BASIN FAR CANOPY rendered changed samples=",changed," mode=",mode,
+		" raster-frame p95 off/on ms=",before_p95,"/",after_p95)
+	check(after_p95<maxf(55.0,before_p95+22.0),"repeated software renderer frames stay inside a broad regression budget")
+	cam.free()
+	sun.free()
+	env.free()
+
+
+func _frame_p95()->float:
+	var durations:Array[int]=[]
+	for i in 30:
+		var start:=Time.get_ticks_usec()
+		await RenderingServer.frame_post_draw
+		durations.append(Time.get_ticks_usec()-start)
+	durations.sort()
+	return durations[28]/1000.
