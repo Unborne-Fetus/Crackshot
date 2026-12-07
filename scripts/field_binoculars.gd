@@ -44,7 +44,11 @@ static func lens_radius(viewport_size:Vector2,font:Font) -> float:
 # On compact windows preserve the magnification rather than truncate it.
 static func caption_layout(viewport_size:Vector2,radius:float,full_text:String,font:Font) -> Dictionary:
 	var width := floorf(viewport_size.x-16.0)
-	var available_height := viewport_size.y*.5-radius-8.0
+	var strip_height := viewport_size.y*.5-radius
+	# Compact observation windows need smaller margins before the text
+	# size is reduced; keep the original four-pixel margins at normal sizes.
+	var padding := clampf(strip_height*.10,1.0,4.0)
+	var available_height := strip_height-padding*2.0
 	if width<=0.0 or available_height<8.0:
 		return {}
 	var candidates := [full_text,full_text.get_slice("   ",0)+"   "+full_text.get_slice("   ",1),full_text.get_slice("   ",1)]
@@ -52,7 +56,7 @@ static func caption_layout(viewport_size:Vector2,radius:float,full_text:String,f
 		for font_size:int in range(14,7,-1):
 			var extent := font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size)
 			if extent.x<=width and font.get_height(font_size)<=available_height:
-				var baseline := viewport_size.y*.5+radius+4.0+font.get_ascent(font_size)
+				var baseline := viewport_size.y*.5+radius+padding+font.get_ascent(font_size)
 				return {"position":Vector2(8.0,baseline),"text":candidate,"width":width,"font_size":font_size}
 	return {}
 
