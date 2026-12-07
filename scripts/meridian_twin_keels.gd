@@ -1778,7 +1778,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		bay.name=["GoldMemorabilia","FilmReferencePlaque","CowboyHatMemorabilia"][i]
 		display.add_child(bay)
 		bay.position=Vector3(0,1.47,-1.8+float(i)*1.8)
-		_box(bay,"CinemaPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim")
+		_box(bay,"CinemaPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim",true)
 		match i:
 			0:
 				# Stacked decorative bullion, no interactive item or reward.
@@ -1820,7 +1820,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		caption.name="CinemaCaption"
 		caption.double_sided=false
 		caption.no_depth_test=false
-		caption.text=["WESTERN GOLD","FILM TRIBUTE","COWBOY HAT"][i]
+		caption.text=["THE GOOD, THE BAD\nAND THE UGLY / GOLD","NO COUNTRY\nFOR OLD MEN","THE BALLAD OF\nBUSTER SCRUGGS / HAT"][i]
 		caption.font_size=32
 		caption.pixel_size=.007
 		caption.outline_size=2
@@ -1861,7 +1861,7 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
 		display.add_child(bay)
 		bay.position=Vector3(0,1.47,-1.8+float(i)*1.8)
-		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim")
+		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim",true)
 		match i:
 			0:
 				_build_exhibit_flashlight(bay)
