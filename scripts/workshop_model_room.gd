@@ -169,7 +169,12 @@ func build() -> void:
 	_build_basin_table(steel,shell,brass)
 	_carry.build(self,steel,shell,mist)
 	_add_weapon_display_lighting(self)
-	SignFit.fit(_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0),Vector2(10.8,.64))
+	# Use the same physical sign finish as the two-sided wing directories.
+	_box(Vector3(0,4.62,-5.71),Vector3(11.2,.80,.08),directory_back,"CentralHeaderBack")
+	var central_heading:=_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0)
+	central_heading.name="CentralHeaderCaption"
+	SignFit.fit(central_heading,Vector2(10.8,.64))
+	_box(Vector3(0,3.25,5.81),Vector3(11.2,.58,.08),directory_back,"MuseumExitWayfindingBack")
 	_exit_wayfinding = _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
 	_exit_wayfinding.name="MuseumExitWayfinding"
 	_exit_wayfinding.rotate_y(PI)
