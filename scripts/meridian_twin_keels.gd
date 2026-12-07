@@ -9,6 +9,7 @@ signal lift_arrived(on_skyway: bool)
 const DECK_Y := 11.0
 const TRACK_Y := 25.0
 const TRACK_BARRIER_HEIGHT := 1.13
+const TRACK_BARRIER_THICKNESS := .32
 const TRACK_DOME_HEIGHT := 22.0
 const TRACK_DOME_THICKNESS := .18
 const TRACK_DOME_TRIM_DEPTH := .18
@@ -1066,6 +1067,25 @@ func _update_track_dome(opening:float) -> void:
 	(_track_dome.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
 	(_track_dome_trim.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
 
+func _track_entry_throat(segment: int) -> bool:
+	var a:=TAU*posmod(segment,128)/128.0
+	var b:=a+TAU/128.0
+	return absf(sin(a)*ROAD_OUTER)<5.0 and absf(sin(b)*ROAD_OUTER)<5.0 and cos(a)<0.0
+
+func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int) -> void:
+	# Preserve the original barrier line and add a real road/infield-side shell.
+	var rise:=Vector3.UP*TRACK_BARRIER_HEIGHT
+	var c:=a-da*TRACK_BARRIER_THICKNESS
+	var d:=b-db*TRACK_BARRIER_THICKNESS
+	_quad(front,a,b,b+rise,a+rise)
+	_quad(back,c,c+rise,d+rise,d)
+	_quad(front,a+rise,b+rise,d+rise,c+rise)
+	_quad(front,a,c,d,b)
+	if _track_entry_throat(segment-1):
+		_quad(front,a,a+rise,c+rise,c)
+	if _track_entry_throat(segment+1):
+		_quad(front,b,d,d+rise,b+rise)
+
 func _racetrack() -> void:
 	var n:=_parent("OpenSkyCircularTrack")
 	var deck:=_surface()
@@ -1107,15 +1127,10 @@ func _racetrack() -> void:
 		_tri(underside,lower_a,Vector3.UP*(TRACK_Y-6.2),lower_b)
 		_quad(inner_riser,ia,ca,cb,ib)
 		# Omit both sets of barriers at the single port entry throat.
-		var at_entry_throat := absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0
+		var at_entry_throat := _track_entry_throat(i)
 		if not at_entry_throat:
-			# Match the recessed-infield barrier to the outer guard height.
-			# Both rendered faces and the solid use the same endpoints.
-			var rail_top:=Vector3.UP*TRACK_BARRIER_HEIGHT
-			_quad(outer_rail,oa,ob,ob+rail_top,oa+rail_top)
-			_quad(inner_rail,ia,ib,ib+rail_top,ia+rail_top)
-			_quad(outer_inside,oa,oa+rail_top,ob+rail_top,ob)
-			_quad(inner_inside,ia,ia+rail_top,ib+rail_top,ib)
+			_track_guard(outer_rail,outer_inside,oa,ob,da,db,i)
+			_track_guard(inner_rail,inner_inside,ia,ib,da,db,i)
 		if i%4==0:
 			var mid:=a+TAU/256.
 			var norm:=Vector3(cos(mid),0,sin(mid))
@@ -1145,11 +1160,17 @@ func _racetrack() -> void:
 	(n.get_node("InfieldDatumRiser") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_finish(n,"OutsideTrackBarrier",outer_rail,"frame",true)
 	_finish(n,"InsideTrackBarrier",inner_rail,"rim",true)
-	# Reverse render faces follow exactly the same openings; do not add collision.
+	# The inner skin shares the same collider owner as the outer skin and caps.
 	_finish(n,"OutsideTrackBarrierReverse",outer_inside,"frame")
 	_finish(n,"InsideTrackBarrierReverse",inner_inside,"rim")
-	for title: String in ["OutsideTrackBarrierReverse","InsideTrackBarrierReverse"]:
-		(n.get_node(title) as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for title: String in ["OutsideTrackBarrier","InsideTrackBarrier"]:
+		var reverse:=n.get_node(title+"Reverse") as MeshInstance3D
+		var body:=n.get_node(title+"Body") as StaticBody3D
+		var shape:=CollisionShape3D.new()
+		var skin:=reverse.mesh.create_trimesh_shape()
+		skin.backface_collision=true
+		shape.shape=skin
+		body.add_child(shape)
 	for z: float in [-18,18]:
 		for side: float in [-1,1]:
 			# Keep the starboard support entirely outside the museum's
@@ -1865,7 +1886,7 @@ func _detail_floor_routes() -> void:
 	for arrow:Array in [
 		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
 		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
-		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.58),"#bce9df"],
+		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
 		["COMBAT SIM / TUTORIAL",Vector3(-87,17.2,61.4),"#f5dfc3"],
@@ -1886,7 +1907,8 @@ func _detail_floor_routes() -> void:
 			label.rotation.y=PI*.5
 		board.position=at-board.basis.z*.09
 		signs.add_child(label)
-		label.position=board.position+board.basis.z*.088
+		# Keep the text ahead of the .16 m backing even at grazing angles.
+		label.position=board.position+board.basis.z*.115
 
 func lift_landing(where: Vector3) -> int:
 	var p:=to_local(where)

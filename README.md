@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 505 (v0.505.0)
+
+- Give both racetrack guards closed 32 cm shells, solid upper caps and closed ends without blocking the entrance throat. Fit elevator wayfinding beyond the overlapping tower band and preserve normal depth testing. Add native geometry regression checks.
+
 ## Field Test 504 (v0.504.0)
 
 - Keep the mounted rider camera seated on the collar through fast banks and slopes, with an obstruction-safe upper-body follow pose.
