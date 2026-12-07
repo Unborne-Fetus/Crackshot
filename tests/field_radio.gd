@@ -68,6 +68,26 @@ func _check_score_fade() -> void:
 		score.direct(true,Score.Mood.ROAM)
 		score._process(Score.BLEND*.25)
 		check(score.active>=0 and score.voices[score.active].stream!=null and is_equal_approx(score.gains[score.active],.25),"resuming music loads a track and fades it in")
+		var manual := Score.manual_title(0)
+		score.direct(true,Score.Mood.ROAM,manual)
+		score._process(Score.BLEND)
+		check(score.active_manual_title==manual and score.voices[score.active].stream.resource_path.ends_with(manual+".ogg"),"individual original score selects its exact audio resource")
+		var manual_voice := score.active
+		score.direct(true,Score.Mood.RIDE,manual)
+		score._process(.1)
+		check(score.active==manual_voice and score.active_manual_title==manual,"manual score survives automatic mood changes")
+		score.direct(true,Score.Mood.ROAM,Score.manual_title(1))
+		score._process(Score.BLEND)
+		check(score.active!=manual_voice and score.active_manual_title==Score.manual_title(1),"changing manual score crossfades to the new title")
+		score.direct(true,Score.Mood.ROAM)
+		score._process(Score.BLEND)
+		check(score.active_manual_title.is_empty(),"automatic score resumes when individual selection clears")
+	var titles := {}
+	for i in Score.manual_track_count():
+		var title := Score.manual_title(i)
+		check(not title.is_empty() and title not in titles and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"every individual original score has a distinct packaged resource")
+		titles[title]=true
+	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
 func _run() -> void:
@@ -372,7 +392,7 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	game._open_jukebox()
 	var picker: OptionButton = game.jukebox_picker
-	check(game._jukebox_card.is_visible_in_tree() and picker.item_count==Catalogue.TRACKS.size()+8 and picker.get_item_id(0)==-1,"physical cabinet opens all recordings and seven original ambience choices")
+	check(game._jukebox_card.is_visible_in_tree() and picker.item_count==Catalogue.TRACKS.size()+8+Score.manual_track_count() and picker.get_item_id(0)==-1,"physical cabinet opens all recordings, ambience presets and individual original scores")
 	var wanted := 4
 	picker.select(picker.get_item_index(wanted))
 	picker.item_selected.emit(picker.selected)
@@ -808,6 +828,14 @@ func _run() -> void:
 	picker.select(picker.get_item_index(106))
 	picker.item_selected.emit(picker.selected)
 	check(game._jukebox_ambience==6 and not radio.tuned,"cabinet selects the original western score without loading a radio track")
+	for i in Score.manual_track_count():
+		var item := picker.get_item_index(200+i)
+		check(item>=0 and picker.get_item_text(item).contains(Score.manual_title(i).capitalize()),"every original score is named in the picker")
+	picker.select(picker.get_item_index(200+Score.AMBIENT.size()-1))
+	picker.item_selected.emit(picker.selected)
+	check(game._jukebox_ambience==100+Score.AMBIENT.size()-1 and not radio.tuned,"cabinet queues an exact original score and stops radio")
+	game._sync_jukebox_picker()
+	check(picker.get_selected_id()==200+Score.AMBIENT.size()-1,"reopening picker retains the selected original score")
 	picker.select(0)
 	picker.item_selected.emit(0)
 	check(not radio.tuned and radio.stream==null,"jukebox off releases selected recording")

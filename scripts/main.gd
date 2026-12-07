@@ -1585,7 +1585,8 @@ func _process(delta: float) -> void:
 		elif player.motorcycle_active:
 			mood = FrontierScore.Mood.RIDE
 		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
-		frontier_score.direct(enabled and _jukebox_ambience < 0 and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended, mood)
+		var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
+		frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended,mood,individual_score)
 
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
@@ -1671,7 +1672,7 @@ func _process(delta: float) -> void:
 			bed = WORLD_AMBIENCE.Zone.BASIN
 		if _utility_radio.tuned and _jukebox_ambience>=0:
 			_jukebox_ambience=-1
-		ambience.set_manual_selection(_jukebox_ambience)
+		ambience.set_manual_selection(_jukebox_ambience if _jukebox_ambience<100 else -1)
 		ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.suppresses_ambient_weather())
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
@@ -3522,6 +3523,9 @@ func _choose_jukebox(item: int) -> void:
 	if not is_instance_valid(_utility_radio) or playing or dead or not _jukebox_card.is_visible_in_tree():
 		_sync_jukebox_picker()
 		return
+	if item<0 or item>=jukebox_picker.item_count:
+		_sync_jukebox_picker()
+		return
 	var id := jukebox_picker.get_item_id(item)
 	if id<0:
 		_utility_radio.stop_station()
@@ -4011,7 +4015,7 @@ func _build_options() -> void:
 	menu.add_child(_jukebox_card)
 	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-137),Vector2(500,274))
 	_place(_label(_jukebox_card,"RADIO TRACK PICKER",26),Vector2(28,18),Vector2(444,39))
-	_place(_label(_jukebox_card,"RADIO RECORDINGS / ORIGINAL AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
+	_place(_label(_jukebox_card,"RADIO / ORIGINAL SCORE / AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
 	jukebox_picker = OptionButton.new()
 	jukebox_picker.name = "JukeboxTrack"
 	jukebox_picker.accessibility_name = "Choose a radio track for gameplay"
@@ -4025,6 +4029,8 @@ func _build_options() -> void:
 	jukebox_picker.set_item_id(0,-1)
 	for index in WORLD_AMBIENCE.JUKEBOX_TRACKS.size():
 		jukebox_picker.add_item(WORLD_AMBIENCE.JUKEBOX_TRACKS[index],100+index)
+	for index in FrontierScore.manual_track_count():
+		jukebox_picker.add_item("SCORE / "+FrontierScore.manual_title(index).capitalize(),200+index)
 	jukebox_picker.select(0)
 	_jukebox_card.add_child(jukebox_picker)
 	_place(jukebox_picker,Vector2(28,99),Vector2(444,41))

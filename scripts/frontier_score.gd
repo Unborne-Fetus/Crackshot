@@ -41,6 +41,8 @@ var current := Mood.ROAM
 var release_hold := 0.0
 var audible := false
 var desired := Mood.ROAM
+var requested_title := ""
+var active_manual_title := ""
 
 func _ready() -> void:
 	_score_rng.randomize()
@@ -52,9 +54,23 @@ func _ready() -> void:
 		add_child(voice)
 		voices.append(voice)
 
-func direct(enabled: bool, mood: Mood) -> void:
+static func manual_track_count() -> int:
+	return AMBIENT.size()+RIDING.size()+1
+
+static func manual_title(index: int) -> String:
+	if index<0 or index>=manual_track_count():
+		return ""
+	if index<AMBIENT.size():
+		return AMBIENT[index]
+	index-=AMBIENT.size()
+	if index<RIDING.size():
+		return RIDING[index]
+	return SPECIAL[Mood.FIGHT]
+
+func direct(enabled: bool, mood: Mood, title: String = "") -> void:
 	audible = enabled
 	desired = mood
+	requested_title = title
 
 func _process(delta: float) -> void:
 	var fading := active >= 0 and float(gains[1-active]) > 0.0
@@ -70,7 +86,7 @@ func _process(delta: float) -> void:
 		if active >= 0:
 			var voice := voices[active]
 			ending = not voice.playing or voice.stream.get_length()-voice.get_playback_position() <= BLEND
-		if ending or current != next:
+		if ending or active_manual_title!=requested_title or (requested_title.is_empty() and current!=next):
 			_start(next)
 	for i in voices.size():
 		var target := 1.0 if audible and i == active else 0.0
@@ -116,12 +132,13 @@ func _next_score_title(mood: Mood) -> String:
 		_: return SPECIAL[mood]
 
 func _start(mood: Mood) -> void:
-	var title := _next_score_title(mood)
+	var title := _next_score_title(mood) if requested_title.is_empty() else requested_title
 	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
 	if stream == null:
 		return
 	active = 0 if active < 0 else 1-active
 	current = mood
+	active_manual_title = requested_title
 	voices[active].stream = stream
 	voices[active].volume_db = -80
 	voices[active].play()

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 525 (v0.525.0)
+
+- Expose all 32 original score tracks individually in the physical Meridian jukebox and portable picker, preserving the seven ambience presets and automatic soundtrack mode. Manual original-score selection crossfades, holds through mood changes, and releases when another station is chosen. Add catalogue and transport regressions.
+
 ## Field Test 524 (v0.524.0)
 
 - Stabilize distant YMCA globe geography against ambient tint and specular changes. Fade the physically lit tile surface into the existing geographic landmark emission, keeping the close-detail finish and projection intact. Add contrasting ambient render comparisons.
