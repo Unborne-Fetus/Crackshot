@@ -1091,7 +1091,7 @@ func _port_arrival() -> void:
 		_beam(n,"PortRoadGuard",foot+offset,high+offset,.83,"rim",true)
 		_beam(n,"PortRoadEdgeLight",foot+offset+Vector3.UP*.44,high+offset+Vector3.UP*.44,.08,"light")
 		# Short returns meet the hull rim at its actual cut endpoints.
-		_beam(n,"PortRoadGuardJoin",high+offset,high+Vector3(side*6.0,.56,-.01),.44,"rim")
+		_beam(n,"PortRoadGuardJoin",high+offset,high+Vector3(side*6.0,.56,-.01),.44,"rim",true)
 		_beam(n,"PortRoadEdgeLightJoin",high+offset+Vector3.UP*.44,high+Vector3(side*6.0,1.145,-.01),.075,"light")
 
 func _arrival() -> void:
@@ -1162,7 +1162,7 @@ func _arrival() -> void:
 		# between their actual end faces, outside the drivable lane.
 		var bow_end := Vector3(91.0+side*6.02,DECK_Y+.56,95.99)
 		var ramp_end := ARRIVAL_THRESHOLD+o+Vector3.UP*.40
-		_beam(n,"RoadGuardJoin",bow_end,ramp_end+Vector3(0,-.08,.13),.44,"rim")
+		_beam(n,"RoadGuardJoin",bow_end,ramp_end+Vector3(0,-.08,.13),.44,"rim",true)
 		var bow_lens := Vector3(bow_end.x,DECK_Y+1.145,bow_end.z)
 		var ramp_lens := ARRIVAL_THRESHOLD+o+Vector3.UP*.84
 		_beam(n,"RoadEdgeLightJoin",bow_lens,ramp_lens+Vector3(0,-.024,.035),.075,"light")

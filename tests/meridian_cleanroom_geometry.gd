@@ -225,8 +225,11 @@ func _run() -> void:
 		_check(bounds.position.z<96.035 and bounds.end.z>96.03 and lower_x>5.25
 			and (part.mesh as BoxMesh).size.y>.44,
 			"rail neck spans the real gap without entering the drive lane")
-	_check(north_mount.find_children("RoadGuardJoin*","StaticBody3D",false,false).is_empty(),
-		"fitting the decorative rail does not change the ramp collision")
+	_check_matching_frame_solids(north_mount,"RoadGuardJoin",2)
+	_check(north_mount.find_children("RoadEdgeLightJoin*","StaticBody3D",false,false).is_empty(),
+		"thin luminous accents remain decorative; structural rail connectors are solid")
+	for x:float in [86.5,91.0,95.5]:
+		_check(cast(Vector3(x,11.8,94.8),Vector3(x,11.8,97.2)).is_empty(),"starboard ramp threshold keeps its driving lanes clear")
 	var glazing: StandardMaterial3D=n._colors["glass"]
 	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"initial glazing has neutral white tint")
@@ -257,7 +260,10 @@ func _run() -> void:
 	_check(port_apron.get_aabb().get_center().length()<.001 and port_apron.position.is_equal_approx(port_apron_body.position),"port apron render and physical origin share the local traction datum")
 	var port_shell:=port_arrival.get_node("PortArrivalRampSoffit") as MeshInstance3D
 	_check(port_shell.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"port ramp shell matches starboard shadow behavior")
-	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==2,"port access has two physical side rails")
+	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==4,"port access has two physical side rails and two matching end connectors")
+	_check_matching_frame_solids(port_arrival,"PortRoadGuardJoin",2)
+	for x:float in [-95.5,-91.0,-86.5]:
+		_check(cast(Vector3(x,11.8,94.8),Vector3(x,11.8,97.2)).is_empty(),"port ramp threshold keeps its driving lanes clear")
 	_check(n.layout_zone(Vector3(-91,6.5,130))==&"arrival_ramp","port ramp shares arrival-zone semantics")
 	var arrival:=n.get_node("StarboardArrival")
 	for ramp:Array in [[arrival,"SlopingArrivalLane","ArrivalRampSoffit",91.0,151.0],[port_arrival,"PortSlopingArrivalLane","PortArrivalRampSoffit",-91.0,166.0]]:
