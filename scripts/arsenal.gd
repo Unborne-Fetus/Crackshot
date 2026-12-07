@@ -895,6 +895,41 @@ func _clear_held_gear_from_scenery() -> void:
 	var space := get_world_3d().direct_space_state
 	var eye := _camera.global_position
 	var rig: Dictionary = _viewmodel_rigs[rendered_slot]
+	_scenery_query.collision_mask = BLAST_COVER_LAYER
+	_scenery_query.exclude = _exclusions()
+	_scenery_query.hit_from_inside = true
+	_scenery_query.from = eye
+	var allowed := _held_scenery_room(space,eye,rig)
+	if allowed<.17:
+		_view.hide()
+		return
+	# A clear ordinary carry is never changed. For a partly blocked carry,
+	# turn the supported prop sideways across the chest before using depth
+	# compression. Inspect/reload/transfer still keep their authored poses.
+	var can_fold := not _hip_stow_visible and not is_inspecting() and not is_melee_active() \
+		and not is_grenade_prepared() and not is_super_handling() and _reload_remaining<=0.0 \
+		and _climb_blend<.15 and _hip_animation==0
+	if allowed<.94 and can_fold:
+		var normal_pose := _view.transform
+		var amount := smoothstep(.0,.40,1.0-allowed)
+		var sideways := Vector3(.038,-.070,-.012)*amount
+		_view.position += sideways
+		_view.rotation += Vector3(-.07,1.31,-.14)*amount
+		var folded := _held_scenery_room(space,eye,rig)
+		if folded>allowed+.025:
+			_scenery_last_offset=sideways
+			allowed=folded
+		else:
+			_view.transform=normal_pose
+	# Collision is still authoritative in acute corners and during special
+	# animations. No preceding frame can distort the clear-space rig.
+	if allowed<.999:
+		var compression := _view.position*(allowed-1.0)
+		_scenery_last_offset += compression
+		_view.position += compression
+		_view.scale *= allowed
+
+func _held_scenery_room(space:PhysicsDirectSpaceState3D,eye:Vector3,rig:Dictionary) -> float:
 	var tip: Vector3 = rig.chassis.to_global(rig.muzzle) if _hip_stow_visible else _barrel_end.global_position
 	var beside := _camera.global_basis.x*.067*_view.scale.x
 	var above := _camera.global_basis.y*.048*_view.scale.y
@@ -904,10 +939,6 @@ func _clear_held_gear_from_scenery() -> void:
 	for hand: Node3D in [rig.firing,rig.offhand]:
 		if hand.visible:
 			probes.append(hand.to_global(Vector3(0,-.02,.08)))
-	_scenery_query.collision_mask = BLAST_COVER_LAYER
-	_scenery_query.exclude = _exclusions()
-	_scenery_query.hit_from_inside = true
-	_scenery_query.from = eye
 	var allowed := 1.0
 	for probe in probes:
 		var reach := eye.distance_to(probe)
@@ -917,14 +948,7 @@ func _clear_held_gear_from_scenery() -> void:
 		var contact := space.intersect_ray(_scenery_query)
 		if not contact.is_empty():
 			allowed=minf(allowed,clampf((eye.distance_to(contact.position)-.028)/reach,0.0,1.0))
-	# No previous frame state can shrink the rig after leaving the object.
-	if allowed<.17:
-		_view.hide()
-		return
-	if allowed<.999:
-		_scenery_last_offset = _view.position*(allowed-1.0)
-		_view.position += _scenery_last_offset
-		_view.scale *= allowed
+	return allowed
 
 func _hip_view_pose() -> Vector3:
 	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
@@ -1859,7 +1883,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		else:
 			_surface_report(breached_this_shot, collider, point)
 			_projectile_contact(point,surface_normal,Color("#e6bd90"),.044,.10)
-			if role in [0,PISTOL_SLOT,3] and collider is StaticBody3D and not collider.is_in_group(&"arena_enemy"):
+			if _marks_kinetic_scenery(role) and collider is StaticBody3D and not collider.is_in_group(&"arena_enemy"):
 				_mark_static_hit(collider,point,surface_normal)
 		return point
 	return end
@@ -1871,6 +1895,11 @@ func _projectile_contact(at: Vector3, normal: Vector3, tint: Color, size: float,
 	add_child(fx)
 	fx.global_transform = ProjectileFeedback.pose(at,normal,size)
 	_effects.append({"mesh":fx,"life":life,"total":life,"grow":0.0,"opacity":.68})
+
+# Reward minigun uses Gridline's slot but fires kinetic rounds. Actual
+# Gridline energy, explosive rockets and character hitboxes remain excluded.
+func _marks_kinetic_scenery(role:int) -> bool:
+	return role in [0,PISTOL_SLOT,3] or (role==1 and _reward_active(&"minigun"))
 
 func _mark_static_hit(surface: StaticBody3D, at: Vector3, normal: Vector3) -> void:
 	if not normal.is_finite() or normal.length_squared()<.5:

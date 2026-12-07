@@ -40,6 +40,12 @@ const GHOSTLIGHT := &"basin_relay_16"
 const HOIST_Z := 10.48
 const HOIST_SIZE := Vector3(1.86,.23,2.34)
 const HOIST_SPEED := 14.5
+const HOIST_DOOR_TIME := .30
+const HOIST_APRON_WIDTH := 10.3
+const HOIST_APRON_END := 12.10
+const HOIST_POCKET_REAR := 9.29
+const HOIST_POCKET_FRONT := 11.67
+const HOIST_POCKET_SIDE := .96
 const HOSTILE_VIEW_RANGE := 2200.0
 const HOSTILE_IRON := Color("#2b2325")
 const HOSTILE_RUST := Color("#913f2e")
@@ -73,6 +79,8 @@ var _poll := 0.2
 var _focus := Vector3.INF
 var _ghost_hoist: Dictionary={}
 var _ghost_silhouette: Node3D
+var _ghost_hoist_parked_top:=false
+var _ghost_distant_cage:Node3D
 
 func setup(terrain: Node3D) -> void:
 	if is_instance_valid(_world):
@@ -399,8 +407,17 @@ func _sync_ghost_silhouette(row:Dictionary,distance:float) -> void:
 		var h:=summit_height(row)
 		_build_tower_shell(_ghost_silhouette,h,int(row.floors),true,false)
 		_build_hostile_crown(_ghost_silhouette,h)
+		_ghost_distant_cage=Node3D.new()
+		_ghost_distant_cage.name="DistantOreCage"
+		_ghost_silhouette.add_child(_ghost_distant_cage)
+		_part(_ghost_distant_cage,"Floor",HOIST_SIZE,Vector3.ZERO,HOSTILE_IRON)
+		for side:float in [-1.0,1.0]:
+			_part(_ghost_distant_cage,"Side",Vector3(.13,1.72,2.1),Vector3(side*.87,.98,0),HOSTILE_RUST)
+		_part(_ghost_distant_cage,"RoofFrame",Vector3(1.86,.12,2.24),Vector3(0,2.2,0),HOSTILE_IRON)
 	if is_instance_valid(_ghost_silhouette):
 		_ghost_silhouette.visible=show
+		var floor_y:=summit_height(row) if _ghost_hoist_parked_top else PAD_TOP
+		_ghost_distant_cage.position=Vector3(0,floor_y-HOIST_SIZE.y*.5,HOIST_Z)
 
 func _mesh(size: Vector3,tint: Color,energy: float=0.0) -> BoxMesh:
 	var key := str(size)+str(tint)+str(energy)
@@ -535,9 +552,16 @@ func _build_tower(row: Dictionary) -> void:
 	add_child(hub)
 	hub.global_position = _center(row)
 	_live[row.id]=hub
-	_part(hub,"Apron",Vector3(10.3,3.4,24.2),Vector3(0,PAD_TOP-1.70,0),TRACE_TINT,true)
 	var hostile:bool=row.id==GHOSTLIGHT
-	if not hostile:
+	if hostile:
+		# A real landing pocket, rather than a solid apron passing through
+		# the cage's platform. All four walkable edges keep the old elevation.
+		_hoist_apron_piece(hub,"ApronBack",-HOIST_APRON_WIDTH*.5,HOIST_APRON_WIDTH*.5,-HOIST_APRON_END,HOIST_POCKET_REAR)
+		_hoist_apron_piece(hub,"ApronFront",-HOIST_APRON_WIDTH*.5,HOIST_APRON_WIDTH*.5,HOIST_POCKET_FRONT,HOIST_APRON_END)
+		_hoist_apron_piece(hub,"ApronLeft",-HOIST_APRON_WIDTH*.5,-HOIST_POCKET_SIDE,HOIST_POCKET_REAR,HOIST_POCKET_FRONT)
+		_hoist_apron_piece(hub,"ApronRight",HOIST_POCKET_SIDE,HOIST_APRON_WIDTH*.5,HOIST_POCKET_REAR,HOIST_POCKET_FRONT)
+	else:
+		_part(hub,"Apron",Vector3(10.3,3.4,24.2),Vector3(0,PAD_TOP-1.70,0),TRACE_TINT,true)
 		_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
 	var pad_map: Vector2 = row.map
 	var toe: float = _world._rendered_height(pad_map+Vector2(-3.03,-16.9))-float(row.ground)
@@ -644,11 +668,42 @@ func _build_relay_crest_teeth(hub:Node3D,summit:float) -> void:
 		_part(hub,"RemnantOxideInset",Vector3(.92,4.2,.16),Vector3(side*21.68,summit+2.32,ARENA_ORIGIN_Z-31.77),
 			HOSTILE_RUST,false,.19,lean)
 
+func _hoist_apron_piece(hub:StaticBody3D,label:String,x0:float,x1:float,z0:float,z1:float) -> void:
+	_part(hub,label,Vector3(x1-x0,3.4,z1-z0),Vector3((x0+x1)*.5,PAD_TOP-1.70,(z0+z1)*.5),TRACE_TINT,true)
+
+func _hoist_car_door(car:AnimatableBody3D,label:String,side:float) -> Dictionary:
+	var door:=Node3D.new()
+	door.name=label
+	car.add_child(door)
+	for x:float in [-.73,-.36,0,.36,.73]:
+		_part(door,"GateBar",Vector3(.075,1.92,.068),Vector3(x,.99,0),HOSTILE_IRON)
+	_part(door,"Kickplate",Vector3(1.56,.34,.105),Vector3(0,.25,0),HOSTILE_RUST)
+	_part(door,"Crossbar",Vector3(1.56,.115,.105),Vector3(0,1.88,0),HOSTILE_RUST)
+	var guard:=CollisionShape3D.new()
+	guard.name=label+"Guard"
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(1.57,1.92,.083)
+	guard.shape=shape
+	guard.position=Vector3(0,1.1,side*1.10)
+	car.add_child(guard)
+	return {"art":door,"guard":guard,"side":side}
+
+func _pose_hoist_doors(front:float,back:float) -> void:
+	for item:Array in [[_ghost_hoist.front_door,front],[_ghost_hoist.back_door,back]]:
+		var door:Dictionary=item[0]
+		var opened:float=item[1]
+		var art:Node3D=door.art
+		# Extend the safety lattice from the overhead frame, then fold the
+		# visible sections up together into the overhead housing at each dock.
+		art.position=Vector3(0,.112+1.86*opened,float(door.side)*1.10)
+		art.scale.y=maxf(.06,1.0-.94*opened)
+		(door.guard as CollisionShape3D).set_deferred(&"disabled",opened>.95)
+
 func _build_ghost_hoist(hub:StaticBody3D,summit:float) -> void:
 	var car:=AnimatableBody3D.new()
 	car.name="GhostlightOreCage"
 	car.collision_mask=0
-	car.position=Vector3(0,PAD_TOP-HOIST_SIZE.y*.5,HOIST_Z)
+	car.position=Vector3(0,(summit if _ghost_hoist_parked_top else PAD_TOP)-HOIST_SIZE.y*.5,HOIST_Z)
 	hub.add_child(car)
 	_part(car,"RivetedPlatform",HOIST_SIZE,Vector3.ZERO,HOSTILE_IRON,true)
 	_part(car,"Drawbar",Vector3(1.74,.23,.14),Vector3(0,.015,1.12),HOSTILE_RUST)
@@ -670,10 +725,20 @@ func _build_ghost_hoist(hub:StaticBody3D,summit:float) -> void:
 	# A free-standing manual call lever, not the removed illuminated sign.
 	_part(hub,"OreCallPedestal",Vector3(.32,1.17,.33),Vector3(-2.09,.745,11.15),HOSTILE_IRON,true)
 	_part(hub,"OreCallLever",Vector3(.09,.28,.13),Vector3(-2.09,1.39,11.13),HOSTILE_RUST,false,0,Basis(Vector3.FORWARD,-.43))
+	_part(hub,"SummitCageThreshold",Vector3(1.92,.16,.12),Vector3(0,summit-.08,9.24),TRACE_TINT,true)
+	_part(car,"DoorHeader",Vector3(1.85,.125,2.27),Vector3(0,2.17,0),HOSTILE_IRON)
+	_part(car,"RideConsole",Vector3(.14,.42,.34),Vector3(-.843,1.00,-.22),HOSTILE_IRON)
+	var ride_lever:=_part(car,"OreRideLever",Vector3(.095,.31,.09),Vector3(-.72,1.24,-.22),HOSTILE_RUST)
+	_part(hub,"SummitCallPedestal",Vector3(.29,.93,.31),Vector3(1.64,summit+.465,8.54),HOSTILE_IRON,true)
+	_part(hub,"SummitCallLever",Vector3(.095,.31,.09),Vector3(1.64,summit+1.05,8.54),HOSTILE_RUST,false,0,Basis(Vector3.FORWARD,.37))
+	var front_door:=_hoist_car_door(car,"ApronCageDoor",1.0)
+	var back_door:=_hoist_car_door(car,"SummitCageDoor",-1.0)
 	var lower_gate:=_create_hoist_gate(hub,"LowerShaftGate",PAD_TOP,11.70)
 	var upper_gate:=_create_hoist_gate(hub,"SummitShaftGate",summit,9.24)
 	_ghost_hoist={"hub":hub,"car":car,"lower":lower_gate,"upper":upper_gate,
-		"summit":summit,"top":false,"moving":false,"rider":null,"elapsed":0.0}
+		"summit":summit,"top":_ghost_hoist_parked_top,"moving":false,"rider":null,"elapsed":0.0,
+		"front_door":front_door,"back_door":back_door,"lever":ride_lever}
+	_pose_hoist_doors(0.0 if _ghost_hoist_parked_top else 1.0,1.0 if _ghost_hoist_parked_top else 0.0)
 	_sync_hoist_gates()
 
 func _create_hoist_gate(hub:Node3D,label:String,y:float,z:float) -> StaticBody3D:
@@ -725,7 +790,7 @@ func hoist_prompt(at:Vector3) -> String:
 	if _ghost_hoist.top!=(level==1):
 		return "Call Ghostlight ore hoist"
 	if _inside_hoist(at):
-		return "Ride ore hoist down" if level==1 else "Ride ore hoist to summit"
+		return "Pull ore lever / descend" if level==1 else "Pull ore lever / summit"
 	return "Board the ore cage"
 
 func carrying_hoist_rider() -> bool:
@@ -760,9 +825,10 @@ func _step_hoist(delta:float) -> void:
 	if _ghost_hoist.is_empty() or not _ghost_hoist.moving or not is_instance_valid(_ghost_hoist.car):
 		return
 	var top:float=_ghost_hoist.summit
-	var duration:float=maxf(2.0,(top-PAD_TOP)/HOIST_SPEED)
+	var travel:float=maxf(2.0,(top-PAD_TOP)/HOIST_SPEED)
+	var duration:=travel+2.0*HOIST_DOOR_TIME
 	var elapsed:float=minf(float(_ghost_hoist.elapsed)+delta,duration)
-	var t:=smoothstep(0.0,1.0,elapsed/duration)
+	var t:=smoothstep(0.0,1.0,clampf((elapsed-HOIST_DOOR_TIME)/travel,0.0,1.0))
 	var at_top:bool=_ghost_hoist.top
 	var car:AnimatableBody3D=_ghost_hoist.car
 	var y:=lerpf(top if at_top else PAD_TOP,PAD_TOP if at_top else top,t)-HOIST_SIZE.y*.5
@@ -774,6 +840,10 @@ func _step_hoist(delta:float) -> void:
 		if absf(foot.x)<1.29 and absf(foot.z-HOIST_Z)<1.55 and foot.y<car.position.y and foot.y+1.92>=y-HOIST_SIZE.y*.5:
 			return
 	_ghost_hoist.elapsed=elapsed
+	var departure:=1.0-smoothstep(0.0,HOIST_DOOR_TIME,elapsed)
+	var arrival:=smoothstep(travel+HOIST_DOOR_TIME,duration,elapsed)
+	_pose_hoist_doors(arrival if at_top else departure,departure if at_top else arrival)
+	(_ghost_hoist.lever as Node3D).rotation.z=-.68*smoothstep(0.0,HOIST_DOOR_TIME,elapsed)*(1.0-arrival)
 	car.position.y=y
 	if carrying_hoist_rider():
 		var rider:CharacterBody3D=_ghost_hoist.rider
@@ -785,6 +855,7 @@ func _step_hoist(delta:float) -> void:
 			_release_hoist_passenger()
 	if elapsed>=duration:
 		_ghost_hoist.top=not at_top
+		_ghost_hoist_parked_top=not at_top
 		_ghost_hoist.moving=false
 		_release_hoist_passenger()
 		_sync_hoist_gates()

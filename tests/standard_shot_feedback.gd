@@ -133,6 +133,11 @@ func _run() -> void:
 	arsenal.select_weapon(1)
 	arsenal.set_commander_reward(&"minigun")
 	check(not arsenal._uses_gridline_beam(),"the earned minigun does not inherit Gridline's beam")
+	var before_reward_mark := arsenal._surface_marks.size()
+	arsenal._damage_ray(Vector3(14,5,0),Vector3.FORWARD,45.0,15.0,1,Color.WHITE,-1.0,1.0,-1,{},1)
+	check(arsenal._surface_marks.size()==before_reward_mark+1
+		and (arsenal._surface_marks.back() as MeshInstance3D).get_parent()==wall,
+		"reward kinetic rounds leave scenery marks without reclassifying Gridline")
 	if failures==0:
 		print("CRACKSHOT STANDARD SHOT FEEDBACK PASS: clean sidearm takedown only for regular enemy, preserved hit dispatch and brief standard flashes")
 	quit(0 if failures==0 else 1)

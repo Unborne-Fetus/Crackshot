@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 595 (v0.595.0)
+
+- Keep the Ghostlight ore cage visible at its parked floor across streaming. Fit an open boarding pocket and flush summit threshold, animate the two safety walls, and add a working ride lever within the cage. Verify grounded travel in both directions and separately test the cage arriving empty.
+- Fold the held equipment across the player's chest near a solid surface instead of immediately shrinking it. Preserve hand contact, collision clearance, input, targeting, ammo and the unobstructed pose.
+- Let the earned minigun leave the same cosmetic marks on static scenery as other kinetic weapons. Gridline energy, explosive effects and enemies remain separate.
+
 ## Field Test 594 (v0.594.0)
 
 - Fit ten training-gallery window posts between their existing rails and lintels; seat four previously floating ceiling lenses against their actual roofs. Preserve glass collision and light positions, and regress all fourteen joins.
