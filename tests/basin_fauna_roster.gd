@@ -44,6 +44,17 @@ func _run() -> void:
 		var aabb := body.get_aabb()
 		var geometry := body.surface_get_arrays(0)
 		var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
+		var used := PackedByteArray()
+		used.resize(vertices.size())
+		var bad_indices := 0
+		for idx: int in indices:
+			if idx<0 or idx>=vertices.size():
+				bad_indices += 1
+			else:
+				used[idx] = 1
+		_check(bad_indices==0 and not indices.is_empty() and used.count(0)==0,
+			"all authored body geometry is drawable: "+actor.species_name)
 		var grid_hash := hash(vertices)
 		_check(not forms.has(grid_hash) and vertices.size()>40 and aabb.size.y>0.20,"authored body topology and nonempty geometry: "+actor.species_name)
 		forms[grid_hash] = true

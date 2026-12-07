@@ -30,6 +30,19 @@ static func _finish(surface: SurfaceTool) -> ArrayMesh:
 	surface.index()
 	return surface.commit()
 
+# Append fitted witness geometry as ordinary triangles. SurfaceTool.append_from
+# copies source indices into a previously unindexed destination; later raw
+# triangles are then left outside that index buffer. Keep the destination
+# consistently unindexed until _finish() deduplicates the entire body.
+static func _append_body_geometry(surface: SurfaceTool, piece: ArrayMesh) -> void:
+	var data := piece.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	for i: int in indices:
+		_vertex(surface,points[i],normals[i],colors[i])
+
 static func _tri(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color,bind: Array=[],mix_weight: float=0.0) -> void:
 	var normal := (c-a).cross(b-a).normalized()
 	for p: Vector3 in [a,b,c]:
@@ -207,7 +220,7 @@ static func _glasshorn() -> Dictionary:
 		[.22,.42,.37,.263,.144,.037],[.23,.34,.26,.165,.089,.031],slate,throat,11,.045,2,[],
 		[slate,slate,slate,slate.lerp(muzzle,.42),muzzle,muzzle])
 	var muzzle_face := _finish(face_surface)
-	body.append_from(muzzle_face,0,Transform3D.IDENTITY)
+	_append_body_geometry(body,muzzle_face)
 	var glasshorn_eye_seats := PackedVector3Array()
 	var glasshorn_roots: Array[Vector3] = []
 	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.45,-1.058),Vector3(0,.43,-1.25),Vector3(0,.466,-1.365)],
@@ -300,7 +313,7 @@ static func _lumawing() -> Dictionary:
 	_loft(thorax_surface,[Vector3(0,.53,.61),Vector3(0,.57,.35),Vector3(0,.61,-.08),Vector3(0,.65,-.36),Vector3(0,.67,-.51)],
 		[.017,.102,.168,.127,.047],[.026,.12,.165,.13,.057],fog,dark,11,.07,17)
 	var thorax_face := _finish(thorax_surface)
-	body.append_from(thorax_face,0,Transform3D.IDENTITY)
+	_append_body_geometry(body,thorax_face)
 	var lumawing_eye_seats := PackedVector3Array()
 	var antenna_roots: Array[Vector3] = []
 	for side: float in [-1.0,1.0]:
@@ -403,7 +416,7 @@ static func _new_species(kind: int) -> Dictionary:
 		var torso_surface := _surface()
 		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind)
 		face_mesh = _finish(torso_surface)
-		body.append_from(face_mesh,0,Transform3D.IDENTITY)
+		_append_body_geometry(body,face_mesh)
 		eye_center=Vector3(points[3])
 	else:
 		_loft(body,points,widths,heights,skin,dark,10,.07,kind)
@@ -412,7 +425,7 @@ static func _new_species(kind: int) -> Dictionary:
 		var head_surface := _surface()
 		_loft(head_surface,[throat,head_point,snout],[w*.35,w*.52,w*.14],[height_scale*.5,height_scale*.68,height_scale*.25],skin.lerp(flash,.22),dark,8,.09,kind)
 		face_mesh = _finish(head_surface)
-		body.append_from(face_mesh,0,Transform3D.IDENTITY)
+		_append_body_geometry(body,face_mesh)
 	var eye_seats := PackedVector3Array()
 	for side: float in [-1.0,1.0]:
 		eye_seats.append(_fitted_eye(light,face_mesh,eye_center,side,w,h,flash,dark,kind))

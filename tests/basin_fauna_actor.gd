@@ -211,6 +211,15 @@ func _run() -> void:
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		expect(vertices.size()*2<indices.size() and normals.size()==vertices.size(),
 			"sculpts reuse continuous normals and pigment at ring edges instead of per-face stripes")
+		var referenced := PackedByteArray()
+		referenced.resize(vertices.size())
+		var valid_indices := true
+		for idx: int in indices:
+			if idx<0 or idx>=vertices.size():
+				valid_indices = false
+			else:
+				referenced[idx] = 1
+		expect(valid_indices and referenced.count(0)==0,"every body vertex participates in the rendered surface")
 		var valid := true
 		for n: Vector3 in normals:
 			valid = valid and n.is_finite() and n.length_squared()>0.98

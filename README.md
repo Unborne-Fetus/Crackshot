@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 623 (v0.623.0)
+
+- Restore missing wildlife body geometry while preserving the original colors, draw budgets and collision. Verify that all twenty species submit their complete models.
+- Update the Web regression checks for the current loadouts, reward IDs, relay-card sequence, rock arch, reload timing, support-arm poses and surveyed outpost geometry. No gameplay or release gate changes.
+
 ## Field Test 622 (v0.622.0)
 
 - Fit the charging-pod rest selection and cancel control on narrow or short viewports. Reflow field radio status on resize without dropping text; verify both layouts and desktop restoration in the shared HUD regression.

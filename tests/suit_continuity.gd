@@ -1,5 +1,6 @@
 extends SceneTree
 const Gun = preload("res://scripts/arsenal.gd")
+const Handling = preload("res://scripts/viewmodel_choreography.gd")
 const Actor = preload("res://scripts/player.gd")
 const Moves = preload("res://scripts/finishers.gd")
 const Enemy = preload("res://scripts/enemy.gd")
@@ -30,6 +31,7 @@ func _test() -> void:
 		check(is_equal_approx(duration,.88+float(maxi(0,count-2))*.22),"reload timing preserves ordinary loads")
 		var entries := 0
 		var showing := false
+		var fed := 0
 		var samples := ceili(duration*120.0)+1
 		const DT := 1.0/120.0
 		for tick in samples:
@@ -39,8 +41,13 @@ func _test() -> void:
 			if shell.visible and not showing:
 				entries += 1
 			showing = shell.visible
-			if before>DT:
-				check(gun.magazines[0]==16-count,"animated shells never grant early gameplay ammo")
+			for shell_index in count:
+				var seat: float = duration*(1.0-Handling.shell_seat_phase(shell_index,count))
+				if before>seat and gun._reload_remaining<=seat:
+					fed += 1
+			check(gun.magazines[0]==16-count+fed,
+				"only actually seated shells add one round; pickups grant no ammo")
+		check(fed==count,"all expected seat events occurred for a %d-shell reload"%count)
 		check(entries==count and gun.magazines[0]==16 and not shell.visible,"exactly %d visible shell pickups then refill"%count)
 	var firing: Node3D = gun._viewmodel_rigs[0].firing
 	var cuff: MeshInstance3D = firing.get_node("SegmentedFlightSleeve/CeramicWristGuard")

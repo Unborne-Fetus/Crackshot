@@ -166,10 +166,29 @@ func _run() -> void:
 	boss.take_damage(10000.0)
 	await _ticks(3)
 	_check(claimed.is_empty() and towers.unlocked_ids().is_empty() and id in towers.pending_ids(),"defeating the guard arms the terminal but does not unlock travel")
-	p.relocate_player(room.to_global(Towers.TERMINAL_SITE+Vector3(0,.06,1.40)))
-	await _ticks(6)
-	_check(towers.start_terminal(p),"grounded player interacts with the real terminal after the fight")
-	await _ticks(145)
+	var kiosk := room.get_node("SummitLinkTerminal") as StaticBody3D
+	var front := kiosk.to_global(Vector3(0,.05,1.34))
+	p.relocate_player(front)
+	await _ticks(8)
+	_check(p.is_on_floor() and towers.terminal_prompt(front)=="Retrieve the security keycard"
+		and not towers.start_terminal(p),"grounded terminal still requires the defeated commander's card")
+	var card := room.get_node_or_null("DroppedSecurityKeycard") as Node3D
+	_check(is_instance_valid(card),"the real defeated commander drops a physical card")
+	if is_instance_valid(card):
+		p.relocate_player(card.global_position)
+		await _ticks(8)
+		_check(towers.terminal_prompt(p.global_position)=="Pick up security keycard"
+			and towers.start_terminal(p) and towers.dropped_cards().is_empty(),"pick up the real card exactly once")
+	p.relocate_player(front)
+	await _ticks(8)
+	_check(towers.terminal_prompt(front)=="Swipe security keycard" and towers.start_terminal(p),
+		"grounded player swipes the collected card at the real terminal")
+	for phase: String in ["Tune relay channel","Transmit relay code"]:
+		await _ticks(65)
+		_check(claimed.is_empty() and towers.terminal_prompt(front)==phase,
+			"terminal waits for explicit input to "+phase.to_lower())
+		_check(towers.start_terminal(p),"accept the pending relay step")
+	await _ticks(60)
 	_check(claimed==[id] and towers.unlocked_ids()==[id],"finishing the handshake claims the stable post-fight ID")
 	for caption: Label3D in [relay_label,summit_label]:
 		if is_instance_valid(caption):

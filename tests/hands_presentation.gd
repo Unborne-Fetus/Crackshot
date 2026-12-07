@@ -70,6 +70,11 @@ func _run() -> void:
 			gun.tick_timers(.18)
 			gun._process(.18)
 			if role==2:
+				check(not rig.offhand.is_visible_in_tree() and not gun._continuous_sleeves[0].is_visible_in_tree(),
+					"early one-handed reload has no floating support sleeve")
+				var until_reach := gun._reload_duration*.60-.18
+				gun.tick_timers(until_reach)
+				gun._process(until_reach)
 				expect_sleeve(gun,0,rig.offhand)
 			if role!=2:
 				check(not rig.fitted_support.visible and rig.offhand.get_node("PaddedGlove").visible,

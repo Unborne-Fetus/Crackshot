@@ -136,7 +136,26 @@ func _run() -> void:
 	assert(survey_positions.size()==world.POIS.size())
 	for i in survey_positions.size():
 		assert(survey_positions[i]==world.POIS[i][1],"miniatures use actual POI coordinates")
-	assert(sites.get_node("Outposts").multimesh.instance_count==world.FORT_IDS.size()*5)
+	var fort_batch := sites.get_node("Outposts") as MultiMeshInstance3D
+	var submitted: Array = fort_batch.get_meta(&"submitted_poses")
+	var map_bounds: Rect2 = world.map_bounds()
+	var map_scale := Room.MODEL_SPAN/map_bounds.size.x
+	var mass_index := 0
+	for id: int in world.FORT_IDS:
+		for bin: Array in world._proxy_bins.values():
+			for row: Array in bin:
+				if int(row[1])!=id or int(row[2]) not in [7,8] or not map_bounds.has_point(row[0]):
+					continue
+				assert(mass_index<submitted.size(),"every indexed outpost mass appears in the Browser relief")
+				var pose: Transform3D = submitted[mass_index]
+				var center: Vector2 = (room._map_uv(row[0],map_bounds)-Vector2(.5,.5))*Room.MODEL_SPAN
+				assert(Vector2(pose.origin.x,pose.origin.z).distance_to(center)<.0001)
+				assert(absf(pose.basis.x.length()-row[3].x*map_scale)<.00001
+					and absf(pose.basis.z.length()-row[3].z*map_scale)<.00001)
+				mass_index += 1
+	assert(mass_index>world.FORT_IDS.size()*5 and mass_index==fort_batch.multimesh.instance_count
+		and mass_index==submitted.size() and fort_batch.multimesh.use_colors,
+		"actual fitted outposts replace the old symbols without duplicate masses")
 	var mesh := terrain.mesh as ArrayMesh
 	var data := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
