@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 695 (v0.695.0)
+
+- Restore the Web release check for waypoint battles. The test now changes distance when a commander telegraphs a ring attack, then verifies the same armor windows, keycard pickup, and fast-travel unlock. Gameplay is unchanged.
+
 ## Field Test 694 (v0.694.0)
 
 - Play the original Meridian Daybreak cue on the title screen and its settings. Leave the title cue behind when deploying rather than layering it over play.
