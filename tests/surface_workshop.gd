@@ -54,6 +54,9 @@ func _verify_caption_refit() -> void:
 
 func _run() -> void:
 	_verify_caption_refit()
+	var surface_code: String = preload("res://shaders/surface_workshop.gdshader").code
+	expect(surface_code.contains("dFdx(display_world)") and surface_code.contains("dFdy(display_world)") and surface_code.contains("dFdx(UV)") and surface_code.contains("dFdy(UV)"),"workshop differentiates continuous coordinates before selecting the face")
+	expect(not surface_code.contains("dFdx(uv)") and not surface_code.contains("dFdy(uv)"),"projection seams cannot inflate atlas mip footprints")
 	var room: Node3D = WORKSHOP.new()
 	root.add_child(room)
 	await physics_frame

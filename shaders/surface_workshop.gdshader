@@ -26,8 +26,17 @@ void fragment() {
 	bool side_face = !floor_face && axis.x > axis.z;
 	vec2 plane = floor_face ? display_world.xz : (side_face ? display_world.zy : display_world.xy);
 	vec2 uv = (surface_use_uv ? UV : plane) * surface_material_scale;
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
+	// Differentiate the continuous coordinates before selecting a face.
+	// A neighbouring fragment may choose another axis: differentiating
+	// the selected plane would interpret that jump as a huge footprint.
+	vec3 world_dx = dFdx(display_world);
+	vec3 world_dy = dFdy(display_world);
+	vec2 uv_dx = dFdx(UV);
+	vec2 uv_dy = dFdy(UV);
+	vec2 plane_dx = floor_face ? world_dx.xz : (side_face ? world_dx.zy : world_dx.xy);
+	vec2 plane_dy = floor_face ? world_dy.xz : (side_face ? world_dy.zy : world_dy.xy);
+	vec2 dx = (surface_use_uv ? uv_dx : plane_dx) * surface_material_scale;
+	vec2 dy = (surface_use_uv ? uv_dy : plane_dy) * surface_material_scale;
 	int id = surface_instanced_id ? int(floor(display_instance*128.0)) : surface_material_id;
 	SurfaceFinish sampled = surface_book_sample(id,uv,dx,dy);
 	float mix_at = sampled.coverage*surface_material_mix;
