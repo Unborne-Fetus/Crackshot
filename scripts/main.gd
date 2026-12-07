@@ -153,6 +153,23 @@ var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
 var _world_message := ""
 var _world_message_time := 0.0
+var _reward_notice: Panel
+var _reward_notice_title: Label
+var _reward_notice_detail: Label
+var _reward_notice_time := 0.0
+const REWARD_NOTICE_DETAILS := {
+	&"minigun": "HEAVY KIT  /  GEAR WHEEL",
+	&"rocket": "SPECIAL KIT  /  GEAR WHEEL",
+	&"grapple": "VERTICAL TRAVERSAL  /  GEAR WHEEL",
+	&"impulse": "UPGRADE  /  EXTRA AIR JUMPS",
+	&"glider": "AERIAL TRAVERSAL  /  GEAR WHEEL",
+	&"aegis": "UPGRADE  /  DAMAGE RESISTANCE",
+	&"motorcycle": "VEHICLE  /  GEAR WHEEL",
+	&"trailblazer": "UPGRADE  /  SPRINT MOBILITY",
+	&"overdrive": "UPGRADE  /  SLIDE MOBILITY",
+	&"medweave": "UPGRADE  /  HEALTH RECOVERY",
+	&"phase": "UPGRADE  /  DASH RECOVERY",
+}
 var _frontier_dialogue: Label
 var _frontier_dialogue_poll := 0.0
 var _frontier_dialogue_time := 0.0
@@ -613,7 +630,36 @@ func _commander_reward(title: String,id: StringName) -> void:
 	_save_rewards()
 	_world_message = ("UNLOCKED: " if first else "COMMANDER DOWN / ")+title.to_upper()
 	_world_message_time = 5.0
+	if first:
+		_show_reward_notice(title,id)
 	_save_campaign(false)
+
+func _show_reward_notice(title: String,id: StringName) -> void:
+	if not is_instance_valid(_reward_notice) or not REWARD_NOTICE_DETAILS.has(id):
+		return
+	_reward_notice_title.text = "UNLOCKED  /  "+title.to_upper()
+	_reward_notice_detail.text = REWARD_NOTICE_DETAILS[id]
+	_reward_notice_time = 5.0
+	_tick_reward_notice(0.0)
+
+func _layout_reward_notice() -> void:
+	if not is_instance_valid(_reward_notice):
+		return
+	# Keep the announcement out of the side map lanes on narrow windows.
+	var width := clampf(hud.size.x-360.0,190.0,350.0)
+	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,87),Vector2(width,50))
+	_place(_reward_notice_title,Vector2(8,3),Vector2(width-16,23))
+	_place(_reward_notice_detail,Vector2(8,27),Vector2(width-16,19))
+
+func _tick_reward_notice(delta: float) -> void:
+	if not is_instance_valid(_reward_notice):
+		return
+	var clear := playing and capture_confirmed and not dead and not atlas.visible and not atlas.travel_loading \
+		and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _bunk_modal_active() \
+		and not is_instance_valid(_surface_workshop) and not (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible)
+	if clear:
+		_reward_notice_time = maxf(0.0,_reward_notice_time-maxf(0.0,delta))
+	_reward_notice.visible = clear and _reward_notice_time>0.0
 
 func _select_reward(id: StringName) -> void:
 	reward_mode = id
@@ -1646,6 +1692,7 @@ func _process(delta: float) -> void:
 		return
 	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
+	_tick_reward_notice(delta)
 	if is_instance_valid(frontier_score):
 		var mood := FrontierScore.Mood.ROAM
 		if _in_combat or boss_panel.visible:
@@ -3367,6 +3414,7 @@ func _respawn_targets() -> void:
 	_update_score()
 
 func _return_to_title() -> void:
+	_reward_notice_time = 0.0
 	if is_instance_valid(_surface_workshop):
 		var hub_visit := _workshop_hub_visit
 		_exit_surface_workshop()
@@ -3456,6 +3504,7 @@ func _pause(on_death: bool) -> void:
 		player.clear_pending_mouse_look()
 	_end_bunk_rest(false)
 	if on_death:
+		_reward_notice_time = 0.0
 		_utility_radio.clear_station_with_fade()
 		_jukebox_ambience=-1
 	else:
@@ -4770,6 +4819,19 @@ func _build_ui() -> void:
 	_frontier_dialogue.add_theme_constant_override("outline_size",5)
 	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-240,-166),Vector2(480,82))
 	_frontier_dialogue.hide()
+	_reward_notice = Panel.new()
+	_reward_notice.name = "RewardUnlockNotice"
+	_reward_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_notice.add_theme_stylebox_override("panel",_style(Color("#0b1a25e8"),Color("#c3a16c"),8))
+	hud.add_child(_reward_notice)
+	_reward_notice_title = _label(_reward_notice,"",13,GOLD)
+	_reward_notice_detail = _label(_reward_notice,"",10,PAPER)
+	for line: Label in [_reward_notice_title,_reward_notice_detail]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_layout_reward_notice()
+	hud.resized.connect(_layout_reward_notice)
+	_reward_notice.hide()
 	var bottom := Panel.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
