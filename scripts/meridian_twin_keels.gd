@@ -51,6 +51,11 @@ const LIFT_DOOR_TOP := 3.34
 const LIFT_CLEARANCE := .12
 const GLASS_TINT_STRENGTH := .25
 const PORT_ROOF_Y := 18.77
+# Match the outer lift glass with a 2cm roof overlap, keeping the
+# original inboard edge and the entire moving cabin envelope clear.
+const PORT_SHAFT_MIN_X := -92.39
+const PORT_SHAFT_MAX_X := -81.0
+const PORT_SHAFT_HALF_Z := 5.48
 const PORT_GLAZING_BROW_TOP := PORT_ROOF_Y+.03
 const PORT_GLAZING_BROW_BOTTOM := 17.98
 const PORT_GLAZING_SILL_BOTTOM := DECK_Y-.03
@@ -1504,11 +1509,11 @@ func _port_profile() -> void:
 	var top:=PORT_ROOF_Y
 	var spans:Array[PackedVector3Array]=[
 		PackedVector3Array([Vector3(-67,top,-99),Vector3(-83,top,-108),Vector3(-115,top,-88),Vector3(-67,top,-88)]),
-		PackedVector3Array([Vector3(-67,top,-88),Vector3(-115,top,-88),Vector3(-115,top,-6),Vector3(-67,top,-6)]),
-		PackedVector3Array([Vector3(-67,top,6),Vector3(-115,top,6),Vector3(-115,top,77),Vector3(-67,top,77)]),
+		PackedVector3Array([Vector3(-67,top,-88),Vector3(-115,top,-88),Vector3(-115,top,-PORT_SHAFT_HALF_Z),Vector3(-67,top,-PORT_SHAFT_HALF_Z)]),
+		PackedVector3Array([Vector3(-67,top,PORT_SHAFT_HALF_Z),Vector3(-115,top,PORT_SHAFT_HALF_Z),Vector3(-115,top,77),Vector3(-67,top,77)]),
 		PackedVector3Array([Vector3(-67,top,77),Vector3(-115,top,77),Vector3(-104,top,94.8),Vector3(-78,top,94.8)]),
-		PackedVector3Array([Vector3(-67,top,-6),Vector3(-81,top,-6),Vector3(-81,top,6),Vector3(-67,top,6)]),
-		PackedVector3Array([Vector3(-93,top,-6),Vector3(-115,top,-6),Vector3(-115,top,6),Vector3(-93,top,6)]),
+		PackedVector3Array([Vector3(-67,top,-PORT_SHAFT_HALF_Z),Vector3(PORT_SHAFT_MAX_X,top,-PORT_SHAFT_HALF_Z),Vector3(PORT_SHAFT_MAX_X,top,PORT_SHAFT_HALF_Z),Vector3(-67,top,PORT_SHAFT_HALF_Z)]),
+		PackedVector3Array([Vector3(PORT_SHAFT_MIN_X,top,-PORT_SHAFT_HALF_Z),Vector3(-115,top,-PORT_SHAFT_HALF_Z),Vector3(-115,top,PORT_SHAFT_HALF_Z),Vector3(PORT_SHAFT_MIN_X,top,PORT_SHAFT_HALF_Z)]),
 	]
 	# Keep the roof's top datum and central lift slot. Close the two
 	# skins with a 24cm fascia only around the true perimeter and shaft,
@@ -1519,7 +1524,7 @@ func _port_profile() -> void:
 	for face:PackedVector3Array in spans:
 		_quad(roof,face[0],face[1],face[2],face[3])
 		_quad(roof,face[0]+drop,face[3]+drop,face[2]+drop,face[1]+drop)
-	var shaft:=PackedVector2Array([Vector2(-81,-6),Vector2(-81,6),Vector2(-93,6),Vector2(-93,-6)])
+	var shaft:=PackedVector2Array([Vector2(PORT_SHAFT_MAX_X,-PORT_SHAFT_HALF_Z),Vector2(PORT_SHAFT_MAX_X,PORT_SHAFT_HALF_Z),Vector2(PORT_SHAFT_MIN_X,PORT_SHAFT_HALF_Z),Vector2(PORT_SHAFT_MIN_X,-PORT_SHAFT_HALF_Z)])
 	for outline:PackedVector2Array in [_port_roof_outline,shaft]:
 		for i in outline.size():
 			var start:=Vector3(outline[i].x,top,outline[i].y)
@@ -1700,7 +1705,7 @@ func service_anchor(key: StringName) -> Vector3:
 
 ## Shared roof footprint for indoor lighting and roof-top glass visibility.
 static func _port_roof_contains(p:Vector3) -> bool:
-	if p.x>-93.0 and p.x<-81.0 and absf(p.z)<6.0:
+	if p.x>PORT_SHAFT_MIN_X and p.x<PORT_SHAFT_MAX_X and absf(p.z)<PORT_SHAFT_HALF_Z:
 		return false
 	return Geometry2D.is_point_in_polygon(Vector2(p.x,p.z),_port_roof_outline)
 

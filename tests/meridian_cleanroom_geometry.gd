@@ -220,6 +220,18 @@ func _run() -> void:
 		_check(n.layout_zone(n.to_global(at))==&"port_deck","covered port stern retains indoor lighting above head height")
 		_check(n.layout_zone(n.to_global(Vector3(at.x,20.5,at.z)))==&"outside","port roof remains outdoor above the structure")
 	_check(not n._port_roof_contains(Vector3(-88,20.5,0)),"roof footprint excludes the lift shaft")
+	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
+	# All three former strips outside the glass now have a continuous
+	# roof section, using the same footprint for lighting and collision.
+	for shaft_collar_probe:Vector3 in [Vector3(-92.70,n.PORT_ROOF_Y,0),Vector3(-86.5,n.PORT_ROOF_Y,-5.75),Vector3(-86.5,n.PORT_ROOF_Y,5.75)]:
+		_check(n._port_roof_contains(shaft_collar_probe),"lift collar is part of the roof footprint: "+str(shaft_collar_probe))
+		_check(cast(shaft_collar_probe+Vector3.UP*.35,shaft_collar_probe-Vector3.UP*.4).get("collider")==shaft_roof_body,"lift collar solid from above: "+str(shaft_collar_probe))
+		_check(cast(shaft_collar_probe-Vector3.UP*.4,shaft_collar_probe+Vector3.UP*.35).get("collider")==shaft_roof_body,"lift collar solid from below: "+str(shaft_collar_probe))
+	# Probe the full cabin footprint through the roof plane, not just
+	# the central point. The lift travels through this volume.
+	for shaft_cabin_corner:Vector3 in [Vector3(-88,n.PORT_ROOF_Y,0),Vector3(-91.575,n.PORT_ROOF_Y,-3.85),Vector3(-91.575,n.PORT_ROOF_Y,3.85),Vector3(-84.425,n.PORT_ROOF_Y,-3.85),Vector3(-84.425,n.PORT_ROOF_Y,3.85)]:
+		_check(not n._port_roof_contains(shaft_cabin_corner),"cabin remains outside roof footprint")
+		_check(cast(shaft_cabin_corner+Vector3.UP*.35,shaft_cabin_corner-Vector3.UP*.4).is_empty(),"cabin clears roof plane")
 	var bridge:=n.get_node("SkybridgeBelowTrack")
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
 		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)

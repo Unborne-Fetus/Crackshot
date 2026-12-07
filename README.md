@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 522 (v0.522.0)
+
+- Close the three narrow roof strips outside the port lift enclosure. Align the shaft aperture and roof classification with the actual glass dimensions, retaining the inboard opening and full cabin clearance. Add bidirectional roof-collar and cabin-envelope regression probes.
+
 ## Field Test 521 (v0.521.0)
 
 - Close the port roof into a 24 cm section with matched underside and perimeter/shaft fascia, preserving the top datum and lift aperture. Add collision-thickness and workshop observer visibility regression checks.
