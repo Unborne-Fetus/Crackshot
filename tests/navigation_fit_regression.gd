@@ -120,6 +120,22 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._layout_navigation_for(Vector2(1152,648))
 
 	var notice_font := ThemeDB.fallback_font
+	for side: float in [575.0,180.0,60.0,12.0]:
+		for ui: float in [1.0,2.0,3.0]:
+			var label_map := Rect2(Vector2(30,100),Vector2.ONE*side)
+			for anchor: Vector2 in [label_map.position,label_map.end,Vector2(label_map.end.x,label_map.position.y),Vector2(label_map.position.x,label_map.end.y),label_map.get_center()]:
+				var font_px := roundi(12*ui)
+				var label := Atlas.marker_label_layout(label_map,notice_font,anchor,"A VERY LONG FRIENDLY STOP",ui,font_px,125.0*ui,3)
+				if String(label.text).is_empty():
+					continue
+				var at: Vector2 = label.at
+				var span := notice_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x
+				check.call(at.x>=label_map.position.x+3.0 and at.x+span<=label_map.end.x-3.0
+					and at.y-notice_font.get_ascent(font_px)>=label_map.position.y+3.0
+					and at.y+notice_font.get_descent(font_px)<=label_map.end.y-3.0,
+					"atlas edge label and outline stay inside map")
+				if side==575.0 and ui==1.0 and anchor==label_map.get_center():
+					check.call(not String(label.text).is_empty(),"ordinary map markers retain a visible name")
 	for side: float in [575.0,498.0,461.0,180.0,60.0]:
 		for ui: float in [1.0,2.0,3.0]:
 			var footer_map := Rect2(Vector2(30,100),Vector2.ONE*side*ui)

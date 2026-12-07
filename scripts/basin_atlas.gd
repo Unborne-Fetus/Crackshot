@@ -785,9 +785,9 @@ func _draw() -> void:
 		draw_circle(pin_at,7.0*ui,Color("#131b29"),true,-1,true)
 		draw_arc(pin_at,6.0*ui,0,TAU,24,PIN,2*ui,true)
 		draw_circle(pin_at,2.1*ui,PIN,true,-1,true)
-		var label_at := pin_at+Vector2(9 if pin_at.x<map.end.x-34*ui else -29,-6)*ui
-		draw_string_outline(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),roundi(4*ui),Color("#131b29"))
-		draw_string(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),PIN)
+		var pin_label := marker_label_layout(map,font,pin_at,"PIN",ui,roundi(11*ui),125.0*ui,roundi(4*ui))
+		draw_string_outline(font,pin_label.at,pin_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),roundi(4*ui),Color("#131b29"))
+		draw_string(font,pin_label.at,pin_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),PIN)
 	if travel_loading:
 		_draw_travel_notice(map,font,"PREPARING LANDING",AQUA,234.0,15)
 	elif not travel_blocked_hint.is_empty():
@@ -809,6 +809,26 @@ static func header_layout(map: Rect2,canvas_width: float,font: Font,ui: float,re
 	var title := full_title if font.get_string_size(full_title,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x<=title_width else "ASHFALL FIELD ATLAS"
 	return {"title":_fit_text(font,title,title_width,title_size),"title_left":left,"title_size":title_size,
 		"region":region_text,"region_left":right-region_width,"region_size":region_size,"right":right,"gap":gap}
+
+
+static func marker_label_layout(map: Rect2,font: Font,center: Vector2,message: String,ui: float,point_size: int,max_width: float,outline: int) -> Dictionary:
+	var inset := float(outline)+2.0
+	var left := map.position.x+inset
+	var right := map.end.x-inset
+	var min_baseline := map.position.y+inset+font.get_ascent(point_size)
+	var max_baseline := map.end.y-inset-font.get_descent(point_size)
+	if right<=left or max_baseline<min_baseline:
+		return {"text":"","at":map.get_center()}
+	var gap := 10.0*ui
+	var room_left := maxf(0.0,center.x-gap-left)
+	var room_right := maxf(0.0,right-center.x-gap)
+	var at_right := room_right>=room_left
+	var width := minf(max_width,maxf(room_left,room_right))
+	var label := _fit_text(font,message,width,point_size)
+	var span := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
+	var x := center.x+gap if at_right else center.x-gap-span
+	return {"text":label,"at":Vector2(clampf(x,left,maxf(left,right-span)),
+		clampf(center.y-6.0*ui,min_baseline,max_baseline))}
 
 
 static func footer_layout(map: Rect2,canvas_width: float,font: Font,ui: float,nearest: String) -> Dictionary:
@@ -925,14 +945,10 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			draw_set_transform(Vector2.ZERO)
 			draw_circle(center,(8.0 if active else 6.0)*ui,Color("#263a33"))
 			draw_arc(center,(8.0 if active else 6.0)*ui,0.0,TAU,16,FRIENDLY_INK,1.5,true)
-			var at_right := map.end.x-center.x>=center.x-map.position.x
-			var available := maxf(0.0,(map.end.x-center.x if at_right else center.x-map.position.x)-14.0*ui)
 			var font_px := roundi(12*ui)
-			var label := _fit_text(font,point.title,minf(available,125.0*ui),font_px)
-			var span := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x
-			var start := center+Vector2(10.0*ui if at_right else -10.0*ui-span,-6.0*ui)
-			draw_string_outline(font,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,3,Color("#263a33"))
-			draw_string(font,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,FRIENDLY_INK)
+			var label := marker_label_layout(map,font,center,point.title,ui,font_px,125.0*ui,3)
+			draw_string_outline(font,label.at,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,3,Color("#263a33"))
+			draw_string(font,label.at,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,FRIENDLY_INK)
 			continue
 		draw_set_transform(center,0.0,Vector2.ONE*ui)
 		center = Vector2.ZERO

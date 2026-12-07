@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 674 (v0.674.0)
+
+- Fit atlas friendly-stop and pin labels within measured map bounds, reserving room for their text outlines and keeping labels on the side with more space. Add edge and compact-scale layout checks.
+
 ## Field Test 673 (v0.673.0)
 
 - Fit all six Ash Roller and Needle Wyrm fins to the authored torso spine and give their animation pivots a small solid root loft. Preserve the existing articulated silhouettes and movement. Check actual torso intersections on both sides of each pivot and the root mesh volume.
