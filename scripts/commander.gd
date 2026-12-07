@@ -46,6 +46,7 @@ const ARENA_EXPOSURE := 2.8
 const ARENA_INTERCEPT_TIME := .91
 const ARENA_ORBIT_BAND_WIDTH := 1.70
 const ARENA_ORBIT_BAND_WARNING := 1.02
+const ARENA_ORBIT_SIMILAR_DISTANCE := 1.10
 const ARENA_INTERCEPT_MIN_SPEED := 3.2
 const ARENA_LOCKED_MULTIPLIER := .30
 const ARENA_ARMOR_FLOORS := [.76,.39,.09]
@@ -86,6 +87,8 @@ var _arena_last_feet := Vector3.INF
 var _arena_drift := Vector3.ZERO
 var _arena_prev_motion := Vector3.ZERO
 var _arena_turn_rate := 0.0
+var _arena_orbit_range := INF
+var _arena_orbit_repeat := 0
 
 func set_arena_combat(deck_y: float,center := Vector3.INF) -> void:
 	_arena_floor = deck_y
@@ -375,6 +378,8 @@ func _reset_arena_motion() -> void:
 	_arena_drift = Vector3.ZERO
 	_arena_prev_motion = Vector3.ZERO
 	_arena_turn_rate = 0.0
+	_arena_orbit_range = INF
+	_arena_orbit_repeat = 0
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
@@ -786,7 +791,8 @@ func _shoot(destination: Vector3) -> void:
 			var replaced: Dictionary = _events.pop_back()
 			(replaced.marker as Node3D).queue_free()
 		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
-		if intercept and _sequence%3==0 and _queue_arena_orbit_band(feet):
+		var fixed_range := _remember_arena_orbit(feet,intercept)
+		if intercept and (_sequence%3==0 or fixed_range) and _queue_arena_orbit_band(feet):
 			commander_telegraph += " / STEP INSIDE OR OUTSIDE THE BAND"
 		elif intercept:
 			# Integrate a projected turn, not just the current tangent: a
@@ -807,6 +813,23 @@ func _shoot(destination: Vector3) -> void:
 			_queue_zone(feet,pulse_wait,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
 			_promote_latest_pattern(pulse_wait)
 			commander_telegraph += " / MOVE OFF MARKER"
+
+func _remember_arena_orbit(feet: Vector3, moving: bool) -> bool:
+	# A reversal is a good answer to the projected spot, but not a change
+	# in spacing. Learn only when successive volleys observe the same arc.
+	var offset := feet-_arena_center
+	offset.y = 0.0
+	var radius := offset.length()
+	if not moving or radius<8.0 or radius>27.0 or absf(offset.normalized().dot(_arena_drift.normalized()))>.42:
+		_arena_orbit_range = INF
+		_arena_orbit_repeat = 0
+		return false
+	if absf(radius-_arena_orbit_range)>ARENA_ORBIT_SIMILAR_DISTANCE:
+		_arena_orbit_range = radius
+		_arena_orbit_repeat = 0
+		return false
+	_arena_orbit_repeat += 1
+	return _arena_orbit_repeat>=1
 
 func _queue_arena_orbit_band(feet: Vector3) -> bool:
 	# A continued arc and an instant reversal share the same radius. Commit

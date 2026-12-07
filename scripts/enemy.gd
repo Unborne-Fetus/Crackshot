@@ -1541,10 +1541,7 @@ func _physics_process(delta: float) -> void:
 	if _gesture>=0 and warning<=0.0:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
-	if _gesture < 0 or warning > 0.0:
-		_pose_practice_support(stride)
-	else:
-		_reset_practice_display()
+	_pose_practice_cue_blend(stride)
 
 ## Inspection-only idle. It never enables combat AI, collision, pursuit,
 ## or gameplay audio; the existing articulated pose is advanced manually.
@@ -1667,6 +1664,31 @@ func _reset_practice_display() -> void:
 			_practice_arms[i].basis = _arms[i].basis
 			_practice_forearms[i].basis = _forearms[i].basis
 		_practice_display.transform = _practice_display_home
+
+func _pose_practice_cue_blend(stride: float) -> void:
+	if not is_instance_valid(_practice_display):
+		return
+	if _gesture < 0 or warning > 0.0:
+		_pose_practice_support(stride)
+		return
+	# A cue starts and ends at zero pose weight. The cosmetic hands and
+	# held display should not snap away from both support palms on that frame.
+	var beat: Vector3 = Choreo.BEATS[_gesture]
+	var t := _gesture_time/float(Choreo.LENGTH[_gesture])
+	var weight := smoothstep(0.0,beat.x,t)*(1.0-smoothstep(beat.y,beat.z,t))
+	if weight <= 0.0:
+		_pose_practice_support(stride)
+		return
+	if weight >= 1.0:
+		_reset_practice_display()
+		return
+	_pose_practice_support(stride)
+	for i in 2:
+		var arm := _practice_arms[i]
+		var elbow := _practice_forearms[i]
+		arm.basis = arm.basis.slerp(_arms[i].basis,weight)
+		elbow.basis = elbow.basis.slerp(_forearms[i].basis,weight)
+	_practice_display.transform = _practice_display.transform.interpolate_with(_practice_display_home,weight)
 
 func _pose_practice_support(stride: float) -> void:
 	if not is_instance_valid(_practice_display):

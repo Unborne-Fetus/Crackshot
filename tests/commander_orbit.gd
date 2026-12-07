@@ -99,14 +99,18 @@ func _fight(dodge: bool, spin: float, profile: int, step_off_band := false) -> D
 	return result
 
 func _run() -> void:
-	for profile: int in [0,6]:
+	var profiles: Array[int] = [0,6]
+	if "--all-profiles" in OS.get_cmdline_user_args():
+		profiles.assign(range(11))
+	for profile: int in profiles:
 		for spin: float in [-1.0,1.0]:
 			var static_orbit := await _fight(false,spin,profile)
 			_check(static_orbit.hit and static_orbit.intercepts+static_orbit.belts>=3 and static_orbit.hp<=0.0 and not static_orbit.boss_down,
 				"a held walk + near-continuous Gridline fire must lose, both orbital directions")
 		var reversal_only := await _fight(true,1.0,profile)
-		_check(reversal_only.belts>=1 and reversal_only.belt_hits>=1,
-			"reversing alone does not escape the marked band")
+		_check(reversal_only.belts>=2 and reversal_only.belt_hits>=2
+			and reversal_only.hp<=0.0 and not reversal_only.boss_down,
+			"same-distance reversal fails even with perfect aim")
 		var adaptive_orbit := await _fight(true,1.0,profile,true)
 		_check(adaptive_orbit.hit and adaptive_orbit.belts>=1 and adaptive_orbit.belt_hits==0
 			and adaptive_orbit.hp>0.0 and adaptive_orbit.boss_down,

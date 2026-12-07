@@ -213,6 +213,47 @@ func gestures() -> void:
 	assert_unique(signatures,"enemy gestures")
 	target.free()
 
+func practice_cue_blend() -> void:
+	var foe := Enemy.new()
+	foe.position = Vector3(0,.03,0)
+	foe.active = false
+	foe.set_meta(&"awareness_squad",&"tutorial")
+	root.add_child(foe)
+	if not is_instance_valid(foe._practice_display):
+		expect(false,"tutorial guard has the production practice presentation rig")
+		foe.free()
+		return
+	foe.phase = 2.35
+	var stride := .43
+	var proxy: Transform3D = foe._head_collision.transform
+	var root_pose: Transform3D = foe.global_transform
+	foe._cue_visual(Choreo.Cue.SCATTER)
+	var time: float = Choreo.LENGTH[Choreo.Cue.SCATTER]
+	for progress: float in [0.0,.01,.21,.99]:
+		foe._gesture_time = time*progress
+		foe._pose_motion(stride,false)
+		Choreo.gesture(foe,foe._gesture,progress)
+		foe._pose_practice_support(stride)
+		# Capture control pose at the same logical pose: the separate IK rig
+		# compensates the visible display for its animated parent transform.
+		var grip: Transform3D = foe._practice_display.transform
+		var arm := foe._practice_arms[0].basis
+		var elbow := foe._practice_forearms[1].basis
+		foe._pose_practice_cue_blend(stride)
+		if progress in [0.0,.99]:
+			expect(grip.is_equal_approx(foe._practice_display.transform)
+				and arm.is_equal_approx(foe._practice_arms[0].basis)
+				and elbow.is_equal_approx(foe._practice_forearms[1].basis),"zero cue weight keeps both support hands and held display in place")
+		elif progress==.01:
+			expect(arm.get_rotation_quaternion().angle_to(foe._practice_arms[0].basis.get_rotation_quaternion())<.075,
+				"first nonzero cue tick eases instead of replacing the support-arm basis")
+		else:
+			expect(foe._practice_arms[0].basis.is_equal_approx(foe._arms[0].basis)
+				and foe._practice_display.transform.is_equal_approx(foe._practice_display_home),"full cue still reaches the authored reaction silhouette and display pose")
+		expect(foe.global_transform.is_equal_approx(root_pose) and foe._head_collision.transform.is_equal_approx(proxy),
+			"cosmetic hand blend does not update actor or collision transforms")
+	foe.free()
+
 func strafe_gait() -> void:
 	var target := Target.new()
 	target.position = Vector3(0,0.02,-6.3)
@@ -263,6 +304,7 @@ func _run() -> void:
 	await deaths(guard(Vector3(7,.04,0),true),3,9)
 	await deaths(guard(Vector3(7,.04,0),true,true),3,9)
 	await gestures()
+	practice_cue_blend()
 	await strafe_gait()
 	if failures==0:
 		print("CRACKSHOT FIELD ANIMATIONS PASS: 8 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures and two-way strafe gait")

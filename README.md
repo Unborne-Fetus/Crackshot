@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 692 (v0.692.0)
+
+- Commander arenas now recognize repeated side-to-side movement at the same distance. Reversals can dodge a projected spot, but a clearly marked band calls for stepping inward or outward. Damage, ward strength and warning time are unchanged.
+- Tutorial and foundry guards ease into and out of their existing gestures. Both arms and the held display move with the gesture rather than jumping when it starts or ends. Aim, collision and logic are unchanged.
+
 ## Field Test 691 (v0.691.0)
 
 - Give distant Basin terrain a lightweight tree layer that uses the existing species, colors and positions. Automatic and Extended Windows settings show trees around 3.3 km out. The standard view targets about 2 km; Short stays as it was.

@@ -276,6 +276,7 @@ jobs:
                 'hud_minimap|CRACKSHOT MINIMAP PASS'
                 'atlas_fog|CRACKSHOT ATLAS FOG PASS'
                 'remnant_motion_flow|CRACKSHOT REMNANT MOTION FLOW PASS'
+                'field_animations|CRACKSHOT FIELD ANIMATIONS PASS'
                 'racetrack_integration|CRACKSHOT RACETRACK GAME PASS'
                 'ymca_fireworks|CRACKSHOT YMCA FIREWORKS PASS'
                 'meridian_look|CRACKSHOT MERIDIAN LOOK PASS'
@@ -477,6 +478,9 @@ jobs:
           grep -F 'CRACKSHOT FAR CANOPY PASS' build/windows/far-canopy.log
           grep -F 'BASIN FAR CANOPY rendered changed samples=' build/windows/far-canopy.log
           test -s build/far-canopy/1-on.png && test -s build/far-canopy/1-off.png
+          timeout 90s godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/commander_orbit.gd" 2>&1 | tee build/windows/commander-orbit.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/commander-orbit.log
+          grep -F 'CRACKSHOT COMMANDER ORBIT PASS' build/windows/commander-orbit.log
           python3 tools/check_windows_delta.py native-input/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
           grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - uses: actions/upload-artifact@v4
