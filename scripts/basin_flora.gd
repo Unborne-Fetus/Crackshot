@@ -55,6 +55,10 @@ static func canopy_tint(biome: int, roll: float) -> Color:
 	var cast: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.22,.78,roll))
 	cast=cast.lerp(MATURE_CAST[biome],1.0-smoothstep(.04,.22,roll))
 	cast=cast.lerp(ACCENT_CAST[biome],smoothstep(.78,.98,roll))
+	# Mineral-stained canopy stands introduce a fifth pigment family.
+	# Reuse the existing roll and keep the four established endpoint casts.
+	var mineral_band := smoothstep(.30,.43,roll)*(1.0-smoothstep(.46,.59,roll))
+	cast=cast.lerp(MINERAL_CAST[biome],mineral_band*.65)
 	return Color.WHITE.lerp(cast,.74)
 
 static func ground_tint(biome: int, roll: float) -> Color:

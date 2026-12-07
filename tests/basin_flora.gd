@@ -340,7 +340,7 @@ func _run() -> void:
 					art_failed=true
 		var bounds := cover.get_aabb().size
 		cover_profiles[Vector2i(roundi(bounds.y*100.),roundi(maxf(bounds.x,bounds.z)*100.))]=true
-		# Four distinct age/pigment casts for ground and canopy plants.
+		# Four original age/pigment casts for ground and canopy plants.
 		# Exact alpha and bounded channels preserve motion and lighting.
 		for tint_kind in 2:
 			var palette: Array[Color] = []
@@ -362,7 +362,16 @@ func _run() -> void:
 			art_failed=true
 		if Vector3(vein.r-dry.r,vein.g-dry.g,vein.b-dry.b).length()<.025 or Vector3(vein.r-fresh.r,vein.g-fresh.g,vein.b-fresh.b).length()<.025:
 			art_failed=true
-	print("BASIN PIGMENT PALETTES: six habitats, five ground and four canopy casts")
+		var stained := FLORA.canopy_tint(biome,.43)
+		var original := Color.WHITE.lerp(FLORA.DRY_CAST[biome].lerp(FLORA.WET_CAST[biome],smoothstep(.22,.78,.43)),.74)
+		if not is_equal_approx(stained.a,1.0) or Vector3(stained.r-original.r,stained.g-original.g,stained.b-original.b).length()<.08:
+			art_failed=true
+		for roll:float in [.25,.62]:
+			var neighbor:=FLORA.canopy_tint(biome,roll)
+			var baseline:=Color.WHITE.lerp(FLORA.DRY_CAST[biome].lerp(FLORA.WET_CAST[biome],smoothstep(.22,.78,roll)),.74)
+			if not neighbor.is_equal_approx(baseline) or Vector3(stained.r-neighbor.r,stained.g-neighbor.g,stained.b-neighbor.b).length()<.05:
+				art_failed=true
+	print("BASIN PIGMENT PALETTES: six habitats, five ground and five canopy casts")
 	if cover_profiles.size()!=6 or textured_cover!=6:
 		art_failed=true
 	for mesh: Mesh in world._undergrowth_mesh:
