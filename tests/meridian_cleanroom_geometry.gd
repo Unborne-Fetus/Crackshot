@@ -241,7 +241,7 @@ func _run() -> void:
 		var pane:=panes[i] as MeshInstance3D
 		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
 		_check(header.mesh.get_faces().size()==30,"bow header uses five faces, open only at shared miter")
-		_check(header.get_aabb().size.z>=(pane.mesh as BoxMesh).size.z-.001,"header spans complete pane")
+		_check(header.get_aabb().size.z>=pane.get_aabb().size.z-.001,"header spans complete pane")
 		var opposite_name:="PortPortalTransomHeader" if header.position.x<91.0 else "PortalReturnHeader"
 		var return_header:=arrival.get_node(opposite_name) as MeshInstance3D
 		_check(return_header.mesh.get_faces().size()==30,"return header uses five faces, open only at shared miter")
@@ -253,6 +253,50 @@ func _run() -> void:
 					shared_vertices[Vector3i((shared_at*1000.0).round())]=true
 		_check(shared_vertices.size()==4,"four identical miter vertices join the bow and return header")
 		_check(not arrival.has_node(opposite_name+"Body"),"header trim adds no duplicate collision")
+	var glass_return:=arrival.get_node("PortalGlazingReturn") as MeshInstance3D
+	for wing:MeshInstance3D in panes:
+		if wing.position.x<91.0:
+			_check(wing.mesh is BoxMesh,"port full-height pane remains unchanged")
+			continue
+		var seam_points:Dictionary={}
+		for vertex:Vector3 in wing.mesh.get_faces():
+			var at:Vector3=wing.transform*vertex
+			for other:Vector3 in glass_return.mesh.get_faces():
+				if at.distance_to(glass_return.transform*other)<.001:
+					seam_points[Vector3i((at*1000.0).round())]=true
+		_check(wing.mesh.get_faces().size()==30 and glass_return.mesh.get_faces().size()==30,"both glass spans omit their internal cap")
+		_check(seam_points.size()==4,"four shared vertices form the exact full-height glazing seam")
+		_check(wing.material_override==glass_return.material_override,"both fitted panes retain identical glass finish")
+		for part:MeshInstance3D in [wing,glass_return]:
+			var cross:=part.basis.x*.8
+			for altitude:float in [12.6,14.5,16.8]:
+				var point:=Vector3(part.position.x,altitude,part.position.z)
+				var contact:=cast(point-cross,point+cross)
+				_check(not contact.is_empty() and String(contact.collider.name).begins_with("HubGlazedWing" if part==wing else "PortalGlazingReturn"),"fitted pane retains physical obstruction")
+				var reverse:=cast(point+cross,point-cross)
+				_check(not reverse.is_empty() and reverse.get("collider")==contact.get("collider"),"fitted pane remains solid in both directions")
+				if not contact.is_empty() and not reverse.is_empty():
+					_check(absf((Vector3(reverse.position)-Vector3(contact.position)).length()-.24)<.002,"fitted glazing keeps original thickness")
+	var bow_sills:=arrival.find_children("HubLowerGlazingSill*","MeshInstance3D",false,false)
+	_check(bow_sills.size()==2,"both bow sill runs retained")
+	var return_sill:=arrival.get_node("PortalGlazingReturnSill") as MeshInstance3D
+	for sill:MeshInstance3D in bow_sills:
+		if sill.position.x<91.0:
+			_check(sill.mesh is BoxMesh,"open port route keeps its original sill")
+			continue
+		_check(sill.mesh.get_faces().size()==30 and return_sill.mesh.get_faces().size()==30,"sill sections omit the shared internal cap")
+		var joint_vertices:Dictionary={}
+		for vtx:Vector3 in sill.mesh.get_faces():
+			var at:Vector3=sill.transform*vtx
+			for other:Vector3 in return_sill.mesh.get_faces():
+				if at.distance_to(return_sill.transform*other)<.001:
+					joint_vertices[Vector3i((at*1000.0).round())]=true
+		_check(joint_vertices.size()==4,"starboard sill shares four exact miter vertices")
+		for part:MeshInstance3D in [sill,return_sill]:
+			var center:=part.position
+			var outside:=part.basis.x*.55
+			var hit:=cast(center+outside,center-outside)
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("HubLowerGlazingSill" if part==sill else "PortalGlazingReturnSill"),"fitted sill retains physical lateral obstruction")
 	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
 	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
 	for side:float in [-1.0,1.0]:

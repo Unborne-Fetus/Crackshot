@@ -1545,17 +1545,25 @@ func _layout_radio_status_for(visible_size: Vector2) -> void:
 	radio_status_label.scale = Vector2.ONE*factor
 
 func _layout_windows_update_notice_for(label: Label,visible_size: Vector2) -> void:
-	const WIDTH := 400.0
+	# A short, fixed notification can keep one measured logical line.
+	# Avoid the transient wrapped minimum height of a newly created Label.
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.scale = Vector2.ONE
 	var font := label.get_theme_font("font")
-	var height := maxf(28.0,ceilf(font.get_multiline_string_size(
-		label.text,HORIZONTAL_ALIGNMENT_CENTER,WIDTH,label.get_theme_font_size("font_size")).y)+4.0)
+	var point_size := label.get_theme_font_size("font_size")
+	var width := maxf(400.0,ceilf(font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_CENTER,-1,point_size).x)+8.0)
+	var height := maxf(28.0,ceilf(font.get_height(point_size))+4.0)
 	var side := minf(12.0,visible_size.x*.1)
 	var bottom := minf(181.0,visible_size.y*.5)
 	var top := minf(8.0,visible_size.y*.05)
-	var factor := clampf(minf((visible_size.x-2.0*side)/WIDTH,
-		(visible_size.y-bottom-top)/height),.001,1.0)
-	_dock(label,Vector2(.5,1),Vector2(-WIDTH*.5,-bottom-height),Vector2(WIDTH,height))
-	label.pivot_offset = Vector2(label.size.x*.5,label.size.y)
+	_dock(label,Vector2(.5,1),Vector2(-width*.5,-bottom-height),Vector2(width,height))
+	label.size = Vector2(width,height)
+	var extent := label.size
+	var parent_size := label.get_parent_area_size()
+	label.position = Vector2(parent_size.x*.5-extent.x*.5,parent_size.y-bottom-extent.y)
+	label.pivot_offset = Vector2(extent.x*.5,extent.y)
+	var factor := clampf(minf((visible_size.x-2.0*side)/extent.x,
+		(visible_size.y-bottom-top)/extent.y),.001,1.0)
 	label.scale = Vector2.ONE*factor
 
 func _stop_utility() -> void:
@@ -5367,7 +5375,6 @@ func _build_ui() -> void:
 		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
 		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		update_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
 		get_viewport().size_changed.connect(func():
 			_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
