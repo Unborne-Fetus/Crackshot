@@ -1470,9 +1470,51 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector
 		_arms[i].rotation = Vector3(beat * side * stride * 0.19 + (raised + charge * 0.25 if i == 1 else 0.12), 0.0, side * (0.31 if exterior_creature else 0.105))
 		_forearms[i].rotation.x = 0.18 + (0.40 if i == 1 else 0.10) + beat * side * stride * 0.04
 
+	_pose_secondary_motion(stride, gait, charge)
 	if apply_hitboxes:
 		_update_collision_pose()
 		_pose_practice_support(stride)
+
+func _pose_secondary_motion(stride: float, gait: Vector2, charge: float) -> void:
+	# Follow-through belongs to cosmetic branches: don't drive torso, aim,
+	# hit proxies, shot origins, or AI from this presentation layer.
+	if exterior_creature and has_method(&"commander_engaged"):
+		return
+	var travel := clampf(stride, 0.0, 1.35)
+	var wind := smoothstep(0.05, 0.94, charge)
+	var follow := smoothstep(0.08, 0.82, _recoil)
+	if exterior_creature:
+		# A weightless remnant banks into travel, gathers its mantle before
+		# release, then spreads it before the older trailing pieces settle.
+		var fanning := follow * 0.37 - wind * 0.30
+		var pulse := sin(phase * 0.73) * travel
+		leg_left.rotation += Vector3(travel * 0.12, -fanning - pulse * 0.08,
+			-fanning - travel * 0.10 - pulse * 0.09)
+		leg_right.rotation += Vector3(travel * 0.12, fanning - pulse * 0.08,
+			fanning + travel * 0.10 - pulse * 0.09)
+		for i in _ash_veils.size():
+			var side := -1.0 if i < 3 else 1.0
+			var tier := float(i % 3 + 1) / 3.0
+			var flow := sin(phase * 0.83 - tier * 1.25) * travel
+			_ash_veils[i].rotation.y = side * (flow * 0.13 + fanning * tier * 0.52)
+			_ash_veils[i].rotation.z = side * (flow * 0.15 + fanning * tier * 0.63)
+		for i in _wisps.size():
+			var mote := _wisps[i]
+			var rest := _wisp_rest[i]
+			var flare := follow * 0.67 - wind * 0.31
+			mote.position += Vector3(rest.x * flare, follow * 0.11 + wind * 0.074,
+				rest.z * flare + travel * 0.08)
+	else:
+		# Opposed flight and planted phases give the mechanical legs a
+		# readable step without moving the character body or upper hitboxes.
+		for i in _knees.size():
+			var leg := leg_left if i == 0 else leg_right
+			var step := sin(phase + float(1 - i) * PI)
+			var swing := maxf(0.0, step)
+			var plant := maxf(0.0, -step)
+			leg.rotation.x += -gait.y * (0.12 * swing - 0.07 * plant) * travel
+			leg.rotation.z += gait.x * (swing * 0.15 - plant * 0.07) * travel
+			_knees[i].rotation.x += (swing * swing * 0.36) * travel + wind * 0.13 + follow * 0.09
 
 func _make_practice_visual_joints() -> void:
 	# The logical pivots retain muzzle placement and collision poses. Move only

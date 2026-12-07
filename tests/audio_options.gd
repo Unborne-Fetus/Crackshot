@@ -25,8 +25,8 @@ func _run() -> void:
 	var original_mute := AudioServer.is_bus_mute(master)
 	var game = _game()
 	await process_frame
-	_expect(game.menu_card.visible and not game.options_card.visible,"starts at main menu")
-	game.options_button.pressed.emit()
+	_expect(game._title_screen.visible and not game.menu_card.visible and not game.options_card.visible,"starts at main menu")
+	game._title_screen.buttons["TitleOptions"].pressed.emit()
 	_expect(game.options_card.visible and not game.menu_card.visible and not game.playing and game.volume_slider.has_focus(),"Options opens from main menu and focuses slider")
 	game.volume_slider.value = 40
 	_expect(game._volume_labels[&"Master"].text=="40%" and is_equal_approx(AudioServer.get_bus_volume_db(master),linear_to_db(0.4)) and not AudioServer.is_bus_mute(master),"40% changes real Master audio gain and label")
@@ -38,7 +38,7 @@ func _run() -> void:
 		game.control_toggle_buttons[action].button_pressed = true
 	_expect(game.player.toggle_crouch_enabled and game.player.toggle_sprint_enabled,"movement modes reach the live player")
 	game.options_card.get_node("OptionsBack").pressed.emit()
-	_expect(not game.options_card.visible and game.menu_card.visible and game.options_button.has_focus(),"Back returns to the menu without deploying")
+	_expect(not game.options_card.visible and game._title_screen.visible and game._title_screen.buttons["TitleOptions"].has_focus(),"Back returns to the menu without deploying")
 	game._start(false)
 	game._apply_capture_state(1.0,true)
 	Input.action_press(&"crouch")

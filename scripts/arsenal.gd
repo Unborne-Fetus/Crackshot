@@ -120,6 +120,14 @@ var _inspect_last_offset := Vector3.ZERO
 var _suit_last_offset := Vector3.ZERO
 var _mirror_last_offset := Vector3.ZERO
 var _hip_draw_last_offset := Vector3.ZERO
+const HIP_DRAW_SECONDS := .38
+const HIP_STOW_SECONDS := .34
+const HIP_STOW_HANDOFF := .68
+var _hip_animation := 0
+var _hip_elapsed := 0.0
+var _hip_render_slot := 0
+var _hip_outgoing_pose := Transform3D.IDENTITY
+var _hip_stow_visible := false
 var atrium_held_barrier: Node3D
 const ATRIUM_HELD_LAYER := preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER
 var _sprint_blend: float = 0.0
@@ -394,6 +402,11 @@ func reset_arsenal() -> void:
 	_pending_fire_remaining = 0.0
 	_empty_notice = 0.0
 	_shot_pose = 0.0
+	_hip_animation = 0
+	_hip_render_slot = slot
+	if _hip_stow_visible and _models.size()>PISTOL_SLOT:
+		_models[PISTOL_SLOT].transform = Transform3D.IDENTITY
+	_hip_stow_visible = false
 	_show_slot()
 
 func swap_last_weapon() -> void:
@@ -747,7 +760,7 @@ func _process(delta: float) -> void:
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta)
 	_view.visible = _weapon_visible()
-	_update_hip_presentation()
+	_update_hip_presentation(delta)
 	_clear_held_gear_from_suit()
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
@@ -759,25 +772,70 @@ func _process(delta: float) -> void:
 		if slot==1 and _viewmodel_rigs.size()>1:
 			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
 
-func _update_hip_presentation() -> void:
+func _update_hip_presentation(delta: float) -> void:
 	_hip_draw_last_offset = Vector3.ZERO
-	if not is_instance_valid(_player_skin):
+	if not is_instance_valid(_player_skin) or _models.size()<=PISTOL_SLOT:
 		return
-	var progress := 1.0-clampf(_equip_remaining/.13,0.0,1.0)
+	var pistol := _models[PISTOL_SLOT]
+	if _hip_stow_visible:
+		# Return the existing rig to its ordinary local pose before using it again.
+		pistol.transform = Transform3D.IDENTITY
+		pistol.visible = slot==PISTOL_SLOT
+		_models[slot].show()
+		_hip_stow_visible = false
 	var held_sidearm := slot==PISTOL_SLOT and _view.visible
-	_player_skin.update_hip_sidearm(not held_sidearm,progress if last_weapon_slot==PISTOL_SLOT else 1.0)
-	if not held_sidearm or _equip_remaining<=0.0 or not active or input_suspended:
-		return
 	var point: Vector3 = _player_skin.hip_draw_reference()
-	if not point.is_finite():
+	var allows_animation := active and not input_suspended and _view.visible and point.is_finite() \
+		and not aiming and not is_inspecting() and not is_melee_active() \
+		and not is_grenade_prepared() and _reload_remaining<=0.0 and _shot_pose<=0.0
+	if _hip_render_slot!=slot:
+		if allows_animation and (slot==PISTOL_SLOT or _hip_render_slot==PISTOL_SLOT):
+			_hip_animation = 1 if slot==PISTOL_SLOT else -1
+			_hip_elapsed = 0.0
+		elif _hip_animation>0:
+			_hip_animation = 0
+		_hip_render_slot = slot
+	if not allows_animation:
+		_hip_animation = 0
+	if _hip_animation==0:
+		_player_skin.update_hip_sidearm(not held_sidearm,1.0)
+		if held_sidearm:
+			_hip_outgoing_pose = _view.transform
 		return
-	# Cosmetic motion only. Existing equip duration and all input locks stay unchanged.
-	var phase := smoothstep(0.0,1.0,progress)
-	var from := _camera.to_local(point)+Vector3(.03,.09,-.035)
-	from.z = minf(from.z,-.23)
-	_hip_draw_last_offset = ((from-_view.position)*(1.0-phase)).limit_length(.68)
-	_view.position += _hip_draw_last_offset
-	_view.rotation.z -= sin(progress*PI)*.17
+	var duration := HIP_DRAW_SECONDS if _hip_animation>0 else HIP_STOW_SECONDS
+	_hip_elapsed = minf(_hip_elapsed+maxf(0.0,delta),duration)
+	var t := _hip_elapsed/duration
+	var near_hip := _camera.to_local(point)+Vector3(.04,.08,-.06)
+	near_hip.z = minf(near_hip.z,-.26)
+	if _hip_animation>0:
+		_player_skin.update_hip_sidearm(false,1.0)
+		var rise := smoothstep(.05,.96,t)
+		var arc := sin(PI*rise)
+		_hip_draw_last_offset = ((near_hip-_view.position)*(1.0-rise)
+			+Vector3(.085,.035,-.09)*arc).limit_length(.68)
+		_view.position += _hip_draw_last_offset
+		_view.rotation.z -= .21*arc
+		_hip_outgoing_pose = _view.transform
+	elif t<HIP_STOW_HANDOFF:
+		# One rig at a time: the old pistol and its hand go down together.
+		# The selected slot and its normal input readiness have already changed.
+		_player_skin.update_hip_sidearm(false,1.0)
+		var lower := smoothstep(0.0,HIP_STOW_HANDOFF,t)
+		var target := Transform3D(Basis.from_euler(Vector3(.19,.26,-.26)),near_hip)
+		var outgoing := _hip_outgoing_pose.interpolate_with(target,lower)
+		outgoing.origin += Vector3(.12,.02,-.035)*sin(PI*lower)
+		pistol.transform = _view.transform.affine_inverse()*outgoing
+		_models[slot].hide()
+		pistol.show()
+		_hip_stow_visible = true
+	else:
+		# At the handoff, only the Belt accessory handle finishes settling.
+		var settle := smoothstep(HIP_STOW_HANDOFF,1.0,t)
+		_player_skin.update_hip_sidearm(true,settle)
+		_hip_draw_last_offset = Vector3(.035,-.22,.04)*(1.0-settle)
+		_view.position += _hip_draw_last_offset
+	if t>=1.0:
+		_hip_animation = 0
 
 func _fit_held_at_mirror() -> void:
 	_mirror_last_offset = Vector3.ZERO
@@ -807,10 +865,11 @@ func _clear_held_gear_from_suit() -> void:
 		var utility_probes := PackedVector3Array([_utility_hand.to_global(Vector3(0,-.09,.19)),
 			_utility_hand.to_global(Vector3(0,-.09,-.08))])
 		_utility_hand.global_position += _player_skin.held_gear_clearance(_camera,utility_probes)
-	if not _view.visible or _viewmodel_rigs.size()<=slot:
+	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	if not _view.visible or _viewmodel_rigs.size()<=rendered_slot:
 		return
-	var rig: Dictionary = _viewmodel_rigs[slot]
-	var probes := PackedVector3Array([_view.global_position])
+	var rig: Dictionary = _viewmodel_rigs[rendered_slot]
+	var probes := PackedVector3Array([_models[rendered_slot].global_position])
 	for hand: Node3D in [rig.firing,rig.offhand]:
 		if hand.visible:
 			probes.append(hand.to_global(Vector3(0,-.016,.058)))
@@ -2181,8 +2240,9 @@ func _update_suit_links() -> void:
 	var left := _grab_glove
 	var right := _melee_palm if _melee_palm.visible else _glove
 	var wrist := Vector3(0,-.026,.19)
-	if _view.visible and not left.visible and not right.visible and _viewmodel_rigs.size()>slot and not is_grenade_prepared():
-		var rig: Dictionary = _viewmodel_rigs[slot]
+	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	if _view.visible and not left.visible and not right.visible and _viewmodel_rigs.size()>rendered_slot and not is_grenade_prepared():
+		var rig: Dictionary = _viewmodel_rigs[rendered_slot]
 		left = rig.offhand
 		right = rig.firing
 	if is_instance_valid(_player_skin) and _utility_hand.is_visible_in_tree():

@@ -191,6 +191,8 @@ var _workshop_bank_choices: Array[Button] = []
 
 var hud: Control
 var menu: Control
+const TITLE_SCREEN := preload("res://scripts/crackshot_title.gd")
+var _title_screen: Panel
 var menu_card: Panel
 var options_card: Panel
 var difficulty_picker: OptionButton
@@ -424,12 +426,12 @@ func _ready() -> void:
 	elif landing.is_equal_approx(arena.open_world.spawn_at_base()):
 		arena.open_world.warm_base()
 	else:
-		# The title still views Meridian, but Continue will deploy outside.
-		# Keep the saved collision ring warm instead of loading both sites.
+		# Continue may deploy outside. Keep the saved collision ring
+		# warm instead of loading both sites.
 		arena.set_physics_process(false)
 		arena.open_world.update_view(landing,false,true)
-		# Keep the title's Meridian backdrop visible while the rider is
-		# inactive, even if this checkpoint is outside its draw radius.
+		# Keep the Meridian available during inactive startup, including
+		# for workshop access before entering the campaign.
 		arena.open_world.base.show()
 	var initial_range: int = arena.zone_at(player.global_position)
 	current_range = -1 if initial_range>=0 else ARENA.RangeId.ATRIUM
@@ -1631,6 +1633,9 @@ func _process(delta: float) -> void:
 		if not _sidearm_time_stop.active:
 			quarters.tick_pod_door(delta)
 		var describing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
+		var television := quarters.get_node_or_null("CrewBunk/ExteriorTelevision")
+		if is_instance_valid(television):
+			television.set_presentation_enabled(playing and capture_confirmed and not dead and not describing and not atlas.travel_loading and not _bunk_modal_active() and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop))
 		var mirror_quality: int = int(_graphics[&"mirrors"])
 		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,describing,mirror_quality,int(_graphics[&"edge_smoothing"])==1,-player.camera.global_basis.z)
 	if _bunk_entry_phase>=0:
@@ -3160,7 +3165,7 @@ func _has_local_save() -> bool:
 func _ask_clear_save() -> void:
 	if started or is_instance_valid(_surface_workshop) or _clearing_save or not _has_local_save():
 		return
-	menu_card.hide()
+	_hide_menu_entry()
 	clear_card.show()
 	_clear_cancel.grab_focus()
 
@@ -3168,8 +3173,7 @@ func _close_clear_save() -> void:
 	if _clearing_save:
 		return
 	clear_card.hide()
-	menu_card.show()
-	clear_save_button.grab_focus()
+	_show_menu_entry("TitleClearSave", clear_save_button)
 
 func _confirm_clear_save() -> void:
 	if not clear_card.visible or started or _clearing_save:
@@ -3177,13 +3181,13 @@ func _confirm_clear_save() -> void:
 	var fresh := load(scene_file_path) as PackedScene
 	if fresh==null or get_tree().current_scene!=self:
 		_close_clear_save()
-		subhead.text="COULD NOT RESTART THE MENU. SAVE KEPT."
+		_title_screen.status.text="COULD NOT RESTART. SAVE KEPT."
 		return
 	_clearing_save=true
 	if not SAVE.clear([campaign_save_path,reward_save_path]):
 		_clearing_save=false
 		_close_clear_save()
-		subhead.text="COULD NOT CLEAR SAVE. TRY AGAIN."
+		_title_screen.status.text="COULD NOT CLEAR SAVE. TRY AGAIN."
 		return
 	_flush_web_save()
 	# Rebuild streamed districts, destructible pieces and wildlife from
@@ -3277,8 +3281,8 @@ func _pause(on_death: bool) -> void:
 		clear_save_button.hide()
 	if not started and not on_death:
 		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
-	if menu_card.visible:
-		play_button.grab_focus()
+	if menu_card.visible or _title_screen.visible:
+		_show_menu_entry("PlayCampaign", play_button)
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -3550,23 +3554,37 @@ func _choose_jukebox(item: int) -> void:
 		_utility_radio.select_track(id)
 	_sync_jukebox_picker()
 
+func _hide_menu_entry() -> void:
+	menu_card.hide()
+	_title_screen.hide()
+
+func _show_menu_entry(title_action: String, pause_action: Button) -> void:
+	var front_door := not started and not dead and not is_instance_valid(_surface_workshop)
+	menu.get_node("TitleModalBackdrop").visible = front_door
+	menu_card.visible = not front_door
+	_title_screen.visible = front_door
+	if front_door:
+		_title_screen.update_campaign(not _campaign.is_empty(),_has_local_save())
+		if menu.visible:
+			_title_screen.buttons[title_action].grab_focus()
+	elif menu.visible:
+		pause_action.grab_focus()
+
 func _open_options() -> void:
 	if playing or not menu.visible:
 		return
-	menu_card.hide()
+	_hide_menu_entry()
 	options_card.show()
 	volume_slider.grab_focus()
 
 func _close_options() -> void:
 	options_card.hide()
-	menu_card.show()
-	if menu.visible:
-		options_button.grab_focus()
+	_show_menu_entry("TitleOptions",options_button)
 
 func _open_playtest() -> void:
 	if playing or not menu.visible:
 		return
-	menu_card.hide()
+	_hide_menu_entry()
 	_playtest_card.show()
 	_playtest_note.clear()
 	_playtest_feedback.text = ""
@@ -3575,9 +3593,7 @@ func _open_playtest() -> void:
 
 func _close_playtest() -> void:
 	_playtest_card.hide()
-	menu_card.show()
-	if menu.visible:
-		_playtest_button.grab_focus()
+	_show_menu_entry("TitlePlaytest",_playtest_button)
 
 func _playtest_opt_toggled(enabled: bool) -> void:
 	_playtest.set_enabled(enabled)
@@ -4096,18 +4112,19 @@ func _build_credits() -> void:
 	const MODEL_CREDITS := [
 		["Kel-Tec KS7","Vasily","KelTecKS7Credit","VasilyCredit"],
 		["Desert Tech MDR","D_U","DesertTechMDRCredit","DUCredit"],
+		["Soyuz + Apollo","Yevheniia Lenda","SoyuzApolloCredit","YevheniiaLendaCredit"],
 	]
 	for i in MODEL_CREDITS.size():
 		var entry: Array = MODEL_CREDITS[i]
 		var y := 107.0 + float(i)*43.0
 		var model := _label(_credits_card,entry[0],20,PAPER)
 		model.name = entry[2]
-		_place(model,Vector2(29,y),Vector2(278,34))
+		_place(model,Vector2(29,y),Vector2(244,34))
 		var author := _label(_credits_card,entry[1],20,GOLD)
 		author.name = entry[3]
 		author.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_place(author,Vector2(309,y),Vector2(162,34))
-	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,216),Vector2(123,47),false)
+		_place(author,Vector2(279,y),Vector2(192,34))
+	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,254),Vector2(123,47),false)
 	_credits_back.name = "CreditsBack"
 	_credits_back.pressed.connect(_close_credits)
 	_credits_card.hide()
@@ -4118,24 +4135,22 @@ func _update_credits_layout() -> void:
 	_layout_credits_for(get_viewport().get_visible_rect().size)
 
 func _layout_credits_for(visible_size: Vector2) -> void:
-	const CARD := Vector2(500,288)
+	const CARD := Vector2(500,326)
 	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
 	_credits_card.pivot_offset = CARD*.5
 	var available := visible_size-Vector2(28,28)
 	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.20,1.0)
 
 func _open_credits() -> void:
-	if playing or not menu.visible or not menu_card.visible:
+	if playing or not menu.visible or not (menu_card.visible or _title_screen.visible):
 		return
-	menu_card.hide()
+	_hide_menu_entry()
 	_credits_card.show()
 	_credits_back.grab_focus()
 
 func _close_credits() -> void:
 	_credits_card.hide()
-	menu_card.show()
-	if menu.visible:
-		_credits_open.grab_focus()
+	_show_menu_entry("TitleCredits",_credits_open)
 
 func _build_changelog() -> void:
 	_changelog_card = Panel.new()
@@ -4588,6 +4603,32 @@ func _build_ui() -> void:
 	shade.color = Color(0.02, 0.04, 0.055, 0.47)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(shade)
+	var front_backing := ColorRect.new()
+	front_backing.name = "TitleModalBackdrop"
+	front_backing.color = Color("#161116")
+	front_backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(front_backing)
+	front_backing.hide()
+	_title_screen = TITLE_SCREEN.new()
+	menu.add_child(_title_screen)
+	var title_nav := {
+		"PlayCampaign": ["NEW GAME  →",_start],
+		"TitleOptions": ["OPTIONS",_open_options],
+		"TitleWorkshop": ["MODEL WORKSHOP",_open_workshop_models],
+		"TitleChangelog": ["CHANGELOG",func():
+			_open_changelog(_title_screen,_title_screen.buttons["TitleChangelog"])],
+		"TitleCredits": ["CREDITS",_open_credits],
+		"TitlePlaytest": ["PLAYTEST REPORT",_open_playtest],
+	}
+	var packaged_windows := OS.has_feature("windows") and not OS.has_feature("editor")
+	if packaged_windows:
+		title_nav["TitleUpdates"] = ["CHECK FOR UPDATES",func(): pass]
+	title_nav["TitleClearSave"] = ["CLEAR SAVE",_ask_clear_save]
+	_title_screen.build_title(version,title_nav)
+	menu.visibility_changed.connect(func():
+		if menu.visible:
+			front_backing.visible = not started and not dead and not is_instance_valid(_surface_workshop)
+	)
 	var card := Panel.new()
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
@@ -4639,7 +4680,7 @@ func _build_ui() -> void:
 			if is_instance_valid(_windows_display_preferences):
 				_windows_display_preferences.persist()
 			return true
-		updates.bind_button(update_button,version)
+		updates.bind_button(update_button,version,_title_screen.buttons["TitleUpdates"])
 	else:
 		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
 		compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -4683,6 +4724,9 @@ Settings and controls are kept.",17,MUTED),Vector2(30,93),Vector2(440,86))
 	erase.add_theme_color_override("font_color",Color("#ffaaa2"))
 	erase.pressed.connect(_confirm_clear_save)
 	clear_card.hide()
+	# All entry-only state and actions are rendered by the separate title.
+	menu_card.hide()
+	_show_menu_entry("PlayCampaign",play_button)
 
 func _draw_grenade_icon() -> void:
 	var center := Vector2(23, 23)

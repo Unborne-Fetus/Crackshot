@@ -89,7 +89,7 @@ func _check_changelog(game: Node) -> void:
 	var bundled := Notes.read_for(game.version)
 	_check(not bundled.is_empty() and bundled[0].version==game.version and not bundled[0].body.is_empty(),
 		"the actual runtime has notes for the exact packaged game version")
-	game._changelog_menu_open.pressed.emit()
+	game._title_screen.buttons["TitleChangelog"].pressed.emit()
 	await process_frame
 	await process_frame
 	var sections: Control = game._changelog_sections
@@ -135,7 +135,7 @@ func _check_changelog(game: Node) -> void:
 	cancel.action = &"ui_cancel"
 	cancel.pressed = true
 	game._input(cancel)
-	_check(not game._changelog_card.visible and game.menu_card.visible and game._changelog_menu_open.has_focus(),
+	_check(not game._changelog_card.visible and game._title_screen.visible and game._title_screen.buttons["TitleChangelog"].has_focus(),
 		"keyboard or controller cancel returns to the exact title shortcut")
 	game.options_button.pressed.emit()
 	game._changelog_open.pressed.emit()

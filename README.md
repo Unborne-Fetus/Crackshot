@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 552 (v0.552.0)
+
+- Give the title its own Ashfall artwork, layout and navigation. Keep Pause separate, and preserve saving, Continue, updates and real options.
+- Animate the sidearm out of and back to the right-hip holster, without changing input or equip cooldown. Show held models in Meridian mirrors.
+- Give the charging-pod TV a curved cabinet and local collision with clear pod entry. Pause the reel with the game; add a small focus boost and lower nearby music only while the TV is audible.
+- Use the supplied Apollo–Soyuz model and preserve its horizontal display and exact creator credit. Add exposed alpine mineral and lichen detail to the surveyed barren peak.
+- Give the flight-deck searchlights visible lenses and fitted housings without changing their movement or lighting. Improve ordinary enemy presentation and frontier encounter pressure while preserving attack cadence and commander behavior.
+
 ## Field Test 551 (v0.551.0)
 
 - Reduce redundant celebration light and transform updates, simplify decorative particle shader arithmetic, and add a rendered launch symmetry regression. Preserve the existing party effects and distance tests.

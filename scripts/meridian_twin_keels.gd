@@ -516,6 +516,7 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 
 func _build_party_beams() -> void:
 	var n:=_parent("RadioPartyLighting")
+	var searchlight_housing:=_searchlight_housing()
 	# Broaden the eight hull pools and add four bridge/bowl pools to
 	# fill the gap between keels without changing ordinary scene lighting.
 	for x:float in [-91.0,0.0,91.0]:
@@ -561,6 +562,8 @@ func _build_party_beams() -> void:
 			var shape:=CollisionShape3D.new()
 			shape.shape=head.mesh.create_convex_shape()
 			solid.add_child(shape)
+			head.mesh=searchlight_housing
+			head.material_override=null
 			_party_beam_heads.append(head)
 			_party_beam_origins.append(origin)
 			_party_beams.append(beam)
@@ -831,6 +834,86 @@ func set_party_view_distance(clip:float) -> void:
 		(beam.material_override as ShaderMaterial).set_shader_parameter(&"beam_view_far",clip)
 	for accent in _party_far_trim:
 		(accent.material_override as ShaderMaterial).set_shader_parameter(&"clip_far",clip)
+
+# Meridian's permanent searchlight: a sealed optics pod with a recessed
+# glass face and a visible pivot cradle. Build once and reuse for every head.
+func _searchlight_housing() -> ArrayMesh:
+	var shell:=SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var barrel:=CylinderMesh.new()
+	barrel.top_radius=.92
+	barrel.bottom_radius=1.19
+	barrel.height=1.08
+	barrel.radial_segments=24
+	barrel.rings=1
+	_searchlight_part(shell,barrel,Transform3D(Basis.IDENTITY,Vector3(0,-.085,0)),Color("#46515b"))
+	var rim:=TorusMesh.new()
+	rim.inner_radius=.73
+	rim.outer_radius=1.10
+	rim.rings=24
+	rim.ring_segments=8
+	_searchlight_part(shell,rim,Transform3D(Basis.from_scale(Vector3(1,.53,1)),Vector3(0,.523,0)),Color("#81909b"))
+	var bumper:=CylinderMesh.new()
+	bumper.top_radius=1.25
+	bumper.bottom_radius=1.36
+	bumper.height=.18
+	bumper.radial_segments=24
+	bumper.rings=1
+	_searchlight_part(shell,bumper,Transform3D(Basis.IDENTITY,Vector3(0,-.535,0)),Color("#687580"))
+	var iris:=CylinderMesh.new()
+	iris.top_radius=.798
+	iris.bottom_radius=.88
+	iris.height=.07
+	iris.radial_segments=24
+	iris.rings=1
+	_searchlight_part(shell,iris,Transform3D(Basis.IDENTITY,Vector3(0,.482,0)),Color("#25343d"))
+	var cheek:=BoxMesh.new()
+	cheek.size=Vector3(.19,.81,.47)
+	var trunnion:=CylinderMesh.new()
+	trunnion.top_radius=.253
+	trunnion.bottom_radius=.253
+	trunnion.height=.14
+	trunnion.radial_segments=12
+	trunnion.rings=1
+	for side:float in [-1.0,1.0]:
+		var knee:=Basis(Vector3.FORWARD,-side*.20)
+		_searchlight_part(shell,cheek,Transform3D(knee,Vector3(side*1.025,-.169,0)),Color("#9a8060"))
+		_searchlight_part(shell,trunnion,Transform3D(Basis(Vector3.FORWARD,PI*.5),Vector3(side*1.14,-.17,0)),Color("#a9b2b6"))
+	var paint:=StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo=true
+	paint.roughness=.5
+	paint.metallic=.18
+	shell.set_material(paint)
+	var out:=shell.commit()
+	var glass:=SurfaceTool.new()
+	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var optic:=CylinderMesh.new()
+	optic.top_radius=.72
+	optic.bottom_radius=.76
+	optic.height=.066
+	optic.radial_segments=24
+	optic.rings=1
+	_searchlight_part(glass,optic,Transform3D(Basis.IDENTITY,Vector3(0,.534,0)),Color.WHITE)
+	var lens:=StandardMaterial3D.new()
+	lens.albedo_color=Color("#759ba7")
+	lens.roughness=.23
+	# A faint readable glass tint, not a light source or a party state change.
+	lens.emission_enabled=true
+	lens.emission=Color("#43616b")
+	lens.emission_energy_multiplier=.32
+	glass.set_material(lens)
+	return glass.commit(out)
+
+func _searchlight_part(build:SurfaceTool, part:PrimitiveMesh, pose:Transform3D, tint:Color) -> void:
+	var arrays:=part.get_mesh_arrays()
+	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+	var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	var normal_basis:=pose.basis.inverse().transposed()
+	for i:int in indices:
+		build.set_color(tint)
+		build.set_normal((normal_basis*normals[i]).normalized())
+		build.add_vertex(pose*vertices[i])
 
 func _update_party_beam_pose(index:int) -> void:
 	var beam:=_party_beams[index]

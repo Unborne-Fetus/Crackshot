@@ -22,6 +22,7 @@ uniform int surface_dry_sand_id = -1;
 uniform int surface_wet_sand_id = -1;
 uniform bool use_region_surfaces = false;
 uniform float uplift_weathering : hint_range(0.0,1.0) = 1.0;
+uniform float north_peak_crust : hint_range(0.0,1.0) = 1.0;
 uniform float escarpment_strata : hint_range(0.0,1.0) = 1.0;
 uniform float surface_variation : hint_range(0.0,1.0) = 1.0;
 uniform int region_surface_ids[12];
@@ -306,6 +307,23 @@ void fragment() {
 	base *= mix(vec3(1.0),vec3(.66,.58,.73),seam*scarp_weight*.78);
 	base *= mix(vec3(1.0),vec3(1.38,1.21,1.035),lip*scarp_weight*.84);
 	base *= mix(vec3(1.0),vec3(.62,.76,.81),gully*scarp_weight*.54);
+	// Alpine lichen and dark vent scree on this one mapped summit, visible
+	// from the southern approach. Broad, broken runs share world coordinates
+	// across terrain tiles and LODs. Leave surrounding summits and walkable
+	// lowlands alone, and use the existing terrain draw and noise fields.
+	vec2 north_peak = (ground_pos.xz-vec2(745.0,-7090.0))/vec2(290.0,258.0);
+	float north_peak_radius = dot(north_peak,north_peak);
+	if (north_peak_radius<1.0 && ground_pos.y>160.0) {
+		float peak_shoulder = (1.0-smoothstep(.43,1.0,north_peak_radius))
+			*smoothstep(160.0,285.0,ground_pos.y)*north_peak_crust;
+		float runoff = field(vec2(north_peak.x*5.5+north_peak.y*1.65+(deposit-.5)*1.4,
+			north_peak.y*1.83));
+		float seams = smoothstep(.36,.68,.72*runoff+.28*bowls);
+		float lichen = smoothstep(.47,.74,.49*deposit+.30*bowls+.21*mineral_beds)
+			*(1.0-smoothstep(.40,.82,incline))*(1.0-seams*.72);
+		base *= mix(vec3(1.0),vec3(.49,.57,.68),seams*peak_shoulder*.85);
+		base *= mix(vec3(1.0),vec3(1.44,1.57,1.20),lichen*peak_shoulder*.84);
+	}
 	// Oxide flats alternate with contour-following chalk banks; at walk height
 	// these read as broad patches and at a distance join into distinct bends.
 	vec2 salinity = brine_stratum(ground_pos.xz,deposit,bowls,mill,1.0-axis.y);

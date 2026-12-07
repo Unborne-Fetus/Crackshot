@@ -19,6 +19,7 @@ const MIN_BYTES := 1000000
 const REFRESH_SECONDS := 15.0*60.0
 var _request: HTTPRequest
 var _button: Button
+var _title_button: Button
 var _current := ""
 var _state := State.IDLE
 var _verifier: Thread
@@ -33,7 +34,8 @@ var _previous_stage: Dictionary = {}
 var _close_after_verify := false
 var before_relaunch: Callable
 
-func bind_button(button: Button,current_version: String) -> void:
+func bind_button(button: Button,current_version: String,title_button: Button = null) -> void:
+	_title_button = title_button
 	_button = button
 	_button.visible = OS.has_feature("windows") and not OS.has_feature("editor")
 	if not _button.visible:
@@ -47,6 +49,8 @@ func bind_button(button: Button,current_version: String) -> void:
 	add_child(_request)
 	_request.request_completed.connect(_complete)
 	_button.pressed.connect(_press)
+	if is_instance_valid(_title_button):
+		_title_button.pressed.connect(_press)
 	get_tree().root.close_requested.connect(_on_close_requested)
 	var args := OS.get_cmdline_user_args()
 	var display_name := DisplayServer.get_name()
@@ -312,6 +316,9 @@ func _status(label: String,disabled: bool=false) -> void:
 	if is_instance_valid(_button):
 		_button.text = label
 		_button.disabled = disabled
+	if is_instance_valid(_title_button):
+		_title_button.text = label
+		_title_button.disabled = disabled
 
 func _fail(label: String) -> void:
 	if valid_hex(_token,32):

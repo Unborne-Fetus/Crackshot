@@ -3,7 +3,7 @@ extends Node3D
 ## The camera looks through a frustum matching the mirror opening.
 const PANEL_SIZE := Vector2(4.8,2.4)
 const REFLECTION_LAYER := 20
-const HELD_VIEW_LAYER := 19 # Primary-eye gear is not part of the reflected world.
+const HELD_VIEW_LAYER := 19 # The live held mesh, shared with the planar view.
 const HELD_CLEARANCE := .018
 const HELD_REACH := 2.5
 const UPDATE_INTERVAL := 1.0/60.0
@@ -70,7 +70,10 @@ func _setup() -> void:
 	_camera=Camera3D.new()
 	_camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	_camera.set_cull_mask_value(REFLECTION_LAYER,false)
-	_camera.set_cull_mask_value(HELD_VIEW_LAYER,false)
+	# The held model is real world-space geometry, not a second HUD overlay.
+	# Use its current pose and normal scene depth from this reflected eye;
+	# recursive glass remains hidden, and the primary-eye fit is independent.
+	_camera.set_cull_mask_value(HELD_VIEW_LAYER,true)
 	_view.add_child(_camera)
 	_camera.make_current()
 

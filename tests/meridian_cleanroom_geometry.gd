@@ -635,6 +635,21 @@ func _run() -> void:
 	_check(search_plan.distance_to(closest)>swept_radius+.28,"starboard searchlight clears diagonal glass through complete sweep")
 	_check(search_origin.x+1.25<=n.OUTER_X and search_origin.z-1.25> -87.0 and search_origin.z+1.25<78.0,"relocated mounting plinth stays on solid flat deck")
 	_check(n._party_beam_heads[9].position.is_equal_approx(search_origin),"searchlight head and beam share corrected origin")
+	var housing:Mesh=n._party_beam_heads[0].mesh
+	_check(housing.get_surface_count()==2,"searchlight has one machined housing and one independently finished lens surface")
+	for head:MeshInstance3D in n._party_beam_heads:
+		_check(head.mesh==housing and head.material_override==null,"all searchlights share the same actual two-finish housing resource")
+		_check(head.find_children("*","Light3D",true,false).is_empty(),"searchlight face reads without an additional light")
+	var in_old_envelope:=true
+	for surface:int in housing.get_surface_count():
+		var housing_vertices:PackedVector3Array=housing.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex:Vector3 in housing_vertices:
+			# The inscribed radius of the old 24-sided taper conservatively
+			# bounds the hardware at every sweep axis, even next to the glass.
+			var radius:=lerpf(1.42,1.12,(vertex.y+.625)/1.25)*cos(PI/24.0)
+			if absf(vertex.y)>.6251 or Vector2(vertex.x,vertex.z).length()>radius+.0001:
+				in_old_envelope=false
+	_check(in_old_envelope,"new lens, rim and pivot body clear the old swept design envelope")
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
 	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape

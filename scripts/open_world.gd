@@ -4413,10 +4413,14 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	e.exterior_creature = true
 	e.fortress_crowd = crowd
 	# Keep the original boss assignments and spread regular encounters
-	# across six visual morphologies without changing their combat stats.
+	# across six visual morphologies; encounter tuning is independent of the model.
 	e.remnant_archetype = posmod(id+index,3 if commander else Guard.RemnantSculpt.FORM_COUNT)
 	e.max_health = (120.0 + 18.0 * (index % 3))
 	e.attack_damage = 8.0 + (index%5 if crowd else index)
+	# Make ordinary Basin encounters punish prolonged exposure a little more,
+	# without accelerating attacks or changing the Meridian approach, forts or bosses.
+	if not commander and not crowd and id!=30000:
+		e.attack_damage += 2.0
 	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21
 	# Lone frontier patrols put steady pressure on exposed players; garrisons
 	# keep their individual cadence and use the shared recovery breaks.

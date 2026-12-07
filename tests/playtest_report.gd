@@ -82,7 +82,7 @@ func _test() -> void:
 		await _escape()
 		check(game._playtest_card.visible and not game._playtest_stream_card.visible,"Escape returns to the report menu")
 	await _escape()
-	check(not game._playtest_card.visible and game.menu_card.visible,"Escape closes the report panel")
+	check(not game._playtest_card.visible and game._title_screen.visible,"Escape closes the report panel")
 	game._start(false)
 	for i in 10:
 		await process_frame

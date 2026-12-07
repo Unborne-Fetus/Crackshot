@@ -107,14 +107,14 @@ func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
 ## The marked Windows report positions enter the real terrain streaming
 ## path. Only the relevant shader feature changes between captures.
 func _capture_upland(camera: Camera3D, world: Node3D, marker: Vector3, heading: float,
-		title: String, parameter: StringName) -> bool:
+		title: String, parameter: StringName, aim_target := Vector3.INF) -> bool:
 	var at := marker + Vector3.UP*1.65
 	for i in 12:
 		world.update_view(at,false)
 	var angle := deg_to_rad(heading)
 	var direction := Vector3(-sin(angle),-.027,-cos(angle))
 	camera.global_position=at
-	camera.look_at(at+direction)
+	camera.look_at(aim_target if aim_target.is_finite() else at+direction)
 	var finish: ShaderMaterial = world._terrain_mat
 	finish.set_shader_parameter(parameter,0.0)
 	var before := await _frame()
@@ -195,8 +195,10 @@ func _capture_authored_world() -> bool:
 		"07-weathered-mountain",&"uplift_weathering")
 	var cliff := await _capture_upland(camera,world,Vector3(37.97,65.21,-5788.85),-121.0,
 		"08-layered-escarpment",&"escarpment_strata")
+	var peak := await _capture_upland(camera,world,Vector3(22.44,23.28,-6040.87),-33.9,
+		"09-north-peak-lichen",&"north_peak_crust",Vector3(750.30,449.0,-7124.04))
 	level.free()
-	return guide_policy and road_ok and character_ok and terrain_ok and wet_ok and mountain and cliff
+	return guide_policy and road_ok and character_ok and terrain_ok and wet_ok and mountain and cliff and peak
 
 
 func _run() -> void:

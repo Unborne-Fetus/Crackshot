@@ -60,7 +60,7 @@ func _run() -> void:
 		longest = maxi(longest,target.impacts[i]-target.impacts[i-1])
 	print("FRONTIER DUEL: %d hits in 10.4s, longest interval %.2fs"%[target.impacts.size(),float(longest)/60.0])
 	expect(target.impacts.size()>=5 and longest<141,
-		"a spawned frontier patrol presents sustained readable pressure without repeated group rests or bonus damage")
+		"a spawned frontier patrol presents sustained readable pressure without repeated group rests")
 	guard.active = false
 
 	# Verify three different production ingress functions share one clock,

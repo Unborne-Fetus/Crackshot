@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="720" viewBox="0 0 920 720">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#130f15"/><stop offset=".5" stop-color="#572e30"/><stop offset="1" stop-color="#b06946"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffe0a1"/><stop offset="1" stop-color="#cc7545"/></linearGradient>
+ <linearGradient id="land" x2="0" y2="1"><stop stop-color="#4a2a2b"/><stop offset="1" stop-color="#170f16"/></linearGradient>
+</defs>
+<rect width="920" height="720" fill="url(#sky)"/>
+<g fill="#e6c599" opacity=".65"><circle cx="121" cy="117" r="1.2"/><circle cx="190" cy="170" r=".8"/><circle cx="252" cy="68" r="1.3"/><circle cx="747" cy="98" r="1.6"/><circle cx="685" cy="58" r="1"/><circle cx="828" cy="161" r="1.4"/><circle cx="789" cy="224" r="1"/><circle cx="380" cy="93" r=".9"/><circle cx="540" cy="65" r="1.1"/><circle cx="761" cy="129" r=".8"/></g>
+<g fill="none" stroke="#edb57a" opacity=".27"><circle cx="592" cy="273" r="184"/><circle cx="592" cy="273" r="197" stroke-dasharray="3 9"/><path d="M390 273h-35m438 0h35M592 71V51m0 423v21"/><ellipse cx="592" cy="273" rx="290" ry="54" transform="rotate(-24 592 273)"/></g>
+<circle cx="592" cy="273" r="165" fill="url(#sun)"/>
+<g fill="#572e30" opacity=".38"><path d="M430 292h324v3H430zm2 14h320v2H432zm4 14h312v4H436zm8 18h296v4H444zm10 18h275v6H454zm13 20h249v4H467zm16 18h218v4H483z"/></g>
+<g stroke="#c78e68" opacity=".24"><path d="M115 339h265m-165 10h229m308-5h150M28 391h433m260-20h165m-69 19h103" fill="none"/></g>
+<path fill="#824637" d="m0 457 87-23 54-40 61-12 43 32 69 12 31-17 64 18 94-19 46 26 71-13 18-32 46-1 26-25 47 3 39 31 124-19v342H0z"/>
+<path fill="#673a31" d="m0 455 72-27 56 17 83-13 114 17 33-17 52 21 108-9 27 13 95-18 40-23 51-5 35 15 103-2 51 14v282H0z"/>
+<path fill="url(#land)" d="m0 478 160-22 71 22 71-2 37 10 72-14 55 17 54-16 72 6 94-18 93 12 62-6 79 3v250H0z"/>
+<g fill="none" stroke="#c1805d" opacity=".26"><path d="M30 523q237-46 527-10t363-23M73 545q258-36 436-7t262 5m-574 35q182-27 296 2t408-3m-369 62q111 20 357-5"/></g>
+<path fill="#ba7956" opacity=".4" d="m487 487 2 1-60 25-3 19 64 29 87 26 16 37-176 96H260l302-98-11-29-86-29-56-30 7-25z"/>
+<!-- Ghostlight relay silhouette, deliberately a drawn signpost rather than a screenshot. -->
+<g fill="#19151b" stroke="#19151b"><path d="M673 504 691 307 713 307 733 504H723L705 319H698L683 504Z"/><path d="M675 310h53v-9h-53zM682 301h39l-7-19h-26zM700 282v-43m-14 23h29m-22-10h16" stroke-width="3"/><path d="m683 472 40-43-34-28 28-34-23-27m-8 131 37-1m-34-70 29-1m-24-34 22 1" fill="none" stroke-width="4"/><path d="M654 505h93l-15 8h-65zm101-36h42v31h-42zM749 475l14-16h30l11 16zM802 487h36v13h-36z"/></g>
+<path d="M693 285h17" stroke="#90d1c8" stroke-width="3"/><circle cx="700" cy="241" r="3" fill="#f8d293"/>
+<g fill="none" stroke="#e8b583" opacity=".65"><path d="M24 58V24h34m804 0h34v34M24 662v34h34m804 0h34v-34"/><path d="M39 628v20m14-10h-28m854-570v20m-14-10h28" opacity=".55"/></g>
+</svg>

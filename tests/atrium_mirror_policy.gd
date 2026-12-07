@@ -121,7 +121,21 @@ func _held_clearance_replay() -> void:
 	game._process(.016)
 	check(carried.atrium_held_barrier==actual,"normal Atrium update wires the live mounted pane to the held view")
 	actual.tick(.03,eyes.global_position,true,-eyes.global_basis.z)
-	check(actual._active==1 and not actual._camera.get_cull_mask_value(Mirror.HELD_VIEW_LAYER),"real report panel reflects the world without camera-only props")
+	check(actual._active==1 and actual._camera.get_cull_mask_value(Mirror.HELD_VIEW_LAYER),"live pane reflects the actual held geometry")
+	check(not actual._camera.get_cull_mask_value(Mirror.REFLECTION_LAYER),"reflection never draws recursive panels or motorcycle glass")
+	# The missing-gear report was recorded at a second mark beside this
+	# pane, not the close-plane penetration mark below.
+	var visibility_mark := Vector3(-15.62,121.95,-5271.97)
+	player.relocate_player(visibility_mark)
+	eyes.look_at(pane.global_position,Vector3.UP)
+	actual.tick(.05,eyes.global_position,true,-eyes.global_basis.z)
+	check(actual._active==1,"missing-gear report activates the live pane")
+	for role in carried.WEAPONS.size():
+		carried.select_weapon(role)
+		carried._equip_remaining=0.0
+		for i in 26: carried._process(1./60.)
+		actual.tick(.05,eyes.global_position,true,-eyes.global_basis.z)
+		check(_find_reflected_mesh(actual._camera,carried._models[role]),"held role %d occupies the live mirror frustum"%role)
 	check(actual._camera.get_cull_mask_value(player.LOWER_SUIT.REFLECTION_HEAD_LAYER),"real reflected head remains visible")
 	var baseline_crossed := 0
 	var closest := INF
@@ -154,6 +168,13 @@ func _held_clearance_replay() -> void:
 	check(carried._view.scale.is_equal_approx(Vector3.ONE),"ordinary view scale restores immediately out of the pane's reach")
 	print("MIRROR HELD PROBE: %d originally breaching poses; adjusted minimum clearance %.3f m"%[baseline_crossed,closest])
 	game.free()
+
+func _find_reflected_mesh(camera: Camera3D,held: Node3D) -> bool:
+	for piece: MeshInstance3D in held.find_children("*","MeshInstance3D",true,false):
+		if piece.is_visible_in_tree() and (piece.layers & camera.cull_mask)!=0 and piece.mesh!=null:
+			if camera.is_position_in_frustum(piece.to_global(piece.get_aabb().get_center())):
+				return true
+	return false
 
 func _pane_nearest_depth(panel: MeshInstance3D, held: Node3D) -> float:
 	var depth := INF
