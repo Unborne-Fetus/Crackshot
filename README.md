@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 632 (v0.632.0)
+
+- Clear a paved edge where the newly solid roadside bollards overlapped it. Keep all four housings physical and leave the road and the surrounding fixtures in place.
+- Check the actual paved overlap and verify that the existing junctions retain their original collision and the four fitted housings.
+
 ## Field Test 631 (v0.631.0)
 
 - Add a real-renderer rain-hollow comparison on streamed terrain, separating standing film from general dampness and verifying that the mask leaves dry-weather pixels unchanged. Archive three same-camera captures.

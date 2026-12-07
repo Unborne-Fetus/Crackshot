@@ -93,6 +93,7 @@ const JUNCTION_ROADSIDE_POSES := {
 	221: Vector4(-2061.817,2987.22,-.890158,.455653), # Past the service split.
 }
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
+const BASIN_EDGE_BOLLARD_ROW_ID := 58
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 # The close-spaced Cinder/Drowned split shares one engineered shelf.
@@ -1953,7 +1954,13 @@ func _index_legacy_roadside() -> void:
 static func _roadside_marker_shoulder(id: int) -> float:
 	# The marker lights at the east/low Basin pump sit farther off the
 	# pavement than the standard shoulder bollards.
-	return 9.0 if id==BASIN_PUMP_WIDER_SHOULDER_ID else 6.3
+	if id==BASIN_PUMP_WIDER_SHOULDER_ID:
+		return 9.0
+	# At this legacy corridor hook, the newly solid short housings land
+	# on the paved edge. Move that marker row only, retaining each solid.
+	if id==BASIN_EDGE_BOLLARD_ROW_ID:
+		return 8.25
+	return 6.3
 
 func _realign_roadside(at: Vector2,dir: Vector2) -> Vector4:
 	var center := _cell(at)

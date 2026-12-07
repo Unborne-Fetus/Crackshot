@@ -128,6 +128,7 @@ func _run() -> void:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
 	_check_fixture_road_envelopes(world)
+	await _check_bollard_road_edge(world)
 	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		await _check_recovered_lane(world,fixture)
 	for fixture: Array in RECOVERED_JUNCTIONS:
@@ -275,6 +276,35 @@ func _check_recovered_lane(world: World,fixture: Array) -> void:
 			hits += int(not contact.is_empty() and contact.collider==body)
 	check(hits==0,"fixture %d clears 261 sampled lane positions (%d collisions)"%[id,hits])
 
+func _check_bollard_road_edge(world: World) -> void:
+	const FIXTURE_ID := 58
+	var at: Vector2 = world._route_feature_positions[FIXTURE_ID]
+	var cell := world._cell(at)
+	world.update_view(world._world(at,world._rendered_height(at)),false)
+	await physics_frame
+	await physics_frame
+	var holder: Node3D = world.chunks[cell]
+	var solid := holder.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	check(is_instance_valid(solid),"old road-edge fixture still streams real collision")
+	if not is_instance_valid(solid):
+		return
+	var state := world.get_world_3d().direct_space_state
+	var retained := 0
+	for child: Node in solid.get_children():
+		if child is not CollisionShape3D or child.shape is not BoxShape3D:
+			continue
+		if not child.shape.size.is_equal_approx(Vector3(.18,.68,.20)):
+			continue
+		var center: Vector3 = child.global_position
+		var probe := PhysicsRayQueryParameters3D.create(center+Vector3.UP*.48,center+Vector3.UP*.12,1)
+		retained += int(state.intersect_ray(probe).get("collider")==solid)
+	check(retained>=4,"shifted bollard housings remain physically solid")
+	var old_edge := Vector2(592.5975,4588.668)
+	var bed: Vector3 = world._world(old_edge,world._rendered_height(old_edge))
+	var old_probe := PhysicsRayQueryParameters3D.create(bed+Vector3.UP*.85,bed+Vector3.UP*.21,1)
+	check(state.intersect_ray(old_probe).get("collider")!=solid,"actual previous paved overlap is clear")
+
+
 func _check_recovered_junction(world: World,fixture: Array) -> void:
 	var id: int = fixture[0]
 	var kind: int = fixture[1]
@@ -287,9 +317,14 @@ func _check_recovered_junction(world: World,fixture: Array) -> void:
 	await physics_frame
 	var tile: Node3D = world.chunks[key]
 	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	var solid_housings := 0
+	if is_instance_valid(body):
+		for collision: Node in body.get_children():
+			if collision is CollisionShape3D and collision.shape is BoxShape3D:
+				solid_housings+=int(collision.shape.size.is_equal_approx(Vector3(.18,.68,.20)))
 	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
-		and body.get_child_count()==[8,13,14,8][kind],
-		"junction fixture %d retains all original solid pieces"%id)
+		and body.get_child_count()==[8,13,14,8][kind]+4 and solid_housings==4,
+		"junction fixture %d retains all original solids plus four fitted bollard housings"%id)
 	check(original.distance_to(base)<40.0 and world.road_supports_travel(world._world(base,world._rendered_height(base))),
 		"junction fixture %d stays at a nearby real road"%id)
 	# Check overlapping road strips, not merely the nearest straight line;
