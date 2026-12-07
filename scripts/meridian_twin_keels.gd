@@ -1653,7 +1653,8 @@ func _museum() -> void:
 	# rails instead of overlaying coplanar top/bottom faces at each corner.
 	# The long rails retain their original silhouette and solid footprints.
 	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.0-.44,1.04,.44),"rim")
-	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.0-.42,.75,.42),"panel")
+	# The rear header extends beyond the pane, just like the side crowns.
+	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.0-.42,.75,.42),"panel",true)
 	for x:float in [72.0,81.5,91.0,100.5,110.0]:
 		# Square bisected posts at the two rear glazing corners keep the
 		# profile within the 44cm rail envelope on both sides of the bend.
