@@ -205,7 +205,18 @@ func _run() -> void:
 		else:
 			inner+=1
 	_check(outer>0 and inner==outer and rims>0 and vertices.size()==colors.size(),"dome is built from two equal skins with physical rim faces")
-	_check(is_equal_approx(float(skin.get_shader_parameter(&"thickness")),.18) and dome.mesh.get_aabb().size.x>128.3,"thickness is present in authored geometry and retraction shader")
+	# The west portal intentionally clips the negative X extent; compare
+	# corresponding complete positive-X edges instead of the overall AABB.
+	var outer_x:float=-INF
+	var inner_x:float=-INF
+	for i in vertices.size():
+		if colors[i].g>.5:
+			continue
+		if colors[i].r>.5:
+			outer_x=maxf(outer_x,vertices[i].x)
+		else:
+			inner_x=maxf(inner_x,vertices[i].x)
+	_check(is_equal_approx(float(skin.get_shader_parameter(&"thickness")),.18) and absf((outer_x-inner_x)-.18)<.002,"thickness is present in authored geometry and retraction shader")
 	_check(cast(Vector3(0,50,0),Vector3(0,26.5,0)).get("collider")==dome_body,"thick closed shell retains solid collision")
 	n._update_track_dome(.5)
 	await physics_frame

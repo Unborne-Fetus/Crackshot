@@ -423,6 +423,39 @@ func _run() -> void:
 	check(prop_pixels>120 and exhaust_energy>.25,"the assembled chopper and animated exhaust both render")
 	check(with_smoke.save_png(OUT+"10-kickstart-chopper-exhaust.png")==OK,"capture the exhaust from both pipe mouths")
 
+	# Isolate both authored pane windings against a bright background.
+	# The actual vertex tags, geometry helper and shader are used here.
+	chopper.hide()
+	env.environment.background_color=Color.WHITE
+	var dome_builder:=preload("res://scripts/meridian_twin_keels.gd").new()
+	var dome_surface:SurfaceTool=dome_builder._surface()
+	dome_builder._dome_patch(dome_surface,-.08,.22,.18,.47,true,false)
+	dome_builder._dome_patch(dome_surface,-.08,.22,.18,.47,false,false)
+	var pane:=MeshInstance3D.new()
+	pane.mesh=dome_surface.commit()
+	var pane_skin:=ShaderMaterial.new()
+	pane_skin.shader=preload("res://assets/track_retractable_glass.gdshader")
+	pane.material_override=pane_skin
+	viewport.add_child(pane)
+	dome_builder.free()
+	camera.size=6.0
+	var pane_center:=Vector3(cos(.071)*64.0*cos(.327),26.13+22.0*sin(.327),sin(.071)*64.0*cos(.327))
+	var radial:=Vector3(cos(.071),0,sin(.071))
+	camera.position=pane_center+radial*25.0
+	camera.look_at(pane_center)
+	pane.hide()
+	var glass_bg:=await capture()
+	pane.show()
+	var outside_glass:=await capture()
+	camera.position=pane_center-radial*25.0
+	camera.look_at(pane_center)
+	var inside_glass:=await capture()
+	var witness:=Vector2(viewport.size)*.5
+	var outside_loss:float=-sample(outside_glass,glass_bg,witness)
+	var inside_loss:float=-sample(inside_glass,glass_bg,witness)
+	print("PARTY OPTICS glass tint loss: outside ",outside_loss," inside ",inside_loss)
+	check(outside_loss>.04 and inside_loss>.005 and outside_loss>inside_loss+.02 and outside_loss<.85,"both real pane faces transmit background, with stronger exterior tint")
+	check(outside_glass.save_png(OUT+"11-dome-outside.png")==OK and inside_glass.save_png(OUT+"12-dome-inside.png")==OK,"capture both dome faces")
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))

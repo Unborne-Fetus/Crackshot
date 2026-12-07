@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 475 (v0.475.0)
+
+- Correct the dome thickness regression witness: the entrance interrupts the negative-X edge, so measure the matching complete positive-X edges. Add a real-renderer check of the two tinted faces against a bright background.
+
 ## Field Test 474 (v0.474.0)
 
 - Rework the racetrack dome into an 18 cm double-skin shell with framed exposed edges, lighter outside tint, subtle inside tint and a taller central entrance aligned with the existing lift approach. Both skins and their edges retract together; closed collision follows the authored geometry.
