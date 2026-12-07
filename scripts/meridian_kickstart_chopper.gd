@@ -124,6 +124,8 @@ func _build_smoke() -> void:
 	quad.size=Vector2.ONE
 	var mat:=ShaderMaterial.new()
 	mat.shader=EXHAUST
+	mat.set_shader_parameter(&"proxy_extent",_extent)
+	looks.append(mat)
 	quad.material=mat
 	var batch:=MultiMesh.new()
 	batch.transform_format=MultiMesh.TRANSFORM_3D
@@ -135,6 +137,7 @@ func _build_smoke() -> void:
 	batch.custom_aabb=AABB(Vector3(-8,-3,-3),Vector3(16,10,6))
 	smoke.multimesh=batch
 	smoke.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smoke.extra_cull_margin=SHOW_CULL_MARGIN
 	model.add_child(smoke)
 	smoke.hide()
 

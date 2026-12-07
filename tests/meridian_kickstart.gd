@@ -82,6 +82,10 @@ func _run() -> void:
 	check((prop.model.transform*prop.CRADLE).length()<.0001,"vibration preserves exact stationary cradle contact")
 	check(prop.panels[0].extra_cull_margin>=50000.0 and float(prop.looks[0].get_shader_parameter(&"proxy_extent"))>640.0,"enlarged far proxy uses the actual model envelope")
 	check(prop.smoke.visible and not prop.smoke_centers[0].is_equal_approx(plume),"exhaust advects in a real batch from the pipes")
+	prop.set_party_view_distance(1760.0)
+	var exhaust_material:=prop.smoke.multimesh.mesh.material as ShaderMaterial
+	check(prop.smoke.extra_cull_margin==prop.SHOW_CULL_MARGIN and exhaust_material.get_shader_parameter(&"view_far")==1760.0,"exhaust has the shared distant visibility budget")
+	check(exhaust_material.get_shader_parameter(&"anchor_world")==prop.looks[0].get_shader_parameter(&"anchor_world") and exhaust_material.get_shader_parameter(&"proxy_extent")==prop.looks[0].get_shader_parameter(&"proxy_extent"),"exhaust and body share one projection anchor and extent")
 	var hot:=0
 	var cool:=0
 	for i in prop.smoke.multimesh.instance_count:

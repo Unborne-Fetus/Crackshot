@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 493 (v0.493.0)
+
+- Keep the decorative motorcycle exhaust aligned with the body and cradle at distance by sharing the same projection anchor, extent, view-range remapping and culling allowance. Add a distant rendered exhaust comparison and source checks for shared projection inputs.
+
 ## Field Test 492 (v0.492.0)
 
 - Enhance the existing unfolding Earth globe with original procedural mountain ridges, arid regions, coastal shelves, terrain texture, cloud wisps and surface roughness variation. Retain the original fold mesh and distant landmark shading; fade extra surface work out at distance. Add a real-rendered surface-detail comparison.

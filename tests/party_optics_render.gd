@@ -453,6 +453,17 @@ func _run() -> void:
 			remote_pixels+=int(remote_prop.get_pixel(x,y).get_luminance()-remote_bg.get_pixel(x,y).get_luminance()>.035)
 	check(remote_pixels>40,"enlarged show remains visible at 9.2km with a 1760m clip")
 	check(remote_prop.save_png(OUT+"10b-distant-chopper.png")==OK,"capture distant show model")
+	chopper.smoke.show()
+	var remote_exhaust:=await capture()
+	var exhaust_delta:=0.0
+	for y in range(remote_prop.get_height()):
+		for x in range(remote_prop.get_width()):
+			var a:=remote_prop.get_pixel(x,y)
+			var b:=remote_exhaust.get_pixel(x,y)
+			exhaust_delta+=absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)
+	print("PARTY OPTICS distant exhaust difference: ",exhaust_delta)
+	check(exhaust_delta>.025,"exhaust shares the motorcycle distant proxy instead of clipping away")
+	check(remote_exhaust.save_png(OUT+"10c-distant-chopper-exhaust.png")==OK,"capture distant exhaust")
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	# Isolate both authored pane windings against a bright background.
 	# The actual vertex tags, geometry helper and shader are used here.

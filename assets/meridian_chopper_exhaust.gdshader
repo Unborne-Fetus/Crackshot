@@ -1,5 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
+uniform float view_far = 0.0;
+uniform vec3 anchor_world = vec3(0.0);
+uniform float proxy_extent = 800.0;
 varying float density;
 varying float variation;
 varying float flame;
@@ -11,6 +14,15 @@ void vertex() {
 		INV_VIEW_MATRIX[0] * length(MODEL_MATRIX[0].xyz),
 		INV_VIEW_MATRIX[1] * length(MODEL_MATRIX[1].xyz),
 		INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	// Share the exact depth remapping used by the body and cradle.
+	// Scaling the complete view-space vector preserves angular alignment.
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX,1.0);
+	float anchor_depth = -(VIEW_MATRIX * vec4(anchor_world,1.0)).z;
+	float farthest = anchor_depth + proxy_extent;
+	if (view_far > 0.0 && anchor_depth > 0.0 && farthest > view_far * 0.96) {
+		v.xyz *= view_far * 0.96 / farthest;
+	}
+	POSITION = PROJECTION_MATRIX * v;
 }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
