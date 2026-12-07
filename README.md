@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 511 (v0.511.0)
+
+- Slow performance dome and hatch travel to 2.4 seconds, and extend the packed lift and unfolding sequence to 9.8 seconds. Keep the original retraction duration, collision gating and payload-swap order; verify measured opening progress and clearance throughout both shows.
+
 ## Field Test 510 (v0.510.0)
 
 - Choose mirror capture resolution and update frequency by the distance to the actual bounded reflective pane rather than its center. Preserve the shared viewport and detail hysteresis, with regression coverage for edge approaches and observers beyond the glass boundary.

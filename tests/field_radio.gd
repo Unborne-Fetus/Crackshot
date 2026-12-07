@@ -572,7 +572,7 @@ func _run() -> void:
 	var packed_lift_seen:=false
 	var shell_opening_seen:=false
 	var staged_pole_seen:=false
-	for i in 100:
+	for i in 140:
 		hub.set_underside_rainbow(true,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"the packed lift stays above the storage well floor")
 		if party_ball.visible:
@@ -744,7 +744,7 @@ func _run() -> void:
 	var previous_ball_y:float=party_ball.position.y
 	hub.set_underside_rainbow(false,.1)
 	check(party_ball.visible and party_ball.position.y<previous_ball_y and hub._party_ball_unfold<1.0,"globe begins folding and lowering smoothly")
-	for i in 90:
+	for i in 105:
 		hub.set_underside_rainbow(false,.1)
 		game.arena.set_radio_environment(false,false,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"retracting stack stays above the well floor")

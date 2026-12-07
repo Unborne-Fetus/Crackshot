@@ -36,8 +36,11 @@ func _run() -> void:
 	hub.set_underside_rainbow(false,.1,false)
 	check(is_zero_approx(hub._party_hatch_open) and hub._track_dome.visible,"ordinary tracks leave the dome closed")
 	hub.set_underside_rainbow(false,.1,true)
-	check(hub._party_hatch_open>0.0 and hub._party_hatch_open<.1 and hub._track_dome.visible and is_zero_approx(hub._party_ball_rise),"Kickstart starts a slower dome transition before raising panels")
-	for i in 100:
+	check(absf(hub._party_hatch_open-.1/2.4)<.0001 and hub._track_dome.visible and is_zero_approx(hub._party_ball_rise),"Kickstart opens the dome over 2.4 seconds before raising panels")
+	for i in 10:
+		hub.set_underside_rainbow(false,.1,true)
+	check(hub._party_hatch_open<.5 and is_zero_approx(hub._party_ball_rise),"after 1.1 seconds the dome remains less than half open and the payload stays parked")
+	for i in 130:
 		hub.set_underside_rainbow(false,.1,true)
 		var prop:Node3D=hub._kickstart_chopper
 		if prop!=null and hub._party_ball_unfold>0.0:
@@ -120,7 +123,7 @@ func _run() -> void:
 			check(hub._kickstart_red_mix>0.0 and hub._kickstart_red_mix<1.0,"direct show switch blends palette rather than snapping")
 		check(not (prop.visible and hub._party_ball.visible),"song switch retracts the old prop before opening the other")
 		check(not hub._track_dome.visible,"roof remains open during direct show swap")
-	for i in 100:
+	for i in 130:
 		hub.set_underside_rainbow(true,.1,false)
 	check(not prop.visible and not prop.smoke.visible and hub._party_ball.visible and hub._party_ball_unfold>=1.0,"YMCA still raises the original globe after the chopper stows")
 	check(is_zero_approx(prop.display_yaw) and prop.model.basis.is_equal_approx(Basis.IDENTITY),"stowed chopper returns to the hatch orientation")
