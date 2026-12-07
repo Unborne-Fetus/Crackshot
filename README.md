@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 551 (v0.551.0)
+
+- Reduce redundant celebration light and transform updates, simplify decorative particle shader arithmetic, and add a rendered launch symmetry regression. Preserve the existing party effects and distance tests.
+
 ## Field Test 550 (v0.550.0)
 
 - Replace white full-length standard shot streaks with brief existing shot feedback. Give the six-shot sidearm a 1.5-second reload and a one-hit ordinary-enemy role without changing commander damage.
