@@ -1,5 +1,6 @@
 extends RefCounted
 ## Shared portrait and landscape guidance geometry assertions.
+const Atlas := preload("res://scripts/basin_atlas.gd")
 
 static func check_modal_fit(game: Node,check: Callable) -> void:
 	var panels: Array[Panel] = [game.graphics_card,game.options_card,game.menu_card,
@@ -118,6 +119,24 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
 
+	var notice_font := ThemeDB.fallback_font
+	for side: float in [498.0,180.0,60.0,12.0,498.0]:
+		var map_rect := Rect2(Vector2(20,30),Vector2.ONE*side)
+		for message: String in ["PREPARING LANDING","Landing is currently unavailable. Please return to the field and try again."]:
+			var preferred := 234.0 if message=="PREPARING LANDING" else 326.0
+			var point_size := 15 if preferred==234.0 else 13
+			var layout := Atlas.travel_notice_layout(map_rect,notice_font,message,preferred,point_size)
+			var visual: Rect2 = layout.rect
+			var logical: Vector2 = layout.logical
+			var factor: float = layout.factor
+			check.call(map_rect.encloses(visual) and visual.get_center().distance_to(map_rect.get_center())<.01
+				and factor>0.0,"atlas travel notice remains centered and fully inside the map")
+			check.call(logical.x>=notice_font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x+23.0
+				and logical.y>=notice_font.get_height(point_size)+15.0,
+				"atlas travel notice allocates space for the complete message")
+			if side==498.0 and message=="PREPARING LANDING":
+				check.call(is_equal_approx(factor,1.0) and is_equal_approx(logical.x,234.0),
+					"atlas loading card restores desktop size")
 	var map_control: Control = game.minimap
 	for mobile: bool in [false,true]:
 		for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160),Vector2(120,60),Vector2(24,16),Vector2(1152,648)]:

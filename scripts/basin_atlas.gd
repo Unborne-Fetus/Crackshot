@@ -790,15 +790,36 @@ func _draw() -> void:
 		draw_string_outline(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),roundi(4*ui),Color("#131b29"))
 		draw_string(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),PIN)
 	if travel_loading:
-		var card := Rect2(map.get_center()-Vector2(117,23),Vector2(234,46))
-		draw_rect(card,Color("#101f28"))
-		draw_rect(card,AQUA,false,1.4)
-		draw_string(font,card.position+Vector2(0,29),"PREPARING LANDING",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,15,INK)
+		_draw_travel_notice(map,font,"PREPARING LANDING",AQUA,234.0,15)
 	elif not travel_blocked_hint.is_empty():
-		var card := Rect2(map.get_center()-Vector2(163,23),Vector2(326,46))
-		draw_rect(card,Color("#101f28"))
-		draw_rect(card,Color("#ffad62"),false,1.4)
-		draw_string(font,card.position+Vector2(0,29),travel_blocked_hint,HORIZONTAL_ALIGNMENT_CENTER,card.size.x,13,INK)
+		_draw_travel_notice(map,font,travel_blocked_hint,Color("#ffad62"),326.0,13)
+
+
+static func travel_notice_layout(map: Rect2,font: Font,message: String,preferred_width: float,point_size: int) -> Dictionary:
+	var text_width := font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
+	var logical := Vector2(maxf(preferred_width,ceilf(text_width)+24.0),
+		maxf(46.0,ceilf(font.get_height(point_size))+16.0))
+	var margin := minf(6.0,minf(map.size.x,map.size.y)*.08)
+	var available := (map.size-Vector2.ONE*2.0*margin).max(Vector2.ZERO)
+	var factor := clampf(minf(available.x/logical.x,available.y/logical.y),0.0,1.0)
+	var visual := logical*factor
+	return {"rect":Rect2(map.get_center()-visual*.5,visual),"logical":logical,"factor":factor}
+
+
+func _draw_travel_notice(map: Rect2,font: Font,message: String,ink: Color,preferred_width: float,point_size: int) -> void:
+	var layout := travel_notice_layout(map,font,message,preferred_width,point_size)
+	var factor: float = layout.factor
+	if factor<=0.0:
+		return
+	var visual: Rect2 = layout.rect
+	var logical: Vector2 = layout.logical
+	draw_set_transform(visual.position,0.0,Vector2.ONE*factor)
+	var card := Rect2(Vector2.ZERO,logical)
+	draw_rect(card,Color("#101f28"))
+	draw_rect(card,ink,false,1.4)
+	var baseline := (logical.y-font.get_height(point_size))*.5+font.get_ascent(point_size)
+	draw_string(font,Vector2(0,baseline),message,HORIZONTAL_ALIGNMENT_CENTER,logical.x,point_size,INK)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Color) -> void:
