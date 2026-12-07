@@ -20,3 +20,21 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(label.text==long_hint,"layout retains the complete prompt instead of dropping instructions")
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
+
+	var radio: Label = game.radio_status_label
+	var previous: String = radio.text
+	for sample: String in ["","RADIO OFF","J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  A VERY LONG FIELD RADIO TRACK TITLE"]:
+		radio.text=sample
+		game._layout_radio_status()
+		var width: float = radio.offset_right-radio.offset_left
+		var height: float = radio.offset_bottom-radio.offset_top
+		var font := radio.get_theme_font("font")
+		var point_size := radio.get_theme_font_size("font_size")
+		check.call(radio.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART and radio.text==sample,
+			"radio readout preserves the full title and instructions")
+		check.call(height>=font.get_multiline_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y,
+			"radio readout allocates room for wrapped text")
+		check.call(is_equal_approx(radio.offset_bottom,-92.0) and is_equal_approx(width,254.0),
+			"radio readout grows upward without overlapping the bottom panel")
+	radio.text=previous
+	game._layout_radio_status()

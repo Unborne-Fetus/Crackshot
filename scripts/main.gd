@@ -1503,6 +1503,16 @@ func _update_utility_label() -> void:
 		radio_status_label.visible = not radio_status_label.text.is_empty()
 		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
 			radio_status_label.text = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+radio_status_label.text
+		_layout_radio_status()
+
+func _layout_radio_status() -> void:
+	var width := 254.0
+	var font := radio_status_label.get_theme_font("font")
+	var point_size := radio_status_label.get_theme_font_size("font_size")
+	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
+		radio_status_label.text,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y)+2.0)
+	# Grow upward, keeping the bottom edge above the existing HUD panel.
+	_dock(radio_status_label,Vector2(0,1),Vector2(20,-92-height),Vector2(width,height))
 
 func _stop_utility() -> void:
 	_cancel_radio_taps()
@@ -4952,8 +4962,9 @@ func _build_ui() -> void:
 	_place(utility_label, Vector2(69, 35), Vector2(59, 19))
 	radio_status_label = _label(hud, "", 10, PAPER)
 	radio_status_label.name = "FieldRadioStatus"
-	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_dock(radio_status_label, Vector2(0,1), Vector2(20,-110), Vector2(254,18))
+	radio_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_layout_radio_status()
 	_update_utility_label()
 	special = _label(bottom, "SUPER  0%", 11, AQUA)
 	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
