@@ -1,4 +1,5 @@
 extends SceneTree
+const RewardRegression := preload("res://tests/reward_notice_regression.gd")
 const SelectorRegression := preload("res://tests/selector_traversal_regression.gd")
 const Map = preload("res://scripts/hud_minimap.gd")
 const World = preload("res://scripts/open_world.gd")
@@ -82,6 +83,7 @@ func _run() -> void:
 	game._update_atlas()
 	check(game.minimap.visible and game.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,"minimap appears in Meridian without blocking controls")
 	SelectorRegression.check_traversal(game,check)
+	RewardRegression.check_notices(game,check)
 	await process_frame
 	await process_frame
 	check(game.minimap.offset_top<30.0 and (game.touch_mode or game.minimap.anchor_right==1.0),
