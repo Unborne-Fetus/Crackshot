@@ -441,14 +441,16 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	var lift_mix:float=base.skyway_view_light_mix(world_position)
 	if lift_mix>=0.0:
 		return lift_mix
-	var x:=absf(local.x-91.0)
-	# Start at the actual ramp threshold, but fade across its sides and
-	# vertical envelope as well as along the road. Stepping a few cm
-	# over the old 8.3m boundary used to flip 22% daylight to 100%.
-	if x<13.0 and local.z>=96.0 and local.z<=151.0:
-		var road_y:=lerpf(11.0,-hub.arrival_drop,(local.z-96.0)/55.0)
+	# Both physical arrival ramps begin at the same deck height, but the
+	# port slope is 70 m rather than 55 m. Match each ramp's actual grade
+	# so the longer port approach cannot jump directly to outdoor light.
+	var port:=local.x<0.0
+	var x:=absf(local.x-(-91.0 if port else 91.0))
+	var foot_z:=166.0 if port else 151.0
+	if x<13.0 and local.z>=96.0 and local.z<=foot_z:
+		var road_y:=lerpf(11.0,-hub.arrival_drop,(local.z-96.0)/(foot_z-96.0))
 		var height:=local.y-road_y
-		var along:=smoothstep(96.0,151.0,local.z)
+		var along:=smoothstep(96.0,foot_z,local.z)
 		var side:=smoothstep(5.7,13.0,x)
 		var over:=smoothstep(5.2,9.0,height)
 		var under:=1.0-smoothstep(-4.0,-.45,height)
@@ -461,7 +463,10 @@ func suppress_ramp_reflection_switch(world_position: Vector3) -> bool:
 	var local: Vector3 = open_world.base._new_hub.to_local(world_position)
 	# Reflection source is discrete. Keep one mode throughout the physical
 	# ramp and its immediate approach, not at the 99→100% light boundary.
-	return absf(local.x-91.0)<=27.0 and local.z>=93.5 and local.z<=176.0
+	var port:=local.x<0.0
+	var center_x:float=-91.0 if port else 91.0
+	var approach_end:float=191.0 if port else 176.0
+	return absf(local.x-center_x)<=27.0 and local.z>=93.5 and local.z<=approach_end
 
 func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0, suppress_sky_reflection := false) -> void:
 	if not is_instance_valid(_atmosphere):
