@@ -734,24 +734,58 @@ func _capacity_block(needed: int, names: Array[String]) -> int:
 			return QueueBlock.BYTE_LIMIT
 	return QueueBlock.NONE
 
+func can_send_title_report() -> bool:
+	return enabled and not _endpoint.is_empty() and not _token.is_empty()
+
+func queue_title_report(description: String) -> String:
+	description = description.strip_edges()
+	if not can_send_title_report():
+		return "Pair a report inbox first, or export the report."
+	if description.is_empty():
+		return "Write a description first."
+	var reason := description_error(description)
+	if not reason.is_empty():
+		return reason
+	if not _queue_clear_plan.is_empty():
+		return "Finish closing the queue dialog before sending."
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
+	if not _hex(id,32):
+		return "Couldn't create the report. Please retry."
+	var data := Reporter.title_report(version,description)
+	data.merge({"format":"crackshot-playtest-stream-v1","id":id,"duration_ms":0,"frames":[]},true)
+	var result := _write_chunk("chunk-"+_scope+"-"+id+".json",JSON.stringify(data).to_utf8_buffer(),_queued(true,false))
+	if result in [QueueBlock.FILE_LIMIT,QueueBlock.BYTE_LIMIT]:
+		return "Your queue is full. Export the report or retry after it drains."
+	if result!=QueueBlock.NONE:
+		return "Couldn't save the report. Try exporting it instead."
+	_next_scan = 0
+	return ""
+
 func _stage_held(names: Array[String]) -> int:
 	if _held.is_empty():
 		return QueueBlock.NONE
-	if not _owned(_held_name):
+	var result := _write_chunk(_held_name,_held,names)
+	if result==QueueBlock.NONE:
+		_held.clear()
+		_held_name = ""
+	return result
+
+func _write_chunk(name: String, bytes: PackedByteArray, names: Array[String]) -> int:
+	if not _owned(name) or _spool_is_link():
 		return QueueBlock.LOCAL_WRITE
-	var capacity := _capacity_block(_held.size(),names)
+	var capacity := _capacity_block(bytes.size(),names)
 	if capacity!=QueueBlock.NONE:
 		return capacity
 	if DirAccess.make_dir_recursive_absolute(spool_directory)!=OK:
 		return QueueBlock.LOCAL_WRITE
-	var final := spool_directory.path_join(_held_name)
+	var final := spool_directory.path_join(name)
 	var staging := final+".pending"
 	if FileAccess.file_exists(final) or FileAccess.file_exists(staging):
 		return QueueBlock.LOCAL_WRITE
 	var file := FileAccess.open(staging,FileAccess.WRITE)
 	if file==null:
 		return QueueBlock.LOCAL_WRITE
-	var written := file.store_buffer(_held)
+	var written := file.store_buffer(bytes)
 	file.flush()
 	written = written and file.get_error()==OK
 	file.close()
@@ -759,10 +793,8 @@ func _stage_held(names: Array[String]) -> int:
 		DirAccess.remove_absolute(staging)
 		return QueueBlock.LOCAL_WRITE
 	_queued_total += 1
-	if not _endpoint.is_empty() and _held_name.begins_with("chunk-"+_scope+"-"):
+	if not _endpoint.is_empty() and name.begins_with("chunk-"+_scope+"-"):
 		_queued_for_pair += 1
-	_held.clear()
-	_held_name = ""
 	return QueueBlock.NONE
 
 func _process(_delta: float) -> void:

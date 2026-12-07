@@ -415,6 +415,9 @@ jobs:
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/motorcycle_audio_bank.gd" 2>&1 | tee build/windows/motorcycle-audio-bank.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/motorcycle-audio-bank.log
           grep -F 'CRACKSHOT VEHICLE AUDIO PASS' build/windows/motorcycle-audio-bank.log
+          godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/title_menu.gd" 2>&1 | tee build/windows/title-report.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/title-report.log
+          grep -F 'CRACKSHOT TITLE MENU PASS' build/windows/title-report.log
           python3 tools/check_windows_delta.py native-input/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
           grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - uses: actions/upload-artifact@v4

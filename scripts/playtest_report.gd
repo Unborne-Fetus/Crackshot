@@ -240,8 +240,21 @@ func contents(version: String, note: String = "", end_ms: int = -1) -> PackedByt
 			"seconds_relative_to_end":(_view_time-reference)/1000.0,"data":Marshalls.raw_to_base64(_view)}
 	return JSON.stringify(report,"  ").to_utf8_buffer()
 
+static func title_report(version: String, description: String) -> Dictionary:
+	return {"format":"crackshot-playtest-v1","version":version,
+		"platform":"Web" if OS.has_feature("web") else OS.get_name(),
+		"note":description.left(300),"source":"title_screen",
+		"units":"Title-screen report; no gameplay was recorded.",
+		"timeline":[{"zone":"Title Screen","seconds_before_end":0.0}],
+		"important":[0.0],"important_notes":[{"seconds_before_end":0.0,"description":description}]}
+
 func export_file(version: String, note: String = "", directory: String = FOLDER) -> Dictionary:
-	var data := contents(version,note)
+	return _export_data(contents(version,note),directory)
+
+static func export_title_report(version: String, description: String, directory: String = FOLDER) -> Dictionary:
+	return _export_data(JSON.stringify(title_report(version,description),"  ").to_utf8_buffer(),directory)
+
+static func _export_data(data: PackedByteArray, directory: String) -> Dictionary:
 	if data.is_empty():
 		return {}
 	var stamp := Time.get_datetime_string_from_system(true).replace(":","-")

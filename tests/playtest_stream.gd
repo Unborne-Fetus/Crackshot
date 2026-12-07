@@ -26,6 +26,30 @@ func verify_description_limits() -> void:
 		"the paired inbox can change the client word limit")
 	recorder.free()
 
+func verify_title_queue() -> void:
+	var stream := Stream.new()
+	stream.version = "0.554.0"
+	stream.spool_directory = "user://test-title-queue-%d"%Time.get_ticks_usec()
+	check(not stream.can_send_title_report() and not stream.queue_title_report("Unpaired draft").is_empty(),
+		"the title writer does not send without an existing pairing")
+	check(stream.configure(true,ENDPOINT,TOKEN),"title queue uses the normal scoped pairing")
+	check(not stream.queue_title_report("  ").is_empty(),"blank title drafts do not enqueue")
+	var description := "Report from title.\nInput focus is missing."
+	check(stream.queue_title_report(description).is_empty(),"the written report queues without gameplay")
+	var names := stream._queued()
+	check(names.size()==1 and stream._start<0 and stream._frames.is_empty(),"only one chunk is queued and no recorder starts")
+	if names.size()==1:
+		var path: String = stream.spool_directory.path_join(names[0])
+		var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		check(doc is Dictionary and doc.source=="title_screen" and doc.version==stream.version
+			and doc.important_notes[0].description==description and doc.frames.is_empty()
+			and doc.duration_ms==0 and doc.timeline[0].zone=="Title Screen",
+			"title report follows the inbox chunk format without gameplay or screenshots")
+		check(stream.preview_report(names[0]).notes==[description],"the queued note is readable in the existing viewer")
+		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(stream.spool_directory)
+	stream.free()
+
 func verify_marker_frames(recorder: Stream, rider: Player) -> void:
 	recorder.tick(rider,"world",0,60,null)
 	for ms: int in [1000,5000,10000,15000,20000,25000]:
@@ -410,6 +434,7 @@ func verify_storage_status(base: String, rider: Player) -> void:
 
 func _run() -> void:
 	verify_description_limits()
+	verify_title_queue()
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)

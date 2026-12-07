@@ -226,6 +226,11 @@ var _graphics := GRAPHICS.DEFAULTS.duplicate()
 var _playtest := PLAYTEST_REPORT.new()
 var _playtest_folder := PLAYTEST_REPORT.FOLDER
 var _playtest_button: Button
+var _title_report_card: Panel
+var _title_report_note: TextEdit
+var _title_report_feedback: Label
+var _title_report_send: Button
+var _title_report_pairing := false
 var _playtest_card: Panel
 var _playtest_opt_in: CheckButton
 var _playtest_export: Button
@@ -750,6 +755,11 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_title_report_card) and _title_report_card.is_visible_in_tree():
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_close_title_report()
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_jukebox_card) and _jukebox_card.is_visible_in_tree():
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_close_jukebox()
@@ -3581,6 +3591,90 @@ func _close_options() -> void:
 	options_card.hide()
 	_show_menu_entry("TitleOptions",options_button)
 
+func _open_title_report() -> void:
+	if started or playing or not menu.visible:
+		return
+	_hide_menu_entry()
+	_show_title_report_editor()
+
+func _show_title_report_editor() -> void:
+	_title_report_card.show()
+	_refresh_title_report_pairing()
+	_title_report_note.grab_focus()
+
+func _refresh_title_report_pairing() -> void:
+	var paired: bool = is_instance_valid(_playtest_stream) and _playtest_stream.can_send_title_report()
+	_title_report_send.disabled = not paired
+	_title_report_feedback.text = "Sends to your paired inbox. Export saves a local copy." if paired else (
+		"Export a copy, or pair an inbox to send from here." if is_instance_valid(_playtest_stream) else "Export the report to share it.")
+
+func _close_title_report() -> void:
+	_title_report_card.hide()
+	_title_report_note.clear()
+	_show_menu_entry("TitlePlaytest",_playtest_button)
+
+func _submit_title_report(send: bool) -> void:
+	if not _title_report_card.is_visible_in_tree():
+		return
+	var description := _title_report_note.text.strip_edges()
+	var limits := _playtest_description_limits()
+	var reason: String = _playtest.description_error(description,limits.x,limits.y)
+	if description.is_empty() or not reason.is_empty():
+		_title_report_feedback.text = "Write a description first." if description.is_empty() else reason
+		_title_report_note.grab_focus()
+		return
+	if send:
+		if not is_instance_valid(_playtest_stream):
+			return
+		reason = _playtest_stream.queue_title_report(description)
+		if not reason.is_empty():
+			_title_report_feedback.text = reason
+			return
+		_title_report_note.clear()
+		_title_report_feedback.text = "Queued for your inbox. You can check delivery in Inbox Settings."
+	else:
+		var exported := PLAYTEST_REPORT.export_title_report(version,description,_playtest_folder)
+		if exported.is_empty():
+			_title_report_feedback.text = "Couldn't export the report. Your draft is still here."
+			return
+		_title_report_feedback.text = "Report exported. Attach the JSON when you share feedback."
+		if not str(exported.folder).is_empty() and DisplayServer.get_name()!="headless":
+			OS.shell_open(exported.folder)
+
+func _build_title_report() -> void:
+	_title_report_card = Panel.new()
+	_title_report_card.name = "TitleReportCard"
+	_title_report_card.add_theme_stylebox_override("panel",_style(Color("#261c21"),Color("#a6785f"),16))
+	menu.add_child(_title_report_card)
+	_dock(_title_report_card,Vector2(.5,.5),Vector2(-250,-188),Vector2(500,376))
+	_place(_label(_title_report_card,"REPORT ISSUE",32),Vector2(29,19),Vector2(442,43))
+	_place(_label(_title_report_card,"Only your description and build info are included.",14,AQUA),Vector2(29,65),Vector2(442,28))
+	_title_report_note = TextEdit.new()
+	_title_report_note.name = "TitleReportDescription"
+	_title_report_note.placeholder_text = "What happened on the title screen?"
+	_title_report_note.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_title_report_card.add_child(_title_report_note)
+	_place(_title_report_note,Vector2(29,101),Vector2(442,120))
+	_title_report_feedback = _label(_title_report_card,"",13,GOLD)
+	_title_report_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place(_title_report_feedback,Vector2(29,231),Vector2(442,45))
+	var back := _menu_button(_title_report_card,"BACK",Vector2(29,280),Vector2(98,38),false)
+	back.pressed.connect(_close_title_report)
+	var download := _menu_button(_title_report_card,"EXPORT REPORT",Vector2(137,280),Vector2(163,38),false)
+	download.name = "ExportTitleReport"
+	download.pressed.connect(_submit_title_report.bind(false))
+	_title_report_send = _menu_button(_title_report_card,"SEND REPORT",Vector2(310,280),Vector2(161,38),true)
+	_title_report_send.name = "SendTitleReport"
+	_title_report_send.visible = is_instance_valid(_playtest_stream)
+	_title_report_send.pressed.connect(_submit_title_report.bind(true))
+	if is_instance_valid(_playtest_stream):
+		var inbox := _menu_button(_title_report_card,"INBOX SETTINGS / QUEUE",Vector2(29,327),Vector2(442,34),false)
+		inbox.pressed.connect(func():
+			_title_report_pairing = true
+			_title_report_card.hide()
+			_open_playtest_stream())
+	_title_report_card.hide()
+
 func _open_playtest() -> void:
 	if playing or not menu.visible:
 		return
@@ -3773,6 +3867,8 @@ func _resume_playtest_stream(url: String,key: String) -> void:
 		_playtest_stream_url.text = url
 		_playtest_stream_remember.set_pressed_no_signal(true)
 		_refresh_playtest_stream_status()
+	if is_instance_valid(_title_report_card) and _title_report_card.is_visible_in_tree():
+		_refresh_title_report_pairing()
 
 func _open_playtest_stream() -> void:
 	_playtest_stream_notice.text = "Clear both fields for local-only recording."
@@ -3787,6 +3883,10 @@ func _close_playtest_stream() -> void:
 	_playtest_stream_clear_card.hide()
 	_playtest_stream_key.clear()
 	_playtest_stream_card.hide()
+	if _title_report_pairing:
+		_title_report_pairing = false
+		_show_title_report_editor()
+		return
 	_playtest_card.show()
 	_playtest_stream_open.grab_focus()
 
@@ -4618,7 +4718,7 @@ func _build_ui() -> void:
 		"TitleChangelog": ["CHANGELOG",func():
 			_open_changelog(_title_screen,_title_screen.buttons["TitleChangelog"])],
 		"TitleCredits": ["CREDITS",_open_credits],
-		"TitlePlaytest": ["PLAYTEST REPORT",_open_playtest],
+		"TitlePlaytest": ["REPORT ISSUE",_open_title_report],
 	}
 	var packaged_windows := OS.has_feature("windows") and not OS.has_feature("editor")
 	if packaged_windows:
@@ -4708,6 +4808,7 @@ func _build_ui() -> void:
 	_build_credits()
 	_build_options()
 	_build_playtest()
+	_build_title_report()
 	clear_card=Panel.new()
 	clear_card.name="ClearSaveConfirmation"
 	clear_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#a4615c"),16))

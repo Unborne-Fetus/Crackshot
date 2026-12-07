@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 554 (v0.554.0)
+
+- File a written report from the title screen without starting a game. Send it to your paired Windows inbox or export it locally, without recording gameplay.
+
 ## Field Test 553 (v0.553.0)
 
 - Separate the Target Practice garage upper trim from its coincident structural lintel cap by 2cm on both faces. Preserve the entry height and check collision across three lanes.

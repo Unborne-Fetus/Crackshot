@@ -33,6 +33,34 @@ func _run() -> void:
 	check(game._changelog_card.is_visible_in_tree() and not title.visible,"Changelog opens from title")
 	game._close_changelog()
 	check(title.visible and title.buttons["TitleChangelog"].has_focus(),"Changelog returns to title focus")
+	var report: Button = title.buttons["TitlePlaytest"]
+	game._playtest_folder = "user://title-report-"+suffix
+	report.pressed.emit()
+	check(game._title_report_card.is_visible_in_tree() and not title.visible and not game.started
+		and game._title_report_note.has_focus(),"Report Issue opens the writer without starting a run")
+	game._submit_title_report(false)
+	check(game._title_report_feedback.text.begins_with("Write a description"),"empty reports are rejected")
+	var description := "The title menu overlaps.\nSecond line: café and the build label."
+	game._title_report_note.text = description
+	game._title_report_card.get_node("ExportTitleReport").pressed.emit()
+	var files := DirAccess.get_files_at(game._playtest_folder)
+	check(files.size()==1,"the title can export even without recorded gameplay")
+	if files.size()==1:
+		var path: String = game._playtest_folder.path_join(files[0])
+		var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		check(payload is Dictionary and payload.version==game.version and payload.source=="title_screen"
+			and payload.important_notes[0].description==description and payload.timeline.size()==1
+			and not payload.timeline[0].has("position_m") and not payload.has("frame"),
+			"export has the full typed description and build, not previous gameplay")
+		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(game._playtest_folder)
+	var escape := InputEventKey.new()
+	escape.physical_keycode = KEY_ESCAPE
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	game._input(escape)
+	check(title.visible and report.has_focus() and game._title_report_note.text.is_empty(),
+		"Escape cancels the draft and restores title focus")
 	title.update_campaign(true,true)
 	check(play.text.begins_with("CONTINUE") and title.buttons["TitleClearSave"].visible,"existing campaign is represented as Continue with a separate clear action")
 	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(2520,1080)]:
