@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 570 (v0.570.0)
+
+- Carry forward the training-gallery glazing, framing and seam improvements, correcting the geometry regression's local variable naming collision.
+
 ## Field Test 569 (v0.569.0)
 
 - Fit matching frames to the three port training room windows and their connecting gallery. Weld the adjoining roof and glazing spans without coplanar overlap, and keep the shared material recipe consistent in preview and gameplay. Verify the actual collision seams and retained walking route.

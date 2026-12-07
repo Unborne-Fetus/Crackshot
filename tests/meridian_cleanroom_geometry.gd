@@ -477,11 +477,11 @@ func _run() -> void:
 	var connector:=port.get_node("CombatSimConnection")
 	# Prove exact joins for the three different architectural envelopes.
 	for item:Array in [["Roof","LinkRoof"],["ExteriorGlass","LinkExteriorGlass"]]:
-		var lower:=port.get_node("PressureHall"+String(item[0])) as MeshInstance3D
-		var upper:=port.get_node("Tutorial"+String(item[0])) as MeshInstance3D
+		var pressure_span:=port.get_node("PressureHall"+String(item[0])) as MeshInstance3D
+		var tutorial_span:=port.get_node("Tutorial"+String(item[0])) as MeshInstance3D
 		var link_part:=connector.get_node(String(item[1])) as MeshInstance3D
-		_check(absf(lower.position.z+lower.get_aabb().end.z-link_part.position.z-link_part.get_aabb().position.z)<.001
-			and absf(upper.position.z+upper.get_aabb().position.z-link_part.position.z-link_part.get_aabb().end.z)<.001,
+		_check(absf(pressure_span.position.z+pressure_span.get_aabb().end.z-link_part.position.z-link_part.get_aabb().position.z)<.001
+			and absf(tutorial_span.position.z+tutorial_span.get_aabb().position.z-link_part.position.z-link_part.get_aabb().end.z)<.001,
 			"connector meets both room spans without coplanar overlap: "+String(item[0]))
 	var outside_sills:=port.find_children("TrainingExteriorWindowSill*","MeshInstance3D",true,false)
 	var outside_headers:=port.find_children("TrainingExteriorWindowHeader*","MeshInstance3D",true,false)
