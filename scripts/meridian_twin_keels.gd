@@ -1165,6 +1165,14 @@ func _arrival() -> void:
 	var roof_c:=Vector3(104,17.85,91)
 	var roof_d:=Vector3(78,17.85,91)
 	_roof_slab(n,"IntegratedBowOverhang","IntegratedBowSoffit",roof_a,roof_b,roof_c,roof_d,"floor")
+	# Carry the museum's structural rhythm into the older arrival canopy.
+	# The taper follows the actual roof footprint at each station, and the
+	# ribs seat against the 24 cm soffit without changing the roof or doorway.
+	for z:float in [60.0,70.0,80.0]:
+		var half_width:float=lerpf(24.0,13.0,(z-53.0)/38.0)-.42
+		_box(n,"BowCanopyCrossbeam",Vector3(91.0,17.44,z),Vector3(half_width*2.0,.34,.38),"frame",true)
+		_box(n,"BowCanopyDiffuser",Vector3(91.0,17.234,z),Vector3(half_width*1.35,.072,.15),"light")
+
 	# The mullions are infill between the sill and header, not a second
 	# full-height layer over the rail faces and roof soffit.
 	const BOW_FRAME_BOTTOM:=11.37+.73*.5
