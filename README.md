@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 576 (v0.576.0)
+
+- Queue simultaneous reward announcements, clear stale notifications on campaign reset, and share reward and traversal UI regression checks with the Windows HUD suite.
+
 ## Field Test 575 (v0.575.0)
 
 - Extend the sculpted-face eye fitting to the original Glasshorn and Lumawing, including Lumawing's two antenna roots. Keep Emberback's distinct heat-sensing vent design. Carry forward the concurrent museum flora texture restoration.
