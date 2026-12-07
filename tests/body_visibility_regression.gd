@@ -1,0 +1,51 @@
+extends RefCounted
+## Shared cosmetic body checks for actual gameplay and Windows fixtures.
+
+static func check_torso(player: Node3D,check: Callable) -> void:
+	var body: Node3D = player._lower_suit
+	var camera: Camera3D = player.camera
+	var torso: MeshInstance3D = body._marshal_torso
+	check.call(body._body_active and player.is_on_floor(),"on-foot suit is active on the physical floor")
+	check.call(camera.is_position_in_frustum(body.to_global(body._chest_pose.origin)),
+		"looking down reveals the torso of the live suit")
+	check.call(is_instance_valid(torso),"the actual imported armor torso is available, not just an anchor")
+	if is_instance_valid(torso):
+		var center := torso.to_global(torso.get_aabb().get_center())
+		check.call(torso.is_visible_in_tree() and camera.is_position_in_frustum(center),
+			"actual imported armor is visible on the steep downward glance")
+		check.call((camera.cull_mask & torso.layers)!=0,"the primary camera renders the armor layer")
+		check.call(torso.mesh is ArrayMesh,"visible armor comes from the imported contact mesh")
+
+static func check_slide_pose(body: Node3D,check: Callable) -> void:
+	var marshal: Node3D = body._marshal
+	check.call(is_instance_valid(marshal),"the actual imported lower-body rig is available")
+	if not is_instance_valid(marshal):
+		return
+	var animator: AnimationPlayer = marshal._animation
+	check.call(animator.has_animation("field_pose/slide"),"field rig has its fitted asymmetric slide clip")
+	var rig: Skeleton3D
+	for node: Node in marshal.find_children("*","MeshInstance3D",true,false):
+		var mesh := node as MeshInstance3D
+		if mesh.visible and mesh.skin!=null:
+			rig = mesh.get_node_or_null(mesh.skeleton) as Skeleton3D
+			if is_instance_valid(rig):
+				break
+	check.call(is_instance_valid(rig),"visible slide mesh uses a live skeleton")
+	if not is_instance_valid(rig):
+		return
+	var left_index := rig.find_bone("foot.L")
+	var right_index := rig.find_bone("foot.R")
+	check.call(left_index>=0 and right_index>=0,"both imported boots are articulated")
+	if left_index<0 or right_index<0:
+		return
+	var pose_root := body.global_transform
+	for frame in 30:
+		body.pose(pose_root,Vector3(0,0,-5),0.0,true,true,true,false,1.0/60.0)
+	var left := body.to_local(rig.to_global(rig.get_bone_global_pose(left_index).origin))
+	var right := body.to_local(rig.to_global(rig.get_bone_global_pose(right_index).origin))
+	check.call(animator.current_animation=="field_pose/slide","slide pose selects the fitted local animation")
+	check.call(left.z<-.26 and right.z>-.15 and right.y>=.02 and right.z-left.z>.38,
+		"imported slide retains the leading boot and tucked heel silhouette")
+	for frame in 18:
+		body.pose(pose_root,Vector3.ZERO,0.0,true,false,false,false,1.0/60.0)
+	check.call(animator.current_animation!="field_pose/slide","idle presentation exits the slide clip")
