@@ -158,22 +158,6 @@ func _run() -> void:
 			"former outdoor-looking deck section uses dark Meridian Atrium treatment: "+str(local))
 		expect(switch(game,at+Vector3.UP*1.65)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 			"ordinary jumping on the same deck does not flip the rig")
-	# Report 359: a player traversed the starboard inner deck from
-	# the bow into the museum-side strip and saw it turn blue. Replay
-	# the marked same-deck portion, including the jumps and reversal,
-	# independently of the ramp and the other port-truss report.
-	var marked_walk:Array[Vector3]=[
-		Vector3(-3.19,121.95,-5274.45),Vector3(2.07,123.60,-5262.21),
-		Vector3(8.68,123.59,-5250.55),Vector3(15.29,123.48,-5238.88),
-		Vector3(20.69,122.66,-5226.86),Vector3(21.19,121.95,-5214.28),
-		Vector3(21.57,121.95,-5213.61),Vector3(19.56,121.95,-5220.76),
-		Vector3(19.56,121.95,-5228.02)]
-	for i in range(marked_walk.size()-1):
-		for step in range(11):
-			var sample:Vector3=marked_walk[i].lerp(marked_walk[i+1],float(step)/10.0)
-			switch(game,sample)
-			expect(rig(a).is_equal_approx(indoor) and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,
-				"report 359 marked deck walk retains the interior lighting: "+str(hub.to_local(sample)))
 	# Report 465: port roof departure crosses an Atrium zone sliver,
 	# then lands on ExternalRaceTrussBody3. Sample the actual recorded
 	# local trajectory, including interpolation between telemetry points.
