@@ -748,8 +748,17 @@ func _run() -> void:
 		var truss_hit:=cast(Vector3(-70.5,14.0,station),Vector3(-66.6,14.0,station))
 		_check(not truss_hit.is_empty() and String(truss_hit.collider.name).begins_with("ExternalRaceTruss"),"original support remains the sole solid at the center of its opening")
 	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
-	# Additional sheltered gallery panes fit the existing posts, with
-	# no duplicate collision and no encroachment into the bridge access.
+	# Exposed sill/header edges are wider than the glass. Test the exact
+	# thirty matching solids and the lip outside the actual pane thickness.
+	for fixture:Array in [["PortApproachWindowSill",1],["PortApproachWindowHeader",1],["PortInboardGallerySill",12],["PortInboardGalleryHeader",12],["PortTrussBaySill",2],["PortTrussBayHeader",2]]:
+		var family:String=fixture[0]
+		_check_matching_frame_solids(port_elevation,family,int(fixture[1]))
+		for frame:MeshInstance3D in port_elevation.find_children(family+"*","MeshInstance3D",false,false):
+			var center:=frame.global_position
+			var hit:=cast(center+Vector3.RIGHT*.24,center+Vector3.RIGHT*.12)
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with(family),"exposed gallery rail matches its visible edge: "+String(frame.name))
+	# Additional sheltered gallery panes fit the existing posts, without
+	# encroaching into the bridge access.
 	_check_matching_frame_solids(port_elevation,"PortInboardGalleryPane",12)
 	_check_matching_frame_solids(port_elevation,"PortGalleryTerminalPost",2)
 	for terminal:MeshInstance3D in port_elevation.find_children("PortGalleryTerminalPost*","MeshInstance3D",false,false):
