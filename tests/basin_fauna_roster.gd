@@ -57,7 +57,7 @@ func _run() -> void:
 				draws+=1
 				var mesh_arrays: Array = node.mesh.surface_get_arrays(surface)
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
-		if i>=Species.FIRST:
+		if i>0:
 			var eye_mesh: Mesh = actor._signal_mesh.mesh
 			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())
 			var faces: PackedVector3Array = eye_mesh.get_meta(&"eye_head_faces",PackedVector3Array())
@@ -79,6 +79,28 @@ func _run() -> void:
 						inward=inward or absf(point.x)<absf(seat.x)-.005
 						outward=outward or absf(point.x)>absf(seat.x)+.005
 				_check(attached and inward and outward,"eye crosses the actual face surface rather than floating: "+actor.species_name)
+		if i in [2,3,5,6,8,9,10,11,13,18]:
+			var facial_roots: PackedVector3Array = body.get_meta(&"facial_roots",PackedVector3Array())
+			var expected_roots := 1 if i==3 else (3 if i==13 else 2)
+			var facial_triangles: PackedVector3Array = actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
+			_check(facial_roots.size()==expected_roots*2,"all facial appendages have fitted roots: "+actor.species_name)
+			for k in range(0,facial_roots.size(),2):
+				var seat_point := facial_roots[k]
+				var root_point := facial_roots[k+1]
+				var outward_axis := root_point.direction_to(seat_point)
+				var matched_seat := false
+				var matched_root := false
+				for face_index in range(0,facial_triangles.size(),3):
+					var contact: Variant = Geometry3D.ray_intersects_triangle(seat_point+outward_axis*.15,-outward_axis,facial_triangles[face_index],facial_triangles[face_index+1],facial_triangles[face_index+2])
+					if contact is Vector3 and seat_point.distance_to(contact)<.001:
+						matched_seat=true
+						break
+				for vertex: Vector3 in vertices:
+					if vertex.distance_to(root_point)<.001:
+						matched_root=true
+						break
+				_check(matched_seat and matched_root and root_point.distance_to(seat_point)>.002,
+					"facial ornament root is embedded behind its actual face intersection: "+actor.species_name)
 		if i>=Species.FIRST:
 			max_instances=maxi(max_instances,draws)
 			worst_triangles=maxi(worst_triangles,triangles)

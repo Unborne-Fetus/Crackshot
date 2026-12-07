@@ -157,6 +157,7 @@ var _reward_notice: Panel
 var _reward_notice_title: Label
 var _reward_notice_detail: Label
 var _reward_notice_time := 0.0
+var _reward_notice_queue: Array[Dictionary] = []
 const REWARD_NOTICE_DETAILS := {
 	&"minigun": "HEAVY KIT  /  GEAR WHEEL",
 	&"rocket": "SPECIAL KIT  /  GEAR WHEEL",
@@ -637,10 +638,24 @@ func _commander_reward(title: String,id: StringName) -> void:
 func _show_reward_notice(title: String,id: StringName) -> void:
 	if not is_instance_valid(_reward_notice) or not REWARD_NOTICE_DETAILS.has(id):
 		return
-	_reward_notice_title.text = "UNLOCKED  /  "+title.to_upper()
-	_reward_notice_detail.text = REWARD_NOTICE_DETAILS[id]
-	_reward_notice_time = 5.0
+	_reward_notice_queue.append({"title": title.to_upper(), "id": id})
+	if _reward_notice_time<=0.0:
+		_advance_reward_notice()
 	_tick_reward_notice(0.0)
+
+func _advance_reward_notice() -> void:
+	if _reward_notice_queue.is_empty():
+		return
+	var next: Dictionary = _reward_notice_queue.pop_front()
+	_reward_notice_title.text = "UNLOCKED  /  "+String(next.title)
+	_reward_notice_detail.text = REWARD_NOTICE_DETAILS[next.id]
+	_reward_notice_time = 5.0
+
+func _clear_reward_notices() -> void:
+	_reward_notice_time = 0.0
+	_reward_notice_queue.clear()
+	if is_instance_valid(_reward_notice):
+		_reward_notice.hide()
 
 func _layout_reward_notice() -> void:
 	if not is_instance_valid(_reward_notice):
@@ -665,6 +680,8 @@ func _tick_reward_notice(delta: float) -> void:
 	if clear and _reward_notice_time>0.0:
 		_layout_reward_notice()
 		_reward_notice_time = maxf(0.0,_reward_notice_time-maxf(0.0,delta))
+		if _reward_notice_time<=0.0:
+			_advance_reward_notice()
 	_reward_notice.visible = clear and _reward_notice_time>0.0
 
 func _select_reward(id: StringName) -> void:
@@ -3420,7 +3437,7 @@ func _respawn_targets() -> void:
 	_update_score()
 
 func _return_to_title() -> void:
-	_reward_notice_time = 0.0
+	_clear_reward_notices()
 	if is_instance_valid(_surface_workshop):
 		var hub_visit := _workshop_hub_visit
 		_exit_surface_workshop()
@@ -3510,7 +3527,7 @@ func _pause(on_death: bool) -> void:
 		player.clear_pending_mouse_look()
 	_end_bunk_rest(false)
 	if on_death:
-		_reward_notice_time = 0.0
+		_clear_reward_notices()
 		_utility_radio.clear_station_with_fade()
 		_jukebox_ambience=-1
 	else:

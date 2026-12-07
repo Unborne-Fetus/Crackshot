@@ -79,6 +79,36 @@ func _run() -> void:
 		assert(original[Mesh.ARRAY_INDEX]==baked[Mesh.ARRAY_INDEX] and original[Mesh.ARRAY_COLOR]==baked[Mesh.ARRAY_COLOR],"current plant topology and pigments survive display scaling")
 		refreshed_plants+=1
 	assert(refreshed_plants==12 and Room.Gallery.Flora._extra_display_cache.size()==12,"all twelve newer plants share a bounded cache")
+	# Windows also checks the live detail path, independently of the Web
+	# gallery suite. Use temporary specimens, not gameplay or carry state.
+	var textured_plants := 0
+	var materials := {}
+	for row: Dictionary in room._factory.catalog:
+		if row.source not in [&"canopy",&"understory",&"secondary_plant"]:
+			continue
+		var display := Node3D.new()
+		room.add_child(display)
+		room._factory._build_asset(display,row.source,row.variant)
+		var leaf := display.get_child(0) as MeshInstance3D
+		assert(leaf!=null and leaf.mesh!=null,"flora detail exists")
+		var skin := leaf.get_active_material(0) as ShaderMaterial
+		var canopy: bool = row.source==&"canopy"
+		var expected := "res://shaders/canopy_bark.gdshader" if canopy else "res://shaders/basin_understory.gdshader"
+		assert(skin!=null and skin.shader.resource_path==expected,"field shader: "+str(row.id))
+		assert(skin.get_shader_parameter(&"museum_preview")==true,"museum shape remains stationary")
+		assert(skin.get_meta(&"workshop_bake_tint")==Color.WHITE,"preserve baked vertex pigments")
+		var channels: Array = leaf.mesh.surface_get_arrays(0)
+		assert(channels[Mesh.ARRAY_TEX_UV]!=null and channels[Mesh.ARRAY_TEX_UV].size()==channels[Mesh.ARRAY_VERTEX].size(),"keep texture mapping")
+		assert(channels[Mesh.ARRAY_COLOR]!=null and channels[Mesh.ARRAY_COLOR].size()==channels[Mesh.ARRAY_VERTEX].size(),"keep original plant pigment")
+		if canopy:
+			assert(skin.get_shader_parameter(&"bark_relief")!=null,"field bark atlas")
+		materials[skin.get_instance_id()]=true
+		textured_plants+=1
+		display.free()
+	assert(textured_plants==24 and materials.size()==2,"all flora detail specimens share just two materials")
+	assert(Room.Gallery.FLORA_CANOPY.get_shader_parameter(&"museum_preview")!=true,"outdoor resource is unchanged")
+	print("CRACKSHOT WORKSHOP FLORA TEXTURE PASS: ",textured_plants," stationary textured specimens, two shared materials")
+
 	var id := -1
 	for specimen in room._factory.catalog.size():
 		if room._factory.catalog[specimen].title.nocasecmp_to("Silt Strider")==0:
