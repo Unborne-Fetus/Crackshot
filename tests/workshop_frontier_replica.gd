@@ -108,10 +108,13 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	var vertex_offset := 0
 	var index_offset := 0
 	var routes_match := true
+	var bends_join := true
 	var route_step := Room.FRONTIER_MAP_ROUTE_STEP if expanded else Room.MAP_ROUTE_STEP
 	var route_limit := Room.FRONTIER_MAP_MAX_ROUTE_STEPS if expanded else Room.MAP_MAX_ROUTE_STEPS
 	var edge := Vector2.ONE*Room.MODEL_SPAN*.5
 	for route: PackedVector2Array in world._road_courseways.values():
+		var previous_left := Vector3.INF
+		var previous_right := Vector3.INF
 		for n in range(1,route.size()):
 			var length := route[n-1].distance_to(route[n])
 			if length<.1:
@@ -123,12 +126,27 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 			if vertex_offset+(steps+1)*2>road_verts.size() or index_offset+steps*6>road_indices.size():
 				routes_match=false
 				continue
+			if previous_left.is_finite():
+				bends_join=bends_join and previous_left.distance_to(road_verts[vertex_offset])<.001 and previous_right.distance_to(road_verts[vertex_offset+1])<.001
 			for k in steps+1:
 				var center := a.lerp(b,float(k)/steps)
-				for bank in 2:
-					var expected := (center+side*(1.0 if bank==0 else -1.0)).clamp(-edge,edge)
-					var vertex := road_verts[vertex_offset+k*2+bank]
-					routes_match=routes_match and Vector2(vertex.x,vertex.z).distance_to(expected)<.001
+				var left := road_verts[vertex_offset+k*2]
+				var right := road_verts[vertex_offset+k*2+1]
+				if k==0 or k==steps:
+					var clipped_center := center.clamp(-edge,edge)
+					var lp := Vector2(left.x,left.z)
+					var rp := Vector2(right.x,right.z)
+					var max_bank := Room.MAP_ROUTE_WIDTH*.5/.60+.0001
+					routes_match=routes_match and lp.distance_to(clipped_center)<=max_bank and rp.distance_to(clipped_center)<=max_bank
+					if absf(center.x)<edge.x-max_bank and absf(center.y)<edge.y-max_bank:
+						routes_match=routes_match and ((lp+rp)*.5).distance_to(center)<.001 and lp.distance_to(rp)>=Room.MAP_ROUTE_WIDTH-.0001
+				else:
+					for bank in 2:
+						var expected := (center+side*(1.0 if bank==0 else -1.0)).clamp(-edge,edge)
+						var vertex := road_verts[vertex_offset+k*2+bank]
+						routes_match=routes_match and Vector2(vertex.x,vertex.z).distance_to(expected)<.001
+			previous_left=road_verts[vertex_offset+steps*2]
+			previous_right=road_verts[vertex_offset+steps*2+1]
 			for k in steps:
 				var v := vertex_offset+k*2
 				var expected_indices := [v,v+2,v+3,v,v+3,v+1]
@@ -139,6 +157,7 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 			index_offset+=steps*6
 	_expect(routes_match and route_steps<=route_limit and vertex_offset==road_verts.size() and index_offset==road_indices.size(),
 		"every miniature road ribbon follows the aligned survey with continuous triangle connectivity")
+	_expect(bends_join,"consecutive ribbons share both bank endpoints without gaps at bends")
 	var pin := room.get_node("MeridianMapPin") as Marker3D
 	_expect(pin!=null and pin.get_child_count()==0 and Vector2(pin.position.x,pin.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001,"survey location retained without visible yellow block")
 	var show_anchor:=room.get_node("MeridianMapShow") as Node3D
