@@ -45,6 +45,14 @@ FIGURES = {
     "x": "4:1 3:1 2:2 0:4",
     "y": "0:4 4:2 2:2",
     "z": "2:2 4:1 5:1 4:2 -:2",
+    "A": "0:1 0:1 2:2 4:4",
+    "B": "-:1 4:3 2:2 0:2",
+    "C": "2:2 2:2 4:2 0:2",
+    "D": "4:6 2:2",
+    "E": "0:1 2:1 4:2 2:2 -:2",
+    "F": "0:1 2:1 4:2 0:2",
+    "G": "4:2 2:2 -:2",
+    "H": "0:6",
 }
 # title, tonic MIDI, mode, bpm, meter, lead, answer, guitar, A chords, A melody,
 # B chords, B melody. All progressions and phrases are fixed, not randomized.
@@ -81,6 +89,24 @@ CUES = [
      [0,0,3,6,0,3,4,0],"zkamxwfp",[3,4,0,6,3,1,4,0],"jbnzgchp"),
     ("three_coins_for_the_ferry",64,"minor",92,3,56,42,24,
      [0,5,6,0,3,5,4,0],"ursqtqsv",[5,3,0,6,2,5,4,0],"srqutqrv"),
+    ("boots_on_the_boardwalk",60,"mixolydian",120,4,25,40,25,
+     [0,3,0,6,0,3,4,0],"AECAezfp",[3,6,0,0,1,3,4,0],"BEjkAgfp"),
+    ("the_hanging_valley",62,"minor",62,4,42,60,24,
+     [0,5,2,6,3,5,4,0],"DwhdBClp",[5,3,6,0,2,5,4,0],"lDgwhohp"),
+    ("crossing_the_alkali",57,"dorian",86,4,22,73,24,
+     [0,3,0,6,4,3,4,0],"BimAkghp",[3,6,0,4,3,1,4,0],"DnECwmfp"),
+    ("spurs_in_the_rain",64,"minor",80,4,26,42,25,
+     [0,6,5,0,3,5,4,0],"wEBgDlmp",[5,6,0,3,2,5,4,0],"jCDwBfhp"),
+    ("bell_at_san_lucero",65,"major",90,3,60,73,24,
+     [0,3,5,4,0,3,4,0],"HtqFrGsv",[5,2,3,0,1,3,4,0],"FGrqtuHv"),
+    ("noonday_stage",67,"major",126,4,40,56,25,
+     [0,4,0,3,5,3,4,0],"AECAjBgp",[5,3,0,4,1,3,4,0],"zAExCbhp"),
+    ("one_empty_saddle",57,"minor",66,4,73,42,24,
+     [0,5,6,0,3,2,4,0],"dDwlBohp",[5,3,0,6,2,5,4,0],"DlCwdmfp"),
+    ("judgment_at_shale_pass",59,"minor",92,4,60,56,25,
+     [0,5,6,0,3,5,4,0],"ABDAECfp",[5,6,0,2,3,5,4,0],"CjBzDghp"),
+    ("the_mesquite_dance",62,"mixolydian",118,3,24,40,25,
+     [0,3,0,6,0,3,4,0],"FqFrGuHv",[3,6,0,4,1,3,4,0],"GFrqtsHv"),
 ]
 STYLES = {
     "seven_miles_of_sun": "open",
@@ -91,6 +117,15 @@ STYLES = {
     "sunday_at_the_dry_well": "sparse",
     "coyote_at_the_switchback": "open",
     "three_coins_for_the_ferry": "waltz",
+    "boots_on_the_boardwalk": "offbeat",
+    "the_hanging_valley": "sparse",
+    "crossing_the_alkali": "arpeggio",
+    "spurs_in_the_rain": "tremolo",
+    "bell_at_san_lucero": "waltz",
+    "noonday_stage": "gallop",
+    "one_empty_saddle": "sparse",
+    "judgment_at_shale_pass": "open",
+    "the_mesquite_dance": "waltz",
 }
 
 def note_at(tonic, scale, degree):
@@ -174,6 +209,16 @@ def arrange(cue, output):
                 for index,pitch in enumerate(voicing):
                     add(0,at+beat+.025*index,.36,pitch,47-index*2)
             add(0,at+2,.52,voicing[0],43)
+        elif style=="tremolo":
+            add(0,at,.80,voicing[0],43)
+            for beat in range(1,meter):
+                for i in range(4):
+                    add(0,at+beat+i*.25,.20,voicing[1+i%2],38+(i==0)*6)
+        elif style=="gallop":
+            for beat in range(meter):
+                add(0,at+beat,.38,voicing[0 if beat%2==0 else 1],52-beat)
+                add(0,at+beat+.5,.19,voicing[2],43)
+                add(0,at+beat+.75,.20,voicing[1],39)
         elif style=="waltz":
             add(0,at,.78,voicing[0],51)
             for beat in (1,2):
@@ -191,7 +236,11 @@ def arrange(cue, output):
                 if step is not None:
                     p=near(note_at(tonic,scale,degree+step),last_melody,60,84)
                     last_melody=p
-                    add(2,at+pos,duration*.5*.90,p,74 if section!="A3" else 69)
+                    # Accents follow the authored phrase; sustained
+                    # winds and strings connect, plucked leads leave air.
+                    articulation = .84 if lead in (24,25,26) else .95
+                    velocity = (72 if section!="A3" else 66) + (5 if pos==0 else 0) - (4 if bar%4==3 else 0)
+                    add(2,at+pos,duration*.5*articulation,p,velocity)
                 pos+=duration*.5
         # Responses enter in deliberate gaps and at phrase ends, with
         # consonant chord tones only; do not double the entire melody.
