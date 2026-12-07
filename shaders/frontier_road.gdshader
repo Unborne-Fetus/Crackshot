@@ -13,6 +13,7 @@ uniform float beacon_period = 10.0;
 uniform float pavement_character : hint_range(0.0,1.0) = 1.0;
 uniform float guide_strength : hint_range(0.0,1.0) = 1.0;
 uniform float shoulder_detail : hint_range(0.0,1.0) = .65;
+uniform float promenade_aggregate : hint_range(0.0,1.0) = 1.0;
 varying vec2 world_xz;
 
 uniform int surface_material_id = -1;
@@ -93,7 +94,7 @@ void fragment() {
 	float tone = .99+wash*.15+bedding*.10+grain_detail+shard*.17*shard_lod;
 	vec3 strata = mix(vec3(.80,.962,1.185),vec3(1.20,.94,.81),smoothstep(-.28,.28,wash+bedding*.40));
 	vec3 base = mix(deck.rgb*strata,shoulder.rgb,verge)*tone;
-	base *= mix(vec3(1.0),vec3(.69,.72,.79),join*pavement_character*(1.0-verge*.74));
+	base *= mix(vec3(1.0),vec3(.69,.72,.79),join*pavement_character*(1.0-verge*.74)*(1.0-meridian_finish*promenade_aggregate));
 	base = mix(base,base*vec3(1.24,1.20,1.12),age*(.35+verge*.28));
 	base *= 1.0+pavement_character*surface_depth*(wash*.26+bedding*.18+grain_detail);
 
@@ -117,7 +118,13 @@ void fragment() {
 	base = mix(base,base*vec3(1.17,1.13,1.08),exposed*(.65+verge*.35));
 	// The Meridian walk is charcoal aggregate, not luminous wayfinding.
 	// Keep the same slate normal/roughness atlas and world-space grain.
-	float aggregate = clamp(dot(base,vec3(.2126,.7152,.0722))*(.82+grain_detail*2.0+bedding*.18),0.0,1.0);
+	vec2 grain_space = world_xz * 5.6;
+	float grain_lod = 1.0-smoothstep(.24,.82,length(fwidth(grain_space)));
+	float cluster = wear(world_xz * 1.48 + vec2(7.3,18.6));
+	float aggregate_chip = smoothstep(.51,.76,wear(grain_space + vec2(18.7,3.1)))*grain_lod;
+	float graphite = dot(base,vec3(.2126,.7152,.0722));
+	float stone_tone = .78 + (cluster-.5)*.25 + grain_detail*2.3 + aggregate_chip*.27;
+	float aggregate = clamp(graphite*mix(.82+grain_detail*2.0+bedding*.18,stone_tone,promenade_aggregate),0.0,1.0);
 	base = mix(base,aggregate*vec3(.98,1.0,1.025),meridian_finish);
 
 	// Offset the left and right studs: no centerline and no dual painted

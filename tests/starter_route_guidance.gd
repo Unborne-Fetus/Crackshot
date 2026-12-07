@@ -33,6 +33,21 @@ func _route_checks(world: Node3D,towers: Node3D,expanded: bool) -> void:
 			check(next_h>World.WATER_LEVEL+.65 and world.fort_index_at(at)<0 and not world._in_tunnel(at,9.0)
 				and absf(next_h-h)<1.70,"surveyed approach is dry, gentle, and outside fort and tunnel")
 			h=next_h
+	if expanded:
+		var seam_at := Vector2(0,World.GHOSTLIGHT_PAVEMENT_END)
+		var strips: Array = world._road_strips(world._cell(seam_at))
+		var witness: Dictionary = {}
+		for strip: Dictionary in strips:
+			if absf(float(strip.line[1].y)-seam_at.y)<.01 and absf(float(strip.line[1].x))<.01:
+				witness = strip
+				break
+		check(not witness.is_empty(),"visible road ends at the actual mapped trail handoff")
+		if not witness.is_empty():
+			check(absf(Vector2(witness.line[3]).length()-.18)<.01
+				and Vector2(witness.line[2]).length()>.55,"last paved strip tapers before it meets the path")
+		check(world._relay_footpath_tone(seam_at+Vector2(0,20))>.8
+			and world._relay_footpath_tone(seam_at+Vector2(10,20))==0.0
+			and world._relay_footpath_tone(seam_at+Vector2(0,86))==0.0,"a compacted foot trail starts at the pavement and falls away naturally")
 	var helper := Route.new()
 	var road := helper.sample(world,towers,MARKED_ROAD,Vector3.FORWARD)
 	check(road.get("hint","").begins_with("FOLLOW ROAD") and (road.get("bearing",Vector2.ZERO) as Vector2).y>18.0,

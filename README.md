@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 560 (v0.560.0)
+
+- Start new campaigns with a short VR movement and jump course, then walk out of the charging pod. Existing saves skip it.
+- Give Ghostlight Relay a distinct industrial ore hoist, remove the marked sign, lamp, and blue tile, and keep the summit closed during the active encounter. Victory, death, or reset restores access.
+- Fit the shotgun's visible support hand to its existing moving grip. Show the firing finger responding to a shot and retract the held model and hands together near scenery.
+- Give Glintweavers separate walk and run cycles and a readable attack lead-in. Improve ordinary Remnant movement around obstacles and raise Ribbonwoods in the marked grove.
+- Taper the Ghostlight road into a footpath and improve the Meridian promenade's close-up aggregate texture.
+- Use Breakbeam, Gridline, Longbreath and M-10.1011.11 as the visible designations. Refine the existing action sound effects without changing music.
+
 ## Field Test 559 (v0.559.0)
 
 - Correct the presentation regression for two new arrival-ramp connecting rails. Verify both original rails and both joins retain the intended wear-aware material.

@@ -1,0 +1,77 @@
+extends SceneTree
+
+const Player := preload("res://scripts/player.gd")
+const Arsenal := preload("res://scripts/arsenal.gd")
+
+var faults := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		faults+=1
+		printerr("VIEWMODEL SCENERY FAIL: ",label)
+
+func _run() -> void:
+	var actor := Player.new()
+	root.add_child(actor)
+	actor.set_physics_process(false)
+	var arsenal := Arsenal.new()
+	root.add_child(arsenal)
+	arsenal.setup(actor,actor.camera)
+	arsenal.set_process(false)
+	arsenal.set_physics_process(false)
+	arsenal.select_weapon(0)
+	await physics_frame
+	arsenal.tick_timers(.4)
+	for i in 10:
+		arsenal._process(.05)
+	var eye := actor.camera.global_position
+	var forward := -actor.camera.global_basis.z
+	var free_tip := arsenal._barrel_end.global_position
+	var free_depth := (free_tip-eye).dot(forward)
+	check(free_depth>.8 and arsenal._view.scale.is_equal_approx(Vector3.ONE),"free space leaves held rig alone")
+	var blocker := StaticBody3D.new()
+	blocker.name="GrowthCollision"
+	blocker.collision_layer=1
+	var collider := CollisionShape3D.new()
+	var bounds := BoxShape3D.new()
+	bounds.size=Vector3(1.3,1.7,.32)
+	collider.shape=bounds
+	blocker.add_child(collider)
+	root.add_child(blocker)
+	blocker.global_position=eye+forward*.82
+	await physics_frame
+	await physics_frame
+	arsenal._process(.016)
+	var clipped_tip := arsenal._barrel_end.global_position
+	check(arsenal._view.visible and arsenal._view.scale.x<.78 and (clipped_tip-eye).dot(forward)<=.655,
+		"held tip fits in front of the scenery without clipping on the first frame")
+	var rig: Dictionary = arsenal._viewmodel_rigs[0]
+	var hand: Node3D = rig.offhand
+	var sleeve: MeshInstance3D = arsenal._continuous_sleeves[0]
+	check(sleeve.is_visible_in_tree() and sleeve.endpoints()[3].distance_to(
+		actor.camera.to_local(hand.to_global(Vector3(0,-.016,.058))))<.002,
+		"both held model and tracked wrist use the same fitted transform")
+	var before: int = arsenal.magazines[0]
+	check(arsenal.fire_weapon() and arsenal.magazines[0]==before-1 and actor.camera.global_position.is_equal_approx(eye),
+		"cosmetic clearance leaves fire dispatch, ammo and camera origin unchanged")
+	blocker.global_position=eye+forward*.11
+	await physics_frame
+	await physics_frame
+	arsenal._process(.016)
+	check(not arsenal._view.visible and not sleeve.is_visible_in_tree(),"no prop or sleeve floats through a zero-clearance wall")
+	blocker.queue_free()
+	await physics_frame
+	await physics_frame
+	arsenal.tick_timers(.9)
+	for i in 20:
+		arsenal._process(.04)
+	check(arsenal._view.visible and arsenal._view.scale.x>.995,"removing the obstacle restores normal presentation")
+	arsenal.queue_free()
+	actor.queue_free()
+	await process_frame
+	if faults==0:
+		print("CRACKSHOT VIEWMODEL SCENERY PASS: fitted prop and sleeve, unchanged shot dispatch and clean recovery")
+	quit(int(faults>0))

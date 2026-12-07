@@ -97,10 +97,10 @@ const GridlineFinish := preload("res://scripts/gridline_finish.gd")
 const GridlineOpalite := preload("res://scripts/gridline_opalite.gd")
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Breakbeam", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
 	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "One clean hit takes down a regular enemy. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 1.5, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: twice the rate and 50% more damage.", "capacity": RIFLE_CAPACITY, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Longbreath", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: twice the rate and 50% more damage.", "capacity": RIFLE_CAPACITY, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -119,6 +119,9 @@ var _inspect_rng := RandomNumberGenerator.new()
 var _inspect_last_offset := Vector3.ZERO
 var _suit_last_offset := Vector3.ZERO
 var _mirror_last_offset := Vector3.ZERO
+var _scenery_last_offset := Vector3.ZERO
+var _scenery_view_scale := 1.0
+var _scenery_query := PhysicsRayQueryParameters3D.new()
 var _hip_draw_last_offset := Vector3.ZERO
 const HIP_DRAW_SECONDS := .38
 const HIP_STOW_SECONDS := .34
@@ -733,7 +736,7 @@ func _process(delta: float) -> void:
 		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	# Smooth the ordinary grip pose independently; don't feed last frame's
 	# inspection offset back into movement/draw/cancel recovery.
-	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset-_hip_draw_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
+	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset-_scenery_last_offset-_hip_draw_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
@@ -764,6 +767,7 @@ func _process(delta: float) -> void:
 	_clear_held_gear_from_suit()
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
+	_clear_held_gear_from_scenery(delta)
 	_flush_shot_visuals()
 	_update_suit_links()
 	if _gridline_opalite!=null:
@@ -846,6 +850,50 @@ func _fit_held_at_mirror() -> void:
 		_mirror_last_offset = _view.position*(shrink-1.0)
 		_view.position += _mirror_last_offset
 		_view.scale = Vector3.ONE*shrink
+
+# Keep the prop and both hands together when the real world occludes the
+# viewmodel. This adjusts draw transforms only, never the shot/aim origin.
+func _clear_held_gear_from_scenery(delta: float) -> void:
+	_scenery_last_offset = Vector3.ZERO
+	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	if not _view.visible or _viewmodel_rigs.size()<=rendered_slot or not is_instance_valid(_barrel_end):
+		_scenery_view_scale = 1.0
+		return
+	var space := get_world_3d().direct_space_state
+	var eye := _camera.global_position
+	var rig: Dictionary = _viewmodel_rigs[rendered_slot]
+	var tip: Vector3 = rig.chassis.to_global(rig.muzzle) if _hip_stow_visible else _barrel_end.global_position
+	var beside := _camera.global_basis.x*.067*_view.scale.x
+	var above := _camera.global_basis.y*.048*_view.scale.y
+	var probes := PackedVector3Array([tip,tip+beside+above,tip-beside])
+	if rig.get("secondary",null)!=null and rig.secondary.visible and not _hip_stow_visible:
+		probes.append(_second_barrel_end.global_position)
+	for hand: Node3D in [rig.firing,rig.offhand]:
+		if hand.visible:
+			probes.append(hand.to_global(Vector3(0,-.02,.08)))
+	_scenery_query.collision_mask = BLAST_COVER_LAYER
+	_scenery_query.exclude = _exclusions()
+	_scenery_query.hit_from_inside = true
+	_scenery_query.from = eye
+	var allowed := 1.0
+	for probe in probes:
+		var reach := eye.distance_to(probe)
+		if reach<=.05:
+			continue
+		_scenery_query.to = probe
+		var contact := space.intersect_ray(_scenery_query)
+		if not contact.is_empty():
+			allowed=minf(allowed,clampf((eye.distance_to(contact.position)-.028)/reach,0.0,1.0))
+	# Never ease into an obstruction. Ease only the recovery after turning
+	# away, so a thin pillar cannot make the carry pose flash on and off.
+	_scenery_view_scale = minf(allowed,lerpf(_scenery_view_scale,1.0,1.0-exp(-maxf(0.0,delta)*22.0)))
+	if _scenery_view_scale<.17:
+		_view.hide()
+		return
+	if _scenery_view_scale<.999:
+		_scenery_last_offset = _view.position*(_scenery_view_scale-1.0)
+		_view.position += _scenery_last_offset
+		_view.scale *= _scenery_view_scale
 
 func _hip_view_pose() -> Vector3:
 	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])

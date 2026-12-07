@@ -95,7 +95,10 @@ static func _rifle_report(take: int) -> AudioStreamWAV:
 	bytes.resize(count*2)
 	for i in count:
 		var t := float(i)/RATE
-		var value := output[i]*minf(t*4000.0,1.0)*(1.0-smoothstep(.25,.32,t))
+		# Keep the opening crack untouched; fill in the brief low body directly
+		# behind it instead of raising the whole report or its reflection tail.
+		var body_emphasis := 1.0 + .27*smoothstep(.006,.009,t)*(1.0-smoothstep(.019,.034,t))
+		var value := output[i]*body_emphasis*minf(t*4000.0,1.0)*(1.0-smoothstep(.25,.32,t))
 		bytes.encode_s16(i*2,roundi(clampf(value,-.94,.94)*32767.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -151,14 +154,20 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				# Hard narrow rifle bark: very fast crack and short metal cycling, no bloom.
 				out = (air*.81+snap*.53)*when(t,0.0,.0004,.015)+warm*.46*when(t,.002,.001,.023)
 				out += sweep(t,224.0+shift,-460.0)*when(t,0.0,.0015,.017)*.26
-				out += chime(t,.023,1180.0+shift*11.0,.015)*.104+snap*.22*when(t,.043,.0006,.009)
+				# Retain the bright opening, with a compact low-mid punch in
+				# the first 20 ms rather than a lingering pitched ring.
+				out += (lower-slow)*.62*when(t,.004,.001,.014)
+				out += chime(t,.023,1180.0+shift*11.0,.010)*.065+snap*.22*when(t,.043,.0006,.007)
 			&"pistol":
 				# A single cinematic crack, a chesty body, and a fast diffuse decay.
 				# Controls stay on the ordinary effects bus, not a separate loudness path.
 				out = .69*pressure_crack(t,.0038) + (.74*air+.40*snap)*when(t,0.0,.0005,.009)
 				out += .49*sweep(t,117.0+shift,-320.0)*when(t,.001,.0017,.023)
 				out += .37*warm*when(t,.002,.002,.026) + .17*middle*when(t,.011,.004,.034)
-				out += .16*pressure_crack(t-.027,.0057) + .085*pressure_crack(t-.049,.0048)
+				# One short, softened reply: the second hard pulse read like a
+				# separate padded hit rather than the decay of the same shot.
+				out += .13*pressure_crack(t-.027,.0057)
+				out += .035*warm*when(t,.042,.003,.020)
 				out += (air*.13+warm*.16)*when(t,.039,.009,.039)
 			&"minigun":
 				out = (air*.66+snap*.59)*when(t,0.0,.0004,.019)

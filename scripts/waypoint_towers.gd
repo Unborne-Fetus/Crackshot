@@ -29,6 +29,14 @@ const ADDITIONAL_RELAYS := [
 const INFILL_MIN_SPACING := 680.0
 const INFILL_FOOTPRINT := 19.0
 const LADDER_Z := 10.0
+const GHOSTLIGHT := &"basin_relay_16"
+const HOIST_Z := 10.48
+const HOIST_SIZE := Vector3(1.86,.23,2.34)
+const HOIST_SPEED := 14.5
+const HOSTILE_VIEW_RANGE := 2200.0
+const HOSTILE_IRON := Color("#2b2325")
+const HOSTILE_RUST := Color("#913f2e")
+const HOSTILE_RED := Color("#d04e2c")
 const ARENA_ORIGIN_Z := -23.8
 const ARENA_START_Z := 28.75
 const MINT := Color("#75ffe5")
@@ -49,6 +57,8 @@ var _roofs: Dictionary = {}
 var _cache: Dictionary = {}
 var _poll := 0.2
 var _focus := Vector3.INF
+var _ghost_hoist: Dictionary={}
+var _ghost_silhouette: Node3D
 
 func setup(terrain: Node3D) -> void:
 	if is_instance_valid(_world):
@@ -167,7 +177,7 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 		var summit := _challenge_point(row)
 		var below := at.y<summit.y-2.0
 		guide = {"target":apron if below else summit,"title":"TOWER BOSS / SUMMIT ARENA","rooftop":true,
-			"climb":below,"height":maxf(0.0,summit.y-at.y)}
+			"climb":below,"hoist":id==GHOSTLIGHT,"height":maxf(0.0,summit.y-at.y)}
 	return guide
 
 func update_summit_encounter(at: Vector3, eligible: bool) -> void:
@@ -285,8 +295,12 @@ func _physics_process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as CharacterBody3D
 	if not is_instance_valid(player):
 		return
+	_step_hoist(delta)
 	if not _roofs.is_empty():
-		update_summit_encounter(player.global_position,player.active and player.is_on_floor() and not player.is_ladder_climbing and not player.motorcycle_active)
+		# Player death releases the tower immediately. Respawn cleanup remains safe if already open.
+		if player.health<=0.0 and is_instance_valid(_world.active_relay_room()):
+			_world.close_command_arena()
+		update_summit_encounter(player.global_position,player.health>0.0 and player.active and player.is_on_floor() and not player.is_ladder_climbing and not player.motorcycle_active and not player.lift_passenger)
 	_poll -= delta
 	if _poll<=0.0:
 		_poll = 0.25
@@ -304,10 +318,28 @@ func update_view(at: Vector3,force: bool=false) -> void:
 		if distance <= VIEW_RANGE*VIEW_RANGE and not _live.has(id):
 			_build_tower(row)
 		elif distance > EXIT_RANGE*EXIT_RANGE and _live.has(id):
+			if id==GHOSTLIGHT:
+				_release_hoist_passenger()
+				_ghost_hoist.clear()
 			var structure: Node3D = _live[id]
 			structure.queue_free()
 			_live.erase(id)
 			_roofs.erase(id)
+		if id==GHOSTLIGHT:
+			_sync_ghost_silhouette(row,distance)
+
+func _sync_ghost_silhouette(row:Dictionary,distance:float) -> void:
+	var show:=not _live.has(GHOSTLIGHT) and distance<=HOSTILE_VIEW_RANGE*HOSTILE_VIEW_RANGE
+	if show and not is_instance_valid(_ghost_silhouette):
+		_ghost_silhouette=Node3D.new()
+		_ghost_silhouette.name="GhostlightDistantSilhouette"
+		add_child(_ghost_silhouette)
+		_ghost_silhouette.global_position=_center(row)
+		var h:=summit_height(row)
+		_build_tower_shell(_ghost_silhouette,h,int(row.floors),true,false)
+		_build_hostile_crown(_ghost_silhouette,h)
+	if is_instance_valid(_ghost_silhouette):
+		_ghost_silhouette.visible=show
 
 func _mesh(size: Vector3,tint: Color,energy: float=0.0) -> BoxMesh:
 	var key := str(size)+str(tint)+str(energy)
@@ -365,7 +397,7 @@ func _shell_profile(y: float,half_x: float,back: float,front: float,bevel: float
 		Vector3(half_x-bevel,y,back),Vector3(-half_x+bevel,y,back),
 		Vector3(-half_x,y,back+bevel),Vector3(-half_x,y,front-bevel)]
 
-func _build_tower_shell(hub: StaticBody3D,summit: float,floors: int) -> void:
+func _build_tower_shell(hub:Node3D,summit:float,floors:int,hostile:=false,collision:=true) -> void:
 	# One chamfered, rising shell. Exact hull and exterior share vertices.
 	# The heavily flared upper shoulder visually supports the broad roof.
 	var base := _shell_profile(0.0,4.77,-8.40,8.18,.82)
@@ -381,6 +413,9 @@ func _build_tower_shell(hub: StaticBody3D,summit: float,floors: int) -> void:
 	metal.roughness = .66
 	var facets := [Color("#34444e"),Color("#4a5960"),Color("#303e49"),Color("#465560"),
 		Color("#364752"),Color("#4a5960"),Color("#2b3740"),Color("#465560")]
+	if hostile:
+		facets=[Color("#3d2729"),Color("#593533"),Color("#32272a"),Color("#56332e"),
+			Color("#472624"),Color("#573532"),Color("#352527"),Color("#56332e")]
 	for n in range(ring.size()-1):
 		for face in 8:
 			var j := (face+1)%8
@@ -400,6 +435,8 @@ func _build_tower_shell(hub: StaticBody3D,summit: float,floors: int) -> void:
 	shell.mesh = surf.commit()
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hub.add_child(shell)
+	if not collision:
+		return
 	# The waist deliberately tapers inward, so use two convex sections
 	# instead of a single convex envelope that would create invisible walls.
 	for n in range(ring.size()-1):
@@ -421,7 +458,8 @@ func _build_tower_shell(hub: StaticBody3D,summit: float,floors: int) -> void:
 			if floor%4==0:
 				warning.append(Transform3D(Basis.IDENTITY,Vector3(x,y+.35,8.30)))
 	_repeat_boxes(hub,"EmbossedSkinPanels",Vector3(.62,2.45,.13),Color("#24333e"),panels)
-	_repeat_boxes(hub,"FlushServiceLamps",Vector3(.19,.13,.07),Color("#b7d5e6"),warning,.33)
+	if not hostile:
+		_repeat_boxes(hub,"FlushServiceLamps",Vector3(.19,.13,.07),Color("#b7d5e6"),warning,.33)
 	for side: float in [-1.0,1.0]:
 		for x: float in [2.08,2.37]:
 			_part(hub,"VerticalConduit",Vector3(.10,summit-.81,.10),Vector3(side*x,(summit-.81)*.5,8.255),Color("#677786"))
@@ -440,7 +478,9 @@ func _build_tower(row: Dictionary) -> void:
 	hub.global_position = _center(row)
 	_live[row.id]=hub
 	_part(hub,"Apron",Vector3(10.3,3.4,24.2),Vector3(0,PAD_TOP-1.70,0),TRACE_TINT,true)
-	_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
+	var hostile:bool=row.id==GHOSTLIGHT
+	if not hostile:
+		_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
 	var pad_map: Vector2 = row.map
 	var toe: float = _world._rendered_height(pad_map+Vector2(-3.03,-16.9))-float(row.ground)
 	# Stagger short ground treads to the travel apron; no sloped approach.
@@ -454,7 +494,47 @@ func _build_tower(row: Dictionary) -> void:
 	var summit := summit_height(row)
 	var floors: int = row.floors
 	var paint := Color("#3e5060")
-	_build_tower_shell(hub,summit,floors)
+	_build_tower_shell(hub,summit,floors,hostile)
+	if hostile:
+		_build_hostile_crown(hub,summit)
+		_build_ghost_hoist(hub,summit)
+	else:
+		_build_relay_ladder(hub,summit)
+	var roof := CommandArena.new()
+	roof.name = "SummitArena"
+	roof.seals_during_fight = row.id==GHOSTLIGHT
+	roof.position = Vector3(0,summit,ARENA_ORIGIN_Z)
+	hub.add_child(roof)
+	roof.build(String(row.title).to_upper(),Commander.PROFILES[int(row.profile)][2],true)
+	_roofs[row.id] = roof
+	# Terrain-lit rear lens and support frame are outside the clear crest.
+	var beacon_z := ARENA_ORIGIN_Z-31.80
+	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,beacon_z),paint,true)
+	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,beacon_z),TRACE_TINT,true)
+	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,beacon_z),AMBER,false,1.65)
+	_part(hub,"SummitSignBack",Vector3(5.40,.93,.09),Vector3(0,summit+1.82,beacon_z+.04),TRACE_TINT)
+	if not hostile:
+		_part(hub,"ConsoleLamp",Vector3(1.31,.073,.43),Vector3(0,1.47,8.13),AMBER,false,.8,Basis(Vector3.RIGHT,-0.25))
+		_part(hub,"RelaySignBack",Vector3(3.40,.88,.09),Vector3(0,2.35,8.38),TRACE_TINT)
+		var sign := Label3D.new()
+		sign.name = "RelaySign"
+		sign.position = Vector3(0,2.35,8.45)
+		sign.pixel_size = 0.009
+		sign.font_size = 37
+		sign.outline_size = 6
+		sign.modulate = Color("#ffce9c")
+		hub.add_child(sign)
+	var challenge := Label3D.new()
+	challenge.name = "SummitChallenge"
+	challenge.position = Vector3(0,summit+1.82,beacon_z+.11)
+	challenge.pixel_size = .014
+	challenge.font_size = 76
+	challenge.outline_size = 10
+	challenge.modulate = AMBER
+	hub.add_child(challenge)
+	_refresh_light(row.id)
+
+func _build_relay_ladder(hub:StaticBody3D,summit:float) -> void:
 	# The ladder stands clear of the continuous outer shell. There are no
 	# side pegs, external landings, or stacked walkable mid-level decks.
 	_part(hub,"LadderLeft",Vector3(.12,summit+1.10,.15),Vector3(-.79,(summit+1.10)*.5,LADDER_Z),AMBER)
@@ -477,37 +557,169 @@ func _build_tower(row: Dictionary) -> void:
 	for i in rung_count:
 		rungs.append(Transform3D(Basis.IDENTITY,Vector3(0,FIRST_RUNG+i*STEP,LADDER_Z)))
 	_repeat_boxes(hub,"LadderRungs",Vector3(1.53,.074,.10),Color("#c6ab81"),rungs)
-	var roof := CommandArena.new()
-	roof.name = "SummitArena"
-	roof.position = Vector3(0,summit,ARENA_ORIGIN_Z)
-	hub.add_child(roof)
-	roof.build(String(row.title).to_upper(),Commander.PROFILES[int(row.profile)][2],true)
-	_roofs[row.id] = roof
-	# Terrain-lit rear lens and support frame are outside the clear crest.
-	var beacon_z := ARENA_ORIGIN_Z-31.80
-	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,beacon_z),paint,true)
-	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,beacon_z),TRACE_TINT,true)
-	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,beacon_z),AMBER,false,1.65)
-	_part(hub,"ConsoleLamp",Vector3(1.31,.073,.43),Vector3(0,1.47,8.13),AMBER,false,.8,Basis(Vector3.RIGHT,-0.25))
-	_part(hub,"RelaySignBack",Vector3(3.40,.88,.09),Vector3(0,2.35,8.38),TRACE_TINT)
-	_part(hub,"SummitSignBack",Vector3(5.40,.93,.09),Vector3(0,summit+1.82,beacon_z+.04),TRACE_TINT)
-	var sign := Label3D.new()
-	sign.name = "RelaySign"
-	sign.position = Vector3(0,2.35,8.45)
-	sign.pixel_size = 0.009
-	sign.font_size = 37
-	sign.outline_size = 6
-	sign.modulate = Color("#ffce9c")
-	hub.add_child(sign)
-	var challenge := Label3D.new()
-	challenge.name = "SummitChallenge"
-	challenge.position = Vector3(0,summit+1.82,beacon_z+.11)
-	challenge.pixel_size = .014
-	challenge.font_size = 76
-	challenge.outline_size = 10
-	challenge.modulate = AMBER
-	hub.add_child(challenge)
-	_refresh_light(row.id)
+func _build_hostile_crown(parent:Node3D,summit:float) -> void:
+	# Dark blast vanes and broad oxide chevrons are readable as geometry,
+	# not signs or point lights, and sit behind the fight deck.
+	for side:float in [-1.0,1.0]:
+		var lean:=Basis(Vector3.FORWARD,side*-.24)
+		_part(parent,"HostileCrownVane",Vector3(2.62,12.8,2.05),
+			Vector3(side*23.7,summit+3.6,ARENA_ORIGIN_Z-29.3),HOSTILE_IRON,false,0,lean)
+		for station:float in [8.24,-41.0]:
+			_part(parent,"HostileBrowSlash",Vector3(1.40,13.0,.22),
+				Vector3(side*12.8,summit-4.6,station),HOSTILE_RUST,false,.18,lean)
+		_part(parent,"HostileCrownMark",Vector3(1.12,4.8,.26),
+			Vector3(side*24.7,summit+6.2,ARENA_ORIGIN_Z-28.2),HOSTILE_RED,false,.29,lean)
+
+func _build_ghost_hoist(hub:StaticBody3D,summit:float) -> void:
+	var car:=AnimatableBody3D.new()
+	car.name="GhostlightOreCage"
+	car.collision_mask=0
+	car.position=Vector3(0,PAD_TOP-HOIST_SIZE.y*.5,HOIST_Z)
+	hub.add_child(car)
+	_part(car,"RivetedPlatform",HOIST_SIZE,Vector3.ZERO,HOSTILE_IRON,true)
+	_part(car,"Drawbar",Vector3(1.74,.23,.14),Vector3(0,.015,1.12),HOSTILE_RUST)
+	for side:float in [-1.0,1.0]:
+		for z:float in [-.99,.99]:
+			_part(car,"RecoveryCagePost",Vector3(.11,2.10,.11),Vector3(side*.87,1.15,z),HOSTILE_IRON)
+		_part(car,"ArmoredSideKickplate",Vector3(.13,.39,2.08),Vector3(side*.87,.35,0),HOSTILE_RUST,true)
+		_part(car,"UpperSideRail",Vector3(.11,.105,2.10),Vector3(side*.87,1.40,0),HOSTILE_IRON)
+		_part(car,"DiagonalTensionBar",Vector3(.098,.10,2.34),
+			Vector3(side*.87,1.36,0),HOSTILE_IRON,false,0,Basis(Vector3.RIGHT,.51*side))
+		_part(hub,"HoistGuideRail",Vector3(.29,summit+3.25,.43),Vector3(side*1.14,(summit+3.25)*.5,HOIST_Z-.70),HOSTILE_IRON)
+		# Lower cage guards keep unattended descending loads separate from
+		# the waiting pad. The rear is closed only at ground level.
+		_part(hub,"HoistLowerApronGuard",Vector3(.17,1.70,2.38),Vector3(side*1.09,.95,HOIST_Z),HOSTILE_IRON,true)
+		_part(hub,"HoistHeadframeBrace",Vector3(.20,3.6,.26),Vector3(side*1.32,summit+1.35,HOIST_Z-.73),
+			HOSTILE_RUST,false,0,Basis(Vector3.FORWARD,side*-.20))
+	_part(hub,"HoistLowerRearGuard",Vector3(2.01,1.70,.15),Vector3(0,.95,9.29),HOSTILE_IRON,true)
+	_part(hub,"HoistMachineryCrown",Vector3(2.82,.57,1.57),Vector3(0,summit+3.07,HOIST_Z-.28),HOSTILE_IRON)
+	# A free-standing manual call lever, not the removed illuminated sign.
+	_part(hub,"OreCallPedestal",Vector3(.32,1.17,.33),Vector3(-2.09,.745,11.15),HOSTILE_IRON,true)
+	_part(hub,"OreCallLever",Vector3(.09,.28,.13),Vector3(-2.09,1.39,11.13),HOSTILE_RUST,false,0,Basis(Vector3.FORWARD,-.43))
+	var lower_gate:=_create_hoist_gate(hub,"LowerShaftGate",PAD_TOP,11.70)
+	var upper_gate:=_create_hoist_gate(hub,"SummitShaftGate",summit,9.24)
+	_ghost_hoist={"hub":hub,"car":car,"lower":lower_gate,"upper":upper_gate,
+		"summit":summit,"top":false,"moving":false,"rider":null,"elapsed":0.0}
+	_sync_hoist_gates()
+
+func _create_hoist_gate(hub:Node3D,label:String,y:float,z:float) -> StaticBody3D:
+	var gate:=StaticBody3D.new()
+	gate.name=label
+	gate.position=Vector3(0,y,z)
+	gate.collision_mask=0
+	hub.add_child(gate)
+	var guard:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(2.02,2.05,.16)
+	guard.shape=shape
+	guard.position.y=1.075
+	gate.add_child(guard)
+	for x:float in [-.84,-.42,0,.42,.84]:
+		_part(gate,"DropGateTooth",Vector3(.12,1.95,.16),Vector3(x,1.075,0),HOSTILE_RUST)
+	_part(gate,"DropGateCrosshead",Vector3(2.02,.17,.17),Vector3(0,1.98,0),HOSTILE_IRON)
+	return gate
+
+func _sync_hoist_gates() -> void:
+	var lower:StaticBody3D=_ghost_hoist.lower
+	var upper:StaticBody3D=_ghost_hoist.upper
+	for gate:StaticBody3D in [lower,upper]:
+		var shut:bool=_ghost_hoist.moving or (_ghost_hoist.top!=(gate==upper))
+		gate.visible=shut
+		gate.set_deferred(&"collision_layer",1 if shut else 0)
+
+func _hoist_landing(at:Vector3) -> int:
+	if _ghost_hoist.is_empty() or not is_instance_valid(_ghost_hoist.hub):
+		return -1
+	var local:Vector3=_ghost_hoist.hub.to_local(at)
+	if absf(local.x)>3.58 or local.z<7.95 or local.z>13.3:
+		return -1
+	if absf(local.y-PAD_TOP)<.34 and local.z>9.34:
+		return 0
+	if absf(local.y-float(_ghost_hoist.summit))<.34:
+		return 1
+	return -1
+
+func _inside_hoist(at:Vector3) -> bool:
+	var car:AnimatableBody3D=_ghost_hoist.car
+	var local:=car.to_local(at)
+	return absf(local.x)<.78 and absf(local.z)<1.06 and absf(local.y-HOIST_SIZE.y*.5)<.22
+
+func hoist_prompt(at:Vector3) -> String:
+	var level:=_hoist_landing(at)
+	if level<0 or _ghost_hoist.moving:
+		return ""
+	if _ghost_hoist.top!=(level==1):
+		return "Call Ghostlight ore hoist"
+	if _inside_hoist(at):
+		return "Ride ore hoist down" if level==1 else "Ride ore hoist to summit"
+	return "Board the ore cage"
+
+func carrying_hoist_rider() -> bool:
+	return not _ghost_hoist.is_empty() and is_instance_valid(_ghost_hoist.get("rider"))
+
+func use_ghost_hoist(player:CharacterBody3D) -> bool:
+	if not is_instance_valid(player) or not player.active or player.motorcycle_active or not player.is_on_floor() or _world.command_arena_active():
+		return false
+	var level:=_hoist_landing(player.global_position)
+	if level<0 or _ghost_hoist.moving:
+		return false
+	var at_top:bool=_ghost_hoist.top
+	var this_floor:=at_top==(level==1)
+	if this_floor and not _inside_hoist(player.global_position):
+		return false
+	if not this_floor and level==0:
+		var foot:Vector3=_ghost_hoist.hub.to_local(player.global_position)
+		if absf(foot.x)<1.43 and absf(foot.z-HOIST_Z)<1.60:
+			return false
+	_ghost_hoist.rider=player if this_floor else null
+	if this_floor:
+		var car:AnimatableBody3D=_ghost_hoist.car
+		var at:=car.to_local(player.global_position)
+		_ghost_hoist.offset=Vector3(clampf(at.x,-.43,.43),HOIST_SIZE.y*.5+.015,clampf(at.z,-.68,.68))
+		player.set_lift_passenger(true)
+	_ghost_hoist.elapsed=0.0
+	_ghost_hoist.moving=true
+	_sync_hoist_gates()
+	return true
+
+func _step_hoist(delta:float) -> void:
+	if _ghost_hoist.is_empty() or not _ghost_hoist.moving or not is_instance_valid(_ghost_hoist.car):
+		return
+	var top:float=_ghost_hoist.summit
+	var duration:float=maxf(2.0,(top-PAD_TOP)/HOIST_SPEED)
+	var elapsed:float=minf(float(_ghost_hoist.elapsed)+delta,duration)
+	var t:=smoothstep(0.0,1.0,elapsed/duration)
+	var at_top:bool=_ghost_hoist.top
+	var car:AnimatableBody3D=_ghost_hoist.car
+	var y:=lerpf(top if at_top else PAD_TOP,PAD_TOP if at_top else top,t)-HOIST_SIZE.y*.5
+	# Gate locking keeps normal callers outside; additionally pause the
+	# swept car if someone falls or spawns in the shaft during a recall.
+	var actor:=get_tree().get_first_node_in_group(&"player") as CharacterBody3D
+	if not carrying_hoist_rider() and is_instance_valid(actor) and y<car.position.y:
+		var foot:Vector3=_ghost_hoist.hub.to_local(actor.global_position)
+		if absf(foot.x)<1.29 and absf(foot.z-HOIST_Z)<1.55 and foot.y<car.position.y and foot.y+1.92>=y-HOIST_SIZE.y*.5:
+			return
+	_ghost_hoist.elapsed=elapsed
+	car.position.y=y
+	if carrying_hoist_rider():
+		var rider:CharacterBody3D=_ghost_hoist.rider
+		if rider.lift_passenger and rider.active:
+			rider.global_position=car.to_global(_ghost_hoist.offset)
+			rider.velocity=Vector3.ZERO
+			rider._reset_view_samples()
+		else:
+			_release_hoist_passenger()
+	if elapsed>=duration:
+		_ghost_hoist.top=not at_top
+		_ghost_hoist.moving=false
+		_release_hoist_passenger()
+		_sync_hoist_gates()
+
+func _release_hoist_passenger() -> void:
+	if carrying_hoist_rider():
+		var actor:CharacterBody3D=_ghost_hoist.rider
+		actor.set_lift_passenger(false)
+		_ghost_hoist.rider=null
 
 func _refresh_light(id: StringName) -> void:
 	var hub: StaticBody3D = _live[id]
@@ -515,9 +727,11 @@ func _refresh_light(id: StringName) -> void:
 	var challenge := hub.get_node("SummitChallenge") as Label3D
 	challenge.text = "RELAY ONLINE" if lit else "◆  SUMMIT ARENA"
 	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
-	var tint := MINT if lit else AMBER
+	var tint := MINT if lit else (HOSTILE_RED if id==GHOSTLIGHT else AMBER)
 	var top := hub.get_node("BeaconLens") as MeshInstance3D
 	top.mesh = _mesh(Vector3(2.46,.69,1.28),tint,1.65)
+	if id==GHOSTLIGHT:
+		return
 	var plate := hub.get_node("ConsoleLamp") as MeshInstance3D
 	plate.mesh = _mesh(Vector3(1.31,.073,.43),tint,.8)
 	var sign := hub.get_node("RelaySign") as Label3D

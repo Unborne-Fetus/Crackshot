@@ -9,6 +9,9 @@ const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
+const GLINTWEAVER := Species.FIRST + 2
+const WEAVER_WALK_OFFSETS := [0.0,.50,.22,.72,.40,.90]
+const WEAVER_RUN_OFFSETS := [0.0,.50,.52,.02,.04,.54]
 const PASSIVE := 2
 enum State { ROAM, CHASE, WINDUP, FLEE, RETURN, DOWN, ALERT }
 const SPECIES_NAMES := ["EMBERBACK", "GLASSHORN", "LUMAWING"]
@@ -84,6 +87,8 @@ var _moving_mix := 0.0
 var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
 var _ember_motion_speed := 0.0
+var _weaver_run_mix := 0.0
+var _weaver_attack_pose := Vector3.ZERO
 var _glide := 0.0
 var _leg_chains: Array = []
 var _skeleton: Skeleton3D
@@ -445,6 +450,9 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),TAU*128.0)
 	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
 	var idle_pose := _resting_gesture(delta)
+	if species==GLINTWEAVER:
+		_pose_glintweaver(actual_speed,delta,idle_pose)
+		return
 	if species>=Species.FIRST and _leg_chains.is_empty():
 		_pose_new_airborne(actual_speed,delta,idle_pose)
 		return
@@ -532,6 +540,55 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 		contact.y -= clampf((floor_normal.x*contact.x+floor_normal.z*contact.z)/maxf(.69,floor_normal.y),-.36,.36)
 		contact.y += lift*_moving_mix
 		_pose_leg(i,undo_body*contact)
+
+func _weaver_step(index: int, cycle: float, run: float) -> Vector2:
+	# At walking speed, the feet ripple front-to-back without landing
+	# together. At speed, the creature switches to two offset tripods.
+	var phase := fposmod(cycle+float(WEAVER_WALK_OFFSETS[index])
+		+ wrapf(float(WEAVER_RUN_OFFSETS[index])-float(WEAVER_WALK_OFFSETS[index]),-.5,.5)*run,1.0)
+	var duty := lerpf(.76,.53,run)
+	var stride := lerpf(.77,1.23,run)
+	if phase <= duty:
+		return Vector2((phase-duty*.5)*stride,0.0)
+	var swing := (phase-duty)/(1.0-duty)
+	return Vector2(lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing)),
+		pow(sin(PI*swing),1.35)*lerpf(.10,.26,run))
+
+func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4) -> void:
+	# Visual stride length and foot timing follow measured ground travel.
+	_weaver_run_mix = lerpf(_weaver_run_mix,smoothstep(2.35,4.72,actual_speed),1.0-exp(-8.5*delta))
+	var run := _weaver_run_mix
+	_stride_phase = fposmod(_stride_phase+actual_speed*delta/lerpf(.77,1.23,run),1.0)
+	var gait := _stride_phase*TAU
+	var wind := 0.0
+	if behavior_state==State.WINDUP:
+		# Presentation shares the existing defensive 0.55 s tell, without
+		# altering the combat countdown, attack reach, or hit outcome.
+		wind = clampf(1.0-_windup/.55,0.0,1.0)
+	var gather := smoothstep(0.0,.30,wind)*(1.0-smoothstep(.48,.82,wind))
+	var drive := smoothstep(.55,.98,wind)
+	var goal := Vector3(-.24*drive + .14*gather,
+		-.13*gather + .061*drive,-.24*gather + .24*drive)
+	# Attack completion or obstruction can't snap the rig back to rest.
+	_weaver_attack_pose = _weaver_attack_pose.lerp(goal,1.0-exp(-(21.0 if wind>0.0 else 9.5)*delta))
+	var attack := _weaver_attack_pose
+	var skitter := cos(gait*2.0)
+	_rig.position = Vector3(.038*sin(gait)*_moving_mix*(1.0-.57*run),
+		idle_pose.w + attack.y + (skitter*.017-run*.093)*_moving_mix,attack.x)
+	_rig.rotation = Vector3(idle_pose.x + attack.z -.15*run*_moving_mix,
+		idle_pose.y, idle_pose.z + .081*sin(gait)*_moving_mix*(1.0-.68*run))
+	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
+	var undo_body := _rig.transform.affine_inverse()
+	for i in _leg_chains.size():
+		var chain: Array = _leg_chains[i]
+		var side: float = chain[3]
+		var row: int = chain[4]
+		var step := _weaver_step(i,_stride_phase,run)*_moving_mix
+		var foot: Vector3 = chain[2]
+		foot.z += step.x + attack.x*(.62 if row==0 else .14)
+		foot.x += side*(step.y*.33 + maxf(0.0,attack.x)*.43 - .12*run*_moving_mix)
+		foot.y += step.y - clampf((floor_normal.x*foot.x+floor_normal.z*foot.z)/maxf(.69,floor_normal.y),-.36,.36)
+		_pose_leg(i,undo_body*foot)
 
 func _resting_gesture(delta: float) -> Vector4:
 	# A separate, periodic clock keeps gestures independent of stride speed.

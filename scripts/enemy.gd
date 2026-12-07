@@ -44,6 +44,7 @@ const SIGHT_MASK := 1
 const GUARD_RADIUS := 13.0
 const CANDIDATE_TURNS := [0.0,0.55,1.00,1.52,2.13,2.79,-0.55,-1.00,-1.52,-2.13,-2.79]
 const PERSONAL_SPACE := 2.3
+const OUTDOOR_STEER_CLEARANCE := .30
 
 @export var exterior_creature: bool = false
 @export_range(-1, 5) var remnant_archetype := -1
@@ -863,6 +864,11 @@ func _route_step(desired: Vector3,delta: float) -> Vector3:
 		var body_ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*0.68,ahead+Vector3.UP*0.68,SIGHT_MASK|ROOF_GUARD_MASK,ignored)
 		if not world.intersect_ray(body_ray).is_empty():
 			continue
+		# A center ray can see through a fork in solid vegetation even when
+		# the Remnant's entire movement capsule cannot fit. Probe its sides
+		# as well, without changing the separate sight or firing tests.
+		if _shared_fire and not _guard_steer_shoulders_clear(world,body_ray,direction):
+			continue
 		var floor_ray := PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*1.5,ahead-Vector3.UP*1.45,SIGHT_MASK,ignored)
 		var floor_hit := world.intersect_ray(floor_ray)
 		if floor_hit.is_empty() or floor_hit.normal.y<0.49 or floor_hit.position.y>foot.y+0.92:
@@ -873,6 +879,18 @@ func _route_step(desired: Vector3,delta: float) -> Vector3:
 		break
 	_steering = success
 	return _steering*desired.length()
+
+func _guard_steer_shoulders_clear(world: PhysicsDirectSpaceState3D, ray: PhysicsRayQueryParameters3D,direction: Vector3) -> bool:
+	var start := ray.from
+	var end := ray.to
+	var side := direction.cross(Vector3.UP)*OUTDOOR_STEER_CLEARANCE
+	for sign_value: float in [-1.0,1.0]:
+		var offset := side*sign_value
+		ray.from = start+offset
+		ray.to = end+offset
+		if not world.intersect_ray(ray).is_empty():
+			return false
+	return true
 
 func reset_enemy() -> void:
 	if is_in_group(Awareness.BODY_GROUP):

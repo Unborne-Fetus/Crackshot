@@ -95,7 +95,7 @@ const PAPER := Color("#ecf5f7")
 const MUTED := Color("#a2bbc4")
 const CAPTURE_GRACE: float = 0.85
 const ARM_DELAY: float = 0.12
-const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "BLONDIE'S GUN", "RIFLE"]
+const SLOT_LABELS := ["BREAKBEAM", "GRIDLINE", "BLONDIE'S GUN", "LONGBREATH"]
 const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
 const RIFLE_ZOOM := [2,4,6,8,10,11,12,13,14,15,16,17,18,19,20]
@@ -142,6 +142,9 @@ var current_range: int = ARENA.RangeId.ATRIUM
 const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.TUTORIAL,ARENA.RangeId.RACETRACK]
 const TRAINING_EXIT_GRACE := 1.10
 const TUTORIAL_RETURN_DWELL := 0.42
+const VR_PRACTICE := preload("res://scripts/vr_onboarding.gd")
+var _vr_intro: Node3D
+var _vr_departure := false
 var _tutorial_return_elapsed := 0.0
 var _last_training_room := -1
 var _training_exit_timers: Dictionary = {}
@@ -782,6 +785,13 @@ func _input(event: InputEvent) -> void:
 			_end_bunk_rest(true)
 			get_viewport().set_input_as_handled()
 		return
+	if playing and is_instance_valid(_vr_intro):
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_pause(false)
+			get_viewport().set_input_as_handled()
+		# Leave Input movement and the player's look handling intact, but
+		# bypass the normal campaign equipment/interaction dispatch.
+		return
 	if event.is_action_released(&"reward_use"):
 		_polish_held = false
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
@@ -1039,6 +1049,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if _at_lift_station() and arena.open_world.base.call_racetrack_lift(player):
+				_prepare_relocation()
+				get_viewport().set_input_as_handled()
+				return
+			if current_range==ARENA.RangeId.WORLD and not arsenal.is_melee_active() and waypoint_towers.use_ghost_hoist(player):
 				_prepare_relocation()
 				get_viewport().set_input_as_handled()
 				return
@@ -1589,6 +1603,9 @@ func _tick_combat_activity(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	if is_instance_valid(_vr_intro) and playing:
+		_tick_vr_practice(delta)
+		return
 	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
 	if is_instance_valid(frontier_score):
@@ -1802,7 +1819,7 @@ func _process(delta: float) -> void:
 	timer_bar.modulate = GOLD if transformed or (heat_bar and timer_bar.value>0.72) else AQUA
 	grenade_icon.visible=not player.motorcycle_active
 	if player.motorcycle_active:
-		weapon.text="MOTORCYCLE"
+		weapon.text=arena.open_world.MOTORCYCLE_DISPLAY_NAME
 		weapon.modulate=PAPER
 		magazine.text="%02d MPH"%roundi(player.motorcycle_speed()*2.23693629)
 		magazine.modulate=AQUA
@@ -1812,6 +1829,8 @@ func _process(delta: float) -> void:
 	crosshair.queue_redraw()
 
 func _lift_in_transit() -> bool:
+	if is_instance_valid(waypoint_towers) and waypoint_towers.carrying_hoist_rider():
+		return true
 	var base: Node3D = arena.open_world.base
 	return is_instance_valid(base) and base.has_method(&"racetrack_lift_in_transit") and bool(base.call(&"racetrack_lift_in_transit"))
 
@@ -2189,6 +2208,8 @@ func _end_bunk_rest(return_to_game: bool) -> void:
 		hud.show()
 		_lift_poll = 0.0
 		_tick_lift_hint(0.0)
+	if _vr_departure:
+		_commit_vr_pod_exit(quarters)
 
 func _tick_lift_hint(delta: float) -> void:
 	_lift_poll-=delta
@@ -2202,6 +2223,10 @@ func _tick_lift_hint(delta: float) -> void:
 	if playing and capture_confirmed and not atlas.visible and base.has_method(&"racetrack_lift_prompt"):
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
+			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
+		prompt=waypoint_towers.hoist_prompt(player.global_position)
+		if not prompt.is_empty() and not prompt.begins_with("Board"):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
 	if prompt.is_empty() and _can_use_jukebox():
 		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
@@ -2316,7 +2341,9 @@ func _update_atlas() -> void:
 				if player.motorcycle_active or Vector2(facing.x,facing.z).length_squared()<.01:
 					facing = -player.global_basis.z
 				destination = String(guide.title)
-				if bool(guide.climb):
+				if bool(guide.climb) and guide.get("hoist",false):
+					hint = "ORE HOIST / %.0f FT UP" % (float(guide.height)*3.28084) if distance<12.0 else "ORE HOIST  /  "+ATLAS.relative_direction(horizontal,facing,distance)
+				elif bool(guide.climb):
 					hint = "CLIMB LADDER / %.0f FT UP"%(float(guide.height)*3.28084) if distance<12.0 or player.is_ladder_climbing else "LADDER  /  "+ATLAS.relative_direction(horizontal,facing,distance)
 				elif distance<=3.0 and arena.open_world.command_lift_site(player.global_position)>=0:
 					hint = ("USE" if touch_mode else "X")+"  /  ENTER BOSS ARENA"
@@ -2640,6 +2667,8 @@ func _load_campaign_player() -> bool:
 	return true
 
 func _tick_autosave(delta: float) -> void:
+	if is_instance_valid(_vr_intro) or _vr_departure:
+		return
 	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit() or arena.open_world.command_arena_active():
 		return
 	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
@@ -2656,7 +2685,7 @@ func _flush_web_save() -> void:
 		JavaScriptBridge.call(&"force_fs_sync")
 
 func _save_campaign(manual: bool) -> bool:
-	if is_instance_valid(_surface_workshop):
+	if is_instance_valid(_vr_intro) or _vr_departure or is_instance_valid(_surface_workshop):
 		return false
 	if not started or dead or _clearing_save:
 		if manual:
@@ -2746,7 +2775,7 @@ func _update_score() -> void:
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	elif current_range == ARENA.RangeId.RACETRACK:
-		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
+		var instructions: String = ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else (arena.open_world.MOTORCYCLE_DISPLAY_NAME+": GHOSTLIGHT STOOP")
 		if player.motorcycle_active:
 			instructions = "STICK / UP: THROTTLE  DOWN: BRAKE, THEN REVERSE" if touch_mode else "W / THROTTLE  A D / TURN  S / BRAKE, THEN REVERSE"
 		score_label.text = "MERIDIAN TRACK  /  %s
@@ -2783,6 +2812,85 @@ func _player_died() -> void:
 	dead = true
 	_pause(true)
 
+func _start_campaign_from_title() -> void:
+	if _clearing_save:
+		return
+	if not started and _campaign.is_empty():
+		_vr_intro=VR_PRACTICE.new()
+		add_child(_vr_intro)
+		_vr_intro.build()
+		_start(false)
+		player.reset_player(_vr_intro.start_position())
+		arsenal.observing = true
+		hud.hide()
+		return
+	_start()
+
+func _tick_vr_practice(delta: float) -> void:
+	_update_capture(delta)
+	if not playing or not capture_confirmed:
+		return
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(true,false)
+	var feet: Vector3 = player.global_position
+	if _vr_intro.outside(feet):
+		player.relocate_player(_vr_intro.start_position())
+		return
+	if _vr_intro.update_progress(feet,not player.is_on_floor(),touch_mode):
+		_begin_vr_pod_departure()
+
+func _discard_vr_practice() -> void:
+	if is_instance_valid(_vr_intro):
+		_vr_intro.queue_free()
+	_vr_intro = null
+
+func _begin_vr_pod_departure() -> void:
+	_discard_vr_practice()
+	var quarters := _crew_quarters()
+	if not is_instance_valid(quarters):
+		_deploy_base(false)
+		_save_campaign(false)
+		hud.show()
+		return
+	if not is_instance_valid(_bunk_eyelids):
+		_build_pod_rest_ui()
+	player.relocate_player(quarters.first_wake_feet())
+	player.rotation.y = quarters.rest_door_yaw()
+	player._reset_view_samples()
+	player.set_finisher_locked(true)
+	arsenal.observing = true
+	arsenal.input_suspended = true
+	arsenal.active = false
+	_vr_departure = true
+	_bunk_entry_phase = 4
+	_bunk_entry_stall = 0.0
+	# Reuse the real post-rest door and collision-aware departure.
+	# Training doesn't advance the clock or reset the campaign world.
+	_bunk_environment_was_active = true
+	quarters.set_pod_open(true)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(false,false)
+
+func _commit_vr_pod_exit(quarters: Node3D) -> void:
+	_vr_departure = false
+	if playing and capture_confirmed and not dead:
+		arena.set_physics_process(true)
+		arena.set_ai_active(true)
+		wildlife.set_habitat_paused(false)
+	if not is_instance_valid(quarters):
+		_deploy_base(false)
+	elif quarters.pod_contains_feet(player.global_position):
+		# Cancellation, focus loss or a blocked animation must never save
+		# inside the chamber or leave a locked first-run character.
+		player.relocate_player(quarters.rest_exit_point(player.global_position))
+		player.rotation.y = quarters.rest_door_yaw()
+		player._reset_view_samples()
+	_last_saveable_spawn = player.global_position
+	_world_message = "WELCOME TO THE MERIDIAN"
+	_world_message_time = 3.0
+	_sync_zone()
+	_save_campaign(false)
+
 func _start(use_world_entry: bool = true) -> void:
 	if _clearing_save:
 		return
@@ -2808,7 +2916,7 @@ func _start(use_world_entry: bool = true) -> void:
 	capture_confirmed = false
 	fire_release_needed = Input.is_action_pressed(&"fire")
 	menu.hide()
-	hud.show()
+	hud.visible = not is_instance_valid(_vr_intro)
 	player.active = false
 	arena.set_ai_active(false)
 	arsenal.active = false
@@ -2838,7 +2946,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	if not capture_confirmed:
 		capture_confirmed = true
 		player.active = true
-		var campaign_play := not is_instance_valid(_surface_workshop)
+		var campaign_play := not is_instance_valid(_surface_workshop) and not is_instance_valid(_vr_intro)
 		arena.set_physics_process(campaign_play)
 		if OS.has_feature("web") and campaign_play:
 			print("CRACKSHOT WEB BOOT: deployed into ", meridian_zone_title(current_range))
@@ -2852,7 +2960,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
-	arsenal.active = not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
+	arsenal.active = not is_instance_valid(_vr_intro) and not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
@@ -3155,6 +3263,14 @@ func _return_to_title() -> void:
 		else:
 			_pause(false)
 		return
+	if is_instance_valid(_vr_intro):
+		_discard_vr_practice()
+		arsenal.observing = false
+		_deploy_base(false)
+		started=false
+		dead=false
+		_pause(false)
+		return
 	if _lift_in_transit():
 		return
 	if started and not dead and not _save_campaign(false):
@@ -3284,6 +3400,12 @@ func _pause(on_death: bool) -> void:
 	_workshop_models_button.visible = not workshop_pause
 	main_menu_button.text = "LEAVE WORKSHOP" if workshop_pause else "MAIN MENU"
 	_autosave_menu_label.text = "CAMPAIGN UNCHANGED" if workshop_pause else "AUTOSAVE ON"
+	if is_instance_valid(_vr_intro):
+		subhead.text = "CHARGING POD / VIRTUAL PRACTICE"
+		save_button.hide()
+		_workshop_button.hide()
+		_workshop_models_button.hide()
+		_autosave_menu_label.text = "CHECKPOINT AFTER PRACTICE"
 	if workshop_pause:
 		subhead.text = "SURFACE WORKSHOP / MATERIALS" if _materials_workshop() else "SURFACE WORKSHOP / MODELS"
 		main_menu_button.show()
@@ -4522,7 +4644,7 @@ func _build_ui() -> void:
 	hud.add_child(bottom)
 	bottom.name = "WeaponPanel"
 	_dock(bottom, Vector2(0, 1), Vector2(19, -90), Vector2(254, 71))
-	weapon = _label(bottom, "SHOTGUN", 19)
+	weapon = _label(bottom, SLOT_LABELS[0], 19)
 	_place(weapon, Vector2(12, 5), Vector2(132, 27))
 	magazine = _label(bottom, "", 14, MUTED)
 	magazine.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -4713,7 +4835,7 @@ func _build_ui() -> void:
 	_title_screen = TITLE_SCREEN.new()
 	menu.add_child(_title_screen)
 	var title_nav := {
-		"PlayCampaign": ["NEW GAME  →",_start],
+		"PlayCampaign": ["NEW GAME  →",_start_campaign_from_title],
 		"TitleOptions": ["OPTIONS",_open_options],
 		"TitleWorkshop": ["MODEL WORKSHOP",_open_workshop_models],
 		"TitleChangelog": ["CHANGELOG",func():

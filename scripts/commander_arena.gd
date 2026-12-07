@@ -4,6 +4,10 @@ const DECK_Y := 900.0
 const HALF_WIDTH := 29.0
 const HALF_LENGTH := 32.0
 const CEILING := 11.0
+const RELAY_LOCK_HEIGHT := 15.0
+
+var _rooftop_lock: Node3D
+var seals_during_fight := false
 const ENTRY := Vector3(0,.10,27)
 const BOSS := Vector3(0,.11,-11)
 const EXIT_DISTANCE := 4.5
@@ -60,7 +64,32 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 
 func contains_feet(at: Vector3) -> bool:
 	var p := to_local(at)
-	return absf(p.x)<=HALF_WIDTH and absf(p.z)<=HALF_LENGTH and p.y>=-.45 and p.y<=CEILING
+	return absf(p.x)<=HALF_WIDTH and absf(p.z)<=HALF_LENGTH and p.y>=-.45 and p.y<=(RELAY_LOCK_HEIGHT if is_instance_valid(_rooftop_lock) else CEILING)
+
+# The one reported relay has an open summit. Raise a visible lock field
+# only during this fight, with a physical cap so extra jumps cannot bypass it.
+func set_rooftop_sealed(sealed: bool) -> void:
+	if not sealed:
+		if is_instance_valid(_rooftop_lock):
+			var barrier := _rooftop_lock
+			_rooftop_lock = null
+			barrier.hide()
+			for wall: StaticBody3D in barrier.get_children():
+				wall.set_deferred(&"collision_layer",0)
+			barrier.queue_free()
+		return
+	if not seals_during_fight or is_instance_valid(_rooftop_lock):
+		return
+	_rooftop_lock = Node3D.new()
+	_rooftop_lock.name = "SummitLockField"
+	add_child(_rooftop_lock)
+	var field := _material(Color(.16,.64,.83,.16),.27,.06)
+	field.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var wall_h := RELAY_LOCK_HEIGHT+.5
+	for side in [-1.0,1.0]:
+		_slab("LockFlank",Vector3(.16,wall_h,66),Vector3(side*(HALF_WIDTH+.08),wall_h*.5,0),field,true,_rooftop_lock)
+		_slab("LockEnd",Vector3(60,wall_h,.16),Vector3(0,wall_h*.5,side*(HALF_LENGTH+.08)),field,true,_rooftop_lock)
+	_slab("LockCap",Vector3(60,.14,66),Vector3(0,RELAY_LOCK_HEIGHT+.36,0),field,true,_rooftop_lock)
 
 func _material(color: Color,emission: float,metal: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -72,13 +101,17 @@ func _material(color: Color,emission: float,metal: float) -> StandardMaterial3D:
 	mat.emission_energy_multiplier = emission
 	return mat
 
-func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true) -> void:
+func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,parent: Node3D=null) -> void:
+	if not is_instance_valid(parent):
+		parent = self
 	var visual := MeshInstance3D.new()
 	visual.name = label+"Mesh"
 	var box := BoxMesh.new()
 	box.size = size
 	visual.mesh = box
 	visual.material_override = mat
+	if parent!=self:
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid:
 		var body := StaticBody3D.new()
 		body.name = label
@@ -91,11 +124,11 @@ func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true) 
 		shape.shape = volume
 		body.add_child(shape)
 		body.add_child(visual)
-		add_child(body,true)
+		parent.add_child(body,true)
 	else:
 		visual.position = at
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual,true)
+		parent.add_child(visual,true)
 
 func _label(value: String,at: Vector3,tint: Color,font: int,pixel: float,yaw := 0.0) -> void:
 	var sign := Label3D.new()

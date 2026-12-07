@@ -80,7 +80,7 @@ func _run() -> void:
 
 	_expect(arsenal.magazines.size() == 4, "only four selectable gun magazines")
 	arsenal.select_weapon(3)
-	_expect(arsenal.get_status()["weapon"] == "Farline Rifle", "rifle lives in fourth slot")
+	_expect(arsenal.get_status()["weapon"] == "Longbreath", "rifle lives in fourth slot")
 	arsenal.cycle_weapon(1)
 	_expect(arsenal.slot == 0, "scroll cycle wraps from rifle to shotgun")
 	arsenal.cycle_weapon(-1)
@@ -237,7 +237,7 @@ func _run() -> void:
 	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 4, "time stop keeps ordinary ammo and firing while sprinting")
 	var time_across_swap: float = arsenal.super_remaining
 	arsenal.select_weapon(0)
-	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam Shotgun" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
+	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
 		"switching keeps the timer and reports the fitted mode without renaming the gun")
 	arsenal.tick_timers(0.20)
 	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 16, "non-pistol supers also obey the sprint trigger restriction")

@@ -142,8 +142,11 @@ const FORT_GUARD_ID_START := 40000
 const COMMANDER_ID := 900000
 const LACUNA_SITE := 8
 const GHOSTLIGHT_SITE := 16
+const GHOSTLIGHT_PAVEMENT_END := 6015.505
+const GHOSTLIGHT_TAPER_START := 5984.505
 const COMMANDER_REWARDS := [&"minigun",&"rocket",&"grapple",&"impulse",&"glider",&"aegis",&"motorcycle",&"trailblazer",&"overdrive",&"medweave",&"phase"]
-const REWARD_NAMES := ["Minigun","Rocket Launcher","Grapple","Impulse Boots","Glider","Aegis Capacitor","Motorcycle","Trailblazer","Overdrive","Medweave","Phase Coil"]
+const MOTORCYCLE_DISPLAY_NAME := "M-10.1011.11"
+const REWARD_NAMES := ["Minigun","Rocket Launcher","Grapple","Impulse Boots","Glider","Aegis Capacitor",MOTORCYCLE_DISPLAY_NAME,"Trailblazer","Overdrive","Medweave","Phase Coil"]
 const FORT_IDS := [0,2,6,8,10,14,16,19,22,28,31]
 # Stable site and commander IDs carry their existing rewards and unlocks.
 # Windows stretches the original fort layout around Meridian, rather than
@@ -2374,6 +2377,10 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var route_distance := _trail_distance(p,key)
 	var shoulder := 1.0-smoothstep(3.6,13.0,route_distance)
 	color = color.lerp(Color("#84796c"), shoulder*.28*(1.0-water_strength))
+	var packed_path := _relay_footpath_tone(p)
+	if packed_path>0.0 and h>WATER_LEVEL+.75:
+		color = color.lerp(Color("#94816b"),packed_path*.64*(1.0-water_strength))
+
 	if MeridianMosaic.contains(p) and h>WATER_LEVEL+1.08 and route_distance>9.5:
 		# A dry litter bed under the mesh plants keeps long views coherent and
 		# still lets the original soil show through. Neutral shoulder is intact.
@@ -3870,6 +3877,22 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	holder.set_meta(&"flora_understory_count",understory_count)
 	_field_cover(holder,key,p,extent)
 
+# Report 72d30690: promote the mature Ribbonwood pocket in the view east
+# of the ravine, not every forest tile. An elliptical shoulder avoids a
+# straight line of unusually tall crowns at the edge of a streamed tile.
+func _report_grove_height_scale(q: Vector2,h: float,form: int) -> float:
+	if form!=9 or h<WATER_LEVEL+.65:
+		return 1.0
+	var local := (q-Vector2(120.0,5567.0))/Vector2(121.0,106.0)
+	var radius := local.length()
+	if radius>=1.0 or not _growth_clearance(q,28.0):
+		return 1.0
+	var corridor := smoothstep(28.0,46.0,_trail_distance(q,_cell(q)))
+	var heart := 1.0-smoothstep(.32,1.0,radius)
+	# Small tree-to-tree variation without consuming the placement RNG.
+	var mature := .44 + .08*sin(q.x*.091+q.y*.073)
+	return 1.0 + heart*corridor*mature
+
 func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: float,variants: Array,colors: Array,solids: Array,ripple_contact: float=0.0) -> void:
 	var biome := biome_at(q)
 	var tint := BasinFlora.canopy_tint(biome,_rng.randf()) if form>=6 else Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.30,0.70))
@@ -3893,9 +3916,10 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 		for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			base_y = minf(base_y,_rendered_height(q+axis*seat)-0.21)
 	var base := Vector3(delta.x,maxf(base_y,h-height*0.35),-delta.y)
-	# Leave the seed, anchor, width and all neighbors alone. Shorten just the
-	# documented ribbonwood, including its solid trunk, below the port floor.
-	var planted_height := height
+	# The final vertical scale is shared by the rendered canopy and the
+	# exact trunk proxy below. Preserve seating and the horizontal envelope.
+	var planted_height := height*_report_grove_height_scale(q,h,form)
+	# The documented port specimen is independent of the ravine grove.
 	if form==9 and q.distance_squared_to(MERIDIAN_PORT_RIBBONWOOD)<.0025:
 		planted_height *= .82
 	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,planted_height,width))
@@ -4394,6 +4418,7 @@ func begin_relay_rooftop(room: CommandArena, profile: int, armor: float, on_win:
 	guard.set_arena_combat(room.global_position.y,room.global_position)
 	guard.defeated.connect(on_win,CONNECT_ONE_SHOT)
 	guard.active = true
+	room.set_rooftop_sealed(true)
 	_command_rooftop = true
 	_command_arena = room
 	_commander = guard
@@ -4421,6 +4446,8 @@ func close_command_arena(show_defeat := false) -> void:
 	_commander_site = -1
 	if not _command_rooftop:
 		_command_arena.queue_free()
+	else:
+		_command_arena.set_rooftop_sealed(false)
 	_command_rooftop = false
 	_command_arena = null
 	_command_return = Vector3.INF
@@ -4710,7 +4737,7 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 		return _paint_junction_cells[cache_key]
 	var strips: Array[Dictionary] = []
 	for line: Array in _roads.get(key,_empty):
-		strips.append(Road.footprint(line))
+		strips.append(Road.footprint(_relay_terminal_line(line)))
 	if include_forts:
 		var at := _origin(key)
 		for site: int in _fort_cells.get(key,_empty):
@@ -4738,6 +4765,30 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 		if _site_heights.size()>HUB_SITE and line[0].y>=join_at.y-.01 and line[0].y<join_at.y+Road.MERIDIAN_FINISH_LENGTH and absf(line[0].x)<.01 and absf(line[1].x)<.01:
 			piece["meridian_join"] = Vector2(join_at.y,float(_site_heights[HUB_SITE])+.016)
 	return strips
+
+func _relay_terminal_line(line: Array) -> Array:
+	# On the expanded map the surveyed Ghostlight approach changes from
+	# service road to a walking route. Narrow the actual pavement polygon
+	# instead of terminating a full-width rectangle in the forest.
+	var a: Vector2 = line[0]
+	var b: Vector2 = line[1]
+	if not windows_expansion_enabled() or a.y<GHOSTLIGHT_TAPER_START-.01 or b.y>GHOSTLIGHT_PAVEMENT_END+.02 			or b.y<=a.y or maxf(absf(a.x),absf(b.x))>.04:
+		return line
+	var narrowed := line.duplicate()
+	var alpha_a := smoothstep(GHOSTLIGHT_TAPER_START,GHOSTLIGHT_PAVEMENT_END,a.y)
+	var alpha_b := smoothstep(GHOSTLIGHT_TAPER_START,GHOSTLIGHT_PAVEMENT_END,b.y)
+	narrowed[2] = Vector2(line[2])*lerpf(1.0,.18,alpha_a)
+	narrowed[3] = Vector2(line[3])*lerpf(1.0,.18,alpha_b)
+	return narrowed
+
+func _relay_footpath_tone(point: Vector2) -> float:
+	if not windows_expansion_enabled() or point.y<6003.0 or point.y>6098.0 or absf(point.x)>12.0:
+		return 0.0
+	var station := point.y-GHOSTLIGHT_PAVEMENT_END
+	var center := sin(clampf(station*.04,0.0,PI))*1.65
+	var width := lerpf(4.8,1.75,smoothstep(0.0,72.0,station))
+	var across := 1.0-smoothstep(width*.45,width+3.3,absf(point.x-center))
+	return across*smoothstep(-12.5,-2.0,station)*(1.0-smoothstep(61.0,82.0,station))
 
 func _paint_junction_for_cell(key: Vector2i) -> int:
 	if _frontier_highway_pads.has(key):

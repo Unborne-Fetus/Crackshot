@@ -19,6 +19,22 @@ func sample(arsenal: Node3D, time: float) -> void:
 func firing_x(rig: Dictionary, view: Node3D) -> float:
 	return view.to_local(rig.firing.global_position).x
 
+# Measure visible contact, not distance between authored control nodes.
+func approved_grip_gap(rig: Dictionary) -> float:
+	var grip: MeshInstance3D = rig.short_grip.get_node("CarbonForegrip")
+	var digit: MeshInstance3D = rig.fitted_support.get_node("ContactFinger1")
+	var shell := PackedVector3Array()
+	for surface in grip.mesh.get_surface_count():
+		for vertex: Vector3 in grip.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if absf(vertex.z+.430)<.018:
+				shell.append(vertex)
+	var gap := INF
+	for vertex: Vector3 in digit.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var local := grip.to_local(digit.to_global(vertex))
+		for sample_point: Vector3 in shell:
+			gap=minf(gap,local.distance_to(sample_point))
+	return gap
+
 func _run() -> void:
 	var actor := Actor.new()
 	root.add_child(actor)
@@ -38,7 +54,12 @@ func _run() -> void:
 		var initial := 1.0/60.0
 		sample(arsenal,initial)
 		draw_poses.append(model.rotation)
-		expect(model.rotation.length()>.13 and firing.rotation.length()>.09,"draw animates rigid chassis and firing wrist for role %d"%slot)
+		if slot==0:
+			expect(model.rotation.length()>.13 and firing.rotation.is_zero_approx(),
+				"shotgun draw moves the chassis and firing wrist together, not peeling off its handle")
+			expect(approved_grip_gap(rig)<.009,"visible support finger wraps the approved narrower fore-end")
+		else:
+			expect(model.rotation.length()>.13 and firing.rotation.length()>.09,"draw animates rigid chassis and firing wrist for role %d"%slot)
 		sample(arsenal,.16)
 		expect(model.transform.is_equal_approx(Transform3D.IDENTITY) and firing.rotation.is_zero_approx(),"same input timing and exact recovery after draw")
 		expect(arsenal.fire_weapon(),"slot %d fires after its original equip timer"%slot)
@@ -121,6 +142,14 @@ func _run() -> void:
 			sample(arsenal,length*.134)
 			expect(feed.visible and hand.position.distance_to(Vector3(rig.hand_rest))>.12,"same real reload draws a second shell")
 			sample(arsenal,length*.279)
+			expect(rig.fitted_support.visible and not hand.get_node("PaddedGlove").visible
+				and action.position.z-Vector3(rig.action_home).z>.12,
+				"late reload closes with the real fore-end held rather than the open shell hand")
+			expect(approved_grip_gap(rig)<.009,"fitted fingers stay on the actual moving fore-end throughout the closing stroke")
+			var sleeve: MeshInstance3D = arsenal._continuous_sleeves[0]
+			var wrist: Vector3 = actor.camera.to_local(hand.to_global(Vector3(0,-.016,.058)))
+			expect(sleeve.is_visible_in_tree() and sleeve.endpoints()[3].distance_to(wrist)<.002,
+				"forearm tracks the gripping hand when the fore-end travels")
 		else:
 			sample(arsenal,length*.06)
 			expect(not feed.visible,"spent magazine clears screen")

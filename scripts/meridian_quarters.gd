@@ -436,6 +436,9 @@ func rest_door_yaw() -> float:
 	var outward := -global_basis.z.normalized()
 	return atan2(-outward.x,-outward.z)
 
+func first_wake_feet() -> Vector3:
+	return to_global(Vector3(BED_X,DECK_Y+.045,WALL_Z+.43))
+
 func rest_exit_point(world_point: Vector3) -> Vector3:
 	var origin := Vector3(BED_X,DECK_Y,WALL_Z)
 	var p := to_local(world_point)-origin

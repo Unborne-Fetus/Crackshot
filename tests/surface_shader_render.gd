@@ -161,6 +161,14 @@ func _capture_authored_world() -> bool:
 		Road.material(),"03-road")
 	var character_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
 		Road.material(),"03-road-character",&"pavement_character",20)
+	# Render the actual marked promenade, not the generic bore approach.
+	# The old tile pattern and new aggregate use exactly the same camera,
+	# atlas, lighting, road geometry, and route without cyan guide marks.
+	var promenade_eye := Vector3(.53,89.57,-5453.11)
+	for i in 5:
+		world.update_view(promenade_eye,false)
+	var promenade_detail := await _capture_world(camera,promenade_eye,promenade_eye+Vector3(-.036,-.28,-1.0),
+		road_mat,"03-meridian-aggregate",&"promenade_aggregate",24)
 	var patch := World.HUB_MAP+Vector2(-251.0,233.0)
 	var next := patch+Vector2(-3.0,6.5)
 	var foot: Vector3 = world._world(patch,world._rendered_height(patch)+2.45)
@@ -198,7 +206,7 @@ func _capture_authored_world() -> bool:
 	var peak := await _capture_upland(camera,world,Vector3(22.44,23.28,-6040.87),-33.9,
 		"09-north-peak-lichen",&"north_peak_crust",Vector3(750.30,449.0,-7124.04))
 	level.free()
-	return guide_policy and road_ok and character_ok and terrain_ok and wet_ok and mountain and cliff and peak
+	return guide_policy and road_ok and character_ok and promenade_detail and terrain_ok and wet_ok and mountain and cliff and peak
 
 
 func _run() -> void:
