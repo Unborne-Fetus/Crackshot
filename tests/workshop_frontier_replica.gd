@@ -94,6 +94,14 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 			break
 	_expect(wet>50,"relief preserves a readable real coastline")
 	var roads := room.get_node("BasinRouteInlay") as MeshInstance3D
+	var pavement := roads.mesh.surface_get_material(0) as StandardMaterial3D
+	_expect(pavement!=null and not pavement.emission_enabled,"miniature roads use a non-glowing physical finish")
+	if pavement!=null:
+		_expect(pavement.albedo_color.is_equal_approx(Color(.34,.265,.385))
+			and is_equal_approx(pavement.roughness,.84)
+			and is_equal_approx(pavement.metallic,.015)
+			and is_equal_approx(pavement.metallic_specular,.17),
+			"miniature road finish matches the authored slate deck palette and subdued reflection")
 	var road_verts: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var first_start := Vector2.INF
 	var route_steps := 0
