@@ -615,6 +615,18 @@ func _run() -> void:
 		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
 		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
 	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
+	var enclosure_panes:=port_elevation.find_children("PortEnclosureWindow*","MeshInstance3D",false,false)
+	_check(enclosure_panes.size()==13,"remaining thirteen supported port bays have glazing")
+	for pane:MeshInstance3D in enclosure_panes:
+		var size:Vector3=(pane.mesh as BoxMesh).size
+		_check(pane.material_override==port_glass.material_override,"enclosure shares the existing port glass finish")
+		_check(absf(pane.position.y-size.y*.5-n.DECK_Y)<.001
+			and absf(pane.position.y+size.y*.5-(n.PORT_ROOF_Y-.24-.38))<.001,"pane fills the vertical bay from deck to tie")
+		for height:float in [12.0,14.0,16.9]:
+			var hit:=cast(Vector3(-69.0,height,pane.position.z),Vector3(-67.4,height,pane.position.z))
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("PortEnclosureWindow"),"enclosure has matching collision throughout the pane")
+	for z:float in [-7.5,-3.0,0.0,3.0,7.5]:
+		_check(cast(Vector3(-69.0,13.0,z),Vector3(-67.4,13.0,z)).is_empty(),"new enclosure preserves full central approach width")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.
