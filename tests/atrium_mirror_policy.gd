@@ -68,6 +68,14 @@ func _run() -> void:
 		check(view.size==Vector2i(1536,768) and not mirrors._close_detail,"far mirror restores normal desktop resolution")
 		mirrors.tick(.1,panel.global_position+normal*4.8,true)
 		check(view.size==Vector2i(1536,768),"approach hysteresis avoids resizing until entering the close tier")
+		# This observer is within 4m of the glass but farther than 4m
+		# from its center. The detail tier must follow the visible pane.
+		var edge_eye:=panel.to_global(Vector3(Mirror.PANEL_SIZE.x*.5-.04,0,3.7))
+		check(edge_eye.distance_to(panel.global_position)>Mirror.DETAIL_ENTER_DISTANCE and Mirror._distance_to_panel(panel,edge_eye)<Mirror.DETAIL_ENTER_DISTANCE,"edge approach reproduces the center-distance mismatch")
+		mirrors.tick(.1,edge_eye,true)
+		check(mirrors._active==0 and mirrors._close_detail and view.size==Vector2i(2560,1280),"edge approach gets the full close-detail capture")
+		var outside_eye:=panel.to_global(Vector3(Mirror.PANEL_SIZE.x*.5+4.0,0,3.0))
+		check(absf(Mirror._distance_to_panel(panel,outside_eye)-5.0)<.001,"distance to bounded pane respects its finite extent")
 		mirrors.tick(.1,far_eye,true)
 	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*75.0),"far reflection uses the reflected eye")
 	check(mirrors._camera.projection==Camera3D.PROJECTION_FRUSTUM and not mirrors._camera.get_cull_mask_value(Mirror.REFLECTION_LAYER),"frustum capture excludes recursive glass")

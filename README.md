@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 510 (v0.510.0)
+
+- Choose mirror capture resolution and update frequency by the distance to the actual bounded reflective pane rather than its center. Preserve the shared viewport and detail hysteresis, with regression coverage for edge approaches and observers beyond the glass boundary.
+
 ## Field Test 509 (v0.509.0)
 
 - Replace the paper-thin arrival roof and both museum/atrium canopy returns with closed 24cm metal sections, retaining the top datum and solid matching underside and fascia. Verify both-sided roof collision and all three closed sections in the geometry regression.

@@ -107,6 +107,13 @@ func _capture_size() -> Vector2i:
 		return Vector2i(2560,1280) if _quality==2 else Vector2i(1920,960)
 	return Vector2i(1536,768) if _quality==2 else Vector2i(1152,576)
 
+static func _distance_to_panel(panel:MeshInstance3D,observer:Vector3) -> float:
+	# Use the actual bounded pane, not the center of the mounting frame.
+	# A viewer near one edge deserves the same detail as at the center.
+	var local:=panel.to_local(observer)
+	var nearest:=Vector3(clampf(local.x,-PANEL_SIZE.x*.5,PANEL_SIZE.x*.5),clampf(local.y,-PANEL_SIZE.y*.5,PANEL_SIZE.y*.5),0.0)
+	return observer.distance_to(panel.to_global(nearest))
+
 func _update_capture_detail(distance:float) -> void:
 	# Avoid repeated reallocations at the threshold. Reuse one viewport;
 	# distant mirrors keep their existing render and memory budget.
@@ -178,7 +185,7 @@ func tick(delta: float,observer: Vector3,enabled: bool,forward: Vector3=Vector3.
 		_deactivate()
 		return
 	var panel := _panels[chosen]
-	var distance:=observer.distance_to(panel.global_position)
+	var distance:=_distance_to_panel(panel,observer)
 	_update_capture_detail(distance)
 	if not is_instance_valid(_view):
 		_setup()
