@@ -1999,11 +1999,11 @@ func _port_rooms() -> void:
 			for side:float in [-1.0,1.0]:
 				var center_z:=z+side*3.4
 				_box(n,"TutorialPortalGlass",Vector3(-87,13.93,center_z),Vector3(.50,5.86,3.2),"glass",true)
-				_box(n,"TutorialPortalSill",Vector3(-87,11.18,center_z),Vector3(.64,.36,3.2),"frame")
-				_box(n,"TutorialPortalJamb",Vector3(-87,14.11,z+side*1.88),Vector3(.64,5.50,.16),"frame")
-				_box(n,"TutorialOuterMullion",Vector3(-87,14.11,z+side*5.0),Vector3(.64,5.50,.16),"frame")
+				_box(n,"TutorialPortalSill",Vector3(-87,11.18,center_z),Vector3(.64,.36,3.2),"frame",true)
+				_box(n,"TutorialPortalJamb",Vector3(-87,14.11,z+side*1.88),Vector3(.64,5.50,.16),"frame",true)
+				_box(n,"TutorialOuterMullion",Vector3(-87,14.11,z+side*5.0),Vector3(.64,5.50,.16),"frame",true)
 			_box(n,"TutorialPortalTransom",Vector3(-87,15.63,z),Vector3(.50,2.46,3.6),"glass",true)
-			_box(n,"TutorialPortalHeader",Vector3(-87,14.46,z),Vector3(.64,.12,3.6),"frame")
+			_box(n,"TutorialPortalHeader",Vector3(-87,14.46,z),Vector3(.64,.12,3.6),"frame",true)
 		if i==1:
 			# The former middle garage opening meets the two 6 m wings at
 			# z +/-5 exactly. An extra 8 cm per end caused coplanar glass.

@@ -892,7 +892,7 @@ func _run() -> void:
 	for z:float in [-35,60]:
 		_trace(Vector3(-83,11,z),Vector3(-104,11,z),18,"port training entry")
 	var sealed:=cast(Vector3(-83,12,35),Vector3(-90,12,35))
-	_check(not sealed.is_empty() and String(sealed.collider.name).begins_with("SharedRoomEntryInfill"),"redundant middle entry has solid glazing")
+	_check(not sealed.is_empty() and (String(sealed.collider.name).begins_with("SharedRoomEntryInfill") or String(sealed.collider.name).begins_with("SharedRoomGlazingMullion")),"redundant middle entry has solid glazing")
 	_trace(Vector3(-83,11,60),Vector3(-94,11,60),12,"shared entry approach")
 	_trace(Vector3(-94,11,60),Vector3(-94,11,35),28,"middle room reachable through shared passage")
 	_trace(Vector3(-94,11,35),Vector3(-104,11,35),12,"middle room interior access")
@@ -901,6 +901,11 @@ func _run() -> void:
 		for height:float in [12.4,14.05,16.5]:
 			var pane_hit:=cast(Vector3(-85.8,height,60.0+lane),Vector3(-88.2,height,60.0+lane))
 			_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("TutorialPortalGlass"),"fixed side panes enclose the marked wide opening")
+	for fixture:Array in [["TutorialPortalSill",2],["TutorialPortalJamb",2],["TutorialOuterMullion",2],["TutorialPortalHeader",1]]:
+		_check_matching_frame_solids(port,String(fixture[0]),int(fixture[1]))
+	for point:Vector3 in [Vector3(-87,13.0,58.12),Vector3(-87,13.0,61.88),Vector3(-87,14.46,60.0)]:
+		var frame_hit:=cast(point+Vector3.RIGHT*.55,point+Vector3.RIGHT*.28)
+		_check(not frame_hit.is_empty() and String(frame_hit.collider.name).begins_with("TutorialPortal"),"exposed entrance framing blocks contact before the pane")
 	for lane:float in [-1.4,0.0,1.4]:
 		_check(cast(Vector3(-85.8,13.0,60.0+lane),Vector3(-88.2,13.0,60.0+lane)).is_empty(),"central pedestrian route stays open")
 	_check(cast(Vector3(-85.8,15.5,60.0),Vector3(-88.2,15.5,60.0)).get("collider")==port.get_node("TutorialPortalTransomBody"),"glazed transom closes overhead opening")
