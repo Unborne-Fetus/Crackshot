@@ -58,9 +58,9 @@ func _check_score_fade() -> void:
 		var playing_title := score.voices[voice].stream.resource_path.get_file().get_basename()
 		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic foreground score reaches the revised gain with crossfade headroom")
 		score.direct(false,Score.Mood.ROAM)
-		score._process(Score.BLEND*.25)
+		score._process(Score.FADE_OUT*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
-		score._process(Score.BLEND*.75)
+		score._process(Score.FADE_OUT*.75)
 		check(score.active==-1 and is_zero_approx(score.gains[voice]) and not score.voices[voice].playing,"fade ends with a silent stopped voice")
 		check(score.voices[voice].stream==null,"fully faded score releases its old audio resource")
 		var silent_level: float = score.voices[voice].volume_db
@@ -104,7 +104,7 @@ func _check_interrupted_score_fade() -> void:
 	score._process(Score.BLEND*.25)
 	check(score.active!=outgoing and is_equal_approx(score.gains[outgoing],.75),"initial crossfade leaves the outgoing recording audible")
 	score.direct(false,Score.Mood.ROAM)
-	score._process(Score.BLEND*.25)
+	score._process(Score.FADE_OUT*.25)
 	check(score.active==-1 and is_equal_approx(score.gains[outgoing],.50) and score.voices[outgoing].stream==original,"interrupted transition retains the fading recording after the incoming voice stops")
 	score.direct(true,Score.Mood.ROAM,Score.manual_title(2))
 	score._process(Score.BLEND*.10)
@@ -112,6 +112,30 @@ func _check_interrupted_score_fade() -> void:
 	check(score.active>=0 and is_equal_approx(score.gains[score.active],.10) and score.voices[score.active].stream.resource_path.ends_with(Score.manual_title(2)+".ogg"),"selected recording fades in from the silent voice")
 	score._process(Score.BLEND)
 	check(score.voices[outgoing].stream==null and is_zero_approx(score.gains[outgoing]),"old audio is released only after fade completion")
+	score.free()
+
+func _check_menu_and_context_score() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.direct(true,Score.Mood.ROAM,"",true)
+	score._process(Score.CONTEXT_BLEND)
+	check(score.active>=0 and score.active_menu and is_equal_approx(score.gains[score.active],1.0),"menu score fades in promptly")
+	if score.active>=0:
+		var menu_voice := score.active
+		check(score.voices[menu_voice].stream.resource_path==Score.recording_path(Score.MENU_TITLE),"title uses the existing original score recording")
+		score.direct(true,Score.Mood.ROAM)
+		score._process(Score.CONTEXT_BLEND)
+		check(not score.active_menu and score.active!=menu_voice and score.voices[menu_voice].stream==null,"leaving title releases menu audio within the context blend")
+		var roaming := score.active
+		score.direct(true,Score.Mood.FIGHT)
+		score._process(Score.CONTEXT_BLEND)
+		check(score.current==Score.Mood.FIGHT and score.active!=roaming and score.voices[roaming].stream==null,"ambient yields rapidly to combat score")
+		score.direct(false,Score.Mood.FIGHT)
+		score._process(Score.FADE_OUT)
+		check(score.active==-1,"pause/radio/death fade clears the active lane")
+		for voice in score.voices:
+			check(not voice.playing and voice.stream==null,"short fade releases each score stream")
 	score.free()
 
 func _check_recomposed_bank() -> void:
@@ -159,6 +183,7 @@ func _run() -> void:
 	_check_score_shuffle()
 	_check_score_fade()
 	_check_interrupted_score_fade()
+	_check_menu_and_context_score()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.
@@ -199,7 +224,7 @@ func _run() -> void:
 	check(weather._rain_voice==rain_voice and is_equal_approx(rain_voice.volume_db,weather.RAIN_VOLUME_DB+linear_to_db(weather.intensity)),"natural shower reuses original audio at weather gain")
 	weather.tick(0.,Vector3.ZERO,384.,false,false)
 	check(not radio.rain_requested(),"unplayed station cannot trigger rain")
-	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null and radio._crackle==null,"front menu never loads or starts any audio")
+	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null and radio._crackle==null,"front menu never loads or starts field radio audio")
 	check(radio.playback_type==AudioServer.PLAYBACK_TYPE_STREAM,"the compressed master is streamed to the mixer")
 	check(Catalogue.TRACKS.size()==22,"the complete Vector Velocity catalogue is exposed")
 	for i in Catalogue.TRACKS.size():
@@ -224,7 +249,21 @@ func _run() -> void:
 	check(seen_order.slice(0,Catalogue.TRACKS.size())!=seen_order.slice(Catalogue.TRACKS.size()),
 		"each bag reshuffles instead of preserving a fixed order")
 	bag_probe.free()
+	# Production creates audio nodes on display backends; inject the score in headless CI.
+	var title_score := Score.new()
+	game.add_child(title_score)
+	title_score.set_process(false)
+	game.frontier_score=title_score
+	game._direct_frontier_score()
+	check(title_score.audible and title_score.requested_menu,"actual title state requests menu score")
+	title_score._process(Score.CONTEXT_BLEND)
 	game._start(false)
+	game._direct_frontier_score()
+	check(not title_score.requested_menu and not title_score.audible,"deployment stops the title cue before capture")
+	title_score._process(Score.FADE_OUT)
+	check(title_score.active==-1,"title cue is released before gameplay score starts")
+	game.frontier_score=null
+	title_score.free()
 	await frames(18)
 	check(not radio.playing and radio.stream==null,"new deployment is silent and no track is loaded")
 	key(game, KEY_E)
