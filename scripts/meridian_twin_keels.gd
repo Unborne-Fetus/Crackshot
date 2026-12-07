@@ -505,18 +505,19 @@ func _add_party_far_trim(parent:Node3D,at:Vector3,size:Vector3,orientation:Basis
 	_party_far_trim.append(accent)
 
 func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshInstance3D:
-	# A deterministic lumpy, asymmetric stream, rather than a straight cone.
+	# A tapered cyber-style stream with restrained asymmetry. Keep the
+	# long soft-faded silhouette, but avoid the oversized bulbous lobes.
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=8123+seed_index*103
 	var rows:Array[PackedVector3Array]=[]
 	for i in 10:
 		var u:=float(i)/9.0
-		var radius:=lerpf(2.0,.55,u)*(1.0+.34*sin(u*TAU*2.6)+rng.randf_range(-.12,.12))
-		var drift:=Vector3(rng.randf_range(-.9,.9)*u,-.76-u*14.0,rng.randf_range(-.9,.9)*u)
+		var radius:=lerpf(2.0,.32,u)*(1.0+.12*sin(u*TAU*2.6)*sin(PI*u)+rng.randf_range(-.06,.06)*u)
+		var drift:=Vector3(rng.randf_range(-.48,.48)*u,-.76-u*14.0,rng.randf_range(-.48,.48)*u)
 		var ring:=PackedVector3Array()
 		for j in 12:
 			var angle:=float(j)*TAU/12.0
-			var edge:=radius*rng.randf_range(.73,1.26)
+			var edge:=radius*lerpf(1.0,rng.randf_range(.88,1.12),u)
 			ring.append(drift+Vector3(cos(angle)*edge,0,sin(angle)*edge))
 		rows.append(ring)
 	var surface:=_surface()
