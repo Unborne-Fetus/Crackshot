@@ -12,7 +12,33 @@ const State := "user://qa_workshop_gallery.cfg"
 func _initialize() -> void:
 	call_deferred("_run")
 
+func _check_preview_tints() -> void:
+	var body := ShaderMaterial.new()
+	body.shader = preload("res://shaders/motorcycle_body_finish.gdshader")
+	body.set_shader_parameter(&"sugilite",true)
+	assert(Room.PreviewBake.surface_tint(body)==Color("#642077"))
+	body.set_shader_parameter(&"sugilite",false)
+	assert(Room.PreviewBake.surface_tint(body)==Color("#ad7555"))
+	var rosewood := ShaderMaterial.new()
+	rosewood.shader = preload("res://shaders/motorcycle_rosewood.gdshader")
+	assert(Room.PreviewBake.surface_tint(rosewood)==Color("#773729"))
+	var pyrite := ShaderMaterial.new()
+	pyrite.shader = preload("res://shaders/motorcycle_pyrite.gdshader")
+	assert(Room.PreviewBake.surface_tint(pyrite)==Color("#b6a06f"))
+	var standard := StandardMaterial3D.new()
+	standard.albedo_color = Color(.2,.4,.6,.5)
+	assert(Room.PreviewBake.surface_tint(standard).is_equal_approx(Color(.2,.4,.6,1.0)))
+	standard.set_meta(&"workshop_bake_tint",Color("#d4ad75"))
+	assert(Room.PreviewBake.surface_tint(standard)==Color("#d4ad75"))
+	assert(Room.PreviewBake.surface_tint(null)==Color("#879aa4"))
+	var custom := ShaderMaterial.new()
+	custom.shader = Shader.new()
+	custom.shader.code = "shader_type spatial; uniform vec4 pigment : source_color = vec4(1.0); void fragment() { ALBEDO = pigment.rgb; }"
+	custom.set_shader_parameter(&"pigment",Color("#83bd60"))
+	assert(Room.PreviewBake.surface_tint(custom).is_equal_approx(Color("#83bd60")))
+
 func _run() -> void:
+	_check_preview_tints()
 	assert(Save.clear([State,State+".rewards"]))
 	var game := Game.instantiate()
 	game.campaign_save_path = State
