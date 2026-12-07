@@ -268,7 +268,9 @@ func _run() -> void:
 	n.call_lift(true)
 	await physics_frame
 	await physics_frame
-	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")==n.get_node("PortGlassLift/LowerLiftGateBody"),"moving car closes the lower shaft entrance")
+	var lower_guard:=n.get_node("PortGlassLift/LowerLiftGateBody") as StaticBody3D
+	var entrance_hit:Variant=cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")
+	_check(lower_guard.collision_layer==1 and (entrance_hit==lower_guard or entrance_hit==cabin),"moving car closes the lower shaft entrance with both landing guard and cabin doors enabled")
 	for side:String in ["Left","Right"]:
 		_check(not cabin.get_node("CabinDoor"+side+"Shape").disabled and cabin.get_node("CabinDoor"+side).visible,"moving car has closed solid cabin doors")
 	await n.lift_arrived

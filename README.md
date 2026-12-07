@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 483 (v0.483.0)
+
+- Update elevator regression witnesses to require the new physical elevator sign and accept either closed cabin door or landing guard as the first ray hit, while independently requiring the landing guard collision and both cabin doors.
+
 ## Field Test 482 (v0.482.0)
 
 - Enclose the Skyway moving elevator cabin with a roof, rear wall, glass sides, solid doors, framing and ceiling lights. Cabin doors close during transit and retract at either landing, with matching collision on the original moving body. Preserve the shaft gates and rider transport. Add cabin collision and arrival regressions.
