@@ -1395,8 +1395,8 @@ func _run() -> void:
 	var lantern_shape:=cabin.get_node_or_null("CarLanternShape") as CollisionShape3D
 	var lantern_bounds:=lantern.transform*lantern.get_aabb()
 	var rear:=cabin.get_node("CabinRear") as MeshInstance3D
-	var rear_bounds:=rear.transform*rear.get_aabb()
-	_check(absf(rear_bounds.end.x-lantern_bounds.position.x-.005)<.002 and
+	var lantern_rear_bounds:=rear.transform*rear.get_aabb()
+	_check(absf(lantern_rear_bounds.end.x-lantern_bounds.position.x-.005)<.002 and
 		lantern_bounds.position.y>=visual_top-.002,"rear lantern seats against the cabin pane above the finished floor")
 	_check(lantern_shape!=null and lantern_shape.get_parent()==cabin and lantern_shape.transform.is_equal_approx(lantern.transform)
 		and (lantern_shape.shape as BoxShape3D).size.is_equal_approx(lantern.get_aabb().size),"rear lantern solid travels with the existing cabin body")
