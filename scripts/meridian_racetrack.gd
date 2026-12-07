@@ -774,8 +774,8 @@ func _build_shaft_shell() -> void:
 		_box(shaft,"PortElevatorFloorBand",Vector3(LOWER.x,y,face+.14),Vector3(5.36,.27,.26),_deck_panel)
 	# Mount the caption on a real plaque ahead of the glazing mullions.
 	# Keep it decorative so the existing shaft collision stays unchanged.
-	_box(shaft,"SkywayLiftCaptionPanel",Vector3(LOWER.x,25.4,face+.34),Vector3(4.8,.84,.08),_deck_panel)
-	_label(shaft,"SKYWAY LIFT",Vector3(LOWER.x,25.4,face+.391),.013,Color("#e5c491"))
+	_box(shaft,"SkywayLiftCaptionPanel",Vector3(LOWER.x,25.4,face+.30),Vector3(4.8,.84,.08),_deck_panel)
+	_label(shaft,"SKYWAY LIFT",Vector3(LOWER.x,25.4,face+.351),.013,Color("#e5c491"))
 	var caption := shaft.get_child(shaft.get_child_count()-1) as Label3D
 	caption.name="SkywayLiftCaption"
 	caption.double_sided=false
