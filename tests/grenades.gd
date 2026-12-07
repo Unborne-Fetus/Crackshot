@@ -61,7 +61,9 @@ func _run() -> void:
 	await physics_frame
 	arsenal.grenade_detonated.connect(func(point: Vector3): detonations.append(point))
 
-	var caps: Array[int] = [16, 40, 16, 6]
+	# Published base loadouts in slot order. Gridline retains an internal
+	# capacity for reset accounting, even though live fire uses heat.
+	var caps: Array[int] = [16, 40, 6, 12]
 	_expect(arsenal.magazines == caps, "full initial magazines")
 	for slot: int in range(4):
 		arsenal.select_weapon(slot)
@@ -107,7 +109,7 @@ func _run() -> void:
 	arsenal.tick_timers(0.06)
 	_expect(not arsenal.release_grenade_input() and arsenal.get_status()["grenade_pending"] and arsenal._grenades.is_empty(),
 		"first quick release waits instead of accidentally launching")
-	_expect(arsenal.is_grenade_prepared() and not arsenal.request_fire() and not arsenal.fire_weapon() and arsenal.magazines[0] == 16,
+	_expect(arsenal.is_grenade_prepared() and not arsenal.request_fire() and not arsenal.fire_weapon() and arsenal.magazines[0] == caps[0],
 		"waiting for the second tap still holds the grenade and prevents firing")
 	arsenal.tick_timers(0.10)
 	_expect(arsenal.press_grenade() and arsenal._grenades.size() == 1 and arsenal._grenades[0].get("roll", false),
@@ -161,9 +163,9 @@ func _run() -> void:
 	_expect(arsenal.press_grenade() and arsenal._pending_fire_remaining == 0.0,
 		"pressing G clears a shot that was already buffered")
 	arsenal.tick_timers(0.18)
-	_expect(arsenal.magazines[1] == 40 and not arsenal.fire_weapon(),
+	_expect(arsenal.magazines[1] == caps[1] and not arsenal.fire_weapon(),
 		"no delayed automatic shot slips through the grenade lock")
-	_expect(arsenal.release_grenade_input() and arsenal.magazines[1] == 40,
+	_expect(arsenal.release_grenade_input() and arsenal.magazines[1] == caps[1],
 		"throwing does not replay blocked shots")
 
 	arsenal.reset_arsenal()

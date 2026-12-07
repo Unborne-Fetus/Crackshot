@@ -213,6 +213,25 @@ func _run() -> void:
 	camera.global_position=coast_at
 	camera.look_at(world._world(Vector2(-World.HALF-640.0,520.0),World.WATER_LEVEL))
 	_save(await _frame(),"06-western-coast")
+	# Frame only the actual offshore continuation from above. The center
+	# of this view is past the fine-ripple distance cutoff, but long
+	# swells must still move on the unchanged, flat world-space surface.
+	var ocean:=world.get_node("WesternOffshoreWater") as MeshInstance3D
+	var ocean_finish:=ocean.material_override as ShaderMaterial
+	camera.global_position=world._world(Vector2(-World.HALF-200.0,505.0),World.WATER_LEVEL+75.0)
+	camera.look_at(world._world(Vector2(-World.HALF-580.0,520.0),World.WATER_LEVEL))
+	ocean_finish.set_shader_parameter(&"water_time",.2)
+	var swell_a:=await _frame()
+	ocean_finish.set_shader_parameter(&"water_time",5.8)
+	var swell_b:=await _frame()
+	var swell_moved:=0
+	for y in range(roundi(swell_a.get_height()*.43),roundi(swell_a.get_height()*.57),4):
+		for x in range(roundi(swell_a.get_width()*.35),roundi(swell_a.get_width()*.65),4):
+			swell_moved+=int(_delta(swell_a.get_pixel(x,y),swell_b.get_pixel(x,y))>.006)
+	_check(swell_moved>20,"distant offshore swells remain animated: %d changed samples"%swell_moved)
+	_save(swell_a,"09-offshore-swell-a")
+	_save(swell_b,"10-offshore-swell-b")
+	ocean_finish.set_shader_parameter(&"water_time",-1.0)
 	if failures==0:
 		print("CRACKSHOT WATER RENDER PASS: ",restored," bed samples recovered; contrasts ",wet_contrast,
 			"/",dry_contrast,"; ",moved," ripple changes; ",strong," warm glint samples")

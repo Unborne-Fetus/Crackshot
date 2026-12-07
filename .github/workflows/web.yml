@@ -55,6 +55,23 @@ jobs:
           python3 tools/stage_vector_radio.py
       - name: Stage recomposed original soundtrack
         uses: ./.github/actions/stage-original-score
+      - name: Reuse deterministic Basin canopy placements
+        id: canopy-cache
+        uses: actions/cache@v4
+        with:
+          path: generated/basin_canopy_0.cslod
+          key: basin-far-canopy-v1-0-${{ hashFiles('tools/bake_basin_canopy.gd', 'tools/stage_basin_canopy.py', 'scripts/open_world.gd', 'scripts/basin_flora.gd', 'scripts/frontier*.gd', 'scripts/*road*.gd') }}
+      - name: Stage and validate the export's canopy data
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.canopy-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$CACHE_HIT" != true ]] || ! python3 tools/stage_basin_canopy.py --mode 0 --verify; then
+            godot --headless --path . --import 2>&1 | tee /tmp/crackshot-canopy-import.log
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-canopy-import.log
+            python3 tools/stage_basin_canopy.py --mode 0
+          fi
       - name: Render field scenes in Godot Compatibility mode
         shell: bash
         env:
@@ -395,6 +412,11 @@ jobs:
           test -s build/web/index.html && test -s build/web/index.js && test -s build/web/index.wasm && test -s build/web/index.pck
           CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 godot --headless --main-pack build/web/index.pck --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee /tmp/crackshot-exported-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" /tmp/crackshot-exported-radio.log
+          timeout 80s xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 840x480 --max-fps 90 --main-pack build/web/index.pck --script "$PWD/tests/basin_far_canopy.gd" -- --render --capture-dir="$PWD/build/far-canopy" 2>&1 | tee /tmp/crackshot-exported-canopy.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-exported-canopy.log
+          grep -F 'CRACKSHOT FAR CANOPY PASS' /tmp/crackshot-exported-canopy.log
+          grep -F 'BASIN FAR CANOPY rendered changed samples=' /tmp/crackshot-exported-canopy.log
+          test -s build/far-canopy/0-on.png && test -s build/far-canopy/0-off.png
           bash tools/check_forbidden_log.sh '\$GODOT_CONFIG' build/web/index.html
           python web/package_export.py build/web build/publish
           touch build/publish/.nojekyll
@@ -403,6 +425,12 @@ jobs:
           name: crackshot-web
           path: build/publish
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-web-far-canopy-frames
+          path: build/far-canopy/*.png
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

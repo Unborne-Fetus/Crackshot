@@ -62,10 +62,10 @@ func _run() -> void:
 	towers.update_summit_encounter(towers._challenge_point(row),true)
 	_check(not world.command_arena_active(),"returning before hacking cannot respawn the defeated guard")
 	var saved:="user://relay-terminal-%d.save"%Time.get_ticks_usec()
-	_check(Save.write(saved,{"position":front,"waypoints":[&"basin_relay_23"],"relay_pending":towers.pending_ids()}),"post-victory pending link enters the ordinary checkpoint format")
+	_check(Save.write(saved,{"position":front,"waypoints":[&"basin_relay_23"],"relay_pending":towers.pending_ids(),"relay_dropped_cards":towers.dropped_cards()}),"post-victory pending link enters the ordinary checkpoint format")
 	var state:=Save.read(saved)
 	towers.set_unlocked(state.get("waypoints",[]))
-	towers.set_pending(state.get("relay_pending",[]))
+	towers.set_pending(state.get("relay_pending",[]),state.get("relay_dropped_cards",{}))
 	_check(id in towers.pending_ids() and &"basin_relay_23" in towers.unlocked_ids() and towers.landing(&"basin_relay_23").is_finite(),
 		"reload restores pending hack while pre-existing travel unlock needs no re-hack")
 	towers.update_view(center,true)
@@ -75,8 +75,19 @@ func _run() -> void:
 	front=kiosk.to_global(Vector3(0,.05,1.34))
 	player.relocate_player(front)
 	await _frames(8)
+	_check(towers.terminal_prompt(front)=="Retrieve the security keycard" and not towers.start_terminal(player),"a newly defeated guard's saved card cannot be skipped")
+	var card:=roof.get_node("DroppedSecurityKeycard") as Node3D
+	player.relocate_player(card.global_position)
+	await _frames(8)
+	_check(towers.terminal_prompt(player.global_position)=="Pick up security keycard" and towers.start_terminal(player) and towers.dropped_cards().is_empty(),
+		"the streamed physical card can be collected exactly once")
+	player.relocate_player(front)
+	await _frames(8)
+	_check(towers.terminal_prompt(front)=="Swipe security keycard","collected cards unlock the terminal swipe")
+	towers.set_pending([id])
+	_check(towers.terminal_prompt(front)=="Swipe security keycard","old saves already pending do not require a retroactive pickup")
 	_check(towers.start_terminal(player),"post-fight action starts a timed visible terminal handshake")
-	await _frames(58)
+	await _frames(38)
 	var animated:Dictionary=towers._terminals[id]
 	var actuator:MeshInstance3D=animated.lever
 	var bars:Array[MeshInstance3D]=animated.bars
@@ -89,7 +100,15 @@ func _run() -> void:
 	player.relocate_player(front)
 	await _frames(8)
 	_check(towers.start_terminal(player),"canceled handshake can be restarted")
-	await _frames(145)
+	await _frames(62)
+	_check(activated.is_empty() and towers.terminal_prompt(front)=="Tune relay channel",
+		"first scan stops until addressed; idle or early inputs cannot unlock")
+	_check(towers.start_terminal(player),"interact tunes the prompted relay channel")
+	await _frames(65)
+	_check(activated.is_empty() and towers.terminal_prompt(front)=="Transmit relay code",
+		"second scan requires a separate explicit transmission")
+	_check(towers.start_terminal(player),"interact transmits the pending code")
+	await _frames(60)
 	_check(activated==[id] and id not in towers.pending_ids() and id in towers.unlocked_ids() and towers.landing(id).is_finite(),
 		"full physical handshake emits exactly one matching travel unlock")
 	_check(towers.terminal_prompt(front)=="Relay online" and not towers.start_terminal(player),"published online state is readable and cannot repeat rewards")

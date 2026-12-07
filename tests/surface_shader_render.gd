@@ -209,6 +209,173 @@ func _capture_authored_world() -> bool:
 	return guide_policy and road_ok and character_ok and promenade_detail and terrain_ok and wet_ok and mountain and cliff and peak
 
 
+# Read the production fragment functions with illumination disabled so
+# changing reflection angle cannot conceal a distance-induced pigment shift.
+func _bike_finish_stats(frame: Image) -> Vector2:
+	var total := 0.0
+	var square := 0.0
+	var samples := 0
+	var center := frame.get_size()/2
+	for y in range(center.y-190,center.y+190):
+		for x in range(center.x-190,center.x+190):
+			var value := frame.get_pixel(x,y).get_luminance()
+			total += value
+			square += value*value
+			samples += 1
+	var mean := total/float(samples)
+	return Vector2(mean,sqrt(maxf(0.0,square/float(samples)-mean*mean)))
+
+func _verify_exhibit_reflection_transition() -> bool:
+	var art := preload("res://scripts/motorcycle_presentation.gd")
+	var bike := art.new()
+	bike.parked_display=true
+	root.add_child(bike)
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,7),true)
+	var ok: bool = bike._rear_view==null
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,4),true)
+	var feed: SubViewport = bike._rear_view
+	ok=ok and feed!=null and bike._view_live
+	ok=ok and is_equal_approx(bike._exhibit_reflection_mix,1.0)
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,5.5),true)
+	ok=ok and is_equal_approx(bike._exhibit_reflection_mix,.5)
+	for face: MeshInstance3D in bike._mirrors:
+		ok=ok and is_equal_approx(float(face.material_override.get_shader_parameter(&"exhibit_reflection_mix")),.5)
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,6.49),true)
+	ok=ok and bike._exhibit_reflection_mix<.001
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,6.5),true)
+	ok=ok and not bike._view_live and bike._rear_view==feed and feed.render_target_update_mode==SubViewport.UPDATE_DISABLED
+	bike.tick_parked_mirrors(0.0,Vector3(0,0,5.5),true)
+	ok=ok and bike._rear_view==feed and bike._view_live and is_equal_approx(bike._exhibit_reflection_mix,.5)
+	bike.free()
+	print("CRACKSHOT EXHIBIT MIRROR DISTANCE: ",ok," (1.0 -> .5 -> 0.0; original range, reused viewport)")
+	return ok
+
+# Measure the real parked model against a uniform, distinguishable background.
+# No replacement meshes or shader overrides: the native materials are rendered.
+func _bike_silhouette(frame: Image) -> Vector3:
+	var background := frame.get_pixel(0,0)
+	var lower := frame.get_size()
+	var upper := Vector2i(-1,-1)
+	var count := 0
+	for y in frame.get_height():
+		for x in frame.get_width():
+			var pixel := frame.get_pixel(x,y)
+			if absf(pixel.r-background.r)+absf(pixel.g-background.g)+absf(pixel.b-background.b)>.12:
+				lower=Vector2i(mini(lower.x,x),mini(lower.y,y))
+				upper=Vector2i(maxi(upper.x,x),maxi(upper.y,y))
+				count+=1
+	return Vector3(upper.x-lower.x+1,upper.y-lower.y+1,count) if count>0 else Vector3.ZERO
+
+func _capture_whole_bike_distance() -> bool:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var art := preload("res://scripts/motorcycle_presentation.gd")
+	var bike := art.new()
+	bike.parked_display=true
+	stage.add_child(bike)
+	bike.set_mirrors_enabled(false)
+	var world_settings := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("#d93bb5")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("#cdd6e0")
+	env.ambient_light_energy=.72
+	world_settings.environment=env
+	stage.add_child(world_settings)
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees=Vector3(-38,-52,0)
+	lamp.light_energy=1.15
+	stage.add_child(lamp)
+	var camera := Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	stage.add_child(camera)
+	camera.make_current()
+	var center := Vector3(0,.70,-.35)
+	var bearing := Vector3(1,.12,.25).normalized()
+	var measurements: Array[Vector3] = []
+	for factor: float in [1.0,2.0,4.0]:
+		camera.position=center+bearing*5.0*factor
+		camera.look_at(center)
+		camera.size=3.5*factor
+		var capture := await _frame()
+		if capture==null or capture.is_empty():
+			stage.free()
+			return false
+		measurements.append(_bike_silhouette(capture))
+		capture.save_png(Out+"bike-whole-%dx.png"%int(factor))
+	stage.free()
+	var near := measurements[0]
+	var ok := near.x>50.0 and near.y>30.0 and near.z>800.0
+	for i in range(1,measurements.size()):
+		var factor := pow(2.0,float(i))
+		var sample := measurements[i]
+		var width_ratio := sample.x*factor/maxf(1.0,near.x)
+		var height_ratio := sample.y*factor/maxf(1.0,near.y)
+		var coverage_ratio := sample.z*factor*factor/maxf(1.0,near.z)
+		ok=ok and width_ratio>.78 and width_ratio<1.22 and height_ratio>.78 and height_ratio<1.22
+		ok=ok and coverage_ratio>.68 and coverage_ratio<1.32
+		print("CRACKSHOT BIKE WHOLE DISTANCE ",factor,": ",sample," normalized ratios ",Vector3(width_ratio,height_ratio,coverage_ratio))
+	print("CRACKSHOT BIKE WHOLE DISTANCE: ",ok," near ",near)
+	return ok
+
+func _capture_bike_finishes() -> bool:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var camera := Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.size=2.0
+	camera.position=Vector3(0,0,4)
+	stage.add_child(camera)
+	camera.make_current()
+	var swatch := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size=Vector2(1.95,1.95)
+	swatch.mesh=quad
+	stage.add_child(swatch)
+	var ok := true
+	for path: String in ["res://shaders/motorcycle_pyrite.gdshader","res://shaders/motorcycle_carbon_weave.gdshader",
+		"res://shaders/motorcycle_body_finish.gdshader","res://shaders/motorcycle_rosewood.gdshader"]:
+		var source := load(path) as Shader
+		var shader := Shader.new()
+		# Only remove lighting and magnify UVs to reproduce far pixel
+		# footprints at the same sample count. Retain all production math.
+		var code := source.code.replace("render_mode cull_disabled;","render_mode unshaded, cull_disabled, fog_disabled;")
+		code=code.replace("render_mode diffuse_burley, specular_schlick_ggx;","render_mode unshaded, cull_disabled, fog_disabled;")
+		var local_finish := path.contains("body_finish") or path.contains("rosewood")
+		if local_finish:
+			code=code.replace("void vertex() {","uniform float test_uv_repeat = 1.0;\nvoid vertex() {")
+			if path.contains("body_finish"):
+				code=code.replace("part_normal = NORMAL;","part_metres *= test_uv_repeat;\n\tpart_normal = NORMAL;")
+			else:
+				# A flat display plane samples the stock's length and width.
+				code=code.replace("part_local=VERTEX;","part_local=vec3(VERTEX.x,VERTEX.z,VERTEX.y)*test_uv_repeat;")
+				# Remove the fixed-angle reflection from the pigment witness.
+				code=code.replace("vec3(.021,.006,.008)*sheen","vec3(0.0)")
+		else:
+			code=code.replace("void fragment() {","uniform float test_uv_repeat = 1.0;\nvoid vertex() { UV *= test_uv_repeat; }\nvoid fragment() {")
+		shader.code=code
+		var mat := ShaderMaterial.new()
+		mat.shader=shader
+		swatch.material_override=mat
+		mat.set_shader_parameter(&"test_uv_repeat",1.0)
+		var near := await _frame()
+		mat.set_shader_parameter(&"test_uv_repeat",256.0 if local_finish else 64.0)
+		var distant := await _frame()
+		if near==null or distant==null or near.is_empty() or distant.is_empty():
+			ok=false
+			continue
+		var close_stats := _bike_finish_stats(near)
+		var far_stats := _bike_finish_stats(distant)
+		var delta := absf(close_stats.x-far_stats.x)
+		var bound := .035 if path.contains("pyrite") else (.016 if local_finish else .012)
+		print("CRACKSHOT BIKE FINISH DISTANCE ",path.get_file(),": ",close_stats," -> ",far_stats," mean delta ",delta)
+		ok=ok and close_stats.y>.002 and far_stats.y<.003 and delta<bound
+		near.save_png(Out+path.get_file()+"-near.png")
+		distant.save_png(Out+path.get_file()+"-far.png")
+	stage.free()
+	return ok
+
 func _run() -> void:
 	if DisplayServer.get_name() == "headless":
 		printerr("CRACKSHOT SURFACE RENDER FAIL: use a real Compatibility display")
@@ -283,6 +450,12 @@ func _run() -> void:
 	if fail.is_empty() and not await _capture_studies(plates,mats,cam):
 		fail="new material atlas slots or emission bindings failed"
 	stage.free()
+	if fail.is_empty() and not _verify_exhibit_reflection_transition():
+		fail="exhibit mirrors must fade without extending their capture range"
+	if fail.is_empty() and not await _capture_bike_finishes():
+		fail="motorcycle finish color changes with unresolved texture footprints"
+	if fail.is_empty() and not await _capture_whole_bike_distance():
+		fail="complete motorcycle silhouette changes unexpectedly with distance"
 	if fail.is_empty() and not await _capture_authored_world():
 		fail = "existing road or terrain failed the atlas comparison"
 	if fail.is_empty():

@@ -1,4 +1,9 @@
 extends SceneTree
+const BodyRain := preload("res://tests/body_rain_regression.gd")
+const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
+const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
+const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
+const RewardRegression := preload("res://tests/reward_notice_regression.gd")
 
 var failed := false
 const Notes = preload("res://scripts/changelog.gd")
@@ -169,6 +174,26 @@ func _check_changelog_fit(game: Node) -> void:
 			"changelog control extends outside panel: "+str(child.name))
 
 
+
+func _check_cosmetic_cache_lifetime(game: Node) -> void:
+	var presentation: Node = game.arsenal
+	presentation._clear_surface_marks()
+	var first := StaticBody3D.new()
+	game.add_child(first)
+	presentation._mark_static_hit(first,Vector3.ZERO,Vector3.UP)
+	_check(presentation._surface_marks.size()==1,"first cosmetic mark is tracked")
+	first.free()
+	_check(not is_instance_valid(presentation._surface_marks.front()),
+		"deleting a parent leaves the reported stale cache reference")
+	var second := StaticBody3D.new()
+	game.add_child(second)
+	presentation._mark_static_hit(second,Vector3.ZERO,Vector3.UP)
+	_check(presentation._surface_marks.size()==1 and is_instance_valid(presentation._surface_marks.front()),
+		"adding a cosmetic mark prunes a freed reference without a script error")
+	second.free()
+	presentation._clear_surface_marks()
+	_check(presentation._surface_marks.is_empty(),"clear handles already-freed cosmetic marks")
+
 func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "project must use expand, not letterbox or stretch")
 	var game: Node = load("res://main.tscn").instantiate()
@@ -201,6 +226,24 @@ func _run() -> void:
 	_check(game.grenade_charge >= 0.999, "grenade icon is fully colored when ready")
 	await _resize(Vector2i(590,920))
 	_check_changelog_fit(game)
+	# Exercise distinct unlock emblems through the shared presentation suite.
+	RewardRegression.check_notices(game,_check)
+	await _resize(Vector2i(1152,648))
+	RewardRegression.check_notices(game,_check)
+	await _resize(Vector2i(1512,648))
+	RewardRegression.check_notices(game,_check)
+	# Include narrow status feedback alongside the shared layout checks.
+	NavigationFit.check_layout(game,_check)
+	# Shared checks include radio, lift prompts, wrapped destination titles, dialogue and report editor.
+	_check_cosmetic_cache_lifetime(game)
+	var ladder := Marker3D.new()
+	game.add_child(ladder)
+	LadderPitch.check_pitch(ladder,_check)
+	ladder.free()
+	BodyRain.check_finish(game.player._lower_suit,_check)
+	# Exercise the imported garment independently of the gameplay state.
+	var garment_body: Node3D = game.player._lower_suit
+	BodyVisibility.check_slide_pose(garment_body,_check)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)

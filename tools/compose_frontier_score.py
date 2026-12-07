@@ -9,6 +9,7 @@ from pathlib import Path
 import argparse
 import json
 import math
+import re
 import subprocess
 import tempfile
 from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
@@ -306,12 +307,27 @@ def arrange(cue, output):
             "bars":len(bars),"accompaniment":style,"duration_seconds":round(40*meter*60/bpm,2),
             "notes":sum(1 for seq in events for _,_,m in seq if m.type=="note_on")}
 
+# Preserve each arrangement and its dynamics. Apply only bounded static
+# gain to the rendered recording, with room for overlapping music voices.
+def render_gain_db(wav):
+    measured=subprocess.run(["ffmpeg","-nostdin","-hide_banner","-i",str(wav),
+                             "-af","loudnorm=I=-24:TP=-6:LRA=11:print_format=json",
+                             "-f","null","-"],capture_output=True,text=True,check=True)
+    stats=json.loads(re.findall(r"\{[^{}]*\}",measured.stderr,re.S)[-1])
+    integrated=float(stats["input_i"])
+    peak=float(stats["input_tp"])
+    if not math.isfinite(integrated) or not math.isfinite(peak):
+        raise ValueError("Invalid score loudness measurement")
+    # Allow up to 10 dB correction, and reserve 0.5 dB for encoding overshoot.
+    return min(10.0,-24.0-integrated,-6.5-peak)
+
 def render(midi, bank, output):
     with tempfile.TemporaryDirectory() as tmp:
         wav=Path(tmp)/"score.wav"
         subprocess.run(["fluidsynth","-ni","-F",str(wav),"-r","44100","-g","0.55",
                         str(bank),str(midi)],check=True)
         subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-i",str(wav),
+                        "-af",f"volume={render_gain_db(wav):.3f}dB",
                         "-c:a","libvorbis","-q:a","5",str(output)],check=True)
         probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_format",
                                                  "-of","json",str(output)],text=True))

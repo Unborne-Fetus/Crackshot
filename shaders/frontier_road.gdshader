@@ -145,6 +145,16 @@ void fragment() {
 	float under_inlay = 1.0-max(guide,throat);
 	ROUGHNESS = clamp(mix(mix(.81,.96,verge),min(1.0,slate.orm.g + age*.06),cover*under_inlay*.67)
 		+ (exposed*.10 + join*.11*pavement_character)*under_inlay,.55,1.0);
+	// Distant pavement keeps the actual authored longitudinal slope, not
+	// the varying fine/coarse triangle facets under it. Up close the
+	// original geometric surface, rims, and mineral relief stay intact.
+	float grade_distance = smoothstep(130.0,340.0,length(VERTEX));
+	if (grade_distance > .001 && UV2.x > .10 && UV2.y > .10) {
+		vec2 grade_xz = UV2 * 2.0 - 1.0;
+		vec3 grade_up = vec3(grade_xz.x,sqrt(max(.0,1.0-dot(grade_xz,grade_xz))),grade_xz.y);
+		vec3 view_normal = (VIEW_MATRIX*vec4(grade_up,0.0)).xyz;
+		NORMAL = normalize(mix(NORMAL,view_normal,grade_distance));
+	}
 	if (cover > .001) {
 		AO = mix(1.0,slate.orm.r,cover*.35);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,slate.normal_xy,cover*under_inlay*.22);

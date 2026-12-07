@@ -31,6 +31,21 @@ func _check_roof_slab(parent:Node3D,top_label:String,soffit_label:String) -> voi
 
 # Every welded triangle edge must have exactly two incident faces.
 # Quantize only for floating-point roundoff at a shared miter.
+func _check_matching_frame_solids(parent:Node3D, family:String, expected:int) -> void:
+	var meshes:=parent.find_children(family+"*","MeshInstance3D",false,false)
+	var bodies:=parent.find_children(family+"*","StaticBody3D",false,false)
+	_check(meshes.size()==expected and bodies.size()==expected,"one physical solid per visible "+family)
+	for mesh:MeshInstance3D in meshes:
+		var matching:=0
+		for body:StaticBody3D in bodies:
+			if not body.position.is_equal_approx(mesh.position) or not body.basis.is_equal_approx(mesh.basis):
+				continue
+			var shape_node:=body.get_child(0) as CollisionShape3D
+			var shape:=shape_node.shape as BoxShape3D
+			if shape!=null and shape.size.is_equal_approx(mesh.get_aabb().size) and not shape_node.disabled and body.collision_layer==1:
+				matching+=1
+		_check(matching==1,"exact physical profile: "+String(mesh.name))
+
 func _closed_mesh(mesh:Mesh) -> bool:
 	var faces:=mesh.get_faces()
 	var edges:Dictionary={}
@@ -57,8 +72,8 @@ func _run() -> void:
 		var rim_mesh:=keel.get_node("RecessedDeckRim") as MeshInstance3D
 		var trim_mesh:=keel.get_node("WarmRim") as MeshInstance3D
 		var rim_body:=keel.get_node("RecessedDeckRimBody") as StaticBody3D
-		var expected_sections:=9 if keel_name=="PortKeel" else 10
-		var expected_faces:=228 if keel_name=="PortKeel" else 264
+		var expected_sections:=10
+		var expected_faces:=264
 		_check(rim_mesh.mesh.get_faces().size()==expected_faces and trim_mesh.mesh.get_faces().size()==expected_faces,"all original rim spans plus transit cut caps retained: "+keel_name)
 		_check(_closed_mesh(rim_mesh.mesh) and _closed_mesh(trim_mesh.mesh),"rim and light have welded watertight mitered corners: "+keel_name)
 		_check(rim_body.get_child_count()==expected_sections,"one convex solid per retained rim span: "+keel_name)
@@ -110,6 +125,31 @@ func _run() -> void:
 			var shape:=bell.mesh as CylinderMesh
 			_check(shape!=null and not shape.cap_bottom and shape.bottom_radius>shape.top_radius,"open nozzle expands downward")
 		_check(keel.find_children("ThrusterLip*","MeshInstance3D",false,false).size()==4,"four finished nozzle rims per keel")
+		for family:String in ["ThrusterNozzle","ThrusterLip"]:
+			var profiles:=keel.find_children(family+"*","MeshInstance3D",false,false)
+			var owners:=keel.find_children(family+"*","StaticBody3D",false,false)
+			_check(profiles.size()==4 and owners.size()==4,"four matching physical "+family+" profiles")
+			for profile:MeshInstance3D in profiles:
+				var matched:=0
+				for owner:StaticBody3D in owners:
+					if not owner.position.is_equal_approx(profile.position):
+						continue
+					var physical:=owner.get_child(0) as CollisionShape3D
+					var surface:=physical.shape as ConcavePolygonShape3D
+					if surface!=null and surface.backface_collision and not physical.disabled and owner.collision_layer==1 and surface.get_faces().size()==profile.mesh.get_faces().size():
+						matched+=1
+					var point:=profile.global_position
+					if family=="ThrusterLip":
+						point.y-=.055
+					var outer:=point+Vector3.RIGHT*3.8
+					var inner:=point+Vector3.RIGHT*2.0
+					_check(cast(outer,inner).get("collider")==owner,"exterior shell blocks crossing")
+					_check(cast(inner,outer).get("collider")==owner,"interior shell blocks crossing")
+				_check(matched==1,"one exact collision surface for "+String(profile.name))
+		for bell:MeshInstance3D in bells:
+			var axis:=bell.global_position
+			_check(cast(axis-Vector3.UP*1.1,axis+Vector3.UP*.35).is_empty(),"open throat remains unobstructed below core")
+		_check(keel.find_children("ThrusterExhaust*","StaticBody3D",false,false).is_empty(),"glowing exhaust remains cosmetic")
 		for outlet: Node in outlets:
 			var mesh:=outlet as MeshInstance3D
 			var finish:=mesh.material_override as StandardMaterial3D
@@ -148,7 +188,45 @@ func _run() -> void:
 	_check(is_equal_approx(glazing.albedo_color.a,Color("#eeeeee4a").a*.25),"cleaned glazing retains reduced tint")
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"cleaned glazing remains neutral")
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
+	for lane:float in [-3.8,0.0,3.8]:
+		_trace(Vector3(-91+lane,0,165.9),Vector3(-91+lane,11,95.99),35,"independent port ramp")
+		_trace(Vector3(-91+lane,0,166.1),Vector3(-91+lane,0,177.8),10,"port ramp apron")
+		_check(cast(Vector3(-91+lane,12.0,93.0),Vector3(-91+lane,12.0,97.0)).is_empty(),"port hull rim opening clears the actual deck")
+	for side:float in [-91.0,91.0]:
+		var foot_z:float=166.0 if side<0.0 else 151.0
+		for step:int in range(1,10):
+			var ratio:=float(step)/10.0
+			var at:=Vector3(side,lerpf(11.0,0.0,ratio),lerpf(96.0,foot_z,ratio))
+			_check(n.arrival_supports_travel(n.to_global(at)),"authored ramp recognized as paved")
+			_check(not n.arrival_supports_travel(n.to_global(at-Vector3.UP*2.0)),"underlying terrain is not the ramp")
+			_check(not n.arrival_supports_travel(n.to_global(at+Vector3.RIGHT*6.5)),"outside guard is not paved ramp")
+	n.update_exterior_glazing(n.to_global(Vector3(-91,8.5,130)))
+	_check(glazing.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"camera above port ramp retains station glazing mode")
+	var port_arrival:=n.get_node("PortArrival")
+	var port_apron:=port_arrival.get_node("PortRampLanding") as MeshInstance3D
+	var port_apron_body:=port_arrival.get_node("PortRampLandingBody") as StaticBody3D
+	_check(port_apron.get_aabb().get_center().length()<.001 and port_apron.position.is_equal_approx(port_apron_body.position),"port apron render and physical origin share the local traction datum")
+	var port_shell:=port_arrival.get_node("PortArrivalRampSoffit") as MeshInstance3D
+	_check(port_shell.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"port ramp shell matches starboard shadow behavior")
+	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==2,"port access has two physical side rails")
+	_check(n.layout_zone(Vector3(-91,6.5,130))==&"arrival_ramp","port ramp shares arrival-zone semantics")
 	var arrival:=n.get_node("StarboardArrival")
+	for ramp:Array in [[arrival,"SlopingArrivalLane","ArrivalRampSoffit",91.0,151.0],[port_arrival,"PortSlopingArrivalLane","PortArrivalRampSoffit",-91.0,166.0]]:
+		var parent:Node3D=ramp[0]
+		var pavement:=parent.get_node(ramp[1]) as MeshInstance3D
+		var shell_mesh:=parent.get_node(ramp[2]) as MeshInstance3D
+		var owner:=parent.get_node(String(ramp[1])+"Body") as StaticBody3D
+		var physical:=owner.get_child(0) as CollisionShape3D
+		var shape:=physical.shape as ConcavePolygonShape3D
+		_check(owner.get_child_count()==1 and not parent.has_node(String(ramp[2])+"Body"),"one authoritative collision body per ramp")
+		_check(shape.get_faces().size()==pavement.mesh.get_faces().size()+shell_mesh.mesh.get_faces().size(),"ramp physical faces match top and full steel shell")
+		_check(pavement.position.is_equal_approx(shell_mesh.position) and owner.position.is_equal_approx(pavement.position),"ramp shell shares pavement origin")
+		for ratio:float in [.25,.5,.75]:
+			var at:=Vector3(float(ramp[3]),lerpf(11.0,0.0,ratio),lerpf(96.0,float(ramp[4]),ratio))
+			var upper_hit:=cast(at+Vector3.UP*.6,at-Vector3.UP*.6)
+			var lower_hit:=cast(at-Vector3.UP*.6,at+Vector3.UP*.6)
+			_check(upper_hit.get("collider")==owner and lower_hit.get("collider")==owner,"ramp section supports both top and underside")
+			_check(absf((upper_hit.get("position",Vector3.ZERO) as Vector3).y-(lower_hit.get("position",Vector3.ZERO) as Vector3).y-.30)<.01,"physical ramp thickness matches visible 30cm section")
 	_check_roof_slab(arrival,"IntegratedBowOverhang","IntegratedBowSoffit")
 	var bow_body:=arrival.get_node("IntegratedBowOverhangBody")
 	var bow_below:=cast(Vector3(91,17.35,80),Vector3(91,18.15,80))
@@ -162,7 +240,69 @@ func _run() -> void:
 		var header:=headers[i] as MeshInstance3D
 		var pane:=panes[i] as MeshInstance3D
 		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
-		_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"header spans complete pane")
+		_check(header.mesh.get_faces().size()==30,"bow header uses five faces, open only at shared miter")
+		_check(header.get_aabb().size.z>=pane.get_aabb().size.z-.001,"header spans complete pane")
+		var opposite_name:="PortPortalTransomHeader" if header.position.x<91.0 else "PortalReturnHeader"
+		var return_header:=arrival.get_node(opposite_name) as MeshInstance3D
+		_check(return_header.mesh.get_faces().size()==30,"return header uses five faces, open only at shared miter")
+		var shared_vertices:Dictionary={}
+		for corner_vertex:Vector3 in header.mesh.get_faces():
+			var shared_at:Vector3=header.transform*corner_vertex
+			for return_vertex:Vector3 in return_header.mesh.get_faces():
+				if shared_at.distance_to(return_header.transform*return_vertex)<.001:
+					shared_vertices[Vector3i((shared_at*1000.0).round())]=true
+		_check(shared_vertices.size()==4,"four identical miter vertices join the bow and return header")
+		_check(not arrival.has_node(opposite_name+"Body"),"header trim adds no duplicate collision")
+	var glass_return:=arrival.get_node("PortalGlazingReturn") as MeshInstance3D
+	for wing:MeshInstance3D in panes:
+		if wing.position.x<91.0:
+			_check(wing.mesh is BoxMesh,"port full-height pane remains unchanged")
+			continue
+		var seam_points:Dictionary={}
+		for vertex:Vector3 in wing.mesh.get_faces():
+			var at:Vector3=wing.transform*vertex
+			for other:Vector3 in glass_return.mesh.get_faces():
+				if at.distance_to(glass_return.transform*other)<.001:
+					seam_points[Vector3i((at*1000.0).round())]=true
+		_check(wing.mesh.get_faces().size()==30 and glass_return.mesh.get_faces().size()==30,"both glass spans omit their internal cap")
+		_check(seam_points.size()==4,"four shared vertices form the exact full-height glazing seam")
+		_check(wing.material_override==glass_return.material_override,"both fitted panes retain identical glass finish")
+		for part:MeshInstance3D in [wing,glass_return]:
+			var datum:Vector3=part.get_meta(&"glazing_datum_size",Vector3.ZERO)
+			_check(absf(datum.x-.24)<.001 and absf(datum.y-6.85)<.001 and datum.z>0.0,"fitted glazing carries its nominal fitting envelope")
+			var pane_bounds:=part.transform*part.get_aabb()
+			_check(absf(pane_bounds.position.y-11.0)<.001 and absf(pane_bounds.end.y-17.85)<.001,"starboard glazing reaches the deck without moving the roof")
+			_check(absf(part.get_aabb().size.x-datum.x)<.002 and absf(part.get_aabb().size.y-datum.y)<.002,"nominal thickness and height agree with the constructed mesh")
+			var cross:=part.basis.x*.8
+			for altitude:float in [12.6,14.5,16.8]:
+				for fraction:float in [-.35,0.0,.35]:
+					var point:=Vector3(part.position.x,altitude,part.position.z)+part.basis.z*datum.z*fraction
+					var contact:=cast(point-cross,point+cross)
+					_check(not contact.is_empty() and String(contact.collider.name).begins_with("HubGlazedWing" if part==wing else "PortalGlazingReturn"),"fitted pane retains physical obstruction")
+					var reverse:=cast(point+cross,point-cross)
+					_check(not reverse.is_empty() and reverse.get("collider")==contact.get("collider"),"fitted pane remains solid in both directions")
+					if not contact.is_empty() and not reverse.is_empty():
+						_check(absf((Vector3(reverse.position)-Vector3(contact.position)).length()-.24)<.002,"fitted glazing keeps original thickness")
+	var bow_sills:=arrival.find_children("HubLowerGlazingSill*","MeshInstance3D",false,false)
+	_check(bow_sills.size()==2,"both bow sill runs retained")
+	var return_sill:=arrival.get_node("PortalGlazingReturnSill") as MeshInstance3D
+	for sill:MeshInstance3D in bow_sills:
+		if sill.position.x<91.0:
+			_check(sill.mesh is BoxMesh,"open port route keeps its original sill")
+			continue
+		_check(sill.mesh.get_faces().size()==30 and return_sill.mesh.get_faces().size()==30,"sill sections omit the shared internal cap")
+		var joint_vertices:Dictionary={}
+		for vtx:Vector3 in sill.mesh.get_faces():
+			var at:Vector3=sill.transform*vtx
+			for other:Vector3 in return_sill.mesh.get_faces():
+				if at.distance_to(return_sill.transform*other)<.001:
+					joint_vertices[Vector3i((at*1000.0).round())]=true
+		_check(joint_vertices.size()==4,"starboard sill shares four exact miter vertices")
+		for part:MeshInstance3D in [sill,return_sill]:
+			var center:=part.position
+			var outside:=part.basis.x*.55
+			var hit:=cast(center+outside,center-outside)
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("HubLowerGlazingSill" if part==sill else "PortalGlazingReturnSill"),"fitted sill retains physical lateral obstruction")
 	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
 	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
 	for side:float in [-1.0,1.0]:
@@ -176,8 +316,15 @@ func _run() -> void:
 			if Vector2(profile.position.x,profile.position.z).distance_to(Vector2(endpoint.x,endpoint.z))<.001:
 				matching+=1
 				_check(profile.basis.z.dot(expected_axis)>.999,"corner frame follows both pane directions")
-				_check(is_equal_approx((profile.mesh as BoxMesh).size.y,6.70),"corner frame reaches glazing head and sill")
+				_check(is_equal_approx((profile.mesh as BoxMesh).size.y,17.52-11.735),"corner frame fits between glazing head and sill")
 		_check(matching==1,"exactly one frame at each glass bend")
+	var bow_frame_profiles:Array[Node]=[]
+	for family:String in ["BowWindowMullion","BowCornerMullion","PortalReturnMullion"]:
+		bow_frame_profiles.append_array(arrival.find_children(family+"*","MeshInstance3D",false,false))
+	_check(bow_frame_profiles.size()==8,"all eight bow window profiles retained")
+	for bow_frame:MeshInstance3D in bow_frame_profiles:
+		_check(absf(bow_frame.position.y+bow_frame.get_aabb().position.y-11.735)<.001
+			and absf(bow_frame.position.y+bow_frame.get_aabb().end.y-17.52)<.001,"bow mullion fits exactly between its rails")
 	var transom:=arrival.get_node("PortPortalTransom") as MeshInstance3D
 	var transom_body:=arrival.get_node("PortPortalTransomBody") as StaticBody3D
 	var transom_center:=transom.position
@@ -200,14 +347,89 @@ func _run() -> void:
 		var right_hit:=cast(at+Vector3.RIGHT*.75,at-Vector3.RIGHT*.75)
 		var prefix: String="MuseumBridgeTransom" if is_zero_approx(at.z) else "MuseumGalleryGlass"
 		_check(not left_hit.is_empty() and not right_hit.is_empty() and String(left_hit.collider.name).begins_with(prefix) and String(right_hit.collider.name).begins_with(prefix),"museum roof seam sealed both ways: "+str(at))
+	# Verify both rear glazing corner joints by measuring the actual
+	# meshes rather than the nominal museum footprint. Keep the original
+	# end posts and test solid glass just inward and forward of each one.
+	var rear_pane:=museum.get_node("MuseumEndGlass") as MeshInstance3D
+	var rear_bounds:=rear_pane.transform*rear_pane.get_aabb()
+	var joined_corners:=0
+	for side_pane:MeshInstance3D in museum.find_children("MuseumGalleryGlass*","MeshInstance3D",false,false):
+		var side_bounds:=side_pane.transform*side_pane.get_aabb()
+		if side_bounds.position.z>-80.0:
+			continue
+		var is_left:=side_pane.position.x<91.0
+		var side_edge:float=side_bounds.end.x if is_left else side_bounds.position.x
+		var rear_edge:float=rear_bounds.position.x if is_left else rear_bounds.end.x
+		_check(absf(side_edge-rear_edge)<.001 and absf(side_bounds.position.z-rear_bounds.position.z)<.001,"rear glazing corners meet exactly without intersecting panes")
+		for y:float in [12.6,16.4,20.5]:
+			var on_side:=Vector3(side_pane.position.x,y,-81.3)
+			var on_rear:=Vector3(rear_edge+(.65 if is_left else -.65),y,-82.0)
+			var side_hit:=cast(on_side-Vector3.RIGHT*.65,on_side+Vector3.RIGHT*.65)
+			var rear_hit:=cast(on_rear-Vector3.BACK*.65,on_rear+Vector3.BACK*.65)
+			_check(not side_hit.is_empty() and String(side_hit.collider.name).begins_with("MuseumGalleryGlass"),"side glass remains solid next to the rear corner")
+			_check(not rear_hit.is_empty() and String(rear_hit.collider.name).begins_with("MuseumEndGlass"),"rear glass remains solid next to the side pane")
+		joined_corners+=1
+	_check(joined_corners==2,"both rear corner joins were checked")
 	var end_at:=Vector3(91,11.10,-82)
 	var end_body:=museum.get_node("MuseumEndGlassBody")
 	_check(cast(end_at-Vector3.BACK*.7,end_at+Vector3.BACK*.7).get("collider")==end_body and cast(end_at+Vector3.BACK*.7,end_at-Vector3.BACK*.7).get("collider")==end_body,"rear glass reaches deck behind decorative sill")
 	_check(cast(Vector3(71,12.5,0),Vector3(73,12.5,0)).is_empty(),"higher transom preserves bridge entrance clearance")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
-	_check(museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false).size()==6,"six structural gallery crossbeams")
+	var museum_ribs:=museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false)
+	_check(museum_ribs.size()==6,"six structural gallery crossbeams")
+	var museum_cover:=museum.get_node("ContinuousMuseumRoof") as MeshInstance3D
+	var soffit_y:=museum_cover.position.y+museum_cover.get_aabb().position.y
+	for gallery_rib:MeshInstance3D in museum_ribs:
+		_check(absf(gallery_rib.position.y+gallery_rib.get_aabb().end.y-soffit_y)<.001
+			and absf(gallery_rib.position.y+gallery_rib.get_aabb().position.y-21.14)<.001,"museum beam touches roof without lowering its underside")
+		var rib_witness:=Vector3(91,soffit_y-.05,gallery_rib.position.z)
+		var rib_contact:=cast(rib_witness-Vector3.BACK*.5,rib_witness+Vector3.BACK*.5)
+		_check(not rib_contact.is_empty() and String(rib_contact.collider.name).begins_with("MuseumRoofCrossbeam"),"former upper beam gap now has matching collision")
+	# Rear rails meet the inside faces of both side rails, without a
+	# duplicate horizontal surface or a sliver of open space at the seam.
+	for pair:Array in [["MuseumEndSill","MuseumBaseRail",.44],["MuseumEndHeader","MuseumCrownRail",.42]]:
+		var cross_rail:=museum.get_node(pair[0]) as MeshInstance3D
+		var cross_bounds:=AABB(cross_rail.position+cross_rail.get_aabb().position,cross_rail.get_aabb().size)
+		var corner_count:=0
+		for side_rail:MeshInstance3D in museum.find_children(String(pair[1])+"*","MeshInstance3D",false,false):
+			var side_bounds:=AABB(side_rail.position+side_rail.get_aabb().position,side_rail.get_aabb().size)
+			if side_bounds.position.z>cross_bounds.position.z or side_bounds.end.z<cross_bounds.end.z:
+				continue
+			corner_count+=1
+			var gap:float=absf(cross_bounds.position.x-side_bounds.end.x) if side_rail.position.x<91.0 else absf(cross_bounds.end.x-side_bounds.position.x)
+			_check(gap<.001,"rear trim is fitted flush to side rail")
+			_check(absf(cross_bounds.position.y-side_bounds.position.y)<.001 and absf(cross_bounds.end.y-side_bounds.end.y)<.001,"rear and side rail faces align vertically")
+			_check(cross_bounds.intersection(side_bounds).size.x<.001,"corner has no coplanar overlapping rail footprint")
+			_check(absf(side_bounds.size.x-float(pair[2]))<.001,"existing longitudinal rail width is retained")
+		_check(corner_count==2,"both rear corners are covered by fitted rail joints")
+		_check(museum.find_children(String(pair[0])+"*","StaticBody3D",false,false).is_empty(),"continuous pane retains sole rear collision")
+	var gallery_frames:=museum.find_children("MuseumGlazingMullion*","MeshInstance3D",false,false)+museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false)
+	_check(gallery_frames.size()==28,"all twenty-eight gallery window profiles retained")
+	_check_matching_frame_solids(museum,"MuseumGlazingMullion",23)
+	_check_matching_frame_solids(museum,"MuseumEndWindowMullion",5)
+	# The thicker frame extends beyond the glass. Probe only this
+	# exposed profile so the neighboring pane cannot satisfy the test.
+	for at:Vector3 in [Vector3(72,16,-20),Vector3(110,16,-20)]:
+		var exposed:=cast(at+Vector3.RIGHT*.30,at+Vector3.RIGHT*.14)
+		_check(not exposed.is_empty() and String(exposed.collider.name).begins_with("MuseumGlazingMullion"),"exposed window profile has collision")
+	var framed_return:=n.get_node("CoveredMuseumAtriumWalk")
+	for return_side:String in ["Inboard","Outboard"]:
+		_check(framed_return.find_children(return_side+"WindowMullion*","MeshInstance3D",false,false).size()==3,"three visual return profiles per side")
+		_check(framed_return.find_children(return_side+"WindowMullion*","StaticBody3D",false,false).is_empty(),"continuous angled glazing owns collision without stacked profiles")
+		var return_body:=framed_return.get_node_or_null(return_side+"DiagonalReturnBody") as StaticBody3D
+		_check(return_body!=null and return_body.get_child_count()==1,"one physical owner for the angled return")
+	for gallery_frame:MeshInstance3D in gallery_frames:
+		_check(absf(gallery_frame.position.y+gallery_frame.get_aabb().position.y-12.04)<.001
+			and absf(gallery_frame.position.y+gallery_frame.get_aabb().end.y-21.405)<.001,"museum profile fits exactly between sill and crown")
+		if is_equal_approx(gallery_frame.position.z,-82.0) and absf(gallery_frame.position.x-91.0)>18.9:
+			_check(absf(gallery_frame.basis.x.x-sqrt(.5))<.001,"rear corner mullion is bisected")
 	_check(museum.find_children("MuseumRoofKneeBrace*","StaticBody3D",false,false).size()==12,"twelve roof braces have collision")
+	_check_matching_frame_solids(museum,"MuseumRoofServiceRail",12)
+	for service_rail:MeshInstance3D in museum.find_children("MuseumRoofServiceRail*","MeshInstance3D",false,false):
+		var at:=service_rail.global_position
+		var contact:=cast(at-Vector3.UP*.20,at-Vector3.UP*.04)
+		_check(not contact.is_empty() and String(contact.collider.name).begins_with("MuseumRoofServiceRail"),"exposed underside of roof service rail is solid")
 	_check(museum.find_children("MuseumLongitudinalRoofStringer*","StaticBody3D",false,false).size()==2,"longitudinal structural rails have collision")
 	_check(cast(Vector3(91,20.7,-40),Vector3(91,21.5,-40)).get("collider") is StaticBody3D,"gallery crossbeam physically supports the roof")
 	_check(museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false).size()==6,"continuous ceiling lighting language")
@@ -216,6 +438,11 @@ func _run() -> void:
 	if utility_display!=null:
 		for exhibit:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
 			_check(utility_display.has_node(exhibit+"/UtilityCaption"),"named utility exhibit: "+exhibit)
+			var caption := utility_display.get_node_or_null(exhibit+"/UtilityCaption") as Label3D
+			if caption!=null:
+				var fit := preload("res://scripts/physical_sign_fit.gd")
+				var extent := fit.dimensions(caption)
+				_check(caption.has_meta(&"sign_safe_area") and extent.x<=1.401 and extent.y<=.221,"utility caption fits its own plinth: "+exhibit)
 		_check(utility_display.has_node("UtilityShelfBody") and utility_display.has_node("UtilityBackboardBody"),"equipment display has fitted solid furniture")
 		var flashlight:=utility_display.get_node("FlashlightExhibit")
 		var radio:=utility_display.get_node("RadioExhibit")
@@ -313,21 +540,6 @@ func _run() -> void:
 							break
 				_check(matching==4,"four shared miter vertices without protruding trim: "+part_name)
 			previous_vertices=vertices
-	# Shared glass profiles also need one aligned decorative post per
-	# bend, not an end post pointing along only one pane.
-	var glazing_plan:Array[Vector3]=[Vector3(-83,0,-108),Vector3(-110,0,-99),Vector3(-115,0,-88),Vector3(-115,0,77),Vector3(-104,0,94.8)]
-	var corner_posts:=port_elevation.find_children("PortCornerMullion*","MeshInstance3D",false,false)
-	_check(corner_posts.size()==3,"three bends have exactly three shared corner posts")
-	for i:int in range(1,glazing_plan.size()-1):
-		var at:=glazing_plan[i]
-		var normal:=n._rim_corner(glazing_plan[i-1],at,glazing_plan[i+1]).normalized()
-		var found:=0
-		for post:MeshInstance3D in port_elevation.find_children("*Mullion*","MeshInstance3D",false,false):
-			if Vector2(post.position.x,post.position.z).distance_to(Vector2(at.x,at.z))<.001:
-				found+=1
-				_check(String(post.name).begins_with("PortCornerMullion") and absf(post.basis.x.dot(normal))>.9999,"shared post matches the glass miter bisector")
-				_check(is_equal_approx((post.mesh as BoxMesh).size.y,7.65),"corner retains the original full-height framing")
-		_check(found==1,"no competing post at the same glass bend")
 	_check(cast(Vector3(-115.8,14.0,-86.5),Vector3(-114.3,14.0,-86.5)).get("collider")==port_elevation.get_node("IntegratedOutboardTrainingGlassBody"),"formerly unglazed stern edge is now solid")
 	# Every perimeter section must seal the roof and deck, including the
 	# formerly non-solid narrow strip above the glass.
@@ -358,10 +570,51 @@ func _run() -> void:
 		_check(brow.basis.is_equal_approx(pane.basis) and sill.basis.is_equal_approx(pane.basis),"return trim follows glass angle: "+label)
 		_check(brow.position.distance_to(Vector3(pane.position.x,brow.position.y,pane.position.z))<.001 and sill.position.distance_to(Vector3(pane.position.x,sill.position.y,pane.position.z))<.001,"return trim shares pane centerline: "+label)
 		_check(port_elevation.find_children("Port"+label+"Mullion*","MeshInstance3D",false,false).size()>0,"visible framing on "+label)
+	var elevation_posts:Array[Node]=[]
+	for family:String in ["PortSternInnerMullion","PortSternOuterMullion","TrainingElevationMullion","PortBowMullion"]:
+		elevation_posts.append_array(port_elevation.find_children(family+"*","MeshInstance3D",false,false))
+	var seen_post_centers:Dictionary={}
+	for elevation_post:MeshInstance3D in elevation_posts:
+		var post_key:=Vector2(elevation_post.position.x,elevation_post.position.z).snapped(Vector2.ONE*.001)
+		_check(not seen_post_centers.has(post_key),"one fitted mullion per glazing position: "+str(post_key))
+		seen_post_centers[post_key]=true
+		_check(absf(elevation_post.position.y+elevation_post.get_aabb().position.y-n.PORT_GLAZING_SILL_TOP)<.001
+			and absf(elevation_post.position.y+elevation_post.get_aabb().end.y-n.PORT_GLAZING_BROW_BOTTOM)<.001,
+			"each mullion joins the exact frame opening without protruding")
+	var elevation_corners:Array[Vector3]=[Vector3(-83,0,-108),Vector3(-110,0,-99),Vector3(-115,0,-88),Vector3(-115,0,77),Vector3(-104,0,94.8)]
+	for corner_index:int in range(1,elevation_corners.size()-1):
+		var corner:=elevation_corners[corner_index]
+		var expected_axis:Vector3=((corner-elevation_corners[corner_index-1]).normalized()+(elevation_corners[corner_index+1]-corner).normalized()).normalized()
+		var matches_corner:=0
+		for elevation_post:MeshInstance3D in elevation_posts:
+			if Vector2(elevation_post.position.x,elevation_post.position.z).distance_to(Vector2(corner.x,corner.z))<.001:
+				matches_corner+=1
+				_check(elevation_post.basis.z.dot(expected_axis)>.999,"corner profile follows the two glazing spans' bisector")
+		_check(matches_corner==1,"exactly one visible post at the mitered corner")
 	for at:Vector3 in [Vector3(-83,17.5,-102),Vector3(-92,17.5,-100),Vector3(-100,17.5,-98)]:
 		_check(n.layout_zone(n.to_global(at))==&"port_deck","covered port stern retains indoor lighting above head height")
 		_check(n.layout_zone(n.to_global(Vector3(at.x,20.5,at.z)))==&"outside","port roof remains outdoor above the structure")
 	_check(not n._port_roof_contains(Vector3(-88,20.5,0)),"roof footprint excludes the lift shaft")
+	var port_ties:=port_elevation.find_children("PortInboardRoofTie*","MeshInstance3D",false,false)
+	var port_posts:=port_elevation.find_children("PortInboardRoofPost*","MeshInstance3D",false,false)
+	_check(port_ties.size()==2 and port_posts.size()==13,"fifteen fitted members support the port roof's inner edge")
+	_check(port_elevation.find_children("PortInboardRoofTie*","StaticBody3D",false,false).size()==2
+		and port_elevation.find_children("PortInboardRoofPost*","StaticBody3D",false,false).size()==13,"all new structural members have collision")
+	for roof_tie:MeshInstance3D in port_ties:
+		_check(absf(roof_tie.position.y+roof_tie.get_aabb().end.y-(n.PORT_ROOF_Y-.24))<.001,"longitudinal tie seats flush against roof soffit")
+		_check(absf(roof_tie.position.z)-roof_tie.get_aabb().size.z*.5>=7.99,"ties preserve the central bridge opening")
+	for roof_post:MeshInstance3D in port_posts:
+		_check(absf(roof_post.position.y+roof_post.get_aabb().position.y-n.DECK_Y)<.001
+			and absf(roof_post.position.y+roof_post.get_aabb().end.y-(n.PORT_ROOF_Y-.24-.38))<.001,"post fits deck to tie without overlap")
+		var post_hit:=cast(Vector3(-68.15,13.4,roof_post.position.z),Vector3(-67.65,13.4,roof_post.position.z))
+		_check(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("PortInboardRoofPost"),"post has matching physical surface")
+		_check(cast(Vector3(-68.5,13.0,roof_post.position.z-.30),Vector3(-68.5,13.0,roof_post.position.z+.30)).is_empty(),"new support does not obstruct adjacent walking path")
+	var approach_windows:=port_elevation.find_children("PortApproachWindow*","MeshInstance3D",false,false).filter(func(part:Node) -> bool: return not String(part.name).contains("Sill") and not String(part.name).contains("Header"))
+	_check(approach_windows.size()==2,"two fitted window bays beside the marked port approach")
+	for z:float in [-18.0,-10.0]:
+		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
+		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
+	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.
@@ -416,6 +669,45 @@ func _run() -> void:
 			var outward_hit:=cast(seam+Vector3.BACK*.32,seam-Vector3.BACK*.32)
 			var section:String="PortBridgeNeckWall" if x<0.0 else ("MuseumBridgeNeckGlass" if x>0.0 else "ContinuousTurquoiseGlazing")
 			_check(not inward_hit.is_empty() and not outward_hit.is_empty() and String(inward_hit.collider.name).begins_with(section) and String(outward_hit.collider.name).begins_with(section),"bridge lower seam is solid in both directions: "+str(seam))
+	# The perpendicular museum entrance panes and neck panes meet at
+	# the actual outer face of the gallery, with no crossed glass.
+	var entry_museum:=n.get_node("StarboardPanoramicMuseum")
+	var joined_museum_neck_corners:=0
+	for neck_pane:MeshInstance3D in bridge_necks:
+		var neck_bounds:AABB=neck_pane.transform*neck_pane.mesh.get_aabb()
+		for gallery_pane:MeshInstance3D in entry_museum.find_children("MuseumGalleryGlass*","MeshInstance3D",false,false):
+			if absf(gallery_pane.position.x-72.0)>.001 or signf(gallery_pane.position.z)!=signf(neck_pane.position.z):
+				continue
+			var gallery_bounds:AABB=gallery_pane.transform*gallery_pane.mesh.get_aabb()
+			_check(absf(neck_bounds.end.x-gallery_bounds.position.x)<.001,"bridge neck glass butts against the museum pane without crossing it")
+			_check(minf(neck_bounds.end.z,gallery_bounds.end.z)>maxf(neck_bounds.position.z,gallery_bounds.position.z),"perpendicular pane edges share a sealed contact strip")
+			joined_museum_neck_corners+=1
+			for height:float in [12.0,13.5,15.0]:
+				var sample:=Vector3(neck_bounds.end.x-.12,height,neck_pane.position.z)
+				var contact_a:=cast(sample-Vector3.BACK*.30,sample+Vector3.BACK*.30)
+				var contact_b:=cast(sample+Vector3.BACK*.30,sample-Vector3.BACK*.30)
+				_check(not contact_a.is_empty() and not contact_b.is_empty(),"neck remains solid from both sides near museum return")
+	_check(joined_museum_neck_corners==2,"both museum neck corners have matching gallery panes")
+	for shoe:MeshInstance3D in bridge.find_children("MuseumNeckLowerGlazingTrim*","MeshInstance3D",false,false):
+		var shoe_bounds:AABB=shoe.transform*shoe.mesh.get_aabb()
+		_check(absf(shoe_bounds.end.x-71.78)<.001,"neck shoe ends at the thicker museum base rail outer plane")
+	# The new roof frame is physically fitted to the glazing supports and
+	# does not introduce invisible geometry or obstruct the walking lane.
+	var ties:=bridge.find_children("BridgeRoofTie*","MeshInstance3D",false,false)
+	var ribs:=bridge.find_children("BridgeCeilingRib*","MeshInstance3D",false,false)
+	_check(ties.size()==2 and ribs.size()==13,"two continuous ties and thirteen transverse ribs")
+	var rib_end:=0.0
+	for tie:MeshInstance3D in ties:
+		var size:Vector3=(tie.mesh as BoxMesh).size
+		rib_end=absf(tie.position.z)-size.z*.5
+		_check(absf(rib_end-4.05)<.001 and absf(size.x-131.8)<.001,"roof tie fits the full main glazed span")
+	for rib:MeshInstance3D in ribs:
+		var size:Vector3=(rib.mesh as BoxMesh).size
+		_check(absf(size.z*.5-rib_end)<.001 and absf(rib.position.y+size.y*.5-(n.DECK_Y+4.98))<.001,"rib ends meet both roof ties")
+		var hit:=cast(rib.position-Vector3.UP*.45,rib.position+Vector3.UP*.05)
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with("BridgeCeilingRib") and absf(hit.position.y-(rib.position.y-size.y*.5))<.002,"visible roof rib has matching solid underside")
+	_check(bridge.find_children("BridgeRoofTie*","StaticBody3D",false,false).size()==2 and bridge.find_children("BridgeCeilingRib*","StaticBody3D",false,false).size()==13,"every roof frame member has its own matching collision")
+	_check(cast(Vector3(-64,14.5,0),Vector3(64,14.5,0)).is_empty(),"full bridge retains more than 3.5m walking clearance")
 	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
 	_check(cast(Vector3(-66.55,15.5,3.40),Vector3(-66.55,18.5,3.40)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckRoofBody"),"marked port return no longer sees daylight through the roof joint")
 	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")
@@ -473,15 +765,101 @@ func _run() -> void:
 		_check(cast(Vector3(-110.94,12.65,z-.65),Vector3(-110.94,12.65,z+.65)).is_empty(),"reported outboard shoulder dividers no longer block the shared passage")
 		_check(not cast(Vector3(-110.94,16.6,z-.65),Vector3(-110.94,16.6,z+.65)).is_empty(),"overhead header remains sealed")
 	var connector:=port.get_node("CombatSimConnection")
+	# Prove exact joins for the three different architectural envelopes.
+	for item:Array in [["Roof","LinkRoof"],["ExteriorGlass","LinkExteriorGlass"]]:
+		var pressure_span:=port.get_node("PressureHall"+String(item[0])) as MeshInstance3D
+		var tutorial_span:=port.get_node("Tutorial"+String(item[0])) as MeshInstance3D
+		var link_part:=connector.get_node(String(item[1])) as MeshInstance3D
+		_check(absf(pressure_span.position.z+pressure_span.get_aabb().end.z-link_part.position.z-link_part.get_aabb().position.z)<.001
+			and absf(tutorial_span.position.z+tutorial_span.get_aabb().position.z-link_part.position.z-link_part.get_aabb().end.z)<.001,
+			"connector meets both room spans without coplanar overlap: "+String(item[0]))
+	var outside_sills:=port.find_children("TrainingExteriorWindowSill*","MeshInstance3D",true,false)
+	var outside_headers:=port.find_children("TrainingExteriorWindowHeader*","MeshInstance3D",true,false)
+	var outside_mullions:=port.find_children("TrainingExteriorWindowMullion*","MeshInstance3D",true,false)
+	_check(outside_sills.size()==4 and outside_headers.size()==4 and outside_mullions.size()==9,"all three training rooms and link use fitted window frames")
+	var support:Material=(n.get_node("StarboardPanoramicMuseum/MuseumBaseRail") as MeshInstance3D).material_override
+	for frame:MeshInstance3D in outside_sills+outside_headers+outside_mullions:
+		_check(frame.material_override==support,"training trim shares the actual preview gallery frame recipe")
+		_check(not frame.get_parent().has_node(String(frame.name)+"Body"),"glazing framing adds no duplicate collision")
+	for z:float in [46.08,46.09,48.91,48.92]:
+		_check(not cast(Vector3(-112.9,14.4,z),Vector3(-113.8,14.4,z)).is_empty(),"joined exterior pane stays physically sealed")
+	for z:float in [46.34,46.36,48.64,48.66]:
+		_check(not cast(Vector3(-100,17.5,z),Vector3(-100,18.5,z)).is_empty(),"joined roof stays physically sealed")
 	var link_glass:=connector.get_node("LinkEntryInfill") as MeshInstance3D
 	var middle_glass:=port.get_node("SharedRoomEntryInfill") as MeshInstance3D
 	_check(link_glass.material_override==glazing and middle_glass.material_override==glazing,"former opaque connector and garage opening use shared glass")
 	_check(is_equal_approx(link_glass.position.x,middle_glass.position.x) and is_equal_approx((link_glass.mesh as BoxMesh).size.x,(middle_glass.mesh as BoxMesh).size.x),"joined entry panes share plane and thickness")
+	# Middle frontage must meet both adjacent wings without coplanar
+	# glass. Check the actual local bounds and preserve collision on
+	# either side of each joint at three standing/upper heights.
+	var middle_bounds:=middle_glass.transform*middle_glass.get_aabb()
+	var middle_wings:=port.find_children("PressureHallEntryWing*","MeshInstance3D",false,false)
+	_check(middle_wings.size()==2,"both original pressure hall entry wings remain")
+	for wing:MeshInstance3D in middle_wings:
+		var wing_bounds:=wing.transform*wing.get_aabb()
+		var lower_side:=wing.position.z<middle_glass.position.z
+		var seam:float=middle_bounds.position.z if lower_side else middle_bounds.end.z
+		var edge:float=wing_bounds.end.z if lower_side else wing_bounds.position.z
+		_check(absf(seam-edge)<.001 and absf(wing_bounds.position.x-middle_bounds.position.x)<.001 and absf(wing_bounds.end.x-middle_bounds.end.x)<.001,"middle frontage meets wing without planar overlap")
+		for height:float in [12.4,14.4,16.5]:
+			for offset:float in [-.025,.025]:
+				var sample:=Vector3(-87,height,seam+offset)
+				var hit:=cast(sample+Vector3.RIGHT,sample-Vector3.RIGHT)
+				var is_infill:bool=(offset>0.0)==lower_side
+				var expected:String="SharedRoomEntryInfill" if is_infill else "PressureHallEntryWing"
+				_check(not hit.is_empty() and String(hit.collider.name).begins_with(expected),"seam remains solid on the correct panel at "+str(sample))
 	for z:float in [30.0,35.0,40.0,43.0,46.0,47.5,49.0,52.0]:
 		_check(not cast(Vector3(-85.8,14.4,z),Vector3(-88.2,14.4,z)).is_empty(),"continuous solid glazed frontage at "+str(z))
 	_check(connector.has_node("LinkEntryGlazingSill") and connector.has_node("LinkEntryGlazingHeader"),"connector framing caps both ends of pane height")
 	_check(port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false).size()==5,"fixed middle frontage has five mullions")
 	_check(connector.find_children("LinkEntryGlazing*","StaticBody3D",false,false).is_empty(),"trim does not duplicate glass collision")
+	var merged_frames:=port.find_children("TrainingGlazingBatch*","MeshInstance3D",true,false)
+	_check(merged_frames.size()==4,"one merged fixed steel surface for each training room and connector")
+	var merged_count:=0
+	for merged_frame:MeshInstance3D in merged_frames:
+		var count:int=merged_frame.get_meta(&"source_part_count",0)
+		merged_count+=count
+		_check(merged_frame.visible and merged_frame.material_override==support
+			and merged_frame.mesh.get_surface_count()==1 and merged_frame.mesh.get_faces().size()==count*36,
+			"merged frame retains every box triangle in one shared steel surface")
+	var source_frame_count:=0
+	for original:MeshInstance3D in port.find_children("*","MeshInstance3D",true,false):
+		if n._fixed_glazing_trim(String(original.name)) and not String(original.name).begins_with("TrainingGlazingBatch"):
+			source_frame_count+=1
+			_check(not original.visible,"batched source does not produce an extra render draw")
+	_check(merged_count==source_frame_count and merged_count>=24,"every fixed frame is represented exactly once in a merged surface")
+	var panel_batches:=port.find_children("TrainingPanelBatch*","MeshInstance3D",true,false)
+	_check(panel_batches.size()==4,"opaque architectural panels share four room-local draw surfaces")
+	var panel_count:=0
+	for panel_batch:MeshInstance3D in panel_batches:
+		var count:int=panel_batch.get_meta(&"source_part_count",0)
+		panel_count+=count
+		_check(panel_batch.visible and panel_batch.mesh.get_surface_count()==1
+			and panel_batch.mesh.get_faces().size()==count*36,"every opaque panel retains its original triangles")
+	_check(panel_count==15,"all fifteen fixed room and connector panels are batched without changing their collision")
+	var entry_profiles:=port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false)
+	entry_profiles.append_array(connector.find_children("LinkEntryGlazingMullion*","MeshInstance3D",false,false))
+	_check(entry_profiles.size()==6,"shared frontage retains six continuous rail infill posts")
+	for entry_profile:MeshInstance3D in entry_profiles:
+		_check(absf(entry_profile.position.y+entry_profile.get_aabb().position.y-11.58)<.001
+			and absf(entry_profile.position.y+entry_profile.get_aabb().end.y-17.49)<.001,"shared frontage post fits between sill and header")
+	var tutorial_profiles:=port.find_children("TutorialPortalJamb*","MeshInstance3D",false,false)
+	tutorial_profiles.append_array(port.find_children("TutorialOuterMullion*","MeshInstance3D",false,false))
+	_check(tutorial_profiles.size()==4,"tutorial retains all four upright profiles")
+	for tutorial_profile:MeshInstance3D in tutorial_profiles:
+		_check(absf(tutorial_profile.position.y+tutorial_profile.get_aabb().position.y-11.36)<.001
+			and absf(tutorial_profile.position.y+tutorial_profile.get_aabb().end.y-16.86)<.001,"tutorial post fits from sill to lintel")
+	for fixture:Array in [[port,"Tutorial"],[port,"PressureHall"],[port,"SentryFoundry"],[connector,"Link"]]:
+		var room_node:Node3D=fixture[0]
+		var fixture_prefix:String=fixture[1]
+		var light_mesh:=room_node.get_node(fixture_prefix+"CeilingLight") as MeshInstance3D
+		var seat_mesh:=room_node.get_node(fixture_prefix+"CeilingLightSeat") as MeshInstance3D
+		var roof_mesh:=room_node.get_node(fixture_prefix+"Roof") as MeshInstance3D
+		var seat_top:=seat_mesh.position.y+seat_mesh.get_aabb().end.y
+		var seat_bottom:=seat_mesh.position.y+seat_mesh.get_aabb().position.y
+		_check(absf(seat_top-roof_mesh.position.y-roof_mesh.get_aabb().position.y-.005)<.001
+			and absf(light_mesh.position.y+light_mesh.get_aabb().end.y-seat_bottom-.005)<.001,"ceiling light seat connects both physical surfaces: "+fixture_prefix)
+		_check(not room_node.has_node(fixture_prefix+"CeilingLightSeatBody"),"decorative seat introduces no new collision")
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	var dome:=n.get_node("OpenSkyCircularTrack/RetractableTrackDome") as MeshInstance3D
 	var dome_body:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody") as StaticBody3D
@@ -578,7 +956,17 @@ func _run() -> void:
 		var b:Vector3=radial*47.5+elevation
 		var guard:=track.get_node("InsideTrackBarrierBody")
 		_check(cast(a,b).get("collider")==guard and cast(b,a).get("collider")==guard,"raised inner guard is solid from both sides")
-	_check(cast(Vector3(-66,25.85,0),Vector3(-47,25.85,0)).is_empty(),"port access throat remains open above the road")
+	# Report 290d5749: the player was at local x=-51.24, looking toward
+	# the inner guard opposite the port elevator, not toward the lift.
+	for z:float in [-2.0,-1.6,0.0,1.6,2.0]:
+		_check(cast(Vector3(-66,25.85,z),Vector3(-51,25.85,z)).is_empty(),"port elevator approach remains open to the race lane")
+		var lane:=Vector3(-51,25.85,z)
+		var infield:=Vector3(-47,25.85,z)
+		var marked_inner_guard:=track.get_node("InsideTrackBarrierBody")
+		_check(cast(lane,infield).get("collider")==marked_inner_guard and cast(infield,lane).get("collider")==marked_inner_guard,"marked inner guard opening is closed from both sides")
+	var continuous_inner:=track.get_node("InsideTrackBarrier") as MeshInstance3D
+	var continuous_reverse:=track.get_node("InsideTrackBarrierReverse") as MeshInstance3D
+	_check(continuous_inner.mesh.get_faces().size()==128*18 and continuous_reverse.mesh.get_faces().size()==128*6,"inner guard has every segment with cap, base and reverse skin; no internal end faces")
 	var landing:=n.get_node("PortGlassLift/UpperLanding") as MeshInstance3D
 	var landing_body:=n.get_node("PortGlassLift/UpperLandingBody") as StaticBody3D
 	var landing_rail:=n.get_node("PortGlassLift/UpperLandingRail") as MeshInstance3D
@@ -707,6 +1095,23 @@ func _run() -> void:
 		moving_head.basis=original_head_basis
 		moving_beam.transform=original_beam_transform
 	n._party_sweep=0.0
+	var tower:=n.get_node("PortGlassLift") as Node3D
+	var tower_outer:=tower.get_node("OuterGlazing") as MeshInstance3D
+	var tower_bounds:=tower_outer.transform*tower_outer.get_aabb()
+	var shaft_panes:=tower.find_children("FullHeightLiftGlass*","MeshInstance3D",false,false)
+	_check(shaft_panes.size()==2,"both full-height shaft panes are retained")
+	for shaft_pane:MeshInstance3D in shaft_panes:
+		var shaft_bounds:=shaft_pane.transform*shaft_pane.get_aabb()
+		var shaft_edge:float=shaft_bounds.position.z if shaft_pane.position.z>0.0 else shaft_bounds.end.z
+		var outer_edge:float=tower_bounds.end.z if shaft_pane.position.z>0.0 else tower_bounds.position.z
+		_check(absf(shaft_edge-outer_edge)<.001,"shaft glazing meets without crossing transparent faces")
+		for h:float in [13.0,20.0,27.0]:
+			var side_at:=Vector3(-91.4,h,shaft_pane.position.z)
+			var outer_at:=Vector3(-92.3,h,shaft_pane.position.z*.8)
+			var side_hit:=cast(side_at-Vector3.BACK*.35,side_at+Vector3.BACK*.35)
+			var outer_hit:=cast(outer_at-Vector3.RIGHT*.35,outer_at+Vector3.RIGHT*.35)
+			_check(not side_hit.is_empty() and String(side_hit.collider.name).begins_with("FullHeightLiftGlass"),"shaft side glass remains solid")
+			_check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("OuterGlazing"),"shaft outer glass remains solid")
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
 	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape
@@ -719,7 +1124,15 @@ func _run() -> void:
 		_check(glow.position.y+glow.get_aabb().position.y>visual_top and glow.position.y+glow.get_aabb().position.y-visual_top<.005,"luminous cabin trim remains just above the new visible floor")
 	_check(cabin.get_node_or_null("CabinRoofShape")!=null and cabin.get_node_or_null("CabinRearShape")!=null,"elevator has solid moving roof and rear wall")
 	for side:String in ["Left","Right"]:
-		_check(cabin.get_node("CabinSide"+side+"Shape").shape is BoxShape3D,"moving cabin has solid glass sides")
+		var side_mesh:=cabin.get_node("CabinSide"+side) as MeshInstance3D
+		var side_shape:=cabin.get_node("CabinSide"+side+"Shape") as CollisionShape3D
+		var rear_mesh:=cabin.get_node("CabinRear") as MeshInstance3D
+		var door_mesh:=cabin.get_node("CabinDoor"+side) as MeshInstance3D
+		var side_bounds:=side_mesh.transform*side_mesh.get_aabb()
+		var cabin_rear_bounds:=rear_mesh.transform*rear_mesh.get_aabb()
+		var door_inner_x:float=door_mesh.position.x+door_mesh.get_aabb().position.x
+		_check(side_shape.shape is BoxShape3D and side_shape.position.is_equal_approx(side_mesh.position) and (side_shape.shape as BoxShape3D).size.is_equal_approx((side_mesh.mesh as BoxMesh).size),"moving cabin side mesh and solid match")
+		_check(absf(side_bounds.position.x-cabin_rear_bounds.end.x)<.001 and absf(side_bounds.end.x-door_inner_x)<.001,"cabin side panes meet both rear and seated door planes without overlap")
 		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"docked cabin doors retract")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")

@@ -934,7 +934,24 @@ func _build_guard(s: float,artist: RefCounted) -> void:
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.hide()
 	add_child(beam)
-	turret.merge({"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0,"pulses":0})
+	# A separate purely decorative aurora accent for the music show.
+	# It has no physics, damage, targeting or ordinary pulse state.
+	var aurora:=MeshInstance3D.new()
+	aurora.name="SentryFestivalAurora"
+	var jewel:=SphereMesh.new()
+	jewel.radius=.22
+	jewel.height=.44
+	jewel.radial_segments=12
+	jewel.rings=6
+	aurora.mesh=jewel
+	var ink:=StandardMaterial3D.new()
+	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color=Color("#ffeab5")
+	aurora.material_override=ink
+	aurora.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(aurora,true)
+	aurora.hide()
+	turret.merge({"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0,"pulses":0,"festival_aurora":aurora})
 	_turrets.append(turret)
 
 # Choreograph only the rendered arms and shells. Collision and ordinary
@@ -970,6 +987,19 @@ func update_sentry_party(phase: float,strength: float) -> void:
 		model.position = home+local_travel
 		sentry["saddle"].position = sentry["saddle_position"]+local_travel
 		RampSentinel.pose_arm(sentry["articulated_arm"],travel,lerpf(sway*.34,orbit*.48,roll_mix)*local_gain)
+		# Two shared accents per musical phrase. Animate only a luminous
+		# ornament above the model, independent of the ordinary beam.
+		var aurora:MeshInstance3D=sentry["festival_aurora"]
+		var accent_phase:=fposmod(phrase,3.0)
+		var active_accent:=local_gain>.05 and accent_phase<.48
+		if active_accent:
+			var accent_t:=accent_phase/.48
+			var amplitude:=maxf(.01,sin(accent_t*PI)*local_gain)
+			aurora.position=to_local(model.global_position)+Vector3.UP*(1.0+accent_t*3.0)
+			aurora.scale=Vector3(amplitude,amplitude*3.0,amplitude)
+			aurora.show()
+		elif aurora.visible:
+			aurora.hide()
 
 func _physics_process(delta: float) -> void:
 	if not _built:

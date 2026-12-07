@@ -207,6 +207,10 @@ func _run() -> void:
 	expect(arsenal._sidearm_cases.is_empty(), "no spent cases before the drop beat")
 	sample(arsenal, sidearm_duration * .03)
 	expect(arsenal._sidearm_cases.size() == 6, "drop beat spawns exactly six visual spent cases")
+	for entry in arsenal._sidearm_cases:
+		var casing := entry.node as MeshInstance3D
+		expect(casing.has_node("Rim") and casing.has_node("DarkInset"),
+			"each ejected casing looks empty rather than like another reload prop")
 	sample(arsenal, sidearm_duration * .25)
 	expect(arsenal._sidearm_cases.size() == 6 and arsenal.magazines[2] == 0,
 		"drop fires only once and cannot alter actual ammo")

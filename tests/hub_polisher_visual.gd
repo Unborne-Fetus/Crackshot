@@ -68,5 +68,6 @@ func _run() -> void:
 		towel.set_contact(float(frame+190)/60.,1./60.,Vector2.ZERO,1.0,Vector3.DOWN)
 	assert((paint.get_shader_parameter(&"gravity_direction") as Vector3).dot(Vector3.DOWN)>.99,"horizontal contact returns to flat wiping orientation")
 	towel.free()
+	assert(paint.shader.code.contains("exp(-cap_axis*cap_axis)") and paint.shader.code.contains("fwidth(weave.x)") and paint.shader.code.contains("waffle = .53565"),"cloth folds use defined signed math and subpixel weave preserves pigment")
 	print("CRACKSHOT HUB POLISHER VISUAL PASS: physical tuft roots/tips, single brush batch, active contact shader and rotating head")
 	quit()

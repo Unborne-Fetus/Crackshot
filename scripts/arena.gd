@@ -11,6 +11,7 @@ const SURFACE_BOOK = preload("res://scripts/surface_catalog.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
 const BASIN_PLANET_DETAIL = preload("res://art/basin_planet_detail.png")
 const BASIN_CLOUD_PROJECTION = preload("res://art/basin_cloud_projection.png")
+const BASIN_CLOUD_DETAIL_PROJECTION = preload("res://art/basin_cloud_detail.png")
 const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
 
 const ROOF_UNDERSIDE := 12.8
@@ -175,6 +176,7 @@ func build(yield_frames: bool=false) -> void:
 	# The base mesh is authored looking up its local +Z exit, then turned
 	# north to align it explicitly with the world and field atlas.
 	open_world.base.rotation.y = PI
+	open_world.sync_meridian_festival_origins()
 	open_world.base.add_wing_lift()
 	spawn_point = open_world.spawn_at_base()
 	var origin: Vector3 = to_local(open_world.base.global_position)
@@ -415,6 +417,16 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	if not is_instance_valid(hub):
 		return -1.0
 	var local:=hub.to_local(world_position)
+	# The exposed port roof shoulder and the two inboard race supports
+	# overlap the lower deck's rectangular HUD zone. A recorded descent
+	# from the roof onto the z=18 support briefly inherited indoor light.
+	# Use a bounded spatial blend independent of that HUD classification.
+	var truss_z:=absf(absf(local.z)-18.0)
+	if local.x>=-71.0 and local.x<=-57.0 and truss_z<4.5 and local.y>=14.0 and local.y<=24.0:
+		var zone_mix:=1.0 if _zone in [RangeId.EXTERIOR,RangeId.WORLD,RangeId.RACETRACK] else 0.0
+		var influence:=smoothstep(-71.0,-68.0,local.x)*(1.0-smoothstep(2.0,4.5,truss_z))*smoothstep(14.0,15.5,local.y)
+		var exposed:=maxf(smoothstep(-69.0,-66.5,local.x),smoothstep(17.5,18.65,local.y))
+		return lerpf(zone_mix,exposed,influence)
 	# The moving glass car rises from the sheltered port deck into open air.
 	# Its HUD zone can be WORLD mid-ride; use the actual shaft and landing
 	# instead of that zone or the old binary lift-floor interaction radius.
@@ -808,12 +820,56 @@ func _update_leaf_brush(feet: Vector3, height: float, delta: float) -> void:
 		_leaf_brush_tail = wake_point
 		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",_leaf_brush_tail)
 
+# One short bounded visual impulse, no per-leaf CPU or collision.
+var _leaf_shot_origin:=Vector3.ZERO
+var _leaf_shot_end:=Vector3.ZERO
+var _leaf_shot_remaining:=0.0
+# Independent of the short shake: the cosmetic puncture remains visible
+# after the bent leaf settles. Only the latest local contact is retained.
+const LEAF_PUNCTURE_SECONDS := 2.4
+var _leaf_puncture_remaining := 0.0
+var _leaf_shot_start_sent := Vector4.ZERO
+var _leaf_shot_end_sent := Vector4.ZERO
+
+func pulse_leaf_shot(origin:Vector3, end:Vector3) -> void:
+	if not _environment_motion_active or not origin.is_finite() or not end.is_finite() or origin.distance_squared_to(end)<.01:
+		return
+	_leaf_shot_origin=origin
+	_leaf_shot_end=origin+(end-origin).limit_length(48.0)
+	_leaf_shot_remaining=.34
+	_leaf_puncture_remaining=LEAF_PUNCTURE_SECONDS
+	_write_leaf_shot()
+
+func _write_leaf_shot(force_clear := false) -> void:
+	var strength := smoothstep(0.0,.34,_leaf_shot_remaining)
+	var start := Vector4(_leaf_shot_origin.x,_leaf_shot_origin.y,_leaf_shot_origin.z,strength)
+	var finish := Vector4(_leaf_shot_end.x,_leaf_shot_end.y,_leaf_shot_end.z,
+		smoothstep(0.0,.36,_leaf_puncture_remaining))
+	# After foliage settles, an unchanged mark needs no renderer updates.
+	if force_clear or start!=_leaf_shot_start_sent:
+		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_origin",start)
+		_leaf_shot_start_sent=start
+	if force_clear or finish!=_leaf_shot_end_sent:
+		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_end",finish)
+		_leaf_shot_end_sent=finish
+
+func _tick_leaf_shot(delta:float) -> void:
+	if _leaf_shot_remaining<=0.0 and _leaf_puncture_remaining<=0.0:
+		return
+	_leaf_shot_remaining=maxf(0.0,_leaf_shot_remaining-delta) if _environment_motion_active else 0.0
+	_leaf_puncture_remaining=maxf(0.0,_leaf_puncture_remaining-delta) if _environment_motion_active else 0.0
+	_write_leaf_shot()
+
 func _exit_tree() -> void:
+	_leaf_shot_remaining=0.0
+	_leaf_puncture_remaining=0.0
+	_write_leaf_shot(true)
 	# No stale touch point in menu/workshop fallback scenes.
 	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_body",Vector4.ZERO)
 	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",Vector4.ZERO)
 
 func _process(delta: float) -> void:
+	_tick_leaf_shot(delta)
 	if _environment_motion_active:
 		if not is_instance_valid(_player):
 			_player = get_tree().get_first_node_in_group("player") as Node3D
@@ -1138,6 +1194,7 @@ func _lighting() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = BASIN_SKY_SHADER
 	material.set_shader_parameter(&"cloud_projection",BASIN_CLOUD_PROJECTION)
+	material.set_shader_parameter(&"cloud_detail_projection",BASIN_CLOUD_DETAIL_PROJECTION)
 	material.set_shader_parameter(&"planet_detail",BASIN_PLANET_DETAIL)
 	material.set_shader_parameter(&"planetary_motion",1.0 if sky_cycle_enabled else 0.0)
 	_basin_sky = Sky.new()
