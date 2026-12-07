@@ -1,4 +1,5 @@
 extends SceneTree
+const SleevePreview := preload("res://tests/sleeve_preview_regression.gd")
 const BodyRain := preload("res://tests/body_rain_regression.gd")
 const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 const PLAYER := preload("res://scripts/player.gd")
@@ -14,6 +15,7 @@ func _check(ok: bool, label: String) -> void:
 		printerr("CRACKSHOT FIRST PERSON BODY FAIL: ",label)
 
 func _run() -> void:
+	SleevePreview.check_preview(root,_check)
 	for move: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"jump",&"crouch",&"sprint",&"dash"]:
 		if not InputMap.has_action(move):
 			InputMap.add_action(move)

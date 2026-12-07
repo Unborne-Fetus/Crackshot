@@ -70,6 +70,11 @@ func _run() -> void:
 			gun.tick_timers(.18)
 			gun._process(.18)
 			if role==2:
+				check(not rig.offhand.is_visible_in_tree() and not gun._continuous_sleeves[0].is_visible_in_tree(),
+					"early one-handed reload has no floating support sleeve")
+				var until_reach := gun._reload_duration*.60-.18
+				gun.tick_timers(until_reach)
+				gun._process(until_reach)
 				expect_sleeve(gun,0,rig.offhand)
 			if role!=2:
 				check(not rig.fitted_support.visible and rig.offhand.get_node("PaddedGlove").visible,
@@ -82,15 +87,16 @@ func _run() -> void:
 	dummy.active = false
 	await physics_frame
 	await physics_frame
-	gun._next_finisher = Moves.NORMAL_STYLES.find(Moves.HAMMER)
-	check(gun.melee_attack(),"actual hammer finisher starts")
+	gun._next_finisher = Moves.SIDEARM_STYLES.find(21)
+	check(gun.melee_attack(),"actual high sidearm finisher starts")
 	gun._melee_elapsed = Arsenal.MELEE_DURATION*.33
 	gun._process(.02)
-	check(gun._glove.position.y<.27 and not gun._view.visible,"overhead windup remains readable without a selfie-angle arm")
-	expect_sleeve(gun,1,gun._glove)
+	check(gun._view.position.y<.10 and gun._models[2].visible and not gun._glove.visible,
+		"high sidearm windup stays compact, with no floating glove")
+	expect_sleeve(gun,1,gun._viewmodel_rigs[2].firing)
 	gun._melee_elapsed = Arsenal.MELEE_IMPACT-.01
 	gun.tick_timers(.022)
-	check(not dummy.enabled and gun._effects.size()==6,"real damaging impact spawns bounded sparks and contact cue")
+	check(not dummy.enabled and gun._effects.size()==7,"real damaging impact spawns bounded sparks and contact cue")
 	for effect: Dictionary in gun._effects:
 		var mesh: MeshInstance3D = effect.mesh
 		var sphere := mesh.mesh as SphereMesh

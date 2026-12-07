@@ -625,6 +625,8 @@ func _run() -> void:
 	# material on the Compatibility renderer, with the same geometry in
 	# both exposures to isolate the exhaust pixels.
 	trim.hide()
+	var exhaust_shader_code: String=preload("res://assets/meridian_chopper_exhaust.gdshader").code
+	check(exhaust_shader_code.contains("wave_box_weight(dFdx(phase)*.5)*wave_box_weight(dFdy(phase)*.5)"),"decorative haze filters both axes of the pixel footprint")
 	var chopper:=preload("res://scripts/meridian_kickstart_chopper.gd").new()
 	viewport.add_child(chopper)
 	chopper.build()

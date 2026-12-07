@@ -28,6 +28,7 @@ const ATLAS = preload("res://scripts/basin_atlas.gd")
 const ATLAS_BEACON = preload("res://scripts/atlas_beacon.gd")
 var _atlas_beacon: MeshInstance3D
 const MINIMAP = preload("res://scripts/hud_minimap.gd")
+const FRAME_METER = preload("res://scripts/frame_meter.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
@@ -689,13 +690,17 @@ func _clear_reward_notices() -> void:
 func _layout_reward_notice() -> void:
 	if not is_instance_valid(_reward_notice):
 		return
-	# Keep the announcement out of the side map lanes on narrow windows.
-	var width := minf(clampf(hud.size.x-360.0,190.0,350.0),maxf(1.0,hud.size.x-24.0))
-	var top := 87.0
+	_layout_reward_notice_for(hud.size)
+
+func _layout_reward_notice_for(viewport_size: Vector2) -> void:
+	# Keep enough logical width for the emblem and text, then fit the entire toast.
+	var width := clampf(viewport_size.x-360.0,190.0,350.0)
+	var margin := minf(8.0,viewport_size.y*.05)
+	var top := minf(87.0,viewport_size.y*.6)
 	for hint: Label in [navigation_title,navigation_hint]:
 		if is_instance_valid(hint) and hint.visible:
-			top = maxf(top,hint.get_rect().end.y+8.0)
-	var key: Array = [width,top,_reward_notice_title.text,_reward_notice_detail.text]
+			top = maxf(top,hint.offset_top+hint.size.y*hint.scale.y+margin)
+	var key: Array = [viewport_size,width,top,_reward_notice_title.text,_reward_notice_detail.text]
 	if key==_reward_notice_layout_key:
 		_update_reward_notice_progress()
 		return
@@ -706,6 +711,10 @@ func _layout_reward_notice() -> void:
 	var title_height := maxf(23.0,title_font.get_multiline_string_size(_reward_notice_title.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,13).y+4.0)
 	var detail_height := maxf(19.0,detail_font.get_multiline_string_size(_reward_notice_detail.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,10).y+4.0)
 	var height := title_height+detail_height+11.0
+	var factor := clampf(minf((viewport_size.x-minf(24.0,viewport_size.x*.12))/width,
+		(viewport_size.y-top-margin)/height),.001,1.0)
+	_reward_notice.pivot_offset = Vector2(width*.5,0)
+	_reward_notice.scale = Vector2.ONE*factor
 	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
 	_place(_reward_notice_emblem,Vector2(13,6),Vector2(24,18))
 	_place(_reward_notice_mark,Vector2(7,24),Vector2(36,height-33))
@@ -1518,13 +1527,115 @@ func _set_radio_status_text(status: String) -> bool:
 	return true
 
 func _layout_radio_status() -> void:
-	var width := 254.0
+	_layout_radio_status_for(get_viewport().get_visible_rect().size)
+
+func _layout_atlas_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(atlas):
+		return
+	# Keep the atlas drawing and hit testing on the same logical canvas.
+	# Very short windows previously suppressed the entire atlas draw.
+	var prior_size: Vector2 = atlas.size
+	atlas.scale = Vector2.ONE
+	if visible_size.x<320.0 or visible_size.y<320.0:
+		var logical := Vector2(640,480)
+		var factor := clampf(minf(visible_size.x/logical.x,visible_size.y/logical.y),.001,1.0)
+		_dock(atlas,Vector2(.5,.5),-logical*.5,logical)
+		atlas.pivot_offset = logical*.5
+		atlas.scale = Vector2.ONE*factor
+	else:
+		atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		atlas.pivot_offset = Vector2.ZERO
+	atlas._restore_cursor_after_layout(prior_size)
+	atlas.queue_redraw()
+
+func _layout_atlas() -> void:
+	_layout_atlas_for(get_viewport().get_visible_rect().size)
+
+func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
+	if not is_instance_valid(minimap):
+		return
+	var diameter := 112.0 if mobile else 160.0
+	var side := minf(16.0 if mobile else 20.0,visible_size.x*.08)
+	var top := minf(46.0,visible_size.y*.24) if mobile else minf(19.0,visible_size.y*.08)
+	var factor := clampf(minf(visible_size.x*.38/diameter,
+		(visible_size.y*.5-top)/diameter),.001,1.0)
+	var extent := Vector2.ONE*diameter
+	if mobile:
+		_dock(minimap,Vector2.ZERO,Vector2(side,top),extent)
+		minimap.pivot_offset = Vector2.ZERO
+	else:
+		_dock(minimap,Vector2(1,0),Vector2(-diameter-side,top),extent)
+		minimap.pivot_offset = Vector2(diameter,0)
+	minimap.scale = Vector2.ONE*factor
+
+func _layout_minimap() -> void:
+	_layout_minimap_for(get_viewport().get_visible_rect().size,touch_mode)
+
+func _layout_top_status_panel_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(boss_panel):
+		return
+	const EXTENT := Vector2(504,67)
+	var margin := minf(16.0,minf(visible_size.x*.08,visible_size.y*.08))
+	var factor := clampf(minf((visible_size.x-2.0*margin)/EXTENT.x,
+		(visible_size.y*.4-margin)/EXTENT.y),.001,1.0)
+	_dock(boss_panel,Vector2(.5,0),Vector2(-EXTENT.x*.5,margin),EXTENT)
+	boss_panel.pivot_offset = Vector2(boss_panel.size.x*.5,0)
+	boss_panel.scale = Vector2.ONE*factor
+
+func _layout_top_status_panel() -> void:
+	_layout_top_status_panel_for(get_viewport().get_visible_rect().size)
+
+func _layout_field_status_panel_for(visible_size: Vector2) -> float:
+	var panel := hud.get_node_or_null("WeaponPanel") as Panel
+	if not is_instance_valid(panel):
+		return minf(92.0,visible_size.y*.5)
+	const EXTENT := Vector2(254,71)
+	var margin := minf(19.0,minf(visible_size.x*.08,visible_size.y*.08))
+	var factor := clampf(minf((visible_size.x-2.0*margin)/EXTENT.x,
+		(visible_size.y*.45-margin)/EXTENT.y),.001,1.0)
+	_dock(panel,Vector2(0,1),Vector2(margin,-margin-EXTENT.y),EXTENT)
+	panel.pivot_offset = Vector2(0,panel.size.y)
+	panel.scale = Vector2.ONE*factor
+	return margin+panel.size.y*factor+minf(2.0,visible_size.y*.02)
+
+func _layout_radio_status_for(visible_size: Vector2) -> void:
+	var bottom := _layout_field_status_panel_for(visible_size)
+	var side := minf(20.0,visible_size.x*.1)
+	var available_width := maxf(1.0,visible_size.x-2.0*side)
+	var width := minf(254.0,maxf(160.0,available_width))
 	var font := radio_status_label.get_theme_font("font")
 	var point_size := radio_status_label.get_theme_font_size("font_size")
 	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
 		radio_status_label.text,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y)+2.0)
-	# Grow upward, keeping the bottom edge above the existing HUD panel.
-	_dock(radio_status_label,Vector2(0,1),Vector2(20,-92-height),Vector2(width,height))
+	# Fit around the bottom-left pivot, preserving the full wrapped text.
+	# Reserve the actual scaled status panel height, not a fixed desktop margin.
+	var top := minf(8.0,visible_size.y*.05)
+	var factor := clampf(minf(available_width/width,(visible_size.y-bottom-top)/height),.001,1.0)
+	_dock(radio_status_label,Vector2(0,1),Vector2(side,-bottom-height),Vector2(width,height))
+	radio_status_label.pivot_offset = Vector2(0,radio_status_label.size.y)
+	radio_status_label.scale = Vector2.ONE*factor
+
+func _layout_windows_update_notice_for(label: Label,visible_size: Vector2) -> void:
+	# A short, fixed notification can keep one measured logical line.
+	# Avoid the transient wrapped minimum height of a newly created Label.
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.scale = Vector2.ONE
+	var font := label.get_theme_font("font")
+	var point_size := label.get_theme_font_size("font_size")
+	var width := maxf(400.0,ceilf(font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_CENTER,-1,point_size).x)+8.0)
+	var height := maxf(28.0,ceilf(font.get_height(point_size))+4.0)
+	var side := minf(12.0,visible_size.x*.1)
+	var bottom := minf(181.0,visible_size.y*.5)
+	var top := minf(8.0,visible_size.y*.05)
+	_dock(label,Vector2(.5,1),Vector2(-width*.5,-bottom-height),Vector2(width,height))
+	label.size = Vector2(width,height)
+	var extent := label.size
+	var parent_size := label.get_parent_area_size()
+	label.position = Vector2(parent_size.x*.5-extent.x*.5,parent_size.y-bottom-extent.y)
+	label.pivot_offset = Vector2(extent.x*.5,extent.y)
+	var factor := clampf(minf((visible_size.x-2.0*side)/extent.x,
+		(visible_size.y-bottom-top)/extent.y),.001,1.0)
+	label.scale = Vector2.ONE*factor
 
 func _stop_utility() -> void:
 	_cancel_radio_taps()
@@ -1727,7 +1838,11 @@ func _layout_frontier_dialogue_for(viewport_size: Vector2) -> void:
 	var point_size := _frontier_dialogue.get_theme_font_size("font_size")
 	var height := maxf(82.0,ceilf(font.get_multiline_string_size(
 		_frontier_dialogue.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+8.0)
-	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-width*.5,-84.0-height),Vector2(width,height))
+	var margin := minf(84.0,viewport_size.y*.25)
+	var factor := clampf((viewport_size.y-margin-8.0)/height,.001,1.0)
+	_frontier_dialogue.pivot_offset = Vector2(width*.5,0)
+	_frontier_dialogue.scale = Vector2.ONE*factor
+	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-width*.5,-margin-height*factor),Vector2(width,height))
 
 func _combat_squad() -> StringName:
 	match current_range:
@@ -1787,24 +1902,33 @@ func _tick_combat_activity(delta: float) -> void:
 			_in_combat = true
 			break
 
+func _direct_frontier_score() -> void:
+	if not is_instance_valid(frontier_score):
+		return
+	# Title/settings share the menu cue; pause, death and workshops do not.
+	if not started and not playing and not dead and not is_instance_valid(_surface_workshop):
+		frontier_score.direct(true,FrontierScore.Mood.ROAM,"",true)
+		return
+	var mood := FrontierScore.Mood.ROAM
+	if _in_combat or boss_panel.visible:
+		mood = FrontierScore.Mood.FIGHT
+	elif player.motorcycle_active:
+		mood = FrontierScore.Mood.RIDE
+	var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active() and not is_instance_valid(_vr_intro)
+	var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
+	var suspended: bool = is_instance_valid(ambience) and ambience._playback_suspended
+	frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not suspended,mood,individual_score)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	_direct_frontier_score()
 	if is_instance_valid(_vr_intro) and playing:
 		_tick_vr_practice(delta)
 		return
 	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
 	_tick_reward_notice(delta)
-	if is_instance_valid(frontier_score):
-		var mood := FrontierScore.Mood.ROAM
-		if _in_combat or boss_panel.visible:
-			mood = FrontierScore.Mood.FIGHT
-		elif player.motorcycle_active:
-			mood = FrontierScore.Mood.RIDE
-		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
-		var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
-		frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended,mood,individual_score)
 
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
@@ -1821,7 +1945,7 @@ func _process(delta: float) -> void:
 			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
 			hub.set_party_view_distance(player.camera.far)
-			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far)
+			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far,player.camera.global_position)
 		if is_instance_valid(hub) and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
 			_surface_workshop.update_map_show(hub)
 	if is_instance_valid(_basin_weather):
@@ -2215,8 +2339,6 @@ func _build_pod_rest_ui() -> void:
 	_bunk_rest_choice.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
 	surface.add_child(_bunk_rest_choice)
 	_dock(_bunk_rest_choice,Vector2(.5,.5),Vector2(-210,-92),Vector2(420,184))
-	get_viewport().size_changed.connect(_update_bunk_choice_layout)
-	_update_bunk_choice_layout()
 	_place(_label(_bunk_rest_choice,"CHARGING POD / REST UNTIL",21),Vector2(20,16),Vector2(380,38))
 	for i in 2:
 		var target := "DAWN" if i==0 else "DUSK"
@@ -2230,6 +2352,22 @@ func _build_pod_rest_ui() -> void:
 	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-97.5,-75),Vector2(195,45))
 	_bunk_cancel.pressed.connect(_end_bunk_rest.bind(true))
 	_bunk_cancel.hide()
+	get_viewport().size_changed.connect(_update_pod_rest_layout)
+	_update_pod_rest_layout()
+
+func _update_pod_rest_layout() -> void:
+	_layout_pod_rest_for(get_viewport().get_visible_rect().size)
+
+func _layout_pod_rest_for(visible_size: Vector2) -> void:
+	_fit_centered_card(_bunk_rest_choice,visible_size)
+	if not is_instance_valid(_bunk_cancel):
+		return
+	const EXTENT := Vector2(195,45)
+	var factor := clampf(minf(visible_size.x*.92/EXTENT.x,visible_size.y*.50/EXTENT.y),.001,1.0)
+	var margin := minf(30.0,visible_size.y*.08)
+	_bunk_cancel.pivot_offset = EXTENT*.5
+	_bunk_cancel.scale = Vector2.ONE*factor
+	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-EXTENT.x*.5,-margin-EXTENT.y*.5*(1.0+factor)),EXTENT)
 
 func _begin_bunk_rest() -> void:
 	if not _can_use_crew_bunk():
@@ -2500,7 +2638,13 @@ func _layout_lift_hint_for(viewport_size: Vector2) -> void:
 	var point_size := lift_hint.get_theme_font_size("font_size")
 	var height := maxf(29.0,ceilf(font.get_multiline_string_size(
 		lift_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
-	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,110),Vector2(width,height))
+	# The lower-center prompt must remain visible even in a short window.
+	var margin := minf(8.0,viewport_size.y*.05)
+	var factor := clampf((viewport_size.y-2.0*margin)/height,.001,1.0)
+	var top := minf(110.0,viewport_size.y*.5-margin-height*factor)
+	lift_hint.pivot_offset = Vector2(width*.5,0)
+	lift_hint.scale = Vector2.ONE*factor
+	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,top),Vector2(width,height))
 
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
@@ -2658,16 +2802,40 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 		title_font.get_string_size(navigation_title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x,
 		hint_font.get_string_size(navigation_hint.text,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x)+16.0)
 	var margin := minf(320.0,visible_size.x*.28) if visible_size.x>=visible_size.y else 32.0
-	var width := minf(wanted,maxf(1.0,visible_size.x-margin))
+	var available_width := maxf(1.0,visible_size.x-minf(margin,visible_size.x*.28))
+	# A minimum logical line width prevents hundreds of wrapped lines and
+	# stale minimum-height constraints when returning from a tiny viewport.
+	var width := minf(wanted,maxf(360.0,available_width))
 	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
 		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
 	var title_height := ceilf(maxf(20.0*scale,title_font.get_multiline_string_size(
 		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0))
+	navigation_title.scale = Vector2.ONE
+	navigation_hint.scale = Vector2.ONE
 	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,title_height))
 	# Label minimum size and pixel snapping can expand the assigned rectangle.
 	# Place the next line after the actual bottom, with a small visual gap.
 	var hint_top := ceilf(maxf(70*scale+title_height,navigation_title.offset_bottom))+2.0
 	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,hint_top),Vector2(width,ceilf(hint_height)))
+	# Compress the whole vertical stack, not the text rectangles, so wrapped
+	# lines remain intact and a compact window still has room for notices.
+	# Capture both complete logical rectangles before changing any offsets.
+	# Changing a single Control offset can temporarily resize that control.
+	var title_extent := navigation_title.size
+	var hint_extent := navigation_hint.size
+	var title_top := navigation_title.offset_top
+	var gap := 2.0
+	var bottom := title_top+title_extent.y+gap+hint_extent.y
+	var factor := clampf(minf((visible_size.y*.6-2.0)/maxf(1.0,bottom),
+		available_width/maxf(title_extent.x,hint_extent.x)),.001,1.0)
+	var scaled_title_top := floorf(title_top*factor)
+	var scaled_hint_top := ceilf(scaled_title_top+title_extent.y*factor+gap*factor)
+	_dock(navigation_title,Vector2(.5,0),Vector2(-title_extent.x*.5,scaled_title_top),title_extent)
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-hint_extent.x*.5,scaled_hint_top),hint_extent)
+	for line: Label in [navigation_title,navigation_hint]:
+		line.pivot_offset = Vector2(line.size.x*.5,0)
+		line.scale = Vector2.ONE*factor
+	_layout_reward_notice()
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
@@ -3860,6 +4028,7 @@ func _apply_graphics() -> void:
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
 	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
+	arena.open_world.set_far_canopy_allowed(distance!=1)
 	arena.open_world.set_graphics_ground_foliage(int(_graphics[&"ground_foliage"]))
 	var shadow := int(_graphics[&"shadows"])
 	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
@@ -4199,7 +4368,12 @@ func _layout_playtest_hint_for(viewport_size: Vector2) -> void:
 	var point_size := _playtest_marker_hint.get_theme_font_size("font_size")
 	var height := maxf(23.0,ceilf(font.get_multiline_string_size(
 		_playtest_marker_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
-	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-width*.5,115),Vector2(width,height))
+	var margin := minf(8.0,viewport_size.y*.05)
+	var factor := clampf((viewport_size.y-2.0*margin)/height,.001,1.0)
+	var top := minf(115.0,viewport_size.y-margin-height*factor)
+	_playtest_marker_hint.pivot_offset = Vector2(width*.5,0)
+	_playtest_marker_hint.scale = Vector2.ONE*factor
+	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
 
 func _show_playtest_marker_hint(message: String) -> void:
 	_playtest_marker_hint.text = message
@@ -4270,24 +4444,13 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
-func _update_bunk_choice_layout() -> void:
-	_fit_centered_card(_bunk_rest_choice,Vector2(420,184),get_viewport().get_visible_rect().size)
-
-func _update_jukebox_layout() -> void:
-	_fit_centered_card(_jukebox_card,Vector2(500,274),get_viewport().get_visible_rect().size)
-
-func _fit_centered_card(card: Control,extent: Vector2,viewport_size: Vector2) -> void:
-	card.pivot_offset=extent*.5
-	var available := viewport_size-Vector2(24,24)
-	card.scale=Vector2.ONE*clampf(minf(available.x/extent.x,available.y/extent.y),.1,1.0)
-
 func _update_playtest_marker_layout() -> void:
 	_layout_playtest_marker_for(get_viewport().get_visible_rect().size)
 
 func _layout_playtest_marker_for(viewport_size: Vector2) -> void:
 	const EXTENT := Vector2(430,188)
-	var available := viewport_size-Vector2(24,24)
-	_playtest_marker_editor.scale=Vector2.ONE*clampf(minf(available.x/EXTENT.x,available.y/EXTENT.y),.1,1.0)
+	var available := viewport_size-Vector2(minf(24.0,viewport_size.x*.5),minf(24.0,viewport_size.y*.5))
+	_playtest_marker_editor.scale=Vector2.ONE*clampf(minf(available.x/EXTENT.x,available.y/EXTENT.y),.001,1.0)
 
 func _playtest_description_limits() -> Vector2i:
 	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
@@ -4525,6 +4688,7 @@ func _build_playtest_stream() -> void:
 	menu.add_child(_playtest_queue_view)
 	_playtest_queue_view.setup(_playtest_stream)
 	_playtest_queue_view.closed.connect(_close_playtest_queue_view)
+	_update_graphics_layout()
 
 func _build_playtest() -> void:
 	_playtest_card = Panel.new()
@@ -4626,8 +4790,6 @@ func _build_options() -> void:
 	_jukebox_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
 	menu.add_child(_jukebox_card)
 	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-137),Vector2(500,274))
-	get_viewport().size_changed.connect(_update_jukebox_layout)
-	_update_jukebox_layout()
 	_place(_label(_jukebox_card,"RADIO TRACK PICKER",26),Vector2(28,18),Vector2(444,39))
 	_place(_label(_jukebox_card,"RADIO / ORIGINAL SCORE / AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
 	jukebox_picker = OptionButton.new()
@@ -4725,8 +4887,8 @@ func _layout_credits_for(visible_size: Vector2) -> void:
 	const CARD := Vector2(500,326)
 	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
 	_credits_card.pivot_offset = CARD*.5
-	var available := visible_size-Vector2(28,28)
-	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.20,1.0)
+	var available := visible_size-Vector2(minf(28.0,visible_size.x*.5),minf(28.0,visible_size.y*.5))
+	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.001,1.0)
 
 func _open_credits() -> void:
 	if playing or not menu.visible or not (menu_card.visible or _title_screen.visible):
@@ -4788,7 +4950,7 @@ func _layout_changelog_for(visible_size: Vector2) -> void:
 	_dock(_changelog_card,Vector2(.5,.5),-CARD_SIZE*.5,CARD_SIZE)
 	_changelog_card.pivot_offset = CARD_SIZE*.5
 	var max_scale := 1.6 if visible_size.y>visible_size.x else 1.0
-	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.35,max_scale)
+	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.001,max_scale)
 	_changelog_card.scale = Vector2.ONE*scale_factor
 
 func _open_changelog(origin_panel: Panel, origin_button: Button) -> void:
@@ -4912,6 +5074,14 @@ func _build_graphics_options() -> void:
 func _update_graphics_layout() -> void:
 	_layout_graphics_for(get_viewport().get_visible_rect().size)
 
+# Centered dialogs keep their authored control sizes and fit as a unit.
+func _fit_centered_card(panel: Panel,visible_size: Vector2,maximum: float = 1.0) -> void:
+	if not is_instance_valid(panel) or panel.size.x<=0.0 or panel.size.y<=0.0:
+		return
+	panel.pivot_offset = panel.size*.5
+	var limit := minf(visible_size.x*.92/panel.size.x,visible_size.y*.92/panel.size.y)
+	panel.scale = Vector2.ONE*clampf(limit,.001,maximum)
+
 func _layout_graphics_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(graphics_card):
 		return
@@ -4920,15 +5090,16 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	var extra := stride*maxi(0,GRAPHICS.KEYS.size()-6)
 	var height := (612.0 if portrait else 440.0)+extra
 	var row_height := 61.0 if portrait else 34.0
-	var factor := clampf(minf(visible_size.x*.92/500.0,visible_size.y*.92/height),1.0,2.15) if portrait else 1.0
 	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-height*.5),Vector2(500,height))
-	graphics_card.pivot_offset = Vector2(250,height*.5)
-	graphics_card.scale = Vector2.ONE*factor
-	# Scale the entry points as well; an oversized child menu alone is
-	# not usable on a tall touch screen.
+	_fit_centered_card(graphics_card,visible_size,2.15 if portrait else 1.0)
+	# Keep both the entry points and every secondary fixed-size dialog
+	# inside the same safe area, including unusually short windows.
+	var entry_max := maxf(1.0,graphics_card.scale.x) if portrait else 1.0
 	for panel: Panel in [options_card,menu_card]:
-		panel.pivot_offset = panel.size*.5
-		panel.scale = Vector2.ONE*(minf(factor,maxf(1.0,visible_size.y*.92/panel.size.y)) if portrait else 1.0)
+		_fit_centered_card(panel,visible_size,entry_max)
+	for panel: Panel in [_jukebox_card,_playtest_card,_title_report_card,
+		_playtest_stream_card,_playtest_stream_clear_card,clear_card]:
+		_fit_centered_card(panel,visible_size)
 	_place(graphics_profile,Vector2(245,17 if portrait else 29),Vector2(223,row_height))
 	_style_graphics_selector(graphics_profile,portrait)
 	if is_instance_valid(jukebox_picker):
@@ -4965,6 +5136,15 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	var frame_meter := FRAME_METER.new()
+	frame_meter.name = "FrameMeter"
+	frame_meter.position = Vector2(16,12)
+	frame_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_meter.add_theme_font_size_override("font_size",13)
+	frame_meter.add_theme_color_override("font_color",PAPER)
+	frame_meter.add_theme_color_override("font_outline_color",Color("#101d26"))
+	frame_meter.add_theme_constant_override("outline_size",5)
+	hud.add_child(frame_meter)
 	damage_feedback = DAMAGE_FEEDBACK.new()
 	damage_feedback.name = "IncomingDamage"
 	hud.add_child(damage_feedback)
@@ -5048,6 +5228,7 @@ func _build_ui() -> void:
 	radio_status_label.name = "FieldRadioStatus"
 	radio_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	get_viewport().size_changed.connect(_layout_radio_status)
 	_layout_radio_status()
 	_update_utility_label()
 	special = _label(bottom, "SUPER  0%", 11, AQUA)
@@ -5101,6 +5282,8 @@ func _build_ui() -> void:
 	atlas.actor = player
 	hud.add_child(atlas)
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_viewport().size_changed.connect(_layout_atlas)
+	_layout_atlas()
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	atlas.visibility_changed.connect(_sync_modal_directional_input)
@@ -5139,10 +5322,8 @@ func _build_ui() -> void:
 	minimap.actor = player
 	minimap.atlas = atlas
 	hud.add_child(minimap)
-	if touch_mode:
-		_dock(minimap,Vector2.ZERO,Vector2(16,22),Vector2(112,112))
-	else:
-		_dock(minimap,Vector2(1,0),Vector2(-180,19),Vector2(160,160))
+	get_viewport().size_changed.connect(_layout_minimap)
+	_layout_minimap()
 	minimap.hide()
 	# The model gallery renders above the gameplay HUD.
 	var marker_layer := CanvasLayer.new()
@@ -5207,6 +5388,8 @@ func _build_ui() -> void:
 	boss_health.add_theme_stylebox_override("background",_style(Color("#292430"),Color.TRANSPARENT,2))
 	boss_panel.add_child(boss_health)
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
+	get_viewport().size_changed.connect(_layout_top_status_panel)
+	_layout_top_status_panel()
 	boss_panel.hide()
 
 
@@ -5284,7 +5467,10 @@ func _build_ui() -> void:
 		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
 		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_dock(update_notice,Vector2(.5,1),Vector2(-200,-209),Vector2(400,28))
+		_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
+		get_viewport().size_changed.connect(func():
+			_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
+		)
 		update_notice.hide()
 		updates.update_staged.connect(func(_version: String):
 			if playing:
@@ -5346,6 +5532,7 @@ Settings and controls are kept.",17,MUTED),Vector2(30,93),Vector2(440,86))
 	erase.add_theme_color_override("font_color",Color("#ffaaa2"))
 	erase.pressed.connect(_confirm_clear_save)
 	clear_card.hide()
+	_update_graphics_layout()
 	# All entry-only state and actions are rendered by the separate title.
 	menu_card.hide()
 	_show_menu_entry("PlayCampaign",play_button)

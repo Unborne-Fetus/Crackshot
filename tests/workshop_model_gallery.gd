@@ -136,7 +136,26 @@ func _run() -> void:
 	assert(survey_positions.size()==world.POIS.size())
 	for i in survey_positions.size():
 		assert(survey_positions[i]==world.POIS[i][1],"miniatures use actual POI coordinates")
-	assert(sites.get_node("Outposts").multimesh.instance_count==world.FORT_IDS.size()*5)
+	var fort_batch := sites.get_node("Outposts") as MultiMeshInstance3D
+	var submitted: Array = fort_batch.get_meta(&"submitted_poses")
+	var map_bounds: Rect2 = world.map_bounds()
+	var map_scale := Room.MODEL_SPAN/map_bounds.size.x
+	var mass_index := 0
+	for id: int in world.FORT_IDS:
+		for bin: Array in world._proxy_bins.values():
+			for row: Array in bin:
+				if int(row[1])!=id or int(row[2]) not in [7,8] or not map_bounds.has_point(row[0]):
+					continue
+				assert(mass_index<submitted.size(),"every indexed outpost mass appears in the Browser relief")
+				var pose: Transform3D = submitted[mass_index]
+				var center: Vector2 = (room._map_uv(row[0],map_bounds)-Vector2(.5,.5))*Room.MODEL_SPAN
+				assert(Vector2(pose.origin.x,pose.origin.z).distance_to(center)<.0001)
+				assert(absf(pose.basis.x.length()-row[3].x*map_scale)<.00001
+					and absf(pose.basis.z.length()-row[3].z*map_scale)<.00001)
+				mass_index += 1
+	assert(mass_index>world.FORT_IDS.size()*5 and mass_index==fort_batch.multimesh.instance_count
+		and mass_index==submitted.size() and fort_batch.multimesh.use_colors,
+		"actual fitted outposts replace the old symbols without duplicate masses")
 	var mesh := terrain.mesh as ArrayMesh
 	var data := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
@@ -156,6 +175,7 @@ func _run() -> void:
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"relief_shading")),.60))
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"contour_detail")),.16))
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"contour_interval")),80.0))
+	assert(terrain_material.shader.code.contains("contour_integral(contour_center+contour_px*.5,.012)") and terrain_material.shader.code.contains("contour_integral(contour_center-contour_px*.5,.012)"),"contour ink integrates a centered footprint without widening the physical survey lines")
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"water_detail")),.12))
 	assert(terrain_material.shader.code.contains("survey_normal = -survey_normal") and not terrain_material.shader.code.contains("abs(normalize(cross(dFdx(survey)"),"survey relief retains signed hillside directions")
 	assert(vertices.size()==Room.MAP_SAMPLES*Room.MAP_SAMPLES)
@@ -226,6 +246,19 @@ func _run() -> void:
 	assert(room._distant.get_item_list().size()>=DISPLAY_TOTAL,"the mesh library contains every catalog item")
 	var labels := room.get_children().filter(func(node): return node is Label3D)
 	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
+	for wing in Room.AXES.size():
+		var axis: Vector3 = Room.AXES[wing]
+		var backing := room.get_node("WingDirectoryBack%d"%wing) as MeshInstance3D
+		var entry := room.get_node("WingDirectoryEntry%d"%wing) as Label3D
+		var return_title := room.get_node("WingDirectoryReturn%d"%wing) as Label3D
+		assert(entry.text==Room.WING_LABELS[wing] and return_title.text=="CENTRAL ATRIUM / BASIN MAP","both travel directions have the correct destination")
+		assert(entry.basis.z.dot(-axis)>.99 and return_title.basis.z.dot(axis)>.99,"directory faces the approaching visitor")
+		assert((entry.position-backing.position).dot(-axis)>.04 and (return_title.position-backing.position).dot(axis)>.04,"both text faces clear the backing")
+		assert(entry.visibility_range_end==22.0 and return_title.visibility_range_end==22.0,"wayfinding visible before reaching the junction")
+		assert(backing.position.y-(backing.mesh as BoxMesh).size.y*.5>3.0 and room.get_node_or_null("WingDirectoryBack%dBody"%wing)==null,"no physical obstruction at the junction")
+		for face in [entry,return_title]:
+			var extent: Vector2=Room.SignFit.dimensions(face)
+			assert(extent.x<=Room.HALF_WIDTH*1.75+.001 and extent.y<=.491,"directional caption fits its own face")
 	var scales := labels.filter(func(node): return node.has_meta(&"specimen_scale_caption"))
 	assert(scales.size()==2*DISPLAY_TOTAL and scales.all(func(node): return is_equal_approx(node.visibility_range_end,Room.SPECIMEN_SIZE_RANGE)),"all secondary scale captions are close-inspection only")
 	var header := labels.filter(func(node): return node.text=="SURFACE WORKSHOP / MODELS")
@@ -431,6 +464,27 @@ func _run() -> void:
 				Room.Gallery.animate_asset(content,1.0/60.0)
 				peak_motion = maxf(peak_motion,animal._rig.position.distance_to(initial_position)+animal._rig.rotation.distance_to(initial_rotation))
 			assert(peak_motion>.006 and animal._rig.position.is_finite() and animal._rig.rotation.is_finite(),"live idle gesture for "+str(entry.id))
+			# The actual preview actor must express its authored secondary
+			# pose at the peak, fade it completely during locomotion and
+			# remain smooth at the bounded clock wrap.
+			var saved_break_phase:float=animal._idle_break_phase
+			var saved_moving_mix:float=animal._moving_mix
+			var saved_alert_mix:float=animal._alert_mix
+			animal._moving_mix=0.0
+			animal._alert_mix=0.0
+			animal._idle_break_phase=0.0
+			var baseline_break:Vector4=animal._resting_gesture(0.0)
+			animal._idle_break_phase=PI*.5
+			var peak_break:Vector4=animal._resting_gesture(0.0)-baseline_break
+			assert(peak_break.is_equal_approx(Fauna.IDLE_BREAK_GESTURES[animal.species]),"preview expresses its authored idle break")
+			animal._moving_mix=1.0
+			assert(animal._resting_gesture(0.0).is_equal_approx(Vector4.ZERO),"idle break fades out during locomotion")
+			animal._moving_mix=0.0
+			animal._idle_break_phase=TAU-.0001
+			assert(animal._resting_gesture(0.0).is_equal_approx(baseline_break),"rest break clock wraps smoothly")
+			animal._idle_break_phase=saved_break_phase
+			animal._moving_mix=saved_moving_mix
+			animal._alert_mix=saved_alert_mix
 			taxa[animal.species] = true
 		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
 		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
@@ -447,6 +501,11 @@ func _run() -> void:
 	for profile: Vector4 in Fauna.IDLE_GESTURES:
 		gesture_profiles[profile] = true
 	assert(Fauna.IDLE_GESTURES.size()==taxa.size() and gesture_profiles.size()==taxa.size(),"each fauna species has a separate gesture profile")
+	var break_profiles:Dictionary={}
+	for profile:Vector4 in Fauna.IDLE_BREAK_GESTURES:
+		assert(profile.length()>.04 and profile.length()<.16 and absf(profile.w)<=.055,"bounded authored idle break")
+		break_profiles[profile]=true
+	assert(Fauna.IDLE_BREAK_GESTURES.size()==taxa.size() and break_profiles.size()==taxa.size(),"all twenty species have distinct secondary rest poses")
 	assert(room._payloads.has(11) and room._payloads.has(12))
 	var witness: Vector3 = room.inspect_position(12)
 	var held: Node3D = room._payloads[12]

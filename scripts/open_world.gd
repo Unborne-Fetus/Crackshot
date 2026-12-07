@@ -93,6 +93,7 @@ const JUNCTION_ROADSIDE_POSES := {
 	221: Vector4(-2061.817,2987.22,-.890158,.455653), # Past the service split.
 }
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
+const BASIN_EDGE_BOLLARD_ROW_ID := 58
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 # The close-spaced Cinder/Drowned split shares one engineered shelf.
@@ -302,6 +303,8 @@ var _dormant_flora: Dictionary[Vector2i, Array] = {}
 var _dormant_flora_face_bytes := 0
 var _stream_queue: Array[Vector2i] = []
 var _background_stream_frame := -1
+var _far_canopy: RefCounted
+var _far_canopy_allowed := true
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
@@ -523,18 +526,85 @@ func initialize(yield_frames: bool=false) -> void:
 	var ship_launches:Array[Vector3]=[]
 	var hub:Node3D=base._new_hub
 	if is_instance_valid(hub):
-		# Launch along the open upper perimeter, away from the globe
-		# and the indoor arrival ceiling. These anchors have no gameplay.
-		for launch:Vector3 in [Vector3(-93,25,-57),Vector3(91,25,-57),Vector3(-82,25,56)]:
-			ship_launches.append(to_local(hub.to_global(launch)))
+		# Three fixed, roof-mounted festival lanterns give the rendered
+		# celebration a visible source. No gameplay or physical projectiles.
+		for foot:Vector3 in [Vector3(-93,hub.PORT_ROOF_Y,-57),Vector3(91,22.64,-57),Vector3(-82,hub.PORT_ROOF_Y,56)]:
+			var source:=_add_meridian_festival_lantern(hub,foot)
+			ship_launches.append(to_local(source.global_position))
 	_settlement_party_beacons.build(points,ship_launches)
 	initialized = true
+	var mode := int(windows_expansion_enabled())
+	var canopy_path := "res://generated/basin_canopy_%d.cslod" % mode
+	if FileAccess.file_exists(canopy_path):
+		var candidate := preload("res://scripts/basin_far_canopy.gd").new()
+		if candidate.load_asset(canopy_path,mode):
+			_far_canopy = candidate
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
 
-func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float) -> void:
+func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3) -> Node3D:
+	var lantern:=Node3D.new()
+	lantern.name="FestivalLantern"
+	hub.add_child(lantern,true)
+	lantern.position=foot
+	var brass:=StandardMaterial3D.new()
+	brass.albedo_color=Color("#b48555")
+	brass.metallic=.48
+	brass.roughness=.55
+	var glow:=StandardMaterial3D.new()
+	glow.albedo_color=Color("#ffdf9b")
+	glow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var plinth:=MeshInstance3D.new()
+	plinth.name="LanternPlinth"
+	var base_mesh:=BoxMesh.new()
+	base_mesh.size=Vector3(1.25,.22,1.25)
+	plinth.mesh=base_mesh
+	plinth.material_override=brass
+	lantern.add_child(plinth)
+	plinth.position.y=.11
+	var lantern_body:=MeshInstance3D.new()
+	lantern_body.name="LanternGem"
+	var gem:=PrismMesh.new()
+	gem.size=Vector3(.75,1.30,.75)
+	lantern_body.mesh=gem
+	lantern_body.material_override=glow
+	lantern_body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lantern.add_child(lantern_body)
+	lantern_body.position.y=.87
+	var wreath:=MeshInstance3D.new()
+	wreath.name="LanternWreath"
+	var ring:=TorusMesh.new()
+	ring.inner_radius=.48
+	ring.outer_radius=.56
+	ring.rings=24
+	ring.ring_segments=6
+	wreath.mesh=ring
+	wreath.material_override=brass
+	lantern.add_child(wreath)
+	wreath.position.y=1.42
+	var origin:=Node3D.new()
+	origin.name="CelebrationOrigin"
+	lantern.add_child(origin)
+	origin.position.y=1.65
+	return origin
+
+func sync_meridian_festival_origins() -> void:
+	# The arena rotates the assembled station after world initialization.
+	# Re-anchor decorative origins once the final station transform is set.
+	if not is_instance_valid(_settlement_party_beacons) or not is_instance_valid(base):
+		return
+	var hub:Node3D=base._new_hub
+	var lanterns:Array[Node]=hub.find_children("FestivalLantern*","Node3D",false,false)
+	for i in mini(lanterns.size(),_settlement_party_beacons.meridian_celebrations.size()):
+		var source:Node3D=lanterns[i].get_node("CelebrationOrigin")
+		var at:Vector3=_settlement_party_beacons.to_local(source.global_position)
+		_settlement_party_beacons._meridian_launches[i]=at
+		_settlement_party_beacons.meridian_celebrations[i].position=at
+
+func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	if is_instance_valid(_settlement_party_beacons):
-		_settlement_party_beacons.tick(phase,strength,delta,clip)
+		var local_observer:Vector3=_settlement_party_beacons.to_local(observer) if observer.is_finite() else Vector3.INF
+		_settlement_party_beacons.tick(phase,strength,delta,clip,local_observer)
 	if is_instance_valid(base) and is_instance_valid(base._new_hub):
 		var hub:Node3D=base._new_hub
 		_party_ship_show=strength>0.0 or hub._rainbow_active or hub._party_ball_rise>0.0 or hub._party_hatch_open>0.0
@@ -1953,7 +2023,13 @@ func _index_legacy_roadside() -> void:
 static func _roadside_marker_shoulder(id: int) -> float:
 	# The marker lights at the east/low Basin pump sit farther off the
 	# pavement than the standard shoulder bollards.
-	return 9.0 if id==BASIN_PUMP_WIDER_SHOULDER_ID else 6.3
+	if id==BASIN_PUMP_WIDER_SHOULDER_ID:
+		return 9.0
+	# At this legacy corridor hook, the newly solid short housings land
+	# on the paved edge. Move that marker row only, retaining each solid.
+	if id==BASIN_EDGE_BOLLARD_ROW_ID:
+		return 8.25
+	return 6.3
 
 func _realign_roadside(at: Vector2,dir: Vector2) -> Vector4:
 	var center := _cell(at)
@@ -2354,6 +2430,22 @@ func _cinder_crossing_grade(p: Vector2, h: float) -> float:
 			h = lerpf(h,terrace,blend)
 	return h
 
+const MERIDIAN_GRADE_INNER:=190.0
+const MERIDIAN_GRADE_OUTER:=300.0
+
+static func meridian_grade_weight(distance:float) -> float:
+	return smoothstep(MERIDIAN_GRADE_INNER,MERIDIAN_GRADE_OUTER,distance)
+
+static func meridian_terrain_weight(p:Vector2) -> float:
+	var offset:=p-HUB_MAP
+	var distance:=offset.length()
+	# Preserve the established promenade, central road grade and the
+	# recorded low-canopy contact on its shoulder. Feather laterally
+	# into the wider landscape instead of shifting those fixtures.
+	var corridor:float=(1.0-smoothstep(40.0,105.0,absf(offset.x)))*smoothstep(140.0,180.0,offset.y)
+	var original:=smoothstep(MERIDIAN_GRADE_INNER,225.0,distance)
+	return lerpf(meridian_grade_weight(distance),original,corridor)
+
 func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> float:
 	var h := _base_height(p,key,relocate_meridian_peak)
 	var depth := _water_depth(p,key)
@@ -2376,10 +2468,20 @@ func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> fl
 			var terrace := 3.6*sin((p.x-center.x)*0.005)*cos((p.y-center.y)*0.004)
 			var grade := terrace+_noise.get_noise_2d(p.x*0.31,p.y*0.31)*1.9
 			h = lerpf(float(_legacy_fort_heights[index])+grade,h,smoothstep(FORT_HALF+8.0,FORT_HALF+FORT_MARGIN,edge))
+	# The original 35m transition from a perfectly flat carrier pad to
+	# the native hills formed a steep artificial ring. Use a wider
+	# continuous apron outside the unchanged 190m support area.
+	# Apply explicitly so it also works with the existing baked site bins.
+	if _site_heights.size()>HUB_SITE:
+		var hub_distance:=p.distance_to(HUB_MAP)
+		if hub_distance<MERIDIAN_GRADE_OUTER:
+			h=lerpf(float(_site_heights[HUB_SITE]),h,meridian_terrain_weight(p))
 	for i: int in _site_bins.get(key,_empty):
+		if i==HUB_SITE:
+			continue
 		var poi: Array = POIS[i]
 		var q: Vector2 = site_map(i)
-		var radius := 190.0 if i == HUB_SITE else (21.0 if poi[2]=="anomaly" else 57.0)
+		var radius := 21.0 if poi[2]=="anomaly" else 57.0
 		var distance := p.distance_to(q)
 		if not i in FORT_IDS and distance < radius+35.0:
 			h = lerpf(_site_heights[i],h,smoothstep(radius,radius+35.0,distance))
@@ -2479,6 +2581,8 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	var cold_walk_handoff := false
 	if center != _focus:
 		_focus = center
+		if _far_canopy!=null:
+			_far_canopy.set_view(self,_origin(center)+_cell_extent(center)*.5,_far_canopy_allowed)
 		if landing_only:
 			_prune_coarse(_coarse_key(center),_effective_horizon_radius())
 		_stream_queue.clear()
@@ -2561,6 +2665,10 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		if web:
 			_web_next_coarse = now+36
 		_step_coarse(center)
+	# Stream visual trees with a separate small budget, never during
+	# landing or a multi-tick catch-up after foreground terrain work.
+	if background_step and _far_canopy!=null:
+		_far_canopy.step(self)
 	if not landing_only:
 		_stream_fort_garrison(player_position,center)
 	_step_far_pursuit(ai_enabled)
@@ -2683,6 +2791,11 @@ func set_graphics_horizon(groups: int) -> void:
 	_coarse_queue.clear()
 	_coarse_focus = Vector2i(-999,-999)
 
+func set_far_canopy_allowed(allowed: bool) -> void:
+	_far_canopy_allowed = allowed
+	if _far_canopy!=null and _valid_cell(_focus):
+		_far_canopy.set_view(self,_origin(_focus)+_cell_extent(_focus)*.5,allowed)
+
 func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 	for key: Vector2i in _coarse.keys():
 		var d: Vector2i = (key-group).abs()
@@ -2690,6 +2803,8 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 			var old: MeshInstance3D = _coarse[key]
 			old.queue_free()
 			_coarse.erase(key)
+			if _far_canopy!=null:
+				_far_canopy.drop(key)
 			_coarse_cell_cache.erase(key)
 			_coarse_road_cache.erase(key)
 	for key: Vector2i in _coarse_pending_steps.keys():
@@ -2778,13 +2893,16 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	node.position = _world(start)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
 	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
-	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array()]
+	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array(),PackedVector2Array()]
+	var owned: Dictionary = {}
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
 			var cell := key*COARSE_GROUP_SIZE + Vector2i(kx,ky)
 			if not _valid_cell(cell) or chunks.has(cell):
 				continue
 			var entry := _cached_coarse_cell(cache,cell,start,bake_cache)
+			if _far_canopy!=null:
+				owned[cell] = entry
 			var data: Array = entry[1]
 			var vertex_base: int = terrain[0].size()
 			terrain[0].append_array(data[Mesh.ARRAY_VERTEX])
@@ -2798,6 +2916,7 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 				decks[1].append_array(road[Mesh.ARRAY_NORMAL])
 				decks[2].append_array(road[Mesh.ARRAY_COLOR])
 				decks[3].append_array(road[Mesh.ARRAY_TEX_UV])
+				decks[4].append_array(road[Mesh.ARRAY_TEX_UV2])
 	var deck := node.get_node_or_null(^"HorizonRoadways") as MeshInstance3D
 	if decks[0].is_empty():
 		if is_instance_valid(deck):
@@ -2812,6 +2931,8 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 			node.add_child(deck)
 		deck.mesh = _coarse_mesh(decks,true)
 	node.mesh = null if terrain[0].is_empty() else _coarse_mesh(terrain,false)
+	if _far_canopy!=null:
+		_far_canopy.sync_group(self,key,node,owned)
 
 func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_cache: Dictionary) -> Array:
 	# Base terrain is immutable. Only a nearby detail ownership change
@@ -2834,6 +2955,8 @@ func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = data[1]
 	arrays[Mesh.ARRAY_COLOR] = data[2]
 	arrays[Mesh.ARRAY_TEX_UV if road else Mesh.ARRAY_INDEX] = data[3]
+	if road:
+		arrays[Mesh.ARRAY_TEX_UV2] = data[4]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
@@ -3754,8 +3877,9 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		if not _growth_clearance_in_cell(cover_at,12.0,key):
 			continue
 		var kind := biome_at(cover_at)
-		var width := scatter.randf_range(1.45,4.10)
-		var height := scatter.randf_range(.52,2.05)
+		var envelope := BasinFlora.field_growth_envelope(kind)
+		var width := scatter.randf_range(envelope.x,envelope.y)
+		var height := scatter.randf_range(envelope.z,envelope.w)
 		var slope := Vector3(-dx,.8,dy).normalized()
 		var lean := Basis(Quaternion(Vector3.UP,slope))
 		var yaw := Basis(Vector3.UP,scatter.randf_range(-PI,PI))
@@ -4117,8 +4241,9 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		land.build_hub(Vector3(0,0,118.0))
 		_flush_landscape(approach,land,"MeridianPromenade")
 	elif poi[2] == "anomaly":
+		# Landmark silhouettes and the atlas identify these natural sites.
+		# Do not float a billboard over the stone sculpture.
 		_anomaly(place,index)
-		_sign(place,Vector3(0,3.1,-10.7),poi[0],Color("#ffdbb7"))
 	elif index in FORT_IDS:
 		var plaza := FrontierLand.new()
 		var at := Vector3(0,0,0)
@@ -4167,23 +4292,9 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.85,1.10,0.50),relay+Vector3(0.90,0.55,0),_stone)
 		_block(place,Vector3(0.55,0.18,0.43),relay+Vector3(0.90,1.10,-0.015),_lamp,false)
 		_sign(place,relay+Vector3(0.90,1.64,0),"DISPATCH RELAY",Color("#c6f1eb"))
-	for next: int in _sign_links[index]:
-		# This is the marked sign beside Meridian's promenade, not the
-		# separate Ghostlight outpost signage or other route boards.
-		if index==HUB_SITE and next==GHOSTLIGHT_SITE:
-			continue
-		var waypoint: Vector2 = site_map(next)
-		var direction := (waypoint-pos).normalized()
-		var offset := direction*(34.0 if index in FORT_IDS else (123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0)))
-		# Wayfinding poles stand beside their own approach. An axial sign
-		# previously stood on the Red Perch municipal centerline.
-		offset = _road_sign_shoulder(index,pos,offset,direction)
-		var board := Node3D.new()
-		board.rotation.y = -atan2(direction.x,direction.y)
-		board.position = Vector3(offset.x,height_at(pos+offset)-center.y,-offset.y)
-		place.add_child(board)
-		_block(board,Vector3(0.24,2.75,0.24),Vector3(0,1.375,0),_wood)
-		_direction_plaque(board,POIS[next][0],pos.distance_to(waypoint)/1609.344)
+	# Keep routes and destination names in the atlas; the outdoor
+	# scene is deliberately free of freestanding direction boards.
+	# Their former poles must not leave physical obstacles behind.
 	_flush_structure(place)
 
 func _road_sign_shoulder(index: int, center: Vector2, offset: Vector2, face: Vector2) -> Vector2:
@@ -4237,7 +4348,28 @@ func _anomaly(place: Node3D,index: int) -> void:
 		if style!=1:
 			var next := _anomaly_pillar_angle(index,(i+1)%7)
 			_beam(place,foot+Vector3.UP*tall*0.72,Vector3(cos(next),0,sin(next))*radius*0.65 + Vector3.UP*(tall*0.68+3.9),0.28,_lamp,false)
-	_batch(place,"AnomalyPillars",_growth_mesh[style+1],stones,[tint,tint,tint,tint,tint,tint,tint])
+	var pillar_mesh:Mesh=_growth_mesh[style+1]
+	_batch(place,"AnomalyPillars",pillar_mesh,stones,[tint,tint,tint,tint,tint,tint,tint])
+	# Match the branching stone silhouettes, not only the small solid
+	# plinths. Bake the same seven nonuniform transforms as the MultiMesh
+	# into one static trimesh; do not scale individual collision nodes.
+	var pillar_faces:=pillar_mesh.get_faces()
+	var fitted_faces:=PackedVector3Array()
+	fitted_faces.resize(pillar_faces.size()*stones.size())
+	for pillar_index:int in stones.size():
+		var pillar_pose:Transform3D=stones[pillar_index]
+		for vertex_index:int in pillar_faces.size():
+			fitted_faces[pillar_index*pillar_faces.size()+vertex_index]=pillar_pose*pillar_faces[vertex_index]
+	var pillar_body:=StaticBody3D.new()
+	pillar_body.name="AnomalyPillarCollision"
+	pillar_body.collision_layer=1
+	pillar_body.collision_mask=0
+	pillar_body.set_meta(&"crackshot_surface_id",SURFACES.id(&"layered_rock"))
+	place.add_child(pillar_body)
+	var pillar_shape:=ConcavePolygonShape3D.new()
+	pillar_shape.set_faces(fitted_faces)
+	pillar_shape.backface_collision=true
+	_add_prop_collider(pillar_body,pillar_shape,Vector3.ZERO)
 	var heart := Transform3D(Basis().scaled(Vector3.ONE*(4.0+style)),Vector3.UP*(elevated+3.2))
 	lights.append(heart)
 	_batch(place,"AnomalyPhotophores",_glow_pin_mesh,lights,[tint,tint,tint,tint,tint,tint,tint,tint])
@@ -4722,17 +4854,8 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		land.build_feature(at,data[1],data[2],data[3],
 			func(p: Vector3) -> float: return _rendered_height(origin+Vector2(p.x,-p.z)),
 			_roadside_marker_shoulder(data[3]))
-		var feature_name := String(FrontierLand.TYPE_NAMES[int(data[2])])
-		var direction: Vector2 = data[1]
-		var kiosk := Vector2(at.x,-at.z)+direction.orthogonal()*6.7
-		# Legacy worksite directions predate the graded road. Move only the
-		# sign pole, not the worksite; its intended shoulder can now be the
-		# paved center of a different branch (e.g. Cinder-to-Red Perch).
-		if not _road_sign_clear(origin+kiosk):
-			kiosk += _road_sign_shoulder(-1,origin+kiosk,Vector2.ZERO,direction)
-		var y := _rendered_height(origin+kiosk)
-		land.part(Vector3(kiosk.x,y+0.92,-kiosk.y),Vector3(0.14,1.85,0.18),0.0,FrontierLand.SLATE,true)
-		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
+		# The distinct worksite profiles already provide roadside identity.
+		# No floating caption or orphaned sign-only collision pole.
 	_flush_landscape(holder,land,"CorridorInfrastructure")
 
 # The route reads through repeated split-rock forms rather than additional
@@ -4824,7 +4947,13 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 		return _paint_junction_cells[cache_key]
 	var strips: Array[Dictionary] = []
 	for line: Array in _roads.get(key,_empty):
-		strips.append(Road.footprint(_relay_terminal_line(line)))
+		var visual_line := _relay_terminal_line(line)
+		var strip := Road.footprint(visual_line)
+		var a: Vector2 = visual_line[0]
+		var b: Vector2 = visual_line[1]
+		if windows_expansion_enabled() and absf(b.y-GHOSTLIGHT_PAVEMENT_END)<.025 				and maxf(absf(a.x),absf(b.x))<=.04 and b.y>a.y 				and Vector2(visual_line[3]).length()<.20:
+			strip = Road.rounded_terminal(strip)
+		strips.append(strip)
 	if include_forts:
 		var at := _origin(key)
 		for site: int in _fort_cells.get(key,_empty):

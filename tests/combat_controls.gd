@@ -100,19 +100,18 @@ func _run() -> void:
 	arsenal.select_weapon(3)
 	_expect(arsenal.melee_attack(), "punch starts on a visible enemy beyond the old touch reach, during equip")
 	arsenal._process(0.01)
-	_expect(arsenal.is_melee_active() and arsenal._glove.visible and close.received == 0.0, "windup shows fist but deals no early damage")
+	_expect(arsenal.is_melee_active() and arsenal._models[2].is_visible_in_tree()
+		and not arsenal._glove.visible and close.received == 0.0, "windup draws the cosmetic sidearm but deals no early damage")
 	actor.take_damage(12.0)
 	_expect(actor.health == 100.0 and not arsenal.fire_weapon(), "windup blocks actual player damage and firing")
 	arsenal.tick_timers(0.34)
 	arsenal._process(0.01)
-	_expect(arsenal._grab_glove.visible and arsenal._grab_fingers[0].rotation.x > 0.5 and close.received == 0.0,
-		"support hand closes on the target before the punch")
-	arsenal.tick_timers(0.25)
-	arsenal._process(0.01)
-	var cocked: Vector3 = arsenal._glove.position
-	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.59 + 0.001)
-	arsenal._process(0.01)
-	_expect(arsenal._glove.position.z < cocked.z - 0.15, "punch visibly extends from the windup")
+	_expect(arsenal._viewmodel_rigs[2].firing.is_visible_in_tree() and arsenal.slot==3 and close.received == 0.0,
+		"the sidearm stays in the fitted grip without changing the equipped rifle or dealing early damage")
+	var staged: Transform3D = arsenal._view.transform
+	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.34 + 0.001)
+	arsenal._process(0.07)
+	_expect(arsenal._view.position.z < staged.origin.z - 0.06, "the sidearm pose visibly advances at contact")
 	_expect(close.received >= 140.0 and behind.received == 0.0 and covered.received == 0.0, "impact frame KOs one enemy")
 	var applied: float = close.received
 	arsenal.tick_timers(0.14)
@@ -268,9 +267,9 @@ func _run() -> void:
 	actor.reset_player(Vector3.ZERO)
 	arsenal.reset_arsenal()
 	var styles: Array[int] = []
-	var impact_poses: Array[Vector3] = []
+	var impact_poses: Array[Transform3D] = []
 	const Styles := preload("res://scripts/finishers.gd")
-	var rotation_size := Styles.NORMAL_STYLES.size()
+	var rotation_size := Styles.SIDEARM_STYLES.size()
 	for attempt: int in range(rotation_size+1):
 		actor.global_position = Vector3.ZERO
 		actor._reset_view_samples()
@@ -291,7 +290,7 @@ func _run() -> void:
 			"collision-safe approach carries the view and the robot braces without an early hit")
 		arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.36 + 0.008)
 		arsenal._process(0.01)
-		impact_poses.append(arsenal._glove.position)
+		impact_poses.append(arsenal._view.transform)
 		_expect(sentry.health == 0.0 and sentry.visible and not sentry.enabled,
 			"each style KOs the actual robot on impact while its shutdown pose stays visible")
 		_expect(actor.shield_kills == mini(attempt + 1, 5),
@@ -306,10 +305,10 @@ func _run() -> void:
 	var observed_styles := {}
 	for i in rotation_size:
 		observed_styles[styles[i]] = true
-	_expect(observed_styles.size()==rotation_size, "every new and classic finisher plays before any repeats")
+	_expect(observed_styles.size()==rotation_size, "every sidearm finisher plays before any repeats")
 	for i: int in range(8):
 		for j: int in range(i + 1, 8):
-			_expect(styles[i] != styles[j] and impact_poses[i].distance_to(impact_poses[j]) > 0.045,
+			_expect(styles[i] != styles[j] and not impact_poses[i].is_equal_approx(impact_poses[j]),
 				"each of the eight strikes has a distinct style and contact pose")
 
 	_expect(actor.activate_energy_shield() and actor.shield_kills == 0, "five actual melee knockouts buy one shield")

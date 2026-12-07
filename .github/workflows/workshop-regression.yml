@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'scripts/workshop_*.gd'
+      - 'scripts/surface_workshop.gd'
+      - 'scripts/physical_sign_fit.gd'
+      - 'tests/surface_workshop.gd'
       - 'scripts/basin_flora.gd'
       - 'shaders/basin_understory.gdshader'
       - 'shaders/canopy_bark.gdshader'
@@ -60,7 +63,7 @@ jobs:
         run: |
           set -uo pipefail
           result=0
-          for suite in workshop_model_gallery workshop_facing_lod workshop_frontier_replica; do
+          for suite in workshop_model_gallery workshop_facing_lod workshop_frontier_replica surface_workshop; do
             log="/tmp/workshop-$suite.log"
             timeout 120s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log" || result=1
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log" || result=1
@@ -68,6 +71,7 @@ jobs:
               workshop_model_gallery) witness='CRACKSHOT WORKSHOP GALLERY PASS' ;;
               workshop_facing_lod) witness='CRACKSHOT WORKSHOP FACING LOD PASS' ;;
               workshop_frontier_replica) witness='CRACKSHOT WORKSHOP FRONTIER REPLICA PASS' ;;
+              surface_workshop) witness='CRACKSHOT SURFACE WORKSHOP PASS' ;;
             esac
             grep -F "$witness" "$log" || result=1
           done

@@ -464,7 +464,7 @@ func _building(lot: Dictionary) -> void:
 		if style in [0,3,4]:
 			_box(Vector3(podium_w*.36,5.65,service_z+street_side*.67),Vector3(1.8,6.9,.70),FRAME,false)
 			_box(Vector3(podium_w*.36,5.70,service_z+street_side*1.05),Vector3(.26,5.8,.12),SIGNAGE,false)
-	_sign(Vector3(0,3.91,podium_d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018,Vector2(podium_w*.60,.65))
+	# Keep architectural frontage, but no decorative written address.
 
 ## Street-level dressing is backed by existing masonry. The two sides of
 ## each actual entrance read as one occupied address: a clerk's window, a

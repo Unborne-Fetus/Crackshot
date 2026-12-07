@@ -98,25 +98,38 @@ func _run() -> void:
 		var elapsed := 0.0
 		var angle := 0.0
 		var direction := 1.0
+		var radius := 22.0
+		var radius_goal := radius
 		var avoided: Dictionary = {}
 		var intercept_seen := false
+		var belt_seen := false
 		var center: Vector3 = world._command_arena.global_position
-		for frame in 2100:
+		for frame in 2700:
 			await physics_frame
 			elapsed = float(frame)/60.0
 			if not is_instance_valid(boss) or not boss.enabled or p.health<=0.0:
 				break
 			for wave: Dictionary in boss._events:
-				if wave.kind=="arena_intercept" and not avoided.has(wave.marker.get_instance_id()):
-					var marker_id: int = wave.marker.get_instance_id()
-					avoided[marker_id] = true
-					var projected_angle := angle+direction*.62*float(wave.time)
-					var projected := center+Vector3(sin(projected_angle)*22.0,.08,cos(projected_angle)*22.0)
-					if projected.distance_squared_to(wave.target)<pow(float(wave.radius)+1.3,2.0):
-						direction *= -1.0
+				if wave.kind not in ["arena_intercept","arena_orbit_band"] or not (wave.marker as Node3D).visible:
+					continue
+				var marker_id: int = wave.marker.get_instance_id()
+				if avoided.has(marker_id):
+					continue
+				avoided[marker_id] = true
+				if wave.kind=="arena_orbit_band":
+					belt_seen = true
+					radius_goal = (float(wave.radius)+.8) if radius < 21.5 else (float(wave.inner_radius)-.8)
+					continue
+				var projected_angle := angle+direction*Player.WALK_SPEED/maxf(radius,1.0)*float(wave.time)
+				var projected := center+Vector3(sin(projected_angle)*radius,.08,cos(projected_angle)*radius)
+				if projected.distance_squared_to(wave.target)<pow(float(wave.radius)+1.3,2.0):
+					direction *= -1.0
 					intercept_seen = true
-			angle += direction*.62/60.0
-			p.global_position = center+Vector3(sin(angle)*22.0,.08,cos(angle)*22.0)
+			if absf(radius-radius_goal)>.01:
+				radius = move_toward(radius,radius_goal,Player.WALK_SPEED/60.0)
+			else:
+				angle += direction*Player.WALK_SPEED/(60.0*radius)
+			p.global_position = center+Vector3(sin(angle)*radius,.08,cos(angle)*radius)
 			var stage: int = boss._arena_stage
 			if boss._arena_exposed>0.0:
 				opening_seen[stage] = opening_seen[stage] or (boss._arena_volleys==2 and boss.commander_telegraph=="EXPOSED / ATTACK NOW")
@@ -125,7 +138,7 @@ func _run() -> void:
 			if frame%10==0:
 				boss.apply_shot_pressure(Vector3.FORWARD,.8,16.0)
 				_shoot_head(gun,boss,3,armor,true)
-		_check(elapsed>8.0 and p.health>0 and intercept_seen and opening_seen==[true,true,true] and breaks_seen[1] and breaks_seen[2],
+		_check(elapsed>8.0 and p.health>0 and intercept_seen and belt_seen and opening_seen==[true,true,true] and breaks_seen[1] and breaks_seen[2],
 			"continuous oversized hits still require real volleys and dodge windows, elapsed %.2fs HP %.1f: %s"%[elapsed,p.health,id])
 		print("CRACKSHOT COMMANDER ARENA PRESSURE %s %.2fs HP %.1f"%[id,elapsed,p.health])
 		_check((not is_instance_valid(boss) or not boss.enabled) and towers.pending_ids().has(id) and claimed.is_empty() and not towers.landing(id).is_finite(),
@@ -133,7 +146,11 @@ func _run() -> void:
 		await _step(2)
 		_check(not world.command_arena_active() and towers._roofs.has(id),"roof stays after boss defeat; no return teleport: %s"%id)
 		var completed:Node3D=towers._roofs[id]
-		var card:=completed.get_node("DroppedSecurityKeycard") as Node3D
+		var card:=completed.get_node_or_null("DroppedSecurityKeycard") as Node3D
+		_check(card!=null,"each defeated guard drops its keycard: %s"%id)
+		if card==null:
+			quit(1)
+			return
 		p.relocate_player(card.global_position)
 		p.set_physics_process(true)
 		await _step(6)

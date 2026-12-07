@@ -79,6 +79,24 @@ jobs:
           python3 tools/stage_vector_radio.py
       - name: Stage recomposed original soundtrack
         uses: ./.github/actions/stage-original-score
+      - name: Reuse deterministic Basin canopy placements
+        id: canopy-cache
+        uses: actions/cache@v4
+        with:
+          path: generated/basin_canopy_1.cslod
+          key: basin-far-canopy-v1-1-${{ hashFiles('tools/bake_basin_canopy.gd', 'tools/stage_basin_canopy.py', 'scripts/open_world.gd', 'scripts/basin_flora.gd', 'scripts/frontier*.gd', 'scripts/*road*.gd') }}
+      - name: Stage and validate the export's canopy data
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.canopy-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          touch /tmp/crackshot-canopy-import.log
+          if [[ "$CACHE_HIT" != true ]] || ! python3 tools/stage_basin_canopy.py --mode 1 --verify; then
+            godot --headless --path . --import 2>&1 | tee /tmp/crackshot-canopy-import.log
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-canopy-import.log
+            python3 tools/stage_basin_canopy.py --mode 1
+          fi
       - name: Cross-export and validate the Windows executable
         shell: bash
         run: |
@@ -91,7 +109,7 @@ jobs:
           # Check that same invocation's importer witness and diagnostics.
           godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/export.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load|Error importing' build/windows/*.log; then exit 1; fi
-          grep -Eq '\[ DONE \].*reimport' build/windows/export.log
+          grep -Eq '\[ DONE \].*reimport' /tmp/crackshot-canopy-import.log build/windows/export.log
           test -s build/windows/Crackshot-Windows-x64.exe
       - name: Validate and hand off the exact EXE for native tests
         id: candidate
@@ -258,6 +276,7 @@ jobs:
                 'hud_minimap|CRACKSHOT MINIMAP PASS'
                 'atlas_fog|CRACKSHOT ATLAS FOG PASS'
                 'remnant_motion_flow|CRACKSHOT REMNANT MOTION FLOW PASS'
+                'field_animations|CRACKSHOT FIELD ANIMATIONS PASS'
                 'racetrack_integration|CRACKSHOT RACETRACK GAME PASS'
                 'ymca_fireworks|CRACKSHOT YMCA FIREWORKS PASS'
                 'meridian_look|CRACKSHOT MERIDIAN LOOK PASS'
@@ -453,13 +472,24 @@ jobs:
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/title_menu.gd" 2>&1 | tee build/windows/title-report.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/title-report.log
           grep -F 'CRACKSHOT TITLE MENU PASS' build/windows/title-report.log
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 80s xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 840x480 --max-fps 90 --main-pack native-input/Crackshot-Windows-x64.exe --script "$PWD/tests/basin_far_canopy.gd" -- --render --expanded --capture-dir="$PWD/build/far-canopy" 2>&1 | tee build/windows/far-canopy.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|SHADER ERROR:|ERROR: Failed to load' build/windows/far-canopy.log
+          grep -F 'CRACKSHOT FAR CANOPY PASS' build/windows/far-canopy.log
+          grep -F 'BASIN FAR CANOPY rendered changed samples=' build/windows/far-canopy.log
+          test -s build/far-canopy/1-on.png && test -s build/far-canopy/1-off.png
+          timeout 90s godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/commander_orbit.gd" 2>&1 | tee build/windows/commander-orbit.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/commander-orbit.log
+          grep -F 'CRACKSHOT COMMANDER ORBIT PASS' build/windows/commander-orbit.log
           python3 tools/check_windows_delta.py native-input/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
           grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: crackshot-windows-embedded-logs
-          path: build/windows/*.log
+          path: |
+            build/windows/*.log
+            build/far-canopy/*.png
           if-no-files-found: ignore
 
   pairing-windows:
@@ -950,7 +980,7 @@ jobs:
         run: |
           set -euo pipefail
           result=0
-          for suite in basin_sky_cycle_render basin_foliage_motion water_disturbance basin_rain_render; do
+          for suite in basin_sky_cycle_render basin_foliage_motion water_disturbance basin_rain_render basin_rain_hollows; do
             log="/tmp/crackshot-${suite}.log"
             timeout 95s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script "res://tests/$suite.gd" 2>&1 | tee "$log" || result=1
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log" || result=1
@@ -959,8 +989,41 @@ jobs:
           grep -F 'CRACKSHOT BASIN SKY CYCLE PASS' /tmp/crackshot-basin_sky_cycle_render.log
           grep -F 'CRACKSHOT WATER DISTURBANCE PASS' /tmp/crackshot-water_disturbance.log
           grep -F 'CRACKSHOT BASIN RAIN RENDER PASS' /tmp/crackshot-basin_rain_render.log
+          grep -F 'CRACKSHOT RAIN HOLLOWS PASS' /tmp/crackshot-basin_rain_hollows.log
+          grep -F 'RAIN HOLLOW RENDER:' /tmp/crackshot-basin_rain_hollows.log
           grep -F 'FOLIAGE MOTION PASS' /tmp/crackshot-basin_foliage_motion.log
           test "$(grep -Fc 'FOLIAGE MOTION RENDER' /tmp/crackshot-basin_foliage_motion.log)" -ge 3
+      - name: Verify close and distant road lighting in Compatibility
+        if: matrix.lane == 'world'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          timeout 65s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x480 --max-fps 45 --script res://tests/road_grade_lighting.gd -- --expanded --render 2>&1 | tee /tmp/crackshot-road-grade.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-road-grade.log
+          grep -F 'CRACKSHOT ROAD GRADE LIGHTING PASS' /tmp/crackshot-road-grade.log
+          test "$(find build/road-grade-lighting -type f -name '*.png' | wc -l)" -eq 4
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.lane == 'world'
+        with:
+          name: crackshot-road-lighting-handoff
+          path: |
+            /tmp/crackshot-road-grade.log
+            build/road-grade-lighting/*.png
+          if-no-files-found: ignore
+      - name: Verify real leaf clearance, puncture and reset
+        if: matrix.lane == 'world'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          log="/tmp/crackshot-leaf-contact.log"
+          timeout 75s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 800x480 --max-fps 25 --script res://tests/basin_leaf_brush.gd -- --render-contact 2>&1 | tee "$log"
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
+          grep -F 'CRACKSHOT LEAF CONTACT RENDER PASS' "$log"
+          test "$(find build/leaf-contact-render -type f -name '*.png' | wc -l)" -eq 21
       - uses: actions/upload-artifact@v4
         if: always() && matrix.lane == 'world'
         with:
@@ -970,6 +1033,8 @@ jobs:
             build/foliage-render/*.png
             build/water-disturbance/*.png
             build/basin-rain-render/*.png
+            build/basin-rain-hollows/*.png
+            build/leaf-contact-render/*.png
           if-no-files-found: ignore
       - name: Verify brushed steel in the actual Meridian hub
         if: matrix.lane == 'meridian-finish'

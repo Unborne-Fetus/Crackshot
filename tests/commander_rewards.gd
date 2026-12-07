@@ -53,17 +53,19 @@ func _run() -> void:
 			landing = world.command_lift_target(at)
 			boss = world._commander
 			expect(is_instance_valid(boss) and is_equal_approx(boss.health,boss.max_health),"a fresh attempt resets health")
+			var rewards_before := drops.duplicate()
 			if is_instance_valid(boss):
 				# This fixture checks reward wiring after the combat gate.
 				boss._arena_stage = 2
 				boss._arena_exposed = 1.0
 				boss.take_damage(boss.max_health+10.0)
+			expect(drops.size()==rewards_before.size()+1,"this commander grants exactly one new reward")
 			if site==WORLD.GHOSTLIGHT_SITE:
-				expect(drops.get(&"motorcycle","")=="Motorcycle" and drops.has(&"impulse"),
-					"Lacuna rewards the boots and Ghostlight rewards the motorcycle")
+				expect(not rewards_before.has(&"motorcycle") and drops.get(&"motorcycle","")==WORLD.MOTORCYCLE_DISPLAY_NAME,
+					"Ghostlight grants the current motorcycle reward regardless of the traversal order")
 			elif site==WORLD.LACUNA_SITE:
-				expect(drops.get(&"impulse","")=="Impulse Boots" and not drops.has(&"motorcycle"),
-					"Lacuna Reaver unlocks Impulse Boots, not the motorcycle")
+				expect(not rewards_before.has(&"impulse") and drops.get(&"impulse","")=="Impulse Boots",
+					"Lacuna grants Impulse Boots regardless of the traversal order")
 			world.command_lift_target(landing)
 			await physics_frame
 			expect(not world.command_lift_target(at).is_finite() and not is_instance_valid(world._commander),"defeated commander never respawns")

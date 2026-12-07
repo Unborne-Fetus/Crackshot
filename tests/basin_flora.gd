@@ -32,6 +32,14 @@ class RecordWorld extends "res://scripts/open_world.gd":
 					port_ribbonwood_neighbors += 1
 			if not _growth_clearance(q,20.0 if canopy else (12.0 if cover else 9.5)):
 				safe = false
+			if cover:
+				var kind:int=int(label.trim_prefix(FIELD_COVER_PREFIX))
+				var envelope:Vector4=FLORA.field_growth_envelope(kind)
+				var measured:Vector3=transform.basis.get_scale()
+				if measured.x<envelope.x-.001 or measured.x>envelope.y+.001 or measured.y<envelope.z-.001 or measured.y>envelope.w+.001 or absf(measured.x-measured.z)>.001:
+					if safe:
+						printerr("BASIN FIELD TRANSFORM FAIL: ",label," scale ",measured," expected ",envelope," at ",q)
+					safe=false
 			if _trail_distance(q,watched)<24.0:
 				routed += 1
 
@@ -157,6 +165,37 @@ func _meadow_placement(world: RecordWorld) -> bool:
 	print("BASIN MEADOW PLACEMENT: ",count," controlled placements, ",kinds.size()," species; ",actual_count," real terrain placements, ",actual_kinds.size()," species")
 	return ok
 
+func _west_meadow_placement(world: RecordWorld) -> bool:
+	var start: Vector2i = world._cell(MOSAIC.WEST_PATCH.position)
+	var finish: Vector2i = world._cell(MOSAIC.WEST_PATCH.end-Vector2.ONE*.01)
+	var hits: Array[int] = [0,0,0]
+	var species := {}
+	var seen := {}
+	for y in range(start.y,finish.y+1):
+		for x in range(start.x,finish.x+1):
+			var key := Vector2i(x,y)
+			var tile := Rect2(world._origin(key),world._cell_extent(key))
+			var live: Array = world._sample_meridian_meadow(tile)
+			var count := 0
+			for kind in live.size():
+				for record: Array in live[kind]:
+					var pose: Transform3D = record[1]
+					var point := tile.position+Vector2(pose.origin.x,-pose.origin.z)
+					if not MOSAIC.WEST_PATCH.has_point(point) or not tile.has_point(point) or seen.has(point) \
+							or MOSAIC.coverage(point)<.119 or not world._growth_clearance(point,9.5) \
+							or absf(pose.origin.y-world._rendered_height(point)+.025)>.002:
+						printerr("MERIDIAN WEST MEADOW invalid plant at ",point," in ",tile)
+						return false
+					seen[point]=true
+					species[kind]=true
+					hits[0 if point.y<5080. else (1 if point.y<5190. else 2)]+=1
+					count+=1
+			if count>MOSAIC.WEST_TILE_CAP:
+				printerr("MERIDIAN WEST MEADOW per-tile overload: ",tile," ",count)
+				return false
+	print("MERIDIAN WEST MEADOW: ",seen.size()," seated plants; north/middle/south ",hits,"; ",species.size()," species")
+	return seen.size()>=100 and hits[0]>=12 and hits[2]>=12 and species.size()==5
+
 func _run() -> void:
 	var world := RecordWorld.new()
 	root.add_child(world)
@@ -187,7 +226,7 @@ func _run() -> void:
 	if mature_profiles.size()!=18:
 		art_failed=true
 	print("BASIN MATURE UNDERSTORY: ",mature_profiles.size()," unique bounded species profiles; protected placements unchanged")
-	if not _meadow_placement(world):
+	if not _meadow_placement(world) or not _west_meadow_placement(world):
 		art_failed=true
 	# Audit the same production transform and collision inputs at the marked
 	# port corner. The original leaf mesh reached y123.95, above the live floor.
@@ -256,6 +295,18 @@ func _run() -> void:
 	var ordinary_key: Vector2i = world._cell(Vector2(-3350.0,300.0))
 	if world.field_cover_budget(ordinary_key,true,false)!=Vector2(2.35,1260) or world.field_cover_budget(ordinary_key,true,true)!=Vector2(2.75,840) or world.field_cover_budget(ordinary_key,false)!=Vector2(3.35,630):
 		art_failed=true
+	var envelopes:Dictionary={}
+	for biome in 6:
+		var envelope:Vector4=FLORA.field_growth_envelope(biome)
+		# Vector4 components are stored as float32 on the standard
+		# build; decimal endpoints can differ by a few ULPs.
+		if envelopes.has(envelope) or envelope.x<1.45-.00001 or envelope.y>4.70+.00001 or envelope.z<.48-.00001 or envelope.w>2.45+.00001 or envelope.x>=envelope.y or envelope.z>=envelope.w:
+			printerr("BASIN FIELD ENVELOPE FAIL: biome ",biome," bounds ",envelope)
+			art_failed=true
+		envelopes[envelope]=true
+	if envelopes.size()!=6:
+		art_failed=true
+	print("BASIN FIELD GROWTH: six distinct bounded visual envelopes; original placement budget preserved")
 	var cover_profiles := {}
 	var textured_cover := 0
 	var textured_understory := 0

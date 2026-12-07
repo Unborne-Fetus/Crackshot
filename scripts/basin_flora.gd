@@ -381,6 +381,20 @@ const COVER_WIDTH := [.052,.14,.052,.115,.17,.09]
 const COVER_SHOULDER := [.38,.66,.48,.65,.48,.72]
 const COVER_RIDGE := [.040,.105,.045,.070,.105,.095]
 const COVER_DEPTH := [.012,.020,.015,.023,.050,.025]
+# Distinct growth envelopes for the six short field-cover silhouettes.
+# Width and height use the two existing placement rolls, so the terrain
+# candidate sequence, pigments, instance counts and collision stay fixed.
+const FIELD_GROWTH_ENVELOPES: Array[Vector4] = [
+	Vector4(1.90,4.40,.62,2.18), # open bladegrass tussocks
+	Vector4(2.10,4.55,.56,1.65), # broad prism fans
+	Vector4(1.52,3.20,.88,2.45), # narrow upright reeds
+	Vector4(2.12,4.65,.75,2.32), # draping wine fronds
+	Vector4(2.30,4.70,.48,1.42), # low spreading ember scrub
+	Vector4(1.58,3.85,.85,2.42), # tall ghost lamps
+]
+static func field_growth_envelope(kind:int) -> Vector4:
+	return FIELD_GROWTH_ENVELOPES[clampi(kind,0,FIELD_GROWTH_ENVELOPES.size()-1)]
+
 func field_cover(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)

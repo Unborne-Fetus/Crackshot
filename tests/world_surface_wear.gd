@@ -287,8 +287,26 @@ func _run() -> void:
 	game._end_hub_polish()
 
 	var pane_shape := pane.get_child(0) as CollisionShape3D
-	var pane_size: Vector3 = (pane_shape.shape as BoxShape3D).size
-	var pane_surface: float = -.5*pane_size.x
+	# The fitted bow pane uses a convex miter. Probe its actual interior
+	# face, rather than assuming a symmetric rectangular collider.
+	var pane_surface: float
+	var pane_end_z: float
+	if pane_shape.shape is BoxShape3D:
+		var pane_size: Vector3 = (pane_shape.shape as BoxShape3D).size
+		pane_surface=-.5*pane_size.x
+		pane_end_z=.5*pane_size.z
+	else:
+		assert(pane_shape.shape is ConvexPolygonShape3D,"fitted pane retains convex collision")
+		var points: PackedVector3Array = (pane_shape.shape as ConvexPolygonShape3D).points
+		assert(points.size()==8,"fitted pane retains its eight physical corner vertices")
+		pane_surface=INF
+		pane_end_z=-INF
+		for point:Vector3 in points:
+			pane_surface=minf(pane_surface,point.x)
+		for point:Vector3 in points:
+			if absf(point.x-pane_surface)<.001:
+				pane_end_z=maxf(pane_end_z,point.z)
+	assert(is_finite(pane_end_z) and pane_end_z>0.0 and absf(pane_surface+.12)<.002,"actual interior glass face and positive-end seam are valid")
 	var approach: Vector3 = pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,0.0))
 	game.player.relocate_player(approach)
 	for i in 16:
@@ -302,7 +320,7 @@ func _run() -> void:
 
 	# A centre hit near the frame is not enough when the brush/rag cannot
 	# both remain on the same physical pane.
-	var edge_z := pane_size.z*.5-.07
+	var edge_z := pane_end_z-.07
 	game.player.relocate_player(pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,edge_z)))
 	for i in 16:
 		await physics_frame

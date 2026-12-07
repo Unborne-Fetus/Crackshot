@@ -13,6 +13,9 @@ const MERIDIAN_BURST_HEIGHT := 240.0
 const SETTLEMENT_BURST_WIDTH := 340.0
 const MERIDIAN_BURST_WIDTH := 195.0
 const SHOW_CULL_MARGIN := 50000.0
+# Beyond the 48 m physical light range, keep the visible distant beam
+# without spending renderer or transform updates on the local spotlight.
+const LOCAL_LIGHT_MARGIN := 24.0
 var celebrations:Array[MeshInstance3D]=[]
 var meridian_celebrations:Array[MeshInstance3D]=[]
 var _settlement_launches:Array[Vector3]=[]
@@ -26,6 +29,7 @@ var _active:=false
 var _last_phase:float=-1.0
 var _last_gain:float=-1.0
 var _last_clip:float=-1.0
+var _last_observer:=Vector3.INF
 var _settlement_volleys:Array[int]=[]
 var _meridian_volleys:Array[int]=[]
 var _settlement_settled:Array[bool]=[]
@@ -149,7 +153,7 @@ func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase
 		if display.visible!=visible_now:
 			display.visible=visible_now
 
-func tick(phase:float,strength:float,delta:float,clip:float) -> void:
+func tick(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	var gain:=smoothstep(0.0,1.0,strength)
 	if gain<=0.0:
 		if not _active:
@@ -158,6 +162,7 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 		_last_phase=-1.0
 		_last_gain=-1.0
 		_last_clip=-1.0
+		_last_observer=Vector3.INF
 		for display in celebrations:
 			display.hide()
 		for display in meridian_celebrations:
@@ -172,7 +177,8 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 	var clip_changed:=not _active or clip!=_last_clip
 	var phase_changed:=not _active or phase!=_last_phase
 	var motion_changed:=not _active or elapsed>0.0
-	if not motion_changed and not gain_changed and not clip_changed and not phase_changed:
+	var observer_changed:=observer!=_last_observer
+	if not motion_changed and not gain_changed and not clip_changed and not phase_changed and not observer_changed:
 		return
 	sweep+=elapsed
 	_firework_tick(celebrations,_settlement_launches,phase,gain,SETTLEMENT_BURST_HEIGHT,0.0,.19,clip,_settlement_volleys,_settlement_settled,gain_changed,clip_changed,phase_changed,motion_changed)
@@ -186,23 +192,36 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 			var orientation:=Basis(Quaternion(Vector3.UP,direction))
 			beam.transform=Transform3D(orientation,origins[i]+direction*HEIGHT*.5)
 			heads[i].basis=orientation
-			# Godot spotlights emit along local -Z.
-			spots[i].basis=Basis(Quaternion(Vector3.FORWARD,direction))
+
 		if phase_changed:
 			var tint:=PALETTE.tint(phase+float(i%6)/6.0,.86)
 			mat.set_shader_parameter(&"beam_tint",tint)
-			spots[i].light_color=tint
+
 		if gain_changed:
 			mat.set_shader_parameter(&"party_gain",gain)
 		if clip_changed:
 			mat.set_shader_parameter(&"beam_view_far",clip)
 		if not _active:
 			beam.show()
-		if gain_changed:
-			spots[i].light_energy=5.0*gain
-		if not _active:
-			spots[i].show()
+		var spot:=spots[i]
+		var influence:=spot.spot_range+LOCAL_LIGHT_MARGIN
+		var local_light:=not observer.is_finite() or observer.distance_squared_to(origins[i])<=influence*influence
+		if local_light:
+			var waking:=not spot.visible
+			if motion_changed or waking:
+				# Godot spotlights emit along local -Z; recover the exact beam pose.
+				spot.basis=Basis(Quaternion(Vector3.FORWARD,beam.basis.y))
+			if phase_changed or waking:
+				spot.light_color=PALETTE.tint(phase+float(i%6)/6.0,.86)
+			if gain_changed or waking:
+				spot.light_energy=5.0*gain
+			if waking:
+				spot.show()
+		elif spot.visible:
+			spot.hide()
+			spot.light_energy=0.0
 	_active=true
 	_last_phase=phase
 	_last_gain=gain
 	_last_clip=clip
+	_last_observer=observer

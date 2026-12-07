@@ -220,6 +220,8 @@ func _finish_hall_frame() -> void:
 	var ceiling := _paint(Color("#344654"),.66)
 	var rib := _paint(Color("#85999a"),.51)
 	var rail := _paint(Color("#d7a568"),.61)
+	var directory_back := _paint(Color("#17232d"))
+	directory_back.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	var emit := _paint(Color("#bedce0"),.56)
 	emit.emission_enabled = true
 	emit.emission = Color("#94c9d7")
@@ -240,10 +242,14 @@ func _finish_hall_frame() -> void:
 		var aisle_z := FIRST_Z-float(i)*STEP_Z+BANK_LANDING_Z
 		# Cross-room wayfinding marks occupy the neutral strip before the samples.
 		_box(Vector3(0,.008,aisle_z+.58),Vector3(HALF_X*1.88,.012,.055),rail,"BankCrossGuide%d"%i)
-		var directory := _cloth_label("%02d  /  %s"%[i+1,BANK_NAMES[i].to_upper()],Vector3(0,4.45,aisle_z),Color("#fff1d3"),.012,22.)
+		# Opaque backing makes both faces readable against busy sample rows.
+		# Keep this overhead sign decorative and outside the physical aisle.
+		_box(Vector3(0,4.45,aisle_z),Vector3(8.4,.72,.08),directory_back,"BankDirectoryBack%d"%i)
+		var directory := _cloth_label("%02d  /  %s"%[i+1,BANK_NAMES[i].to_upper()],Vector3(0,4.45,aisle_z+.05),Color("#fff1d3"),.012,30.)
 		directory.name="BankDirectory%d"%i
 		SignFit.fit(directory,Vector2(8.0,.54))
-		var reverse_directory := _cloth_label("%02d  /  %s"%[i+1,BANK_NAMES[i].to_upper()],Vector3(0,4.45,aisle_z-.04),Color("#fff1d3"),.012,22.)
+		var reverse_directory := _cloth_label("%02d  /  %s"%[i+1,BANK_NAMES[i].to_upper()],Vector3(0,4.45,aisle_z-.05),Color("#fff1d3"),.012,30.)
+		reverse_directory.name="BankDirectoryReverse%d"%i
 		reverse_directory.rotation.y=PI
 		SignFit.fit(reverse_directory,Vector2(8.0,.54))
 		_box(Vector3(0.,SHELL_TOP-.36,rail_z),Vector3(HALF_X*2.,.19,.26),rib,"UtilityTruss"+str(i))
@@ -275,7 +281,10 @@ func _finish_hall_frame() -> void:
 	_exit_wayfinding.rotate_y(PI)
 	_exit_wayfinding_area=Vector2(7.75,.65)
 	SignFit.fit(_exit_wayfinding,_exit_wayfinding_area)
-	SignFit.fit(_cloth_label("SURFACE WORKSHOP",Vector3(0.,4.5,24.4),Color("#f2d4a0"),.021,26.),Vector2(9.,.65))
+	# The entry title used to overlap the first bank directory at y=4.45.
+	var title := _cloth_label("SURFACE WORKSHOP",Vector3(0.,5.48,24.4),Color("#f2d4a0"),.021,26.)
+	title.name="MuseumArrivalTitle"
+	SignFit.fit(title,Vector2(9.,.65))
 	SignFit.fit(_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.),Vector2(10.,.42))
 	SignFit.fit(_cloth_label("BANK DIRECTORY  /  M OR TOUCH MAP",Vector3(0.,3.43,24.4),Color("#f5cc8d"),.007,16.),Vector2(9.,.34))
 
