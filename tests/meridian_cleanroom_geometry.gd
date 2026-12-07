@@ -685,6 +685,22 @@ func _run() -> void:
 	# Additional sheltered gallery panes fit the existing posts, with
 	# no duplicate collision and no encroachment into the bridge access.
 	_check_matching_frame_solids(port_elevation,"PortInboardGalleryPane",12)
+	_check_matching_frame_solids(port_elevation,"PortGalleryTerminalPost",2)
+	for terminal:MeshInstance3D in port_elevation.find_children("PortGalleryTerminalPost*","MeshInstance3D",false,false):
+		var post_bounds:AABB=terminal.transform*terminal.mesh.get_aabb()
+		var at_stern:bool=terminal.position.z<0.0
+		var edge:float=post_bounds.position.z if at_stern else post_bounds.end.z
+		_check(absf(edge-(-88.0 if at_stern else 77.0))<.001,"terminal post ends flush with the roof tie")
+		_check(absf(post_bounds.position.y-n.DECK_Y)<.001 and absf(post_bounds.end.y-(n.PORT_ROOF_Y-.62))<.001,"terminal post spans the full glazing height")
+		var joined:=false
+		for pane:MeshInstance3D in port_elevation.find_children("PortInboardGalleryPane*","MeshInstance3D",false,false):
+			var pane_bounds:AABB=pane.transform*pane.mesh.get_aabb()
+			if absf((pane_bounds.position.z-post_bounds.end.z) if at_stern else (pane_bounds.end.z-post_bounds.position.z))<.001:
+				joined=true
+		_check(joined,"terminal post seats directly against its adjacent glass pane")
+		var at:=Vector3(-67.65,14.0,terminal.position.z)
+		var terminal_hit:=cast(at+Vector3.LEFT*.40,at+Vector3.RIGHT*.40)
+		_check(not terminal_hit.is_empty() and String(terminal_hit.collider.name).begins_with("PortGalleryTerminalPost"),"terminal post is physically solid")
 	var gallery_panes:=port_elevation.find_children("PortInboardGalleryPane*","MeshInstance3D",false,false)
 	for gallery_pane:MeshInstance3D in gallery_panes:
 		var pane_bounds:AABB=gallery_pane.transform*gallery_pane.mesh.get_aabb()
