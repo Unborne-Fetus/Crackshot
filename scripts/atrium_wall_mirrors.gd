@@ -8,6 +8,8 @@ const FAR_UPDATE_INTERVAL := 1.0/30.0
 const MAX_RANGE := 90.0
 const NEAR_RANGE := 17.0
 const SWITCH_MARGIN := 1.5
+const DETAIL_ENTER_DISTANCE := 4.0
+const DETAIL_EXIT_DISTANCE := 5.5
 var _edge_smoothing := false
 var _quality := 1
 var _panels: Array[MeshInstance3D] = []
@@ -16,6 +18,7 @@ var _view: SubViewport
 var _camera: Camera3D
 var _active := -1
 var _remaining := 0.0
+var _close_detail := false
 
 func build() -> void:
 	for i in 2:
@@ -46,6 +49,7 @@ func build() -> void:
 		glass.albedo_color=Color("#60747c")
 		glass.roughness=.1
 		glass.metallic=.75
+		glass.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		panel.material_override=glass
 		mount.add_child(panel)
 		_panels.append(panel)
@@ -69,7 +73,20 @@ func _setup() -> void:
 func _capture_size() -> Vector2i:
 	if OS.has_feature("web"):
 		return Vector2i(640,320)
+	if _close_detail:
+		return Vector2i(2560,1280) if _quality==2 else Vector2i(1920,960)
 	return Vector2i(1536,768) if _quality==2 else Vector2i(1152,576)
+
+func _update_capture_detail(distance:float) -> void:
+	# Avoid repeated reallocations at the threshold. Reuse one viewport;
+	# distant mirrors keep their existing render and memory budget.
+	var next:=not OS.has_feature("web") and distance<(DETAIL_EXIT_DISTANCE if _close_detail else DETAIL_ENTER_DISTANCE)
+	if next==_close_detail:
+		return
+	_close_detail=next
+	if is_instance_valid(_view):
+		_view.size=_capture_size()
+	_remaining=0.0
 
 static func capture_msaa(quality: int,smoothing: bool,browser: bool) -> int:
 	if browser or quality==0:
@@ -130,6 +147,9 @@ func tick(delta: float,observer: Vector3,enabled: bool,forward: Vector3=Vector3.
 	if chosen<0:
 		_deactivate()
 		return
+	var panel := _panels[chosen]
+	var distance:=observer.distance_to(panel.global_position)
+	_update_capture_detail(distance)
 	if not is_instance_valid(_view):
 		_setup()
 	if chosen!=_active:
@@ -144,8 +164,7 @@ func tick(delta: float,observer: Vector3,enabled: bool,forward: Vector3=Vector3.
 	_remaining-=maxf(delta,0.0)
 	if _remaining>0.0:
 		return
-	var panel := _panels[chosen]
-	var nearby := observer.distance_squared_to(panel.global_position)<NEAR_RANGE*NEAR_RANGE
+	var nearby := distance<NEAR_RANGE
 	_remaining += UPDATE_INTERVAL if nearby and not OS.has_feature("web") else FAR_UPDATE_INTERVAL
 	_remaining=maxf(_remaining,0.0)
 	var normal := panel.global_basis.z.normalized()
@@ -157,5 +176,5 @@ func tick(delta: float,observer: Vector3,enabled: bool,forward: Vector3=Vector3.
 	var near_plane := depth+.04
 	var scale := near_plane/depth
 	_camera.global_transform=Transform3D(camera_basis,reflected)
-	_camera.set_frustum(PANEL_SIZE.y*scale,Vector2(offset.x,offset.y)*scale,near_plane,100.0)
+	_camera.set_frustum(PANEL_SIZE.y*panel.global_basis.y.length()*scale,Vector2(offset.x,offset.y)*scale,near_plane,near_plane+100.0)
 	_view.render_target_update_mode=SubViewport.UPDATE_ONCE

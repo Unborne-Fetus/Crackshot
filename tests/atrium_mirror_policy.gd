@@ -56,14 +56,25 @@ func _run() -> void:
 	var capture_size: Vector2i = view.size
 	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*.5),"near reflection uses the reflected eye")
 	check(capture_size==mirrors._capture_size(),"near capture retains selected pixel resolution")
+	if not OS.has_feature("web"):
+		check(capture_size==Vector2i(2560,1280) and mirrors._close_detail,"close mirror receives a higher-resolution desktop capture")
+	mirrors.tick(.1,panel.global_position+normal*4.8,true)
+	check(view.size==capture_size,"hysteresis keeps close detail through small movement")
 	check(view.msaa_3d==Mirror.capture_msaa(2,true,OS.has_feature("web")),"active viewport honors selected edge smoothing")
 	mirrors.tick(.1,far_eye,true)
-	check(view.size==capture_size and mirrors._view==view,"distance does not resize or recreate the capture")
+	check(mirrors._view==view,"distance never recreates the shared capture")
+	if not OS.has_feature("web"):
+		check(view.size==Vector2i(1536,768) and not mirrors._close_detail,"far mirror restores normal desktop resolution")
+		mirrors.tick(.1,panel.global_position+normal*4.8,true)
+		check(view.size==Vector2i(1536,768),"approach hysteresis avoids resizing until entering the close tier")
+		mirrors.tick(.1,far_eye,true)
 	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*75.0),"far reflection uses the reflected eye")
 	check(mirrors._camera.projection==Camera3D.PROJECTION_FRUSTUM and not mirrors._camera.get_cull_mask_value(Mirror.REFLECTION_LAYER),"frustum capture excludes recursive glass")
 	mirrors.set_quality(1,false)
 	mirrors.tick(.1,near_eye,true)
 	check(view.size==mirrors._capture_size() and mirrors._view==view,"quality change reuses the existing viewport")
+	if not OS.has_feature("web"):
+		check(view.size==Vector2i(1920,960),"balanced close capture increases resolution without enabling high quality")
 	mirrors.set_quality(0,true)
 	mirrors.tick(.1,near_eye,true)
 	check(mirrors._active==-1 and view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"quality Off wins over an enabled caller")

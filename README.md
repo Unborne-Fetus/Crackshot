@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 485 (v0.485.0)
+
+- Add desktop close-up mirror captures (1920x960 balanced, 2560x1280 high) with 4m entry/5.5m exit hysteresis; retain existing distant and web budgets, one shared viewport, explicit linear filtering, and depth-relative reflection range. Forward selected mirror quality to the parked motorcycle display. Add near/far capture policy regressions.
+
 ## Field Test 484 (v0.484.0)
 
 - Update the actual racetrack gameplay regression to expect the new elevator obstruction prompt while retaining its grounded-player, health, swept-descent and escape checks.

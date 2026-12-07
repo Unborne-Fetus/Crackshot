@@ -177,6 +177,7 @@ func tick_display_mirror(delta: float,observer: Vector3,enabled: bool,_describin
 	if is_instance_valid(_bike):
 		# A report editor keeps the camera visible, so preserve the same
 		# bounded exhibit feed as during normal observation.
+		_bike.set_mirror_quality(quality)
 		_bike.tick_parked_mirrors(delta,observer,enabled)
 
 func can_use_jukebox(world_point: Vector3) -> bool:
