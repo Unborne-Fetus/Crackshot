@@ -609,6 +609,12 @@ func _run() -> void:
 		var post_hit:=cast(Vector3(-68.15,13.4,roof_post.position.z),Vector3(-67.65,13.4,roof_post.position.z))
 		_check(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("PortInboardRoofPost"),"post has matching physical surface")
 		_check(cast(Vector3(-68.5,13.0,roof_post.position.z-.30),Vector3(-68.5,13.0,roof_post.position.z+.30)).is_empty(),"new support does not obstruct adjacent walking path")
+	var approach_windows:=port_elevation.find_children("PortApproachWindow*","MeshInstance3D",false,false).filter(func(part:Node) -> bool: return not String(part.name).contains("Sill") and not String(part.name).contains("Header"))
+	_check(approach_windows.size()==2,"two fitted window bays beside the marked port approach")
+	for z:float in [-18.0,-10.0]:
+		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
+		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
+	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.

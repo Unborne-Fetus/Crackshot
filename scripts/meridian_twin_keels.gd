@@ -2035,6 +2035,15 @@ func _port_profile() -> void:
 	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
 		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
 			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
+	# Glaze the two marked inboard bays beside the bridge approach.
+	# Terminate at the existing post faces and the edge of the roof tie.
+	# Keep the central 16 m access slot and the remaining open walkways.
+	for bay:Vector2 in [Vector2(-23.79,-12.21),Vector2(-11.79,-8.0)]:
+		var center_z:float=(bay.x+bay.y)*.5
+		var pane_height:float=post_top-DECK_Y
+		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
+		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
+		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
