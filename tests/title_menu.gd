@@ -133,7 +133,7 @@ func _run() -> void:
 		title._style_button(updater,false)
 		title.actions.add_child(updater)
 		title.buttons["TitleUpdates"] = updater
-	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(864,648),Vector2(2520,1080)]:
+	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(864,648),Vector2(320,640),Vector2(400,480),Vector2(640,320),Vector2(640,160),Vector2(2520,1080)]:
 		for face: String in ["Georgia","Liberation Serif","DejaVu Serif"]:
 			var font := SystemFont.new()
 			font.font_names = PackedStringArray([face])
@@ -166,10 +166,22 @@ func assert_no_type_overlap(title: Panel, viewport: Vector2, face: String) -> vo
 	for item: Control in [title.chapter,title.masthead,title.context,title.status,title.actions,title.build,title.caption,title.detail]:
 		if not item.visible:
 			continue
-		var rect := item.get_rect()
+		var rect := Rect2(item.position,item.size*item.scale)
+		check(is_equal_approx(item.scale.x,item.scale.y) and item.scale.x>0.0,"uniform title scale")
 		check(bounds.encloses(rect),"text/action is inside %s with %s: %s"%( [viewport,face,item.text if item is Label else item.name]))
 		for prior in rects:
 			check(not prior.intersects(rect),"title text and actions do not overlap at %s with %s: %s vs %s"%[viewport,face,prior,rect])
 		rects.append(rect)
-	check(not title.masthead.get_rect().intersects(title.solar.get_rect()),"wordmark does not overlap the planet panel")
-	check(title.actions.get_rect().end.y<title.build.position.y,"actions leave room for build info")
+	var masthead_rect := Rect2(title.masthead.position,title.masthead.size*title.masthead.scale)
+	var solar_rect := Rect2(title.solar.position,title.solar.size*title.solar.scale)
+	var action_rect := Rect2(title.actions.position,title.actions.size*title.actions.scale)
+	check(bounds.encloses(solar_rect),"orbital artwork stays in the viewport")
+	check(not masthead_rect.intersects(solar_rect),"wordmark does not overlap the planet panel")
+	check(action_rect.end.y<title.build.position.y,"actions leave room for build info")
+	for button: Button in title.buttons.values():
+		if button.visible:
+			var button_rect := Rect2(title.actions.position+button.position*title.actions.scale,
+				button.size*title.actions.scale)
+			check(action_rect.encloses(button_rect),"every visible action remains inside its column")
+	check(is_equal_approx(title.actions.scale.x,minf(1.0,minf(viewport.x/648.0,viewport.y/648.0))),
+		"compact layout fits all actions and returns to normal size on desktop")
