@@ -732,7 +732,9 @@ static func _new_species_wings(out: Array,kind: int,p: Vector3,spine: Array,span
 			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind==12 else -.13))
 			var back := Vector3(side*span*.53,-.033,p.z*(.43 if kind==12 else .30))
 			var aft := Vector3(side*span*.15,-.052,p.z*.47)
-			var rib := Vector3(side*span*.30,.048,p.z*.04)
+			# A cambered membrane catches directional light even with
+			# the same five original panels. The outline stays put.
+			var rib := Vector3(side*span*.30,p.y*(.23-.05*row),p.z*.04)
 			if kind==11:
 				front.z *= .40
 				tip.z *= .34
@@ -741,9 +743,28 @@ static func _new_species_wings(out: Array,kind: int,p: Vector3,spine: Array,span
 				tip.y = -p.y*(.30 if kind==14 else .12)
 				front.z *= .76
 				back.y = -.20
-			for face: Array in [[Vector3.ZERO,front,rib],[front,tip,rib],[tip,back,rib],[back,aft,rib],[aft,Vector3.ZERO,rib]]:
-				var tint := flash.lerp(skin,.40+absf(float(face[0].x))*0.15)
-				_tri(wing,face[0],face[1],face[2],tint)
+			var outline := [Vector3.ZERO,front,tip,back,aft]
+			var edge_colors: Array[Color] = [skin.lerp(dark,.50),skin.lerp(flash,.52),
+				skin.lerp(flash,.33),skin.lerp(dark,.19),skin.lerp(dark,.40)]
+			var crown := skin.lerp(flash,.74-.15*row)
+			for i in outline.size():
+				var a: Vector3 = outline[i]
+				var b: Vector3 = outline[(i+1)%outline.size()]
+				var normal := (rib-a).cross(b-a).normalized()
+				if normal.y<0.0:
+					normal = -normal
+					_vertex(wing,b,normal,edge_colors[(i+1)%outline.size()])
+					_vertex(wing,a,normal,edge_colors[i])
+				else:
+					_vertex(wing,a,normal,edge_colors[i])
+					_vertex(wing,b,normal,edge_colors[(i+1)%outline.size()])
+				_vertex(wing,rib,normal,crown)
+			# Follow the folded membrane from the raised rib to each
+			# edge. Four-sided cross-sections keep the individually
+			# seated veins below the old shared-stem mesh budget.
 			for end: Vector3 in [front,tip,back,aft]:
-				_loft(wing,[Vector3.ZERO,rib*.92,end],[maxf(.035,p.x*.10),.021,.007],[maxf(.027,p.y*.055),.019,.006],flash.lerp(skin,.42),dark,6,.05,kind+row)
+				var vein_mid := rib.lerp(end,.54)+Vector3.UP*.009
+				_loft(wing,[rib-Vector3.UP*.008,vein_mid,end],
+					[maxf(.029,p.x*.076),.019,.006],[maxf(.020,p.y*.032),.013,.004],
+					skin.lerp(flash,.38),dark,4,.04,kind+row)
 			out.append([_finish(wing),root])

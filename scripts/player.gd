@@ -77,6 +77,7 @@ const SHIELD_KILL_COST := 5
 const SHIELD_DURATION := 4.0
 const VIEW_CLEARANCE := 0.095
 const WALK_STRIDE := 2.60
+const SLIDE_AUDIO_RELEASE_DB_PER_SECOND := 420.0
 const SPRINT_STRIDE := 3.35
 const CROUCH_STRIDE := 2.15
 const WALK_BOB_HEIGHT := 0.026
@@ -477,14 +478,21 @@ func _process(delta: float) -> void:
 		_render_view()
 	_update_lower_suit(delta)
 	_tick_swim_presentation(delta)
-	_tick_slide_audio()
+	_tick_slide_audio(delta)
 
-func _tick_slide_audio() -> void:
+func _tick_slide_audio(delta: float = 1.0/60.0) -> void:
 	if not is_instance_valid(_slide_audio):
 		return
 	var speed := Vector2(velocity.x,velocity.z).length()
-	var sliding_now := active and is_sliding and is_on_floor() and not motorcycle_active and not is_swimming and not _finisher_locked and not directional_input_suspended and speed>.15
+	var can_play := active and not motorcycle_active and not is_swimming and not _finisher_locked and not directional_input_suspended
+	var sliding_now := can_play and is_sliding and is_on_floor() and speed>.15
 	if not sliding_now:
+		# A normal slide exit releases its noisy loop rather than cutting a
+		# loud sample on one frame. Interruptions still silence it immediately.
+		if can_play and _slide_audio.playing:
+			_slide_audio.volume_db=move_toward(_slide_audio.volume_db,-60.0,SLIDE_AUDIO_RELEASE_DB_PER_SECOND*maxf(0.0,delta))
+			if _slide_audio.volume_db>-60.0:
+				return
 		_slide_audio.stop()
 		_slide_audio.volume_db=-60.0
 		return

@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 718 (v0.718.0)
+
+- Give five flying Basin wildlife species shaped wing membranes and more distinct pigments.
+- Fade floor-slide friction over a fraction of a second; suspended controls still silence it immediately.
+- Fit all five virtual-practice captions onto their signs, including both control hints.
+
 ## Field Test 717 (v0.717.0)
 
 - Fit the Sentry Foundry caption to the shutter lintel without changing the walking path.

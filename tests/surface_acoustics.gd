@@ -150,17 +150,26 @@ func _run() -> void:
 	player.velocity=Vector3(0,0,-8)
 	player._tick_slide_audio()
 	check(player._slide_audio.stream==Bank.slide_loop(steel),"slide uses the real tagged steel floor")
+	var slide_gain: float = player._slide_audio.volume_db
 	player.is_sliding=false
-	player._tick_slide_audio()
-	check(not player._slide_audio.playing,"stopping the slide stops the friction loop")
+	for frame in 3:
+		player._tick_slide_audio(1.0/60.0)
+		check(player._slide_audio.playing and is_equal_approx(player._slide_audio.volume_db,slide_gain-7.0*float(frame+1)),
+			"ordinary slide release lowers the live friction loop without a hard cut")
+	player._tick_slide_audio(.080)
+	check(not player._slide_audio.playing and is_equal_approx(player._slide_audio.volume_db,-60.0),
+		"slide release stays frame-rate independent and stops below audible gain")
 	await _walk(player,Vector3(18,.1,0))
 	check(player._last_step_surface_id==grass and player._step_audio.stream==Bank.sample(grass,false,(player._step_index-1)%4),"real ground position uses same renderer resolver")
 	player.is_sliding=true
 	player.velocity=Vector3(0,0,-8)
 	player._tick_slide_audio()
 	check(player._slide_audio.stream==Bank.slide_loop(grass),"slide uses material resolver at the actual floor contact")
+	player.directional_input_suspended=true
+	player._tick_slide_audio(1.0/120.0)
+	check(not player._slide_audio.playing,"suspending controls still silences slide audio immediately")
+	player.directional_input_suspended=false
 	player.is_sliding=false
-	player._tick_slide_audio()
 	gun.active = false # Workshop has no weapons; physical contact must still sound.
 	await _climb(player,Vector3(0,.1,11.55))
 	check(player._last_climb_surface_id==copper and player._climb_audio.stream==Bank.sample(copper,true,(player._climb_sound_take-1)%4),"real wall climb animation plays copper grip")
