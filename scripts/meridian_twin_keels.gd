@@ -2225,7 +2225,9 @@ func _port_profile() -> void:
 			if i==divisions and segment+2<glazing_plan.size():
 				frame_axis=(direction+(glazing_plan[segment+2]-end).normalized()).normalized()
 			var orientation:=Basis(Vector3.UP,atan2(frame_axis.x,frame_axis.z))
-			_box(n,frame_labels[segment],at+Vector3.UP*frame_y,frame_size,"frame",false,orientation)
+			# The .33 m frame extends past the .21 m pane. Match the
+			# physical profile, including the bisected corner orientations.
+			_box(n,frame_labels[segment],at+Vector3.UP*frame_y,frame_size,"frame",true,orientation)
 			if segment==2 and i%3==1:
 				_box(n,"TrainingWarmWindowStrip",at+Vector3(.23,16.88,0),Vector3(.12,.08,3.7),"light")
 
