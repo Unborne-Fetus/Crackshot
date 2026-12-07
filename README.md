@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 628 (v0.628.0)
+
+- Correct compact title overflow on extreme landscape windows by fitting a stable logical composition rather than expanding its aspect ratio. Center the fitted layout and retain precise button and text bounds checks.
+
 ## Field Test 627 (v0.627.0)
 
 - Keep the title menu and orbital artwork within compact windows by fitting the measured logical composition as a unit. Extend title regression checks to compact portrait and landscape layouts, button bounds, and normal desktop sizing.

@@ -131,8 +131,15 @@ func _layout() -> void:
 	# then fit the complete composition together on compact windows.
 	# Scaling every direct visual equally preserves button hit areas,
 	# focus navigation and the existing artwork aspect ratio.
-	var factor := clampf(minf(size.x/648.0,size.y/648.0),.001,1.0)
-	var canvas := size/factor
+	var canvas := size
+	var factor := 1.0
+	if size.x<648.0 or size.y<648.0:
+		# Fixed, previously tested aspect ratios prevent an ultra-wide
+		# logical canvas from inflating the masthead past the row budget.
+		var ratio := size.x/maxf(size.y,1.0)
+		canvas = Vector2(1152,648) if ratio>=1.22 else (Vector2(648,1152) if ratio<.75 else Vector2(648,648))
+		factor = clampf(minf(size.x/canvas.x,size.y/canvas.y),.001,1.0)
+	var origin := (size-canvas*factor)*.5
 	var visuals: Array[Control] = [solar,masthead,chapter,context,status,build,caption,detail,actions]
 	for visual: Control in visuals:
 		visual.scale = Vector2.ONE
@@ -183,7 +190,7 @@ func _layout() -> void:
 	_place_label(caption,solar.position+Vector2(22,solar.size.y-58),art_width)
 	_place_label(detail,Vector2(caption.position.x,caption.get_rect().end.y+3),art_width)
 	for visual: Control in visuals:
-		visual.position *= factor
+		visual.position = origin+visual.position*factor
 		visual.scale = Vector2.ONE*factor
 
 func _place_label(label: Label, at: Vector2,width: float) -> void:

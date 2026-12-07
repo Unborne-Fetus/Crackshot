@@ -182,6 +182,12 @@ func assert_no_type_overlap(title: Panel, viewport: Vector2, face: String) -> vo
 		if button.visible:
 			var button_rect := Rect2(title.actions.position+button.position*title.actions.scale,
 				button.size*title.actions.scale)
-			check(action_rect.encloses(button_rect),"every visible action remains inside its column")
-	check(is_equal_approx(title.actions.scale.x,minf(1.0,minf(viewport.x/648.0,viewport.y/648.0))),
-		"compact layout fits all actions and returns to normal size on desktop")
+			# Container pixel rounding can extend a scaled row by a fraction
+			# of a pixel; retain a strict subpixel tolerance, not a row margin.
+			check(action_rect.grow(.5).encloses(button_rect),"every visible action remains inside its column")
+	if viewport.x>=648.0 and viewport.y>=648.0:
+		check(title.actions.scale.is_equal_approx(Vector2.ONE),"desktop restores normal size")
+	else:
+		var expected_canvas := Vector2(1152,648) if viewport.x/viewport.y>=1.22 else (Vector2(648,1152) if viewport.x/viewport.y<.75 else Vector2(648,648))
+		var expected_scale := minf(viewport.x/expected_canvas.x,viewport.y/expected_canvas.y)
+		check(is_equal_approx(title.actions.scale.x,expected_scale),"compact title uses a fitted, stable canvas")
