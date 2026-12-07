@@ -47,6 +47,8 @@ const PERSONAL_SPACE := 2.3
 const OUTDOOR_STEER_CLEARANCE := .30
 
 @export var exterior_creature: bool = false
+## Optional miniboss-free armor role: keep the fitted head as a one-hit weakness.
+@export var sidearm_headshot_only := false
 @export_range(-1, 5) var remnant_archetype := -1
 var _remnant_form := 0
 @export var fortress_crowd := false
@@ -1387,14 +1389,14 @@ func _physics_process(delta: float) -> void:
 
 	var stride := Vector2(velocity.x, velocity.z).length() / 4.5
 	var gait := Vector2(0.0,-1.0)
+	# Report the actual travel direction to the visual rig after collision.
+	# Preserve the existing stride calculation for exterior creatures.
+	var local := global_basis.inverse()*get_real_velocity()
+	var planar := Vector2(local.x,local.z)
 	if not exterior_creature:
-		# After collision, use actual horizontal displacement in body space.
-		# The head and carbine can track the player while the feet step sideways.
-		var local := global_basis.inverse()*get_real_velocity()
-		var planar := Vector2(local.x,local.z)
 		stride = planar.length()/4.5
-		if planar.length_squared()>.01:
-			gait = planar.normalized()
+	if planar.length_squared()>.01:
+		gait = planar.normalized()
 	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
 	phase += delta * 12.0
 	_tick_gesture(delta)
@@ -1538,26 +1540,7 @@ func _pose_secondary_motion(stride: float, gait: Vector2, charge: float) -> void
 	var wind := smoothstep(0.05, 0.94, charge)
 	var follow := smoothstep(0.08, 0.82, _recoil)
 	if exterior_creature:
-		# A weightless remnant banks into travel, gathers its mantle before
-		# release, then spreads it before the older trailing pieces settle.
-		var fanning := follow * 0.37 - wind * 0.30
-		var pulse := sin(phase * 0.73) * travel
-		leg_left.rotation += Vector3(travel * 0.12, -fanning - pulse * 0.08,
-			-fanning - travel * 0.10 - pulse * 0.09)
-		leg_right.rotation += Vector3(travel * 0.12, fanning - pulse * 0.08,
-			fanning + travel * 0.10 - pulse * 0.09)
-		for i in _ash_veils.size():
-			var side := -1.0 if i < 3 else 1.0
-			var tier := float(i % 3 + 1) / 3.0
-			var flow := sin(phase * 0.83 - tier * 1.25) * travel
-			_ash_veils[i].rotation.y = side * (flow * 0.13 + fanning * tier * 0.52)
-			_ash_veils[i].rotation.z = side * (flow * 0.15 + fanning * tier * 0.63)
-		for i in _wisps.size():
-			var mote := _wisps[i]
-			var rest := _wisp_rest[i]
-			var flare := follow * 0.67 - wind * 0.31
-			mote.position += Vector3(rest.x * flare, follow * 0.11 + wind * 0.074,
-				rest.z * flare + travel * 0.08)
+		Choreo.remnant_flow(self,phase,travel,gait,wind,follow,_remnant_form)
 	else:
 		# Opposed flight and planted phases give the mechanical legs a
 		# readable step without moving the character body or upper hitboxes.

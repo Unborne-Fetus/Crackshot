@@ -1765,6 +1765,10 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		if collider.has_method(&"take_damage"):
 			var distance := origin.distance_to(point)
 			var critical := not cover_crossed and role in [0,1,2,3] and (role!=0 or distance<=SHOTGUN_CONTACT_LIM) and _is_enemy_head(collider,int(found.get("shape",-1)))
+			var resolved_shape := int(found.get("shape",-1))
+			var sentry_head := role==PISTOL_SLOT and not cover_crossed and collider.has_method(&"is_sidearm_head_hit") \
+				and bool(collider.call(&"is_sidearm_head_hit",resolved_shape))
+			critical = critical or sentry_head
 			if role == 3:
 				effective_damage *= pow(0.72, n)
 				if critical:
@@ -1782,7 +1786,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			# Any such pellet carries the whole contact impact so spread, pose
 			# and the narrow fitted hitboxes cannot turn a hit into a chip.
 			var contact := not cover_crossed and role==0 and distance <= SHOTGUN_CONTACT_LIM and _is_regular_enemy(collider)
-			if contact or (role==PISTOL_SLOT and not cover_crossed and _allows_sidearm_body_finish(collider)):
+			if contact or (role==PISTOL_SLOT and not cover_crossed and _allows_sidearm_finish(collider,critical,sentry_head)):
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
@@ -1822,10 +1826,16 @@ func _is_regular_enemy(collider: Node) -> bool:
 	return collider is CharacterBody3D and collider.is_in_group(&"arena_enemy") and "health" in collider \
 		and float(collider.get("health"))>0.0 and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
 
-func _allows_sidearm_body_finish(collider: Node) -> bool:
+func _allows_sidearm_finish(collider: Node, critical: bool, sentry_head: bool) -> bool:
+	if not ("health" in collider) or float(collider.get(&"health"))<=0.0 \
+		or ("is_commander" in collider and bool(collider.get(&"is_commander"))):
+		return false
 	if _is_regular_enemy(collider):
+		return not ("sidearm_headshot_only" in collider and bool(collider.get(&"sidearm_headshot_only"))) or critical
+	if sentry_head:
 		return true
-	return collider is CharacterBody3D and "health" in collider and float(collider.get("health"))>0.0 		and not ("is_commander" in collider and bool(collider.get("is_commander"))) 		and collider.has_method(&"is_active_hostile") and bool(collider.call(&"is_active_hostile"))
+	return collider is CharacterBody3D and collider.has_method(&"is_active_hostile") \
+		and bool(collider.call(&"is_active_hostile"))
 
 func _surface_report(shot: Dictionary, collider: Node, point: Vector3, breach: bool = false) -> void:
 	if not is_instance_valid(_camera) or _camera.global_position.distance_squared_to(point)>58.0*58.0:

@@ -503,8 +503,8 @@ func _record_ghostlight_close_impact(impulse: float) -> void:
 	var before := _events.size()
 	_queue_zone(player.global_position,_ward+GHOSTLIGHT_COUNTER_WINDUP,3.30,35.0,"zone")
 	if _events.size()>before:
-		_ward += GHOSTLIGHT_COUNTER_WARD_EXTENSION
-		commander_telegraph = "GHOSTLIGHT COUNTER / CLEAR BOTH RINGS"
+		_ward += maxf(GHOSTLIGHT_COUNTER_WARD_EXTENSION,PATTERN_GAP+float(_events.back().duration)+.10)
+		commander_telegraph = "GHOSTLIGHT COUNTER / TWO SEPARATE RINGS"
 
 
 func _in_live_duel() -> bool:
@@ -557,16 +557,12 @@ func _tick_pattern_queue(delta: float) -> void:
 			var material := _impact_field.get_meta(&"pulse_material") as StandardMaterial3D
 			material.albedo_color.a = .78*clampf(_impact_left/IMPACT_LIFETIME,0.0,1.0)
 	_pattern_gap = maxf(0.0,_pattern_gap-delta)
-	if is_finite(_arena_floor):
-		for index in _events.size():
-			(_events[index].marker as Node3D).visible = index==0 and _pattern_gap<=0.0
-		if not _events.is_empty() and _pattern_gap<=0.0:
-			_tick_pattern_at(0,delta,true)
-	else:
-		for index in range(_events.size()-1,-1,-1):
-			_tick_pattern_at(index,delta,false)
+	for index in _events.size():
+		(_events[index].marker as Node3D).visible = index==0 and _pattern_gap<=0.0
+	if not _events.is_empty() and _pattern_gap<=0.0:
+		_tick_pattern_at(0,delta)
 
-func _tick_pattern_at(index: int,delta: float,serial: bool) -> void:
+func _tick_pattern_at(index: int,delta: float) -> void:
 	var wave: Dictionary = _events[index]
 	var marker := wave.marker as MeshInstance3D
 	wave.time = float(wave.time)-delta
@@ -574,31 +570,25 @@ func _tick_pattern_at(index: int,delta: float,serial: bool) -> void:
 		Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
 	if float(wave.time)<=0.0:
 		_events.remove_at(index)
-		# The exact impact shape is made visible before the damage callback.
-		if serial:
-			_show_pattern_impact(wave)
-			_pattern_gap = PATTERN_GAP
+		# The exact impact is visible before the damage callback everywhere.
+		_show_pattern_impact(wave)
+		_pattern_gap = PATTERN_GAP
 		_apply_pattern(wave)
 		marker.hide()
 		marker.queue_free()
-	elif serial:
+	else:
 		var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
 		if String(wave.kind) not in ["line","drain"]:
 			(marker.material_override as StandardMaterial3D).emission_energy_multiplier = lerpf(.55,1.75,ratio*ratio)
-	elif String(wave.kind) not in ["line","drain"]:
-		# Non-arena encounters retain their existing timing and marker animation.
-		var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
-		var size := float(wave.radius)*(.86+.14*sin((1.0-ratio)*PI))
-		marker.scale = Vector3(size,1,size)
 
 func _append_pattern(wave: Dictionary) -> void:
-	if is_finite(_arena_floor):
-		# Each queued beat receives its entire warning window after the previous
-		# impact fades. Hidden entries never tick or reserve ambient impacts.
-		var wait := maxf(float(wave.duration),.72) if _events.is_empty() else .72
-		wave.duration = wait
-		wave.time = wait
-		(wave.marker as Node3D).visible = _events.is_empty() and _pattern_gap<=0.0
+	# The field used to count down every marker at the same time. Give
+	# each beat its own warning and keep the original damage shapes.
+	var in_arena := is_finite(_arena_floor)
+	var wait := maxf(float(wave.duration),.72 if in_arena else .48) if _events.is_empty() else (.72 if in_arena else .54)
+	wave.duration = wait
+	wave.time = wait
+	(wave.marker as Node3D).visible = _events.is_empty() and _pattern_gap<=0.0
 	_events.append(wave)
 
 func _promote_latest_pattern(wait: float) -> void:

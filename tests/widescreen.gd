@@ -18,11 +18,14 @@ func _resize(to: Vector2i) -> void:
 
 func _check_layout(game: Node, label: String) -> void:
 	var hud: Control = game.hud
-	var score: Control = hud.get_node("ScorePanel")
 	var grenade: Control = hud.get_node("GrenadeIcon")
 	var weapon: Control = hud.get_node("WeaponPanel")
 	var card: Control = game.menu.get_node("MenuCard")
-	_check(absf(hud.size.x - score.get_rect().end.x - 19.0) < 0.1, label + ": score must stay top-right")
+	var score := card.get_node_or_null("PausedFieldStatus") as Control
+	_check(hud.get_node_or_null("ScorePanel")==null, label + ": detailed status stays off live HUD")
+	_check(score!=null and score==game.score_label, label + ": real status label belongs to pause menu")
+	if score!=null:
+		_check(Rect2(Vector2.ZERO,card.size).encloses(score.get_rect()), label + ": pause status fits inside the menu")
 	_check((hud.size - grenade.get_rect().end).is_equal_approx(Vector2(19, 19)) and grenade.size == Vector2(46, 46), label + ": compact grenade icon must stay bottom-right")
 	_check(hud.get_node_or_null("ControlsPanel") == null and hud.get_node_or_null("StatusPanel") == null, label + ": no top-left panel or controls list")
 	_check(weapon.size.x <= 260.0 and weapon.size.y <= 75.0, label + ": weapon panel stays compact")

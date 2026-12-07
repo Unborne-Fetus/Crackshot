@@ -11,6 +11,9 @@ const TERRITORIAL := 0
 const DEFENSIVE := 1
 const GLINTWEAVER := Species.FIRST + 2
 const CINDER_KESTREL := Species.FIRST + 10
+const RUST_DREDGER := Species.FIRST + 6
+const DREDGER_WALK_OFFSETS := [0.00,.47,.19,.68,.36,.85]
+const DREDGER_RUN_OFFSETS := [0.00,.51,.55,.05,.11,.61]
 const WEAVER_WALK_OFFSETS := [0.0,.50,.22,.72,.40,.90]
 const WEAVER_RUN_OFFSETS := [0.0,.50,.52,.02,.04,.54]
 const PASSIVE := 2
@@ -93,6 +96,8 @@ var _weaver_attack_pose := Vector3.ZERO
 var _kestrel_clearance_at := 0.0
 var _kestrel_flanks := Vector2.ZERO
 var _kestrel_fold := Vector2.ZERO
+var _kestrel_strike_pose := Vector3.ZERO
+var _dredger_run_mix := 0.0
 var _glide := 0.0
 var _leg_chains: Array = []
 var _skeleton: Skeleton3D
@@ -255,10 +260,57 @@ func take_damage(amount: float) -> void:
 		defeated.emit()
 		if is_instance_valid(_rig) and not is_queued_for_deletion():
 			_defeat_tween = create_tween().set_parallel(true)
-			_defeat_tween.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
+			if species in [RUST_DREDGER,CINDER_KESTREL]:
+				_animate_species_defeat()
+			else:
+				_defeat_tween.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
 			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
 		return
+func _animate_species_defeat() -> void:
+	var start_position := _rig.position
+	var start_rotation := _rig.rotation
+	if species==CINDER_KESTREL:
+		var wing_start: Array[Vector3] = [_limbs[0].rotation,_limbs[1].rotation]
+		_defeat_tween.tween_method(_pose_kestrel_defeat.bind(start_position,start_rotation,wing_start),0.0,1.0,.42)
+	else:
+		var opened: Array[Quaternion] = []
+		var tucked: Array[Quaternion] = []
+		for i in _skeleton.get_bone_count():
+			opened.append(_skeleton.get_bone_pose_rotation(i))
+		for i in _leg_chains.size():
+			var chain: Array = _leg_chains[i]
+			var foot: Vector3 = chain[2]
+			foot.x *= .67
+			foot.z *= .77
+			foot.y += .29
+			_pose_leg(i,foot)
+		for i in opened.size():
+			tucked.append(_skeleton.get_bone_pose_rotation(i))
+			_skeleton.set_bone_pose_rotation(i,opened[i])
+		_defeat_tween.tween_method(_pose_dredger_defeat.bind(start_position,start_rotation,opened,tucked),0.0,1.0,.42)
+
+func _pose_kestrel_defeat(t: float,start: Vector3,angles: Vector3,wings: Array[Vector3]) -> void:
+	var drop := smoothstep(.08,.88,t)
+	var open := sin(smoothstep(0.0,.49,t)*PI)*(1.0-drop)
+	var tuck := smoothstep(.24,.95,t)
+	_rig.position = start.lerp(Vector3(0.0,-.08,-.12),drop)
+	_rig.rotation = angles.lerp(Vector3(.36,angles.y,.46),drop)
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		_limbs[i].rotation = wings[i].lerp(Vector3(-.20,-side*1.34,side*.31),tuck)
+		_limbs[i].rotation.z += side*.49*open
+
+func _pose_dredger_defeat(t: float,start: Vector3,angles: Vector3,opened: Array[Quaternion],tucked: Array[Quaternion]) -> void:
+	var sink := smoothstep(.14,.97,t)
+	_rig.position = start.lerp(Vector3(0.0,-.22,.08),sink)
+	_rig.rotation = angles.lerp(Vector3(.21,angles.y-.13,.17),sink)
+	for i in opened.size():
+		# Front pairs catch the mass first; the rear legs fold after.
+		var bank := float(i >> 2)*.08
+		var fold := smoothstep(bank,.83+bank,t)
+		_skeleton.set_bone_pose_rotation(i,opened[i].slerp(tucked[i],fold))
+
 func react_to_disturbance(point: Vector3, hit_or_pack_alert: bool) -> void:
 	if not enabled or not _is_configured or _habitat_paused or not point.is_finite():
 		return
@@ -523,6 +575,9 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	var idle_wave := _phase*float(idle[0])
 	var rest_mix := (1.0-_moving_mix)*(1.0-_alert_mix)
 	var motion := Species.motion_profile(species)
+	var dredger := species==RUST_DREDGER
+	if dredger:
+		_dredger_run_mix = lerpf(_dredger_run_mix,smoothstep(2.18,3.34,actual_speed),1.0-exp(-7.5*delta))
 	# Ground snaps can alternate a real walk with a zero-distance frame.
 	# Emberback's visual stride length cannot follow those instantaneous
 	# samples or eight planted toes change reach at once. Still advance
@@ -551,6 +606,12 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix+float(idle[1])*sin(idle_wave*.67)*rest_mix+idle_pose.x
 	_rig.rotation.y = idle_pose.y
 	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)*float(motion[4])+float(idle[2])*sin(idle_wave*.53)*rest_mix+idle_pose.z
+	if dredger:
+		# Keep the broad shell crouched in a charging gait, with a slower
+		# side-to-side transfer in its ordinary heavy crawl.
+		_rig.position.y -= .076*_dredger_run_mix*_moving_mix
+		_rig.rotation.x -= .14*_dredger_run_mix*_moving_mix
+		_rig.rotation.z += sway*lerpf(.064,-.028,_dredger_run_mix)
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
 	var undo_body := _rig.transform.affine_inverse()
 	for i in _leg_chains.size():
@@ -573,10 +634,16 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 			phase_offset = .33*row + .40*int(side>0)
 		var phase := fposmod(_stride_phase+phase_offset,1.0)
 		var duty := lerpf(.70,.58,trotting) if species==DEFENSIVE else float(motion[2])
+		if dredger:
+			var support := _dredger_step(i,_stride_phase,_dredger_run_mix)
+			phase = support.x
+			duty = support.y
 		var swing := clampf((phase-duty)/(1.0-duty),0.0,1.0)
 		var stance_z := (phase-duty*.5)*stride
 		var swing_z := lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing))
 		var lift_scale := (.25 if species==DEFENSIVE else .33) if _gait<0 else (.38 if _gait==Species.Gait.BOUND else .13 if _gait==Species.Gait.SCUTTLE else .21)
+		if dredger:
+			lift_scale = lerpf(.11,.20,_dredger_run_mix)
 		var lift := pow(sin(PI*swing),1.32)*lift_scale*float(motion[1])
 		var contact: Vector3 = chain[2]
 		contact.z += (stance_z if phase<duty else swing_z)*_moving_mix
@@ -586,6 +653,12 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 		contact.y -= clampf((floor_normal.x*contact.x+floor_normal.z*contact.z)/maxf(.69,floor_normal.y),-.36,.36)
 		contact.y += lift*_moving_mix
 		_pose_leg(i,undo_body*contact)
+
+static func _dredger_step(index: int,cycle: float,run: float) -> Vector2:
+	var walk := float(DREDGER_WALK_OFFSETS[index])
+	var charge := float(DREDGER_RUN_OFFSETS[index])
+	# The three-foot load transfers change order and duty, not just cadence.
+	return Vector2(fposmod(cycle+walk+wrapf(charge-walk,-.5,.5)*run,1.0),lerpf(.77,.55,run))
 
 func _weaver_step(index: int, cycle: float, run: float) -> Vector2:
 	# At walking speed, the feet ripple front-to-back without landing
@@ -697,6 +770,27 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 			_limbs[i].rotation.x -= .13*fold
 	if species==CINDER_KESTREL:
 		_rig.rotation.z += .19*(_kestrel_fold.y-_kestrel_fold.x)
+		_pose_kestrel_strike(delta)
+
+func _pose_kestrel_strike(delta: float) -> void:
+	# The generic wing branch previously returned without posing its
+	# defensive attack. Layer a feathered gather, dip and glide-out on the
+	# already-existing tell; never drive the real actor or damage from it.
+	var wind := 0.0
+	if behavior_state==State.WINDUP:
+		wind = clampf(1.0-_windup/.55,0.0,1.0)
+	var gather := smoothstep(0.03,.31,wind)*(1.0-smoothstep(.48,.79,wind))
+	var drive := smoothstep(.57,.98,wind)
+	var next := Vector3(.12*gather-.26*drive,.15*gather-.13*drive,-.24*gather+.39*drive)
+	_kestrel_strike_pose = _kestrel_strike_pose.lerp(next,1.0-exp(-(20.0 if wind>0.0 else 10.0)*delta))
+	var motion := _kestrel_strike_pose
+	_rig.position.z += motion.x
+	_rig.position.y += motion.y
+	_rig.rotation.x += motion.z
+	for index in _limbs.size():
+		var side := -1.0 if index==0 else 1.0
+		_limbs[index].rotation.z += side*motion.y*2.3*(1.0-_kestrel_fold[index])
+		_limbs[index].rotation.y += side*motion.x*.75*(1.0-_kestrel_fold[index])
 
 func _pose_leg(index: int,target: Vector3) -> void:
 	var chain: Array = _leg_chains[index]

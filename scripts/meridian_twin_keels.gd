@@ -1097,7 +1097,14 @@ func _arrival() -> void:
 		var shoulder_start:=shoulder[0]
 		var shoulder_end:=shoulder[1]
 		_beam(n,"BowShoulder",shoulder_start,shoulder_end,.68,"panel")
-		_beam(n,"PortalWingLight",Vector3(91+edge*14,17.35,89),Vector3(91+edge*7.8,17.35,91),.08,"light")
+		# Recess both wing runs into the actual underside of the trapezoid
+		# instead of suspending the luminous tubes below/beyond it.
+		var strip_a:=Vector3(91+edge*13.05,17.61,88.74)
+		var strip_b:=Vector3(91+edge*7.9,17.61,90.61)
+		var strip_axis:=strip_b-strip_a
+		var strip_basis:=Basis(Vector3.UP,atan2(strip_axis.x,strip_axis.z))
+		var wing_seat:=_box(n,"PortalWingLightSeat",(strip_a+strip_b)*.5-Vector3.UP*.030,Vector3(.22,.072,strip_axis.length()),"rim",false,strip_basis)
+		_box(n,"PortalWingLight",wing_seat.position-Vector3.UP*.052,Vector3(.105,.041,strip_axis.length()-.12),"light",false,strip_basis)
 		# Derive window and sill directly from the diagonal trim datum. Mesh
 		# and physics share the same yaw, so a glass panel is not left floating.
 		var glazing_axis:=shoulder_end-shoulder_start
@@ -1149,7 +1156,10 @@ func _arrival() -> void:
 			var bench_center := Vector3(midpoint_at_glass.x,DECK_Y,midpoint_at_glass.z)+inward*2.45
 			_arrival_bench(n,bench_center,glazing_basis,inward,"Port")
 	_glow(n,Vector3(91,15.8,84.0),13.,1.15)
-	_box(n,"RecessedPortalLight",Vector3(91,16.66,89),Vector3(10.4,.1,.20),"light")
+	# Lintel underside is y=17.19. Leave the pedestrian opening and
+	# original light output unchanged; seat only the decorative fixture.
+	_box(n,"RecessedPortalLightSeat",Vector3(91,17.157,89),Vector3(10.59,.08,.31),"rim")
+	_box(n,"RecessedPortalLight",Vector3(91,17.093,89),Vector3(10.4,.056,.20),"light")
 
 func _arrival_bench(parent: Node3D,center: Vector3,orientation: Basis,inward: Vector3,side: String) -> void:
 	var fixture := Node3D.new()
@@ -1571,7 +1581,7 @@ func _museum() -> void:
 		for side:float in [-1.0,1.0]:
 			_beam(n,"MuseumRoofKneeBrace",Vector3(91.0+side*18.6,19.65,z),Vector3(91.0+side*15.6,21.40,z),.26,"frame",true)
 			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim")
-		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.10,z),Vector3(13.0,.075,.17),"light")
+		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.106,z),Vector3(13.0,.075,.17),"light")
 	for x:float in [78.0,104.0]:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
 	_build_utility_exhibit(n)
@@ -1599,9 +1609,9 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 	# A separate fitted shelf leaves every original finish sample intact.
 	_box(display,"UtilityShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
 	for z:float in [-2.2,2.2]:
-		_box(display,"UtilityShelfLeg",Vector3(1.0,.64,z),Vector3(.34,1.28,.34),"frame",true)
+		_box(display,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 	_box(display,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,5.6),"rim",true)
-	_box(display,"UtilityDisplayLight",Vector3(1.37,2.91,0),Vector3(.12,.10,5.2),"light")
+	_box(display,"UtilityDisplayLight",Vector3(1.395,2.91,0),Vector3(.12,.10,5.2),"light")
 	for i in 3:
 		var bay:=Node3D.new()
 		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
@@ -1654,8 +1664,18 @@ func _build_exhibit_flashlight(bay:Node3D) -> void:
 		_box(bay,"FlashlightSwitchTread",Vector3(-.36+k*.043,.645,0),Vector3(.013,.013,.087),"rim")
 	_box(bay,"FlashlightClip",Vector3(.37,.572,.116),Vector3(.48,.043,.07),"warm")
 	_box(bay,"FlashlightClipFoot",Vector3(.51,.535,.116),Vector3(.10,.075,.076),"frame")
-	_box(bay,"FlashlightCradle",Vector3(.27,.180,0),Vector3(.26,.070,.33),"frame")
-	_box(bay,"FlashlightCradle",Vector3(-.65,.175,0),Vector3(.26,.065,.35),"frame")
+	# Seat the large optic clear of the plinth and support both different
+	# radii with bridges fitted to the actual rotated specimen meshes.
+	for part:MeshInstance3D in bay.find_children("Flashlight*","MeshInstance3D",false,false):
+		part.position.y+=.056
+	for item:String in ["FlashlightBezel","FlashlightBody"]:
+		var instrument:=bay.get_node(item) as MeshInstance3D
+		var bounds: AABB = instrument.transform*instrument.get_aabb()
+		var contact_y:=bounds.position.y+.004
+		var plinth_top:=.160
+		var x:=instrument.position.x if item=="FlashlightBezel" else .42
+		_box(bay,"FlashlightCradle",Vector3(x,(contact_y+plinth_top)*.5,0),
+			Vector3(.16,contact_y-plinth_top,.228),"frame")
 
 func _build_exhibit_radio(bay:Node3D) -> void:
 	_box(bay,"RadioBody",Vector3(0,.55,0),Vector3(.40,.78,.82),"keel")

@@ -124,6 +124,8 @@ const BUNK_REST_SECONDS := 2.95
 const BUNK_COMMIT_SECONDS := 1.54
 const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshader")
 var _bunk_eyelids: ColorRect
+const SKY_BLOOM := preload("res://scripts/meridian_sky_bloom.gd")
+var _sky_bloom: Node3D
 var _bunk_entry_phase := -1
 var _bunk_environment_was_active := false
 var _bunk_entry_stall := 0.0
@@ -412,6 +414,11 @@ func _ready() -> void:
 	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		_install_playtest_stream()
 	_build_ui()
+	var carnival_deck: Node3D = arena.open_world.base._new_hub
+	if is_instance_valid(carnival_deck):
+		_sky_bloom = SKY_BLOOM.new()
+		carnival_deck.add_child(_sky_bloom)
+		_sky_bloom.build()
 	_basin_weather=BASIN_WEATHER.new()
 	_basin_weather.name="BasinWeather"
 	add_child(_basin_weather)
@@ -763,6 +770,20 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming and playing:
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_close_sky_bloom()
+		elif event.is_action_pressed(&"dispatch_relay") and not event.is_echo():
+			_sky_bloom.request(SKY_BLOOM.Action.PLAYER)
+		elif event.is_action_pressed(&"fire") and not event.is_echo():
+			_sky_bloom.request(SKY_BLOOM.Action.BLOOM)
+		elif event is InputEventMouseMotion or event is InputEventScreenDrag:
+			return
+		elif not event.is_action(&"fire") and not event.is_action(&"dispatch_relay"):
+			# Ordinary movement/look stays available to aim or walk away.
+			return
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_title_report_card) and _title_report_card.is_visible_in_tree():
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_close_title_report()
@@ -1044,6 +1065,9 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if _open_sky_bloom():
+				get_viewport().set_input_as_handled()
+				return
 			if _can_use_jukebox():
 				_open_jukebox()
 				get_viewport().set_input_as_handled()
@@ -1070,6 +1094,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if current_range==ARENA.RangeId.WORLD and arena.open_world.try_survey(player.global_position):
+				atlas.refresh_completed_surveys()
 				_world_message = "DISPATCH RELAY ONLINE"
 				_world_message_time = 3.0
 				_update_score()
@@ -2090,7 +2115,49 @@ func _sync_sidearm_time_stop() -> void:
 		and arsenal.sidearm_time_stop_active()
 	_sidearm_time_stop.set_active(freeze_world,[arena,waypoint_towers,wildlife])
 
+func _can_open_sky_bloom() -> bool:
+	return is_instance_valid(_sky_bloom) and playing and capture_confirmed and not dead \
+		and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible \
+		and not _bunk_modal_active() and not _lift_in_transit() and not is_instance_valid(_surface_workshop) \
+		and not player.motorcycle_active and player.is_on_floor() and not player._finisher_locked \
+		and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared() and _sky_bloom.can_begin(player.global_position)
+
+func _open_sky_bloom() -> bool:
+	if not _can_open_sky_bloom():
+		return false
+	_set_aim(false)
+	_set_binoculars(false)
+	arsenal._cancel_input()
+	arsenal.input_suspended = true
+	_sky_bloom.aiming = true
+	_lift_poll = 0.0
+	return true
+
+func _close_sky_bloom() -> void:
+	if not is_instance_valid(_sky_bloom) or not _sky_bloom.aiming:
+		return
+	_sky_bloom.stop()
+	_release_sky_bloom_controls()
+
+func _release_sky_bloom_controls() -> void:
+	arsenal.input_suspended = false
+	fire_release_needed = Input.is_action_pressed(&"fire")
+	if fire_release_needed:
+		arsenal.active = false
+	_lift_poll = 0.0
+
+func _tick_sky_bloom(delta: float) -> void:
+	if not is_instance_valid(_sky_bloom) or not _sky_bloom.aiming:
+		return
+	if not _can_open_sky_bloom():
+		_close_sky_bloom()
+		return
+	_sky_bloom.tick_aim(player,-player.camera.global_basis.z,PLAYER.GRAVITY,delta)
+	if not _sky_bloom.aiming:
+		_release_sky_bloom_controls()
+
 func _physics_process(delta: float) -> void:
+	_tick_sky_bloom(delta)
 	_sync_sidearm_time_stop()
 	if _bunk_entry_phase>=0:
 		_tick_bunk_entry(delta)
@@ -2242,6 +2309,13 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=waypoint_towers.hoist_prompt(player.global_position)
 		if not prompt.is_empty() and not prompt.begins_with("Board"):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming:
+		if _sky_bloom.preview_clear:
+			prompt = "FIRE: SPARKS · USE: RIDE" if touch_mode else "FIRE: SPARKS   /   X: RIDE   /   ESC: CANCEL"
+		else:
+			prompt = "AIM DOWN THE LIT DECK"
+	elif prompt.is_empty() and _can_open_sky_bloom():
+		prompt = ("USE / " if touch_mode else "X / ")+"Sky Bloom arcade"
 	if prompt.is_empty() and _can_use_jukebox():
 		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
 	if prompt.is_empty() and _can_use_crew_bunk():
@@ -2406,6 +2480,8 @@ func _sync_modal_directional_input() -> void:
 		player.atlas_forward_only = reading_map and not picking_gear
 
 func _set_atlas_open(value: bool) -> void:
+	if value and is_instance_valid(_sky_bloom) and _sky_bloom.aiming:
+		return
 	if atlas.visible==value or atlas.travel_loading or (value and (gear_wheel.visible or _lift_in_transit())):
 		return
 	atlas.visible = value
@@ -3251,6 +3327,7 @@ func _exit_surface_workshop() -> void:
 	current_range = -1
 
 func _prepare_relocation() -> void:
+	_close_sky_bloom()
 	_stop_utility()
 	_aim_latched = false
 	_close_weapon_wheel(false)
@@ -3361,6 +3438,7 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_close_sky_bloom()
 	_sidearm_time_stop.set_active(false,[])
 	var workshop_pause := is_instance_valid(_surface_workshop) and not on_death
 	if workshop_pause and playing:

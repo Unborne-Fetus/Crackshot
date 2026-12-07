@@ -86,6 +86,7 @@ func set_waypoints(points: Array) -> void:
 		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false)),"boss":summon,"pin_map":command_map if summon else position_on_map,
 			"friendly":bool(raw.get("friendly",false)),"description":str(raw.get("description",""))})
 	_seed_friendly_fog()
+	refresh_completed_surveys()
 	queue_redraw()
 
 
@@ -101,7 +102,23 @@ func _seed_friendly_fog() -> void:
 
 func restore_exploration(record: Variant) -> void:
 	_fog.restore(record)
+	refresh_completed_surveys()
 	queue_redraw()
+
+func refresh_completed_surveys() -> void:
+	var changed := false
+	var bounds := _map_bounds()
+	for waypoint: Dictionary in _waypoints:
+		if waypoint.unlocked and not waypoint.friendly and not is_meridian_marker(waypoint) and bounds.has_point(waypoint.map):
+			changed = _fog.reveal_survey(waypoint.map) or changed
+	if is_instance_valid(terrain):
+		for index in World.POIS.size():
+			if terrain.is_secured(index):
+				var center := _site_map(index)
+				if bounds.has_point(center):
+					changed = _fog.reveal_survey(center) or changed
+	if changed:
+		queue_redraw()
 
 func checkpoint_exploration() -> PackedByteArray:
 	return _fog.checkpoint()

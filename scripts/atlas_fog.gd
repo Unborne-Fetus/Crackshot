@@ -12,6 +12,7 @@ const PARTIAL := .57
 const FOG_INK := Color("#19212e")
 const WALK_REVEAL := 274.0
 const SETTLEMENT_REVEAL := 344.0
+const SECURED_REVEAL := 846.0
 
 var _explored := PackedByteArray()
 var _image: Image
@@ -51,13 +52,22 @@ func note_position(at: Vector2) -> bool:
 	if not _valid(center) or center==_last_cell:
 		return false
 	_last_cell = center
-	# Snap the survey to cell centers. Idempotent and independent of FPS.
+	return _reveal(center,WALK_REVEAL)
+
+func reveal_survey(at: Vector2) -> bool:
+	return _reveal(_cell(at),SECURED_REVEAL) if at.is_finite() else false
+
+func _reveal(center: Vector2i,radius: float) -> bool:
+	if not _valid(center):
+		return false
+	# Snap to cell centers. Repeat activations and old saves are idempotent.
 	var changed := false
-	for y in range(-2,3):
-		for x in range(-2,3):
+	var steps := floori(radius/CELL)
+	for y in range(-steps,steps+1):
+		for x in range(-steps,steps+1):
 			var offset := Vector2i(x,y)
 			var cell := center+offset
-			if not _valid(cell) or Vector2(offset).length_squared()*CELL*CELL>WALK_REVEAL*WALK_REVEAL:
+			if not _valid(cell) or Vector2(offset).length_squared()*CELL*CELL>radius*radius:
 				continue
 			var index := _index(cell)
 			var mask := 1<<(index%8)
