@@ -343,6 +343,27 @@ func _run() -> void:
 		_check(brow.basis.is_equal_approx(pane.basis) and sill.basis.is_equal_approx(pane.basis),"return trim follows glass angle: "+label)
 		_check(brow.position.distance_to(Vector3(pane.position.x,brow.position.y,pane.position.z))<.001 and sill.position.distance_to(Vector3(pane.position.x,sill.position.y,pane.position.z))<.001,"return trim shares pane centerline: "+label)
 		_check(port_elevation.find_children("Port"+label+"Mullion*","MeshInstance3D",false,false).size()>0,"visible framing on "+label)
+	var elevation_posts:Array[Node]=[]
+	for family:String in ["PortSternInnerMullion","PortSternOuterMullion","TrainingElevationMullion","PortBowMullion"]:
+		elevation_posts.append_array(port_elevation.find_children(family+"*","MeshInstance3D",false,false))
+	var seen_post_centers:Dictionary={}
+	for elevation_post:MeshInstance3D in elevation_posts:
+		var post_key:=Vector2(elevation_post.position.x,elevation_post.position.z).snapped(Vector2.ONE*.001)
+		_check(not seen_post_centers.has(post_key),"one fitted mullion per glazing position: "+str(post_key))
+		seen_post_centers[post_key]=true
+		_check(absf(elevation_post.position.y+elevation_post.get_aabb().position.y-n.PORT_GLAZING_SILL_TOP)<.001
+			and absf(elevation_post.position.y+elevation_post.get_aabb().end.y-n.PORT_GLAZING_BROW_BOTTOM)<.001,
+			"each mullion joins the exact frame opening without protruding")
+	var elevation_corners:Array[Vector3]=[Vector3(-83,0,-108),Vector3(-110,0,-99),Vector3(-115,0,-88),Vector3(-115,0,77),Vector3(-104,0,94.8)]
+	for corner_index:int in range(1,elevation_corners.size()-1):
+		var corner:=elevation_corners[corner_index]
+		var expected_axis:Vector3=((corner-elevation_corners[corner_index-1]).normalized()+(elevation_corners[corner_index+1]-corner).normalized()).normalized()
+		var matches_corner:=0
+		for elevation_post:MeshInstance3D in elevation_posts:
+			if Vector2(elevation_post.position.x,elevation_post.position.z).distance_to(Vector2(corner.x,corner.z))<.001:
+				matches_corner+=1
+				_check(elevation_post.basis.z.dot(expected_axis)>.999,"corner profile follows the two glazing spans' bisector")
+		_check(matches_corner==1,"exactly one visible post at the mitered corner")
 	for at:Vector3 in [Vector3(-83,17.5,-102),Vector3(-92,17.5,-100),Vector3(-100,17.5,-98)]:
 		_check(n.layout_zone(n.to_global(at))==&"port_deck","covered port stern retains indoor lighting above head height")
 		_check(n.layout_zone(n.to_global(Vector3(at.x,20.5,at.z)))==&"outside","port roof remains outdoor above the structure")

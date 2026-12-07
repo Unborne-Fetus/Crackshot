@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 578 (v0.578.0)
+
+- Rebuild the port glazing mullion rhythm as a single fitted perimeter: exact sill-to-brow height, one bisected post per corner, no duplicate trim at the stern join, and matching gallery finish. Validate every visible post and all three miter angles.
+
 ## Field Test 577 (v0.577.0)
 
 - Give the long inboard port roof a visible structural load path using thirteen fitted posts and two longitudinal roof ties. Keep the central skybridge and lift access clear and verify deck, roof, collision and pedestrian clearance. Preserve the concurrent reward notice and traversal UI improvements.
