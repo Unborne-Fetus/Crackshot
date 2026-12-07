@@ -85,6 +85,41 @@ func verify_compact_billboard(camera: Camera3D) -> void:
 			check(difference<=1,"compact billboard preserves pixel channels at phase %s depth %s (max difference %s)" % [phase,distance,difference])
 	check(visible_cases==12,"every comparison contains a visible effect")
 	print("CELEBRATION COMPACT WITNESS: ",visible_cases," visible cases; max channel difference ",maximum_difference,"; ascent quad area ratio 0.18")
+	# Compare each decorative style during expansion, maturity and fading.
+	# Include a remote projected fixture as well as near and midrange.
+	mat.set_shader_parameter("compact_ascent",true)
+	mat.set_shader_parameter("remote_min_angle",.052)
+	mat.set_shader_parameter("effect_view_far",camera.far)
+	var bloom_cases:=0
+	var bloom_difference:=0
+	var bloom_visible:=0
+	for style in 4:
+		mat.set_shader_parameter("burst_style",style)
+		for distance in [300.0,1300.0,7600.0]:
+			display.position=camera.position+Vector3(0,0,-distance)
+			display.extra_cull_margin=50000.0
+			for phase in [.23,.24,.26,.30,.36,.45,.65,.90]:
+				mat.set_shader_parameter("progress",phase)
+				mat.set_shader_parameter("compact_bloom",false)
+				for i in 3:
+					await frame()
+				var control:=viewport.get_texture().get_image().get_data()
+				mat.set_shader_parameter("compact_bloom",true)
+				for i in 3:
+					await frame()
+				var optimized:=viewport.get_texture().get_image().get_data()
+				check(control.size()==optimized.size() and control.size()>0,"valid bloom comparison")
+				if control.size()!=optimized.size():
+					continue
+				bloom_cases+=1
+				bloom_visible+=int(control!=background)
+				var difference:=0
+				for i in control.size():
+					difference=maxi(difference,absi(int(control[i])-int(optimized[i])))
+				bloom_difference=maxi(bloom_difference,difference)
+				check(difference<=1,"bloom crop preserves style %s phase %s depth %s (max difference %s)" % [style,phase,distance,difference])
+	check(bloom_cases==96 and bloom_visible==96,"all 96 bloom comparisons contain visible decoration")
+	print("CELEBRATION BLOOM WITNESS: ",bloom_cases," cases; ",bloom_visible," visible; max channel difference ",bloom_difference)
 	display.queue_free()
 	beacons.show()
 	await frame()

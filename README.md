@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 667 (v0.667.0)
+
+- Reduce unused fragment coverage in expanding decorative celebration billboards using conservative style-specific bounds. The focused renderer verifies all 96 style, phase and distance comparisons within one pixel-channel value of the full quad. Full-game frame-rate gains remain unmeasured.
+
 ## Field Test 666 (v0.666.0)
 
 - Measure atlas travel notification text and fit the complete centered card within the available map, restoring the normal loading card at desktop sizes. Add compact and restored map geometry regression coverage.
