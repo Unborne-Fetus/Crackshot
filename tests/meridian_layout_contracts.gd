@@ -121,12 +121,17 @@ func _run_mode(which:String, prefix:String) -> void:
 			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both inboard partitions removed")
 			_expect(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"marked link partition removed")
 			for x:float in [-104.0,-98.0,-90.0]:
-				var roof_hit:=_ray(hub,Vector3(x,17,47.5),Vector3(x,18.5,47.5))
+				# Mounted lights now collide on the underside; isolate the roof from above.
+				var roof_hit:=_ray(hub,Vector3(x,18.6,47.5),Vector3(x,17,47.5))
 				_expect(not roof_hit.is_empty() and String(roof_hit.collider.name).begins_with("LinkRoof"),"roof gap closed")
 			for z:float in [46.0,49.0]:
 				_expect(_ray(hub,Vector3(-94,12.2,z-.5),Vector3(-94,12.2,z+.5)).is_empty(),"shared opening clear")
-			var entry_hit:=_ray(hub,Vector3(-85.8,13.0,35),Vector3(-88.2,13.0,35))
-			_expect(not entry_hit.is_empty() and String(entry_hit.collider.name).begins_with("SharedRoomEntryInfill"),"redundant opening glazed")
+			# Check the actual glass on both sides of the newly solid central mullion.
+			for sample_z:float in [34.0,36.0]:
+				var entry_hit:=_ray(hub,Vector3(-85.8,13.0,sample_z),Vector3(-88.2,13.0,sample_z))
+				_expect(not entry_hit.is_empty() and String(entry_hit.collider.name).begins_with("SharedRoomEntryInfill"),"redundant opening glazed")
+			var post_hit:=_ray(hub,Vector3(-85.8,13.0,35),Vector3(-88.2,13.0,35))
+			_expect(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("SharedRoomGlazingMullion"),"central glazing mullion physically sealed")
 			var gap_hit:=_ray(hub,Vector3(-85.8,13.0,47.5),Vector3(-88.2,13.0,47.5))
 			_expect(not gap_hit.is_empty() and String(gap_hit.collider.name).begins_with("LinkEntryInfill"),"gap between room fronts closed")
 	arena.queue_free()

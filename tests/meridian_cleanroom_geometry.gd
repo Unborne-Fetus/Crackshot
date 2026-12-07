@@ -952,7 +952,8 @@ func _run() -> void:
 	_check(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both requested partitions removed")
 	_check(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"third requested partition removed")
 	for x:float in [-104.0,-98.0,-90.0]:
-		var cover:=cast(Vector3(x,17,47.5),Vector3(x,18.5,47.5))
+		# Probe from above so the newly solid mounted light cannot mask the roof.
+		var cover:=cast(Vector3(x,18.6,47.5),Vector3(x,17,47.5))
 		_check(not cover.is_empty() and String(cover.collider.name).begins_with("LinkRoof"),"shared passage roof spans its full width")
 	var front:=cast(Vector3(-85.8,13,47.5),Vector3(-88.2,13,47.5))
 	_check(not front.is_empty() and String(front.collider.name).begins_with("LinkEntryInfill"),"room-front gap closed")
