@@ -3,6 +3,7 @@ const World:=preload("res://scripts/open_world.gd")
 const Towers:=preload("res://scripts/waypoint_towers.gd")
 const Player:=preload("res://scripts/player.gd")
 const Save:=preload("res://scripts/campaign_save.gd")
+const SignFit:=preload("res://scripts/physical_sign_fit.gd")
 var failures:=0
 var activated:Array[StringName]=[]
 
@@ -13,6 +14,16 @@ func _check(ok:bool,note:String) -> void:
 	if not ok:
 		failures+=1
 		printerr("CRACKSHOT RELAY TERMINAL FAIL: ",note)
+
+func _check_terminal_caption(kiosk:Node3D,expected:String) -> void:
+	var status:=kiosk.get_node("TerminalStatus") as Label3D
+	var panel:=kiosk.get_node("RecessedTerminalScreen") as MeshInstance3D
+	var extent:=SignFit.dimensions(status)
+	var bounds:=panel.get_aabb()
+	_check(status.text==expected and extent.x<=1.001 and extent.y<=.171,"fitted terminal status: "+expected)
+	_check(absf(status.position.x-panel.position.x)+extent.x*.5<bounds.size.x*.5 and
+		absf(status.position.y-panel.position.y)+extent.y*.5<bounds.size.y*.5 and
+		status.position.z>panel.position.z+bounds.end.z,"terminal caption remains inside and in front of its screen")
 
 func _frames(count:int) -> void:
 	for _i in count:
@@ -45,6 +56,7 @@ func _run() -> void:
 	_check(player.is_on_floor() and towers.terminal_prompt(front).begins_with("Terminal locked") and not towers.start_terminal(player),
 		"a grounded player cannot start hacking before defeating the guard")
 	_check(not towers.landing(id).is_finite(),"terminal interaction cannot fake or pre-unlock Atlas travel")
+	_check_terminal_caption(kiosk,"GUARD LOCK")
 	var deckwork:=roof.get_node_or_null("GhostlightFoundryDeckwork") as Node3D
 	_check(deckwork!=null and deckwork.get_child_count()>=50 and deckwork.find_children("*","CollisionObject3D",true,false).is_empty(),
 		"new forge rooftop uses fitted visible armor and floor markings but adds no traversal collision")
@@ -76,6 +88,7 @@ func _run() -> void:
 	player.relocate_player(front)
 	await _frames(8)
 	_check(towers.terminal_prompt(front)=="Retrieve the security keycard" and not towers.start_terminal(player),"a newly defeated guard's saved card cannot be skipped")
+	_check_terminal_caption(kiosk,"CARD REQUIRED")
 	var card:=roof.get_node("DroppedSecurityKeycard") as Node3D
 	player.relocate_player(card.global_position)
 	await _frames(8)
@@ -84,10 +97,12 @@ func _run() -> void:
 	player.relocate_player(front)
 	await _frames(8)
 	_check(towers.terminal_prompt(front)=="Swipe security keycard","collected cards unlock the terminal swipe")
+	_check_terminal_caption(kiosk,"SWIPE CARD")
 	towers.set_pending([id])
 	_check(towers.terminal_prompt(front)=="Swipe security keycard","old saves already pending do not require a retroactive pickup")
 	_check(towers.start_terminal(player),"post-fight action starts a timed visible terminal handshake")
 	await _frames(38)
+	_check_terminal_caption(kiosk,"VERIFYING LINK")
 	var animated:Dictionary=towers._terminals[id]
 	var actuator:MeshInstance3D=animated.lever
 	var bars:Array[MeshInstance3D]=animated.bars
@@ -103,15 +118,18 @@ func _run() -> void:
 	await _frames(62)
 	_check(activated.is_empty() and towers.terminal_prompt(front)=="Tune relay channel",
 		"first scan stops until addressed; idle or early inputs cannot unlock")
+	_check_terminal_caption(kiosk,"TUNE RELAY CHANNEL")
 	_check(towers.start_terminal(player),"interact tunes the prompted relay channel")
 	await _frames(65)
 	_check(activated.is_empty() and towers.terminal_prompt(front)=="Transmit relay code",
 		"second scan requires a separate explicit transmission")
+	_check_terminal_caption(kiosk,"TRANSMIT RELAY CODE")
 	_check(towers.start_terminal(player),"interact transmits the pending code")
 	await _frames(60)
 	_check(activated==[id] and id not in towers.pending_ids() and id in towers.unlocked_ids() and towers.landing(id).is_finite(),
 		"full physical handshake emits exactly one matching travel unlock")
 	_check(towers.terminal_prompt(front)=="Relay online" and not towers.start_terminal(player),"published online state is readable and cannot repeat rewards")
+	_check_terminal_caption(kiosk,"LINKED")
 	var sign:=hub.get_node("SummitChallenge") as Label3D
 	var spine:=hub.get_node("BeaconSpine") as MeshInstance3D
 	var backing:=hub.get_node("SummitSignBack") as MeshInstance3D
