@@ -2044,6 +2044,17 @@ func _port_profile() -> void:
 		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
 		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
 		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
+	# Extend the sheltered gallery between existing posts, with fitted
+	# transparent infill. Preserve the 16 m central access and the
+	# positive-z race support bay until its intersecting geometry can
+	# be enclosed with a purpose-built return rather than a clipping pane.
+	for bay:Vector2 in [Vector2(-83.79,-72.21),Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),Vector2(8.0,11.79),Vector2(24.21,35.79),Vector2(36.21,47.79),Vector2(48.21,59.79),Vector2(60.21,71.79)]:
+		var center_z:float=(bay.x+bay.y)*.5
+		var pane_height:float=post_top-DECK_Y
+		var span:float=bay.y-bay.x
+		_box(n,"PortInboardGalleryPane",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,span),"glass",true)
+		_box(n,"PortInboardGallerySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,span),"frame")
+		_box(n,"PortInboardGalleryHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,span),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0

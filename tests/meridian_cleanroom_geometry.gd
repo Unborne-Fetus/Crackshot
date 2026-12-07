@@ -615,6 +615,21 @@ func _run() -> void:
 		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
 		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
 	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
+	# Additional sheltered gallery panes fit the existing posts, with
+	# no duplicate collision and no encroachment into the bridge access.
+	_check_matching_frame_solids(port_elevation,"PortInboardGalleryPane",10)
+	var gallery_panes:=port_elevation.find_children("PortInboardGalleryPane*","MeshInstance3D",false,false)
+	for gallery_pane:MeshInstance3D in gallery_panes:
+		var pane_bounds:AABB=gallery_pane.transform*gallery_pane.mesh.get_aabb()
+		_check(absf(pane_bounds.position.y-n.DECK_Y)<.001 and absf(pane_bounds.end.y-(n.PORT_ROOF_Y-.24-.38))<.001,"gallery pane fits between deck and existing tie")
+		_check(pane_bounds.end.z<=-8.0 or pane_bounds.position.z>=8.0,"gallery pane stays outside central bridge opening")
+		for height:float in [13.2,15.4,17.0]:
+			var at:=Vector3(-67.65,height,gallery_pane.position.z)
+			var hit:=cast(at+Vector3.LEFT*.40,at+Vector3.RIGHT*.40)
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("PortInboardGalleryPane"),"physical pane covers new gallery bay "+str(at))
+	for z:float in [-7.5,0.0,7.5]:
+		_check(cast(Vector3(-68.1,13.0,z),Vector3(-67.4,13.0,z)).is_empty(),"new panes preserve bridge-side access")
+	_check(cast(Vector3(-68.5,12.0,-72.0),Vector3(-68.5,12.0,72.0)).is_empty(),"new panes retain longitudinal walking strip")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.
