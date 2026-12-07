@@ -297,16 +297,16 @@ func _run() -> void:
 		_check(cast(a,b).get("collider")==guard and cast(b,a).get("collider")==guard,"raised inner guard is solid from both sides")
 	_check(cast(Vector3(-66,25.85,0),Vector3(-47,25.85,0)).is_empty(),"port access throat remains open above the road")
 	for title:String in ["OutsideTrackBarrier","InsideTrackBarrier"]:
-		var front:=track.get_node(title) as MeshInstance3D
+		var guard_front_mesh:=track.get_node(title) as MeshInstance3D
 		var reverse:=track.get_node(title+"Reverse") as MeshInstance3D
 		var body:=track.get_node(title+"Body") as StaticBody3D
 		_check(body.get_child_count()==2,"both guard skins contribute collision: "+title)
-		var thickness:float=(front.get_aabb().size.x-reverse.get_aabb().size.x)*.5
+		var thickness:float=(guard_front_mesh.get_aabb().size.x-reverse.get_aabb().size.x)*.5
 		_check(absf(thickness-n.TRACK_BARRIER_THICKNESS)<.02,"guard has a genuine noncoincident reverse skin: "+title)
 		var theta:=TAU*.5/128.0
 		var radial:=Vector3(cos(theta),0,sin(theta))
 		var radius:float=n.ROAD_OUTER if title.begins_with("Outside") else n.ROAD_INNER
-		var p:=radial*(radius-n.TRACK_BARRIER_THICKNESS*.5)+Vector3.UP*(n.TRACK_Y+n.TRACK_BARRIER_HEIGHT)
+		var p:Vector3=radial*(radius-n.TRACK_BARRIER_THICKNESS*.5)+Vector3.UP*(n.TRACK_Y+n.TRACK_BARRIER_HEIGHT)
 		_check(cast(p+Vector3.UP*.25,p-Vector3.UP*.25).get("collider")==body,"guard cap has collision: "+title)
 	var wayfinding:=n.get_node("KeelWayfinding")
 	var lift_label:Label3D=null
