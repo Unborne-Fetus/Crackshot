@@ -226,7 +226,9 @@ func _run() -> void:
 	var signs := hub.get_node("KeelWayfinding")
 	var plaques := signs.find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
 	var captions := signs.find_children("*","Label3D",false,false)
-	check(plaques.size()==6 and captions.size()==6,"all six physical wayfinding plaques retained")
+	check(plaques.size()==5 and captions.size()==5,"all five other wayfinding plaques remain")
+	for caption: Label3D in captions:
+		check(caption.text!="MUSEUM","the detached museum sign and backing do not return")
 	for i in mini(plaques.size(),captions.size()):
 		var plaque := plaques[i] as MeshInstance3D
 		var label := captions[i] as Label3D

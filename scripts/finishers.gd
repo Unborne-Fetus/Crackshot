@@ -27,9 +27,51 @@ const SIDEARM_PATH := [
 	[Vector3(.02,.07,.09),Vector3(-.23,-.005,-.32),Vector3(-.18,.09,-.11),Vector3(.10,.26,.25),Vector3(-.22,.12,-.16)],
 ]
 const SIDEARM_PULSES := [18,20,21,25]
+const EMPTY_SIDEARM := 26
+const EMPTY_CLICK_BEATS := [.15,.24,.33]
+const EMPTY_INSPECT_START := .38
+const EMPTY_INSPECT_END := .50
+static var _empty_click: AudioStreamWAV
+
+# A short synthetic metallic tick, deliberately unlike the report cue.
+static func empty_click() -> AudioStreamWAV:
+	if _empty_click != null:
+		return _empty_click
+	const RATE := 24000
+	var pcm := PackedByteArray()
+	pcm.resize(2*int(.052*RATE))
+	for i in pcm.size()/2:
+		var t := float(i)/RATE
+		var edge := minf(t*1500.0,1.0)*exp(-t*145.0)
+		var body := .38*sin(TAU*1147.0*t)+.27*sin(TAU*1861.0*t)+.16*sin(TAU*3019.0*t)
+		pcm.encode_s16(2*i,roundi(26000.0*edge*body))
+	_empty_click = AudioStreamWAV.new()
+	_empty_click.format = AudioStreamWAV.FORMAT_16_BITS
+	_empty_click.mix_rate = RATE
+	_empty_click.data = pcm
+	return _empty_click
+
+static func _empty_pose(t: float) -> Dictionary:
+	var ready := smoothstep(.02,.12,t)
+	var inspect := smoothstep(EMPTY_INSPECT_START,.42,t)*(1.0-smoothstep(.47,EMPTY_INSPECT_END,t))
+	var contact := smoothstep(EMPTY_INSPECT_END,.567,t)*(1.0-smoothstep(.60,.73,t))
+	var pulse := 0.0
+	for beat: float in EMPTY_CLICK_BEATS:
+		pulse += smoothstep(beat-.009,beat+.013,t)*(1.0-smoothstep(beat+.015,beat+.047,t))
+	var release := smoothstep(.79,1.0,t)
+	var pos := Vector3(0,-.29,.14).lerp(Vector3(-.12,.035,-.17),ready)
+	pos = pos.lerp(Vector3(-.07,.17,-.055),inspect)
+	pos = pos.lerp(Vector3(-.31,.03,-.29),contact)
+	pos += Vector3(.015,.022,.026)*pulse
+	var rot := Vector3(.22,.18,-.24).lerp(Vector3(.02,-.045,-.08),ready)
+	rot = rot.lerp(Vector3(-.27,-.34,.48),inspect)
+	rot = rot.lerp(Vector3(.13,-.88,-.40),contact)
+	rot += Vector3(.12,.035,-.025)*pulse
+	return {"pos":pos.lerp(Vector3(0,-.29,.14),release),
+		"rot":rot.lerp(Vector3(.22,.18,-.24),release)}
 
 static func uses_sidearm(style: int) -> bool:
-	return style in SIDEARM_STYLES
+	return style == EMPTY_SIDEARM or style in SIDEARM_STYLES
 
 static func sidearm_pulse(style: int) -> bool:
 	return style in SIDEARM_PULSES
@@ -74,6 +116,12 @@ static func hands(style: int, t: float) -> Dictionary:
 	var boot_rotation := Vector3.ZERO
 	var weapon_pos := Vector3.ZERO
 	var weapon_rot := Vector3.ZERO
+	if style == EMPTY_SIDEARM:
+		var pose := _empty_pose(t)
+		return {"left":l,"right":r,"left_rotation":lr,"right_rotation":rr,
+			"finger_angle":finger,"left_visible":false,"right_visible":false,
+			"right_palm":false,"boot":boot,"boot_rotation":boot_rotation,
+			"weapon_pos":pose.pos,"weapon_rot":pose.rot}
 	if uses_sidearm(style):
 		var index := _sidearm_index(style)
 		var path: Array = SIDEARM_PATH[index]
@@ -164,16 +212,22 @@ static func preview_beat(style: int, t: float) -> float:
 	return smoothstep(0.17, 0.30, t) * (1.0 - smoothstep(0.31, 0.45, t)) if style == 1 else 0.0
 
 static func brace_scale(style: int) -> float:
+	if style == EMPTY_SIDEARM:
+		return 1.0
 	if uses_sidearm(style):
 		return [1.05,-1.15,1.15,.92,-.95,1.2,-1.24,.90][_sidearm_index(style)]
 	return BRACE_SCALES[style] if style<10 else [1.03,-0.67,0.70,1.49,-0.34,-1.20,1.32,0.22][style-10]
 
 static func impact_scale(style: int) -> float:
+	if style == EMPTY_SIDEARM:
+		return 1.55
 	if uses_sidearm(style):
 		return [1.34,-1.12,1.05,1.42,-1.47,1.23,-1.6,1.55][_sidearm_index(style)]
 	return IMPACT_SCALES[style] if style<10 else [-1.1,1.5,-1.8,2.6,2.0,-2.2,1.8,-1.5][style-10]
 
 static func camera_angle(style: int, brace: float, impact: float, beat: float) -> Vector3:
+	if style == EMPTY_SIDEARM:
+		return Vector3(.025,-.035,.015)*brace+Vector3(.073,.055,.068)*impact
 	if uses_sidearm(style):
 		var rotation: Vector3 = SIDEARM_PATH[_sidearm_index(style)][4]
 		return rotation*.065*brace+Vector3(.085,-rotation.y*.085,rotation.z*.08)*impact
@@ -182,6 +236,8 @@ static func camera_angle(style: int, brace: float, impact: float, beat: float) -
 	return WIND[style] * brace + IMPACT[style] * impact + Vector3(0.016,-0.039,0.031) * beat
 
 static func camera_offset(style: int, brace: float, impact: float) -> Vector3:
+	if style == EMPTY_SIDEARM:
+		return Vector3(-.018,-.009,.02)*brace+Vector3(.05,.018,.047)*impact
 	if uses_sidearm(style):
 		var stage: Vector3 = SIDEARM_PATH[_sidearm_index(style)][0]
 		return stage*.26*brace+Vector3(-stage.x*.31,.022,.057)*impact
@@ -190,6 +246,8 @@ static func camera_offset(style: int, brace: float, impact: float) -> Vector3:
 	return LEAN[style] * brace + KICK[style] * impact
 
 static func shutdown_start(style: int) -> float:
+	if style == EMPTY_SIDEARM:
+		return .80
 	if uses_sidearm(style):
 		return .77+float(_sidearm_index(style)%3)*.037
 	if style>=10:
@@ -197,12 +255,16 @@ static func shutdown_start(style: int) -> float:
 	return [0.91, 0.93, 0.78, 0.82, 0.87, 0.80, 0.79, 0.75, 0.79, 0.84][style]
 
 static func impact_pitch(style: int) -> float:
+	if style == EMPTY_SIDEARM:
+		return .90
 	if uses_sidearm(style):
 		return [.96,.83,1.05,.91,.75,1.07,.86,.98][_sidearm_index(style)]
 	return [0.82,1.01,0.62,0.74,1.12,0.69,0.80,0.80,0.64,1.04,
 		0.87,0.73,0.99,0.61,1.11,0.90,0.76,1.03][style]
 
 static func impact_tint(style: int) -> Color:
+	if style == EMPTY_SIDEARM:
+		return Color("#b7d5e6")
 	if uses_sidearm(style):
 		return Color("#ffd8a0") if sidearm_pulse(style) else Color("#b7d5e6")
 	return [Color("#9fffd2"),Color("#c9f5ff"),Color("#ed9864"),Color("#ffb771"),

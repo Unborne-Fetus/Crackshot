@@ -16,9 +16,12 @@ varying flat vec2 bark_scale;
 #include "res://shaders/basin_leaf_detail.gdshaderinc"
 
 varying vec3 leaf_rest_world;
+varying flat float leaf_eye_room;
 
 void vertex() {
 	leaf_rest_world = vec3(0.0);
+	vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
+	leaf_eye_room = (!museum_preview && use_environment_clock) ? basin_eye_room_active(eye) : 0.0;
 	// Per-tree offsets preserve the cylinder seam and avoid copied scars.
 	bark_kind=UV2.y;
 	// Whole-number around-trunk repeats join at the seam. Tying the length
@@ -31,7 +34,7 @@ void vertex() {
 			leaf_rest_world = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
 		}
 		basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
-			1.0,UV2.x,flora_time<0.0 ? (use_environment_clock ? crackshot_basin_motion_seconds : TIME) : flora_time, use_environment_clock);
+			1.0,UV2.x,flora_time<0.0 ? (use_environment_clock ? crackshot_basin_motion_seconds : TIME) : flora_time, use_environment_clock, eye, leaf_eye_room);
 	}
 }
 
@@ -41,6 +44,7 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = .50;
 	if (UV.x < -2.9) {
+		if (basin_eye_room_clip(VERTEX,FRAGCOORD.xy,leaf_eye_room)) { discard; }
 		float depth = length(VERTEX);
 		if (!museum_preview && use_environment_clock && crackshot_leaf_shot_end.w > 0.0) {
 			vec2 puncture = basin_leaf_puncture(leaf_rest_world,UV,depth);

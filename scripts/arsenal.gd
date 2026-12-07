@@ -1211,6 +1211,11 @@ func _tick_finisher(previous: float, delta: float) -> void:
 	if not is_instance_valid(_actor):
 		return
 	var t := _melee_elapsed
+	if _finisher_style==FINISHERS.EMPTY_SIDEARM and is_instance_valid(_melee_target):
+		for phase: float in FINISHERS.EMPTY_CLICK_BEATS:
+			var beat := phase*MELEE_DURATION
+			if previous<beat and t>=beat:
+				_play_sound(&"finisher_click",1.0,-13.0,FINISHERS.empty_click())
 	var motion: float = smoothstep(0.0, 0.26, t) - smoothstep(0.0, 0.26, previous)
 	var feet_before: Vector3 = _actor.global_position
 	if _finisher_approach > 0.0 and motion > 0.0:
@@ -1423,8 +1428,11 @@ func _start_melee(target: CollisionObject3D) -> bool:
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
-	_finisher_style = int(FINISHERS.SIDEARM_STYLES[_next_finisher % FINISHERS.SIDEARM_STYLES.size()])
-	_next_finisher = (_next_finisher + 1) % FINISHERS.SIDEARM_STYLES.size()
+	if magazines[PISTOL_SLOT] <= 0:
+		_finisher_style = FINISHERS.EMPTY_SIDEARM
+	else:
+		_finisher_style = int(FINISHERS.SIDEARM_STYLES[_next_finisher % FINISHERS.SIDEARM_STYLES.size()])
+		_next_finisher = (_next_finisher + 1) % FINISHERS.SIDEARM_STYLES.size()
 	_melee_remaining = MELEE_COOLDOWN
 	_melee_elapsed = 0.0
 	_finisher_basis = _camera.global_basis
@@ -2929,11 +2937,11 @@ func play_menu_tone() -> void:
 func play_player_wound(critical_health: bool) -> void:
 	_play_sound(&"wound",.76 if critical_health else .98,-7.0)
 
-func _play_sound(key: StringName, rate: float, loudness: float) -> void:
+func _play_sound(key: StringName, rate: float, loudness: float, authored_clip: AudioStreamWAV = null) -> void:
 	if not is_instance_valid(_sound):
 		return
 	var take := int(_report_takes.get(key,0)) if key in REPORT_TAKES else 0
-	var clip := FIELD_AUDIO.sample(key,take)
+	var clip := authored_clip if authored_clip!=null else FIELD_AUDIO.sample(key,take)
 	if key in REPORT_TAKES:
 		_report_takes[key] = (take+1)%4
 	if not is_instance_valid(clip):

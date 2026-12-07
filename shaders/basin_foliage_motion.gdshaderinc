@@ -50,8 +50,33 @@ vec2 basin_leaf_push(vec3 at, vec3 feet, float height, float radius, vec2 fallba
 		(1.0-smoothstep(radius*.24,radius,reach));
 }
 
+// Qualify the main camera before making first-person rendering changes.
+// The same global is driven by the body, and spectator cameras stay out.
+float basin_eye_room_active(vec3 eye) {
+	vec4 body = crackshot_leaf_brush_body;
+	vec3 relative = eye - body.xyz;
+	return float(body.w > 0.0 && dot(relative.xz,relative.xz) < .88*.88 &&
+		relative.y > .25 && relative.y < body.w+.45);
+}
+
+// A large blade triangle may span the eye even when all three vertices
+// are outside the brush. Remove only the tiny overlapping view volume;
+// the projected pattern gives the cut edge a stable, soft transition.
+bool basin_eye_room_clip(vec3 at, vec2 pixel, float enabled) {
+	if (enabled < .5 || IN_SHADOW_PASS) {
+		return false;
+	}
+	float distance_sq = dot(at,at);
+	if (distance_sq >= .39*.39) {
+		return false;
+	}
+	float edge = smoothstep(.30*.30,.39*.39,distance_sq);
+	float dither = fract(52.9829189*fract(dot(floor(pixel),vec2(.06711056,.00583715))));
+	return edge <= dither;
+}
+
 void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
-		float canopy, float authored_flex, float seconds, bool brush_enabled) {
+		float canopy, float authored_flex, float seconds, bool brush_enabled, vec3 eye, float eye_active) {
 	// Both displacement and its vertical derivative are zero at the roots.
 	// The unanimated canopy trunk is also used as the player collision proxy.
 	float crown = clamp((p.y-.075)/.66,0.0,1.0);
@@ -125,6 +150,26 @@ void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
 	// X/Z basis is orthogonal for existing flora transforms, including the
 	// non-uniform height scale. Preserve actual metres and existing yaw.
 	drift *= min(1.0,drift_limit/max(.001,length(drift)));
+	// Give flexible tips a gentle extra splay as they reach the actual eye,
+	// after the body, wind and ripple terms have chosen their displacement.
+	vec2 eye_root_delta = root-eye.xz;
+	float eye_root_limit = size*1.5+1.0;
+	if (brush_enabled && eye_active > .5 && dot(eye_root_delta,eye_root_delta)<eye_root_limit*eye_root_limit) {
+		vec3 here = (model*vec4(p,1.0)).xyz;
+		vec3 predicted = here + vec3(drift.x*flexibility,surface_bob*length(model[1].xyz)*flexibility,drift.y*flexibility);
+		vec2 radial = predicted.xz-eye.xz;
+		float reach = length(radial);
+		float strength = (1.0-smoothstep(.19,.62,reach))*
+			(1.0-smoothstep(.25,.60,abs(predicted.y-eye.y)));
+		vec2 root_bias = eye_root_delta;
+		root_bias /= max(length(root_bias),.14);
+		vec2 away=radial+root_bias*.16*(1.0-smoothstep(.03,.23,reach));
+		// The added splay cannot exceed the existing batch's cull margin.
+		// Leave a stronger legacy brush vector alone instead of clipping
+		// its motion just because the first-person view became active.
+		float headroom = max(0.0,1.42/max(flexibility,.01)-length(drift));
+		drift += min(.46*strength,headroom)*away/max(.05,length(away));
+	}
 	vec2 bend = vec2(dot(drift,x_basis)/x_size_sq,dot(drift,z_basis)/z_size_sq);
 	p.xz += bend*flexibility;
 	p.y += surface_bob*flexibility;

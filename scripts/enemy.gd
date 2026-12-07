@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const ContactFX = preload("res://scripts/basin_contact_fx.gd")
+
 signal defeated
 signal player_spotted(witness: CharacterBody3D, last_seen: Vector3)
 
@@ -910,6 +912,7 @@ func _guard_steer_shoulders_clear(world: PhysicsDirectSpaceState3D, ray: Physics
 	return true
 
 func reset_enemy() -> void:
+	ContactFX.clear_actor(self)
 	if is_in_group(Awareness.BODY_GROUP):
 		remove_from_group(Awareness.BODY_GROUP)
 	remove_meta(&"body_reported")
@@ -973,6 +976,8 @@ func take_damage(amount: float) -> void:
 	if not enabled:
 		return
 	health = maxf(0.0, health - maxf(amount, 0.0))
+	if exterior_creature and amount>0.0:
+		ContactFX.hit(self,aim_point(),health<=0.0,1.12 if has_method(&"commander_engaged") else .90)
 	if health > 0:
 		_cue_visual(Choreo.Cue.HIT)
 		body_mat.emission_enabled = true

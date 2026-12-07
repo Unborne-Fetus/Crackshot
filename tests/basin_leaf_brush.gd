@@ -46,6 +46,72 @@ func _count_changes(a: Image, b: Image) -> int:
 			count += int(absf(p.r-q.r)+absf(p.g-q.g)+absf(p.b-q.b)>.035)
 	return count
 
+func _dominant_green(image: Image) -> int:
+	var center := image.get_size()/2
+	var count := 0
+	for y in range(center.y-9,center.y+10,2):
+		for x in range(center.x-9,center.x+10,2):
+			var color := image.get_pixel(x,y)
+			count += int(color.g>color.b+.095 and color.g>color.r+.095)
+	return count
+
+func _first_person_crossing(camera: Camera3D, stimulus: Node3D) -> void:
+	# Put a single broad mapped blade just in front of the real camera.
+	# None of this coarse leaf's corners are inside the comfort sphere;
+	# moving only the vertices cannot guarantee that its middle clears.
+	camera.far = 4.0
+	var witness := Vector3(0.0,300.0,0.0)
+	for path in ["res://shaders/canopy_bark.gdshader","res://shaders/basin_understory.gdshader"]:
+		var mat := ShaderMaterial.new()
+		mat.shader = load(path)
+		mat.set_shader_parameter(&"flora_time",0.0)
+		if path.ends_with("canopy_bark.gdshader"):
+			mat.set_shader_parameter(&"use_environment_clock",true)
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		surface.set_material(mat)
+		for index in [0,1,2,0,2,3]:
+			var vertex: Vector3 = [Vector3(-1.05,-.60,0.), Vector3(1.05,-.60,0.),
+				Vector3(1.05,.60,0.), Vector3(-1.05,.60,0.)][index]
+			surface.set_uv(Vector2(-3.5,.5))
+			# Make the shader exercise the broad triangle fallback, separately
+			# from the asserted moving geometry of the real canopy above.
+			surface.set_uv2(Vector2.ZERO)
+			surface.set_color(Color(.08,.94,.06,1.0))
+			surface.set_normal(Vector3.BACK)
+			surface.add_vertex(vertex)
+		var blade := MeshInstance3D.new()
+		blade.mesh = surface.commit()
+		blade.position = witness
+		root.add_child(blade)
+		camera.position = witness+Vector3(0,0,.23)
+		camera.look_at(witness-Vector3.BACK)
+		var prior := await _capture()
+		var before_green := _dominant_green(prior)
+		var min_opening := 100
+		for height: float in [1.82,1.08]:
+			for side: float in [-.09,0.0,.09]:
+				camera.position = witness+Vector3(side,0,.23)
+				camera.look_at(camera.position-Vector3.BACK)
+				stimulus._update_leaf_brush(camera.position-Vector3.UP*(height*.88),height,1./60.)
+				var view := await _capture()
+				min_opening = mini(min_opening,100-_dominant_green(view))
+		camera.position = witness+Vector3(0,0,1.12)
+		camera.look_at(witness-Vector3.BACK)
+		stimulus._update_leaf_brush(camera.position-Vector3.UP*1.60,1.82,1./60.)
+		var far_green := _dominant_green(await _capture())
+		camera.position = witness+Vector3(0,0,.23)
+		camera.look_at(witness-Vector3.BACK)
+		stimulus._update_leaf_brush(camera.position+Vector3(2, -1.60, 0),1.82,1./60.)
+		var detached_view := _dominant_green(await _capture())
+		stimulus._update_leaf_brush(Vector3.ZERO,0.0,1./60.)
+		var reset_green := _dominant_green(await _capture())
+		print("LEAF FIRST-PERSON CENTRE ",path.get_file(),": near before=",before_green,
+			" clear minimum=",min_opening," far=",far_green," detached=",detached_view," reset=",reset_green)
+		_check(before_green>=85 and min_opening>=90 and far_green>=85 and detached_view>=85 and reset_green>=85,
+			"broad leaf does not obscure the standing/crouched first-person eye, but remains visible nearby and in detached views")
+		blade.free()
+
 func _render_contacts(world: Node3D, focus: Vector3, puncture_target: Vector3) -> void:
 	# Hold the actual streamed mesh, clock and camera unchanged between
 	# captures. Stimulate the same globals as ordinary gameplay, not a
@@ -123,6 +189,7 @@ func _render_contacts(world: Node3D, focus: Vector3, puncture_target: Vector3) -
 			var shot: Image = item[0]
 			_check(shot.save_png(CAPTURE_DIR+"%d-%s.png"%[view,item[1]])==OK, "write actual captured frame")
 		print("LEAF CONTACT PIXELS view ",view,": body ",touch_pixels,", pulse ",pulse_pixels,", puncture ",puncture_pixels,", reset ",reset_noise)
+	await _first_person_crossing(camera,stimulus)
 	stimulus.free()
 	env.free()
 	light.free()

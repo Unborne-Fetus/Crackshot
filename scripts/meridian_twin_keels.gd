@@ -2606,7 +2606,6 @@ func _detail_floor_routes() -> void:
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
 		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
-		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],

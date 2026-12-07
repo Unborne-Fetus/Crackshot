@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 699 (v0.699.0)
+
+- When the revolver is empty, close-range finishers use three empty clicks, a quick inspection, and a final contact beat. The action consumes no ammunition and preserves the equipped slot.
+- Add stylized spray and temporary pooling to damageable fauna, Remnants and Commanders, never the player.
+- Make flexible Basin foliage bend clear of the first-person view without changing roots or collisions.
+- Remove the unsupported museum wayfinding board from the open approach. Both gallery entrances and the surrounding signs stay intact.
+
 ## Field Test 698 (v0.698.0)
 
 - Replace the normal close-range finisher rotation with eight sidearm animations. The existing range, cover checks, chain limit, equipped slot, and ammo are unchanged.
