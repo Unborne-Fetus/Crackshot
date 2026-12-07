@@ -1,0 +1,67 @@
+name: Consolidate Windows build queue
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-queue-cleanup.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: crackshot-windows-queue-maintenance
+  cancel-in-progress: true
+
+jobs:
+  cancel-superseded:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel only superseded Windows builds on main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          workflow_id=440127007
+          latest=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          # Snapshot active runs, not completed releases or other workflows.
+          candidates=$(gh api --paginate "repos/$GH_REPO/actions/workflows/$workflow_id/runs?branch=main&per_page=100" \
+            --jq '.workflow_runs[] | select(.status == "queued" or .status == "pending" or .status == "in_progress" or .status == "waiting" or .status == "requested") | [.id,.head_sha] | @tsv')
+          failures=0
+          while IFS=$'\t' read -r id sha; do
+            [[ -n "$id" ]] || continue
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo 'Invalid run ID'; exit 1; }
+            current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+            # Never cancel a current or newer head if another commit arrives.
+            if [[ "$current" != "$latest" ]]; then
+              echo 'Main advanced during cleanup; leaving subsequent runs alone.'
+              exit 0
+            fi
+            [[ "$sha" != "$latest" ]] || continue
+            echo "Cancelling superseded Windows run $id ($sha)"
+            if ! gh api --method POST "repos/$GH_REPO/actions/runs/$id/cancel" --silent; then
+              status=$(gh api "repos/$GH_REPO/actions/runs/$id" --jq .status)
+              if [[ "$status" != completed && "$status" != cancelling ]]; then
+                echo "::error::Could not cancel Windows run $id (status $status)"
+                failures=1
+              fi
+            fi
+          done <<< "$candidates"
+          if (( failures != 0 )); then exit 1; fi
+          echo "Cleanup accepted for older runs; preserved main $latest."
+          # A push normally starts Windows automatically. Dispatch only if
+          # the current head has no Windows run at all, to avoid duplicating it.
+          current=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$latest" ]]; then exit 0; fi
+          count=$(gh api "repos/$GH_REPO/actions/workflows/$workflow_id/runs?branch=main&head_sha=$latest&per_page=1" --jq .total_count)
+          if [[ "$count" == 0 ]]; then
+            gh workflow run "$workflow_id" --repo "$GH_REPO" --ref main
+            echo "Requested Windows validation for main $latest."
+          else
+            echo "Windows workflow already scheduled for main $latest."
+          fi
