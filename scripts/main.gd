@@ -1534,7 +1534,6 @@ func _layout_atlas_for(visible_size: Vector2) -> void:
 	# Keep the atlas drawing and hit testing on the same logical canvas.
 	# Very short windows previously suppressed the entire atlas draw.
 	var prior_size: Vector2 = atlas.size
-	var cursor_ratio: Vector2 = atlas._cursor/prior_size.max(Vector2.ONE)
 	atlas.scale = Vector2.ONE
 	if visible_size.x<320.0 or visible_size.y<320.0:
 		var logical := Vector2(640,480)
@@ -1545,7 +1544,7 @@ func _layout_atlas_for(visible_size: Vector2) -> void:
 	else:
 		atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		atlas.pivot_offset = Vector2.ZERO
-	atlas._cursor = (cursor_ratio*atlas.size).clamp(Vector2.ZERO,atlas.size)
+	atlas._restore_cursor_after_layout(prior_size)
 	atlas.queue_redraw()
 
 func _layout_atlas() -> void:
