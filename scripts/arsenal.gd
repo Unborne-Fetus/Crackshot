@@ -1876,18 +1876,20 @@ func _mark_static_hit(surface: StaticBody3D, at: Vector3, normal: Vector3) -> vo
 	if not normal.is_finite() or normal.length_squared()<.5:
 		return
 	while not _surface_marks.is_empty() and (not is_instance_valid(_surface_marks.front()) or _surface_marks.size()>=ProjectileFeedback.MARK_CAP):
-		var oldest: MeshInstance3D = _surface_marks.pop_front()
-		if is_instance_valid(oldest):
-			oldest.queue_free()
+		# A freed parent can leave an invalid reference in the cosmetic cache.
+		# Check the reference before assigning it to a typed object variable.
+		if is_instance_valid(_surface_marks.front()):
+			_surface_marks.front().queue_free()
+		_surface_marks.remove_at(0)
 	var mark := _impact_feedback.mark()
 	surface.add_child(mark)
 	mark.global_transform = ProjectileFeedback.pose(at,normal,.024)
 	_surface_marks.append(mark)
 
 func _clear_surface_marks() -> void:
-	for mark in _surface_marks:
-		if is_instance_valid(mark):
-			mark.queue_free()
+	for i in _surface_marks.size():
+		if is_instance_valid(_surface_marks[i]):
+			_surface_marks[i].queue_free()
 	_surface_marks.clear()
 
 func _is_regular_enemy(collider: Node) -> bool:
