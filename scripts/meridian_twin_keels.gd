@@ -322,6 +322,11 @@ func _roof_slab(parent:Node3D,top_label:String,soffit_label:String,a:Vector3,b:V
 	var upper:=parent.get_node(top_label) as MeshInstance3D
 	var lower:=parent.get_node(soffit_label) as MeshInstance3D
 	lower.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_merge_shell_collision(parent,top_label,upper,lower)
+
+# One authoritative collider for the actual top, underside and edge faces.
+# Both meshes share the body's local origin; never add a second solid.
+func _merge_shell_collision(parent:Node3D,top_label:String,upper:MeshInstance3D,lower:MeshInstance3D) -> void:
 	var body:=parent.get_node(top_label+"Body") as StaticBody3D
 	var shape_node:=body.get_child(0) as CollisionShape3D
 	var merged:=ConcavePolygonShape3D.new()
@@ -1063,6 +1068,7 @@ func _port_arrival() -> void:
 	var port_shell:=n.get_node("PortArrivalRampSoffit") as MeshInstance3D
 	port_shell.position=midpoint
 	port_shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_merge_shell_collision(n,"PortSlopingArrivalLane",n.get_node("PortSlopingArrivalLane") as MeshInstance3D,port_shell)
 	for index in range(1,10):
 		var at:=foot.lerp(high,float(index)/10.0)+Vector3.UP*.023
 		_box(n,"PortRoadCentreDash",at,Vector3(.14,.035,1.9),"paint",false,
@@ -1113,6 +1119,7 @@ func _arrival() -> void:
 	var shell := n.get_node("ArrivalRampSoffit") as MeshInstance3D
 	shell.position=midpoint
 	shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_merge_shell_collision(n,"SlopingArrivalLane",n.get_node("SlopingArrivalLane") as MeshInstance3D,shell)
 	for i in range(1,14):
 		var t:=float(i)/14.
 		var a:=foot.lerp(ARRIVAL_THRESHOLD,t)+Vector3.UP*.023

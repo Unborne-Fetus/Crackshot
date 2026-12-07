@@ -211,6 +211,22 @@ func _run() -> void:
 	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==2,"port access has two physical side rails")
 	_check(n.layout_zone(Vector3(-91,6.5,130))==&"arrival_ramp","port ramp shares arrival-zone semantics")
 	var arrival:=n.get_node("StarboardArrival")
+	for ramp:Array in [[arrival,"SlopingArrivalLane","ArrivalRampSoffit",91.0,151.0],[port_arrival,"PortSlopingArrivalLane","PortArrivalRampSoffit",-91.0,166.0]]:
+		var parent:Node3D=ramp[0]
+		var pavement:=parent.get_node(ramp[1]) as MeshInstance3D
+		var shell_mesh:=parent.get_node(ramp[2]) as MeshInstance3D
+		var owner:=parent.get_node(String(ramp[1])+"Body") as StaticBody3D
+		var physical:=owner.get_child(0) as CollisionShape3D
+		var shape:=physical.shape as ConcavePolygonShape3D
+		_check(owner.get_child_count()==1 and not parent.has_node(String(ramp[2])+"Body"),"one authoritative collision body per ramp")
+		_check(shape.get_faces().size()==pavement.mesh.get_faces().size()+shell_mesh.mesh.get_faces().size(),"ramp physical faces match top and full steel shell")
+		_check(pavement.position.is_equal_approx(shell_mesh.position) and owner.position.is_equal_approx(pavement.position),"ramp shell shares pavement origin")
+		for ratio:float in [.25,.5,.75]:
+			var at:=Vector3(float(ramp[3]),lerpf(11.0,0.0,ratio),lerpf(96.0,float(ramp[4]),ratio))
+			var upper_hit:=cast(at+Vector3.UP*.6,at-Vector3.UP*.6)
+			var lower_hit:=cast(at-Vector3.UP*.6,at+Vector3.UP*.6)
+			_check(upper_hit.get("collider")==owner and lower_hit.get("collider")==owner,"ramp section supports both top and underside")
+			_check(absf((upper_hit.get("position",Vector3.ZERO) as Vector3).y-(lower_hit.get("position",Vector3.ZERO) as Vector3).y-.30)<.01,"physical ramp thickness matches visible 30cm section")
 	_check_roof_slab(arrival,"IntegratedBowOverhang","IntegratedBowSoffit")
 	var bow_body:=arrival.get_node("IntegratedBowOverhangBody")
 	var bow_below:=cast(Vector3(91,17.35,80),Vector3(91,18.15,80))

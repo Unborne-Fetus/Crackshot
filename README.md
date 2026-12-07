@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 617 (v0.617.0)
+
+- Make both ramp collision shells match their full 30cm steel section, retaining the existing pavement collision owner. Share the already verified roof-shell construction and check physical depth on both approaches.
+
 ## Field Test 616 (v0.616.0)
 
 - Keep status feedback readable on narrow screens with measured wrapping, responsive sizing and regression coverage.
