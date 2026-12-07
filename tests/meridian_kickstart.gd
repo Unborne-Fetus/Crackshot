@@ -128,6 +128,21 @@ func _run() -> void:
 	var held_beam:Transform3D=hub._party_beams[0].transform
 	hub.set_underside_rainbow(true,0.0,false)
 	check(lens.albedo_color.is_equal_approx(held_color) and hub._party_beams[0].transform.is_equal_approx(held_beam),"paused show preserves palette and beam pose")
+	# CPU submission timing only: the headless renderer cannot measure
+	# actual GPU frame time. No machine-dependent timing pass threshold.
+	var settled_y:float=hub._party_ball.position.y
+	var settled_base:Transform3D=hub._party_pedestal_base.transform
+	var samples:=PackedInt64Array()
+	for i in 120:
+		var start:=Time.get_ticks_usec()
+		hub.set_underside_rainbow(true,1.0/60.0,false)
+		samples.append(Time.get_ticks_usec()-start)
+		check(is_equal_approx(hub._party_ball.position.y,settled_y) and hub._party_pedestal_base.transform.is_equal_approx(settled_base),"settled show keeps its center and foundation fixed")
+	samples.sort()
+	var total:=0
+	for elapsed in samples:
+		total+=elapsed
+	print("YMCA CPU TICK: 120 samples; mean_us=",float(total)/samples.size(),"; median_us=",samples[60],"; p95_us=",samples[113])
 	hub.queue_free()
 	radio.queue_free()
 	await process_frame

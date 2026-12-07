@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 500 (v0.500.0)
+
+- Avoid duplicate globe center transform writes, unchanged pedestal visibility and collision updates, and redundant settled transforms. Add 120-sample headless YMCA CPU submission timing (mean, median and p95), with a stable-center and foundation regression; no claim of GPU FPS.
+
 ## Field Test 499 (v0.499.0)
 
 - Cache stationary fixture phases and base energies, avoid unchanged material/visibility writes, and avoid paused beam transform updates. Preserve the live palette and pulse. Add cached-phase/pause regressions and explicitly gate Windows on the HUD minimap suite.

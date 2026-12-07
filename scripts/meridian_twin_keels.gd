@@ -573,17 +573,19 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 	if is_instance_valid(_kickstart_chopper) and _kickstart_chopper.visible:
 		_kickstart_chopper.hide()
 		_kickstart_chopper.tick(0.0,0.0)
-	_party_ball.position.y=lerpf(PARTY_GLOBE_PARKED_Y,PARTY_GLOBE_STACK_UP_Y,lift)+(PARTY_GLOBE_RAISED_Y-PARTY_GLOBE_STACK_UP_Y)*spread
+	var height:=lerpf(PARTY_GLOBE_PARKED_Y,PARTY_GLOBE_STACK_UP_Y,lift)+(PARTY_GLOBE_RAISED_Y-PARTY_GLOBE_STACK_UP_Y)*spread
 	var nominal_half_height:=lerpf(PARTY_GLOBE_MESH.STACK_HALF_HEIGHT,PARTY_BALL_RADIUS,spread)
-	# These bounds describe the settled stack and globe, and the nominal
-	# supporting envelope in between. The entire unfolding occurs above deck.
-	_party_ball_low_y=_party_ball.position.y-nominal_half_height
-	_party_ball.position.y-=PARTY_GLOBE_DOCK_INSET*spread
-	_party_ball_high_y=_party_ball.position.y+nominal_half_height
+	# Calculate the docked center once. Preserve the original supporting
+	# envelope, while avoiding two position writes on every settled tick.
+	_party_ball_low_y=height-nominal_half_height
+	var docked_height:=height-PARTY_GLOBE_DOCK_INSET*spread
+	if not is_equal_approx(_party_ball.position.y,docked_height):
+		_party_ball.position.y=docked_height
+	_party_ball_high_y=docked_height+nominal_half_height
 	var turn_gain:=smoothstep(.85,1.0,unfolding)
-	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+dt*.17*turn_gain,TAU)
-	if is_zero_approx(_party_ball_rise):
-		_party_ball.rotation.y=0.0
+	var rotation_y:=0.0 if is_zero_approx(_party_ball_rise) else fposmod(_party_ball.rotation.y+dt*.17*turn_gain,TAU)
+	if _party_ball.rotation.y!=rotation_y:
+		_party_ball.rotation.y=rotation_y
 	var mirror:=_party_ball.material_override as ShaderMaterial
 	if _party_ball_rise>0.0:
 		mirror.set_shader_parameter(&"palette_phase",_rainbow_phase)
@@ -591,14 +593,15 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 		_last_globe_unfold=unfolding
 		mirror.set_shader_parameter(&"unfold",unfolding)
 		mirror.set_shader_parameter(&"landmark_deployed",turn_gain)
-	_party_ball.visible=_party_hatch_open>=.999 and _party_ball_high_y>TRACK_Y-.52
-	_party_pedestal_base.visible=_party_hatch_open>0.0
-	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
+	var globe_visible:=_party_hatch_open>=.999 and _party_ball_high_y>TRACK_Y-.52
+	if _party_ball.visible!=globe_visible:
+		_party_ball.visible=globe_visible
+	_sync_party_base_visibility()
 	_update_party_pole(maxf(0.0,_party_ball_low_y-(TRACK_Y-.52)))
 	# Only enable the two matching stationary shapes once fully raised.
 	# During retraction, leave no moving collision crossing the infield.
 	var deployed:=_party_ball_unfold>=1.0
-	if deployed:
+	if deployed and not _party_ball_solid.transform.is_equal_approx(_party_ball.transform):
 		_party_ball_solid.transform=_party_ball.transform
 	var collision:=1 if deployed else 0
 	if _party_ball_solid.collision_layer!=collision:
@@ -651,10 +654,17 @@ func _update_kickstart_chopper(lift:float,unfolding:float,dt:float) -> void:
 	_kickstart_chopper.position.y=y
 	_kickstart_chopper.visible=_party_hatch_open>=.999 and y+_kickstart_chopper.packed_top>datum
 	_kickstart_chopper.tick(unfolding,dt)
-	_party_pedestal_base.visible=_party_hatch_open>0.0
-	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
+	_sync_party_base_visibility()
 	_update_party_pole((mast_top-datum)*lift)
 	_party_pedestal_solid.collision_layer=1 if _kickstart_chopper.show_locked else 0
+
+func _sync_party_base_visibility() -> void:
+	var shown:=_party_hatch_open>0.0
+	if _party_pedestal_base.visible!=shown:
+		_party_pedestal_base.visible=shown
+	var layer:=1 if shown else 0
+	if _party_pedestal_base_solid.collision_layer!=layer:
+		_party_pedestal_base_solid.collision_layer=layer
 
 static func _party_globe_spread(unfolding:float) -> float:
 	# Mostly follow the earliest plate to clear the roof; retain a small
