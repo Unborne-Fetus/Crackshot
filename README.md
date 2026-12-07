@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 501 (v0.501.0)
+
+- Render physical dome steel as opaque depth-writing geometry rather than routing solid framing through translucent glass blending. Keep identical vertex deformation, portal clearance and collision; test matching parameters and retraction.
+
 ## Field Test 500 (v0.500.0)
 
 - Avoid duplicate globe center transform writes, unchanged pedestal visibility and collision updates, and redundant settled transforms. Add 120-sample headless YMCA CPU submission timing (mean, median and p95), with a stable-center and foundation regression; no claim of GPU FPS.

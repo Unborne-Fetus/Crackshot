@@ -203,7 +203,11 @@ func _run() -> void:
 	var dome:=n.get_node("OpenSkyCircularTrack/RetractableTrackDome") as MeshInstance3D
 	var dome_body:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody") as StaticBody3D
 	var trim:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeSteel") as MeshInstance3D
-	_check(trim.visible and trim.material_override==dome.material_override,"steel and panes share the retraction state")
+	var steel:=trim.material_override as ShaderMaterial
+	var glass:=dome.material_override as ShaderMaterial
+	_check(trim.visible and steel.shader==n.TRACK_DOME_STEEL_SHADER and steel.shader!=glass.shader,"physical steel renders separately from translucent glazing")
+	for key:StringName in [&"radius",&"height",&"base_y",&"thickness",&"trim_depth",&"opening"]:
+		_check(is_equal_approx(float(steel.get_shader_parameter(key)),float(glass.get_shader_parameter(key))),"steel geometry matches pane parameter "+String(key))
 	var trim_arrays:Array=trim.mesh.surface_get_arrays(0)
 	var trim_vertices:PackedVector3Array=trim_arrays[Mesh.ARRAY_VERTEX]
 	var trim_tags:PackedColorArray=trim_arrays[Mesh.ARRAY_COLOR]
@@ -257,6 +261,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_check(dome.visible and dome_body.collision_layer==0,"moving dome has no invisible obstruction")
+	_check(is_equal_approx(float(steel.get_shader_parameter(&"opening")),.5) and is_equal_approx(float(glass.get_shader_parameter(&"opening")),.5),"opaque steel and glass retract in exact synchrony")
 	n._update_track_dome(1.0)
 	await physics_frame
 	await physics_frame

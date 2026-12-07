@@ -15,6 +15,7 @@ const TRACK_DOME_TRIM_ANGLE := .0125
 const TRACK_DOME_OUTSIDE_TINT := .66
 const TRACK_DOME_INSIDE_TINT := .22
 const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshader")
+const TRACK_DOME_STEEL_SHADER := preload("res://assets/track_retractable_steel.gdshader")
 var _track_dome:MeshInstance3D
 var _track_dome_trim:MeshInstance3D
 var _track_dome_body:StaticBody3D
@@ -1037,7 +1038,11 @@ func _build_track_dome(parent:Node3D) -> void:
 	skin.set_shader_parameter(&"outside_tint",TRACK_DOME_OUTSIDE_TINT)
 	skin.set_shader_parameter(&"inside_tint",TRACK_DOME_INSIDE_TINT)
 	_track_dome.material_override=skin
-	_track_dome_trim.material_override=skin
+	var steel:=ShaderMaterial.new()
+	steel.shader=TRACK_DOME_STEEL_SHADER
+	for uniform_name:StringName in [&"radius",&"height",&"base_y",&"thickness",&"trim_depth"]:
+		steel.set_shader_parameter(uniform_name,skin.get_shader_parameter(uniform_name))
+	_track_dome_trim.material_override=steel
 	_track_dome_trim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_track_dome.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -1050,6 +1055,7 @@ func _update_track_dome(opening:float) -> void:
 	_track_dome.visible=opening<.999
 	_track_dome_trim.visible=_track_dome.visible
 	(_track_dome.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
+	(_track_dome_trim.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
 
 func _racetrack() -> void:
 	var n:=_parent("OpenSkyCircularTrack")
