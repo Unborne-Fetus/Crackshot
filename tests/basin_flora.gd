@@ -37,6 +37,8 @@ class RecordWorld extends "res://scripts/open_world.gd":
 				var envelope:Vector4=FLORA.field_growth_envelope(kind)
 				var measured:Vector3=transform.basis.get_scale()
 				if measured.x<envelope.x-.001 or measured.x>envelope.y+.001 or measured.y<envelope.z-.001 or measured.y>envelope.w+.001 or absf(measured.x-measured.z)>.001:
+					if safe:
+						printerr("BASIN FIELD TRANSFORM FAIL: ",label," scale ",measured," expected ",envelope," at ",q)
 					safe=false
 			if _trail_distance(q,watched)<24.0:
 				routed += 1
@@ -265,7 +267,10 @@ func _run() -> void:
 	var envelopes:Dictionary={}
 	for biome in 6:
 		var envelope:Vector4=FLORA.field_growth_envelope(biome)
-		if envelopes.has(envelope) or envelope.x<1.45 or envelope.y>4.70 or envelope.z<.48 or envelope.w>2.45 or envelope.x>=envelope.y or envelope.z>=envelope.w:
+		# Vector4 components are stored as float32 on the standard
+		# build; decimal endpoints can differ by a few ULPs.
+		if envelopes.has(envelope) or envelope.x<1.45-.00001 or envelope.y>4.70+.00001 or envelope.z<.48-.00001 or envelope.w>2.45+.00001 or envelope.x>=envelope.y or envelope.z>=envelope.w:
+			printerr("BASIN FIELD ENVELOPE FAIL: biome ",biome," bounds ",envelope)
 			art_failed=true
 		envelopes[envelope]=true
 	if envelopes.size()!=6:

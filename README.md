@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 665 (v0.665.0)
+
+- Allow float32 rounding at the six field-growth envelope boundaries; keep the same authored growth values and physical checks, and diagnose any out-of-range actual transform.
+
 ## Field Test 664 (v0.664.0)
 
 - Give all six Basin habitats separate field-cover growth envelopes: broad scrub and prism fans, narrow tall reeds, taller ghost lamps and fuller bladegrass and wine fronds. Preserve seeded placement draws, instance budgets, meshes and collision. Audit actual submitted transforms and growth bounds.
