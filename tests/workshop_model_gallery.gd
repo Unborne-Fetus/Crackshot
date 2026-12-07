@@ -175,6 +175,7 @@ func _run() -> void:
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"relief_shading")),.60))
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"contour_detail")),.16))
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"contour_interval")),80.0))
+	assert(terrain_material.shader.code.contains("contour_integral(contour_center+contour_px*.5,.012)") and terrain_material.shader.code.contains("contour_integral(contour_center-contour_px*.5,.012)"),"contour ink integrates a centered footprint without widening the physical survey lines")
 	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"water_detail")),.12))
 	assert(terrain_material.shader.code.contains("survey_normal = -survey_normal") and not terrain_material.shader.code.contains("abs(normalize(cross(dFdx(survey)"),"survey relief retains signed hillside directions")
 	assert(vertices.size()==Room.MAP_SAMPLES*Room.MAP_SAMPLES)
