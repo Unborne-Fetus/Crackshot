@@ -433,6 +433,20 @@ func _run() -> void:
 		top_faces+=int(normal.y>.95)
 		bottom_faces+=int(normal.y<-.95)
 	check(top_faces==bottom_faces and top_faces>0,"the port roof is visible from above and below")
+	var side_faces:=0
+	for normal:Vector3 in normals:
+		side_faces+=int(absf(normal.y)<.01)
+	check(side_faces==72,"outer perimeter and lift shaft have twelve closed fascia faces")
+	check(absf(port_roof.get_aabb().size.y-.24)<.002,"port roof has a 24cm section")
+	var port_body:=port_roof.get_parent().get_node("PortFlushUpperDeckBody") as StaticBody3D
+	var port_shape:ConcavePolygonShape3D=port_body.get_child(0).shape
+	check(port_shape.get_faces().size()==port_roof.mesh.get_faces().size(),"port roof collision matches closed render geometry")
+	# The chosen witness is outside the room roofs and the lift aperture.
+	var witness:=Vector3(-75.22,hub.PORT_ROOF_Y,-1.67)
+	var above:=space.intersect_ray(PhysicsRayQueryParameters3D.create(hub.to_global(witness+Vector3.UP*.6),hub.to_global(witness-Vector3.UP*.5),1))
+	var below:=space.intersect_ray(PhysicsRayQueryParameters3D.create(hub.to_global(witness-Vector3.UP*.5),hub.to_global(witness+Vector3.UP*.6),1))
+	check(above.get("collider")==port_body and below.get("collider")==port_body,"port roof has solid top and underside")
+	check(absf((above.get("position",Vector3.ZERO) as Vector3).y-(below.get("position",Vector3.ZERO) as Vector3).y-.24)<.01,"port roof collision thickness matches visible section")
 	var observed_floor:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-75.22,19.6,-1.67)),hub.to_global(Vector3(-75.22,18.5,-1.67)),1)
 	var reported_roof:=space.intersect_ray(observed_floor)
 	check(not reported_roof.is_empty() and String(reported_roof.collider.name).begins_with("PortFlushUpperDeck"),"marked port roof retains its matched visible collision surface")

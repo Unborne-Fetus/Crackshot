@@ -49,6 +49,7 @@ func _run() -> void:
 	game._enter_surface_workshop(true)
 	game._apply_capture_state(1.,true)
 	var room: Room = game._surface_workshop
+	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible,"model workshop hides the normal held view")
 	# The new room's static bodies must be registered in the physics
 	# server before testing any direct-space queries.
 	await physics_frame
@@ -117,6 +118,7 @@ func _run() -> void:
 	assert(room._specimen_colliders[id].collision_layer==0,"no invisible collision remains when the model is removed")
 	game._tick_surface_workshop()
 	assert(room.is_carrying_specimen() and not game._workshop_optics_model.visible,"carried model takes precedence over lowered optics")
+	assert(not game.arsenal._view.visible,"held view stays hidden during specimen carry")
 	_press_v(game,true)
 	assert(room._carry.specimen==id)
 	var downward := Transform3D(Basis.looking_at(Vector3.DOWN,Vector3.FORWARD),game.player.camera.global_position)
@@ -158,6 +160,7 @@ func _run() -> void:
 	assert(detail.position.is_equal_approx(table_landing) and not room._carry._settling.has(id),"table model lands at its reserved point")
 	game._tick_surface_workshop()
 	assert(not room.is_carrying_specimen() and game._workshop_optics_model.visible,"staged model releases the lowered optics")
+	assert(not game.arsenal._view.visible,"held view stays hidden after staging")
 	# Carry a second natural specimen while the first stays staged.
 	var second := -1
 	for i in room._factory.catalog.size():
@@ -244,6 +247,7 @@ func _run() -> void:
 	game._apply_capture_state(1.,true)
 	_press_v(game)
 	assert(not game._surface_workshop.has_method(&"carry_toggle"))
+	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible,"materials workshop also hides the normal held view")
 	game._pause(false)
 	game.main_menu_button.pressed.emit()
 	game.free()

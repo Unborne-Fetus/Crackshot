@@ -1510,20 +1510,29 @@ func _port_profile() -> void:
 		PackedVector3Array([Vector3(-67,top,-6),Vector3(-81,top,-6),Vector3(-81,top,6),Vector3(-67,top,6)]),
 		PackedVector3Array([Vector3(-93,top,-6),Vector3(-115,top,-6),Vector3(-115,top,6),Vector3(-93,top,6)]),
 	]
-	var collision:=_surface()
-	var visible:=_surface()
-	visible.set_smooth_group(-1)
+	# Keep the roof's top datum and central lift slot. Close the two
+	# skins with a 24cm fascia only around the true perimeter and shaft,
+	# not along the internal edges between the six spans.
+	var drop:=Vector3.DOWN*.24
+	var roof:=_surface()
+	roof.set_smooth_group(-1)
 	for face:PackedVector3Array in spans:
-		_quad(collision,face[0],face[1],face[2],face[3])
-		_quad(visible,face[0],face[1],face[2],face[3])
-		_quad(visible,face[0],face[3],face[2],face[1])
-	# Keep one render surface and the exact original single collision shell;
-	# the port roof no longer disappears under the player above it.
-	_finish(n,"PortFlushUpperDeck",collision,"floor",true)
-	visible.generate_normals()
-	(n.get_node("PortFlushUpperDeck") as MeshInstance3D).mesh=visible.commit()
+		_quad(roof,face[0],face[1],face[2],face[3])
+		_quad(roof,face[0]+drop,face[3]+drop,face[2]+drop,face[1]+drop)
+	var shaft:=PackedVector2Array([Vector2(-81,-6),Vector2(-81,6),Vector2(-93,6),Vector2(-93,-6)])
+	for outline:PackedVector2Array in [_port_roof_outline,shaft]:
+		for i in outline.size():
+			var start:=Vector3(outline[i].x,top,outline[i].y)
+			var end:=Vector3(outline[(i+1)%outline.size()].x,top,outline[(i+1)%outline.size()].y)
+			_quad(roof,start,start+drop,end+drop,end)
+	_finish(n,"PortFlushUpperDeck",roof,"floor",true)
 	var rear:=_surface()
-	_tri(rear,Vector3(-83,top,-108),Vector3(-110,top,-99),Vector3(-115,top,-88))
+	rear.set_smooth_group(-1)
+	var ra:=Vector3(-83,top,-108)
+	var rb:=Vector3(-110,top,-99)
+	var rc:=Vector3(-115,top,-88)
+	_tri(rear,ra,rb,rc)
+	_tri(rear,ra+drop,rc+drop,rb+drop)
 	_finish(n,"ChamferedSternShoulder",rear,"floor",true)
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.

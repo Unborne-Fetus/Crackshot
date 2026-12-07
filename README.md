@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 521 (v0.521.0)
+
+- Close the port roof into a 24 cm section with matched underside and perimeter/shaft fascia, preserving the top datum and lift aperture. Add collision-thickness and workshop observer visibility regression checks.
+
 ## Field Test 520 (v0.520.0)
 
 - Allow workshop model placement on a clear floor or raised surface under the reticle, up to 3.8 m away, with the existing overlap and settling checks. Preserve the fixed nearby-floor fallback, automatic staging table, loan cap and return-to-plinth behavior. Add an elevated-surface regression outside the automatic table radius.
