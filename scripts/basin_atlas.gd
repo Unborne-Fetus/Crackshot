@@ -884,14 +884,36 @@ func _draw_travel_notice(map: Rect2,font: Font,message: String,ink: Color,prefer
 	draw_set_transform(Vector2.ZERO)
 
 
+static func detail_line_layout(font: Font,message: String,point_size: int,space: Rect2) -> Dictionary:
+	var logical := Vector2(maxf(1.0,font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x),
+		maxf(1.0,font.get_height(point_size)))
+	var factor := clampf(minf(space.size.x/logical.x,space.size.y/logical.y),0.0,1.0)
+	var extent := logical*factor
+	var origin := space.position+Vector2(0,(space.size.y-extent.y)*.5)
+	return {"rect":Rect2(origin,extent),"factor":factor,"text":message}
+
+
+func _draw_detail_line(font: Font,message: String,point_size: int,space: Rect2,ink: Color) -> void:
+	var layout := detail_line_layout(font,message,point_size,space)
+	var factor: float = layout.factor
+	if factor<=0.0:
+		return
+	var visual: Rect2 = layout.rect
+	draw_set_transform(visual.position,0.0,Vector2.ONE*factor)
+	draw_string(font,Vector2(0,font.get_ascent(point_size)),message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size,ink)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Color) -> void:
 	var ui := _ui_scale()
 	var left := maxf(8.0,map.position.x-9.0)
-	var width := size.x-left-8.0
-	var heading_size := roundi(13*ui)
-	var help_size := roundi(11*ui)
-	draw_string(font,Vector2(left,map.end.y+51*ui),_fit_text(font,title.to_upper(),width,heading_size),HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size,ink)
-	draw_string(font,Vector2(left,map.end.y+66*ui),_fit_text(font,help,width,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,ink)
+	var width := maxf(0.0,size.x-left-8.0)
+	var heading_top := map.end.y+37.0*ui
+	var help_top := map.end.y+54.0*ui
+	var heading_space := Rect2(Vector2(left,heading_top),Vector2(width,maxf(0.0,minf(16.0*ui,size.y-heading_top-2.0))))
+	var help_space := Rect2(Vector2(left,help_top),Vector2(width,maxf(0.0,minf(15.0*ui,size.y-help_top-2.0))))
+	_draw_detail_line(font,title.to_upper(),roundi(13*ui),heading_space,ink)
+	_draw_detail_line(font,help,roundi(11*ui),help_space,ink)
 
 # The twin-keel station uses a unique silhouette on both maps.
 # Derive the marker from the actual show payload, including the

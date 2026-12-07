@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 678 (v0.678.0)
+
+- Preserve complete selected-location details and guidance in the atlas using measured, uniformly fitted text rows instead of clipping longer messages. Cover compact widths and portrait scales.
+
 ## Field Test 677 (v0.677.0)
 
 - Improve model museum wayfinding at four gallery junctions. Add contrasting overhead directory backing, fitted entry and atrium-return captions, and longer viewing ranges without new collision. Workshop regression verifies destinations, orientation, spacing, clearance and label fit.

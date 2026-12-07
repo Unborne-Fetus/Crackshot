@@ -120,6 +120,19 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._layout_navigation_for(Vector2(1152,648))
 
 	var notice_font := ThemeDB.fallback_font
+	for width: float in [575.0,300.0,120.0,24.0]:
+		for ui: float in [1.0,2.0,3.0]:
+			for message: String in ["FARLIGHT COLONY","FRIENDLY STOP · SELECT TO PIN · A longer location description that should remain complete"]:
+				var point_size := roundi(11*ui)
+				var space := Rect2(Vector2(30,100),Vector2(width,15.0*ui))
+				var detail := Atlas.detail_line_layout(notice_font,message,point_size,space)
+				var visual: Rect2 = detail.rect
+				var factor: float = detail.factor
+				check.call(detail.text==message and factor>0.0 and factor<=1.0,
+					"atlas detail retains the full message at uniform scale")
+				check.call(visual.position.x>=space.position.x-.1 and visual.position.y>=space.position.y-.1
+					and visual.end.x<=space.end.x+.1 and visual.end.y<=space.end.y+.1,
+					"atlas detail text fits its measured row")
 	for side: float in [575.0,180.0,60.0,12.0]:
 		for ui: float in [1.0,2.0,3.0]:
 			var label_map := Rect2(Vector2(30,100),Vector2.ONE*side)
