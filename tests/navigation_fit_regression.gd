@@ -78,3 +78,12 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(is_equal_approx(dialogue.offset_bottom,-84.0),"dialogue grows upward")
 	dialogue.text=previous_dialogue
 	game._update_frontier_dialogue_layout()
+
+	var editor: Panel = game._playtest_marker_editor
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160)]:
+		game._layout_playtest_marker_for(viewport_size)
+		var extent := editor.size*editor.scale
+		check.call(extent.x<=viewport_size.x-24.0 and extent.y<=viewport_size.y-24.0,
+			"report editor fits narrow and short viewports")
+		check.call(editor.pivot_offset.is_equal_approx(editor.size*.5),"report editor scales about its center")
+	game._update_playtest_marker_layout()
