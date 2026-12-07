@@ -1730,7 +1730,11 @@ func _layout_frontier_dialogue_for(viewport_size: Vector2) -> void:
 	var point_size := _frontier_dialogue.get_theme_font_size("font_size")
 	var height := maxf(82.0,ceilf(font.get_multiline_string_size(
 		_frontier_dialogue.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+8.0)
-	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-width*.5,-84.0-height),Vector2(width,height))
+	var margin := minf(84.0,viewport_size.y*.25)
+	var factor := clampf((viewport_size.y-margin-8.0)/height,.001,1.0)
+	_frontier_dialogue.pivot_offset = Vector2(width*.5,0)
+	_frontier_dialogue.scale = Vector2.ONE*factor
+	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-width*.5,-margin-height*factor),Vector2(width,height))
 
 func _combat_squad() -> StringName:
 	match current_range:
@@ -2517,7 +2521,13 @@ func _layout_lift_hint_for(viewport_size: Vector2) -> void:
 	var point_size := lift_hint.get_theme_font_size("font_size")
 	var height := maxf(29.0,ceilf(font.get_multiline_string_size(
 		lift_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
-	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,110),Vector2(width,height))
+	# The lower-center prompt must remain visible even in a short window.
+	var margin := minf(8.0,viewport_size.y*.05)
+	var factor := clampf((viewport_size.y-2.0*margin)/height,.001,1.0)
+	var top := minf(110.0,viewport_size.y*.5-margin-height*factor)
+	lift_hint.pivot_offset = Vector2(width*.5,0)
+	lift_hint.scale = Vector2.ONE*factor
+	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,top),Vector2(width,height))
 
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
@@ -4216,7 +4226,12 @@ func _layout_playtest_hint_for(viewport_size: Vector2) -> void:
 	var point_size := _playtest_marker_hint.get_theme_font_size("font_size")
 	var height := maxf(23.0,ceilf(font.get_multiline_string_size(
 		_playtest_marker_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
-	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-width*.5,115),Vector2(width,height))
+	var margin := minf(8.0,viewport_size.y*.05)
+	var factor := clampf((viewport_size.y-2.0*margin)/height,.001,1.0)
+	var top := minf(115.0,viewport_size.y-margin-height*factor)
+	_playtest_marker_hint.pivot_offset = Vector2(width*.5,0)
+	_playtest_marker_hint.scale = Vector2.ONE*factor
+	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
 
 func _show_playtest_marker_hint(message: String) -> void:
 	_playtest_marker_hint.text = message

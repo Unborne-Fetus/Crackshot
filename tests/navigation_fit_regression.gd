@@ -110,7 +110,7 @@ static func check_layout(game: Node,check: Callable) -> void:
 	var lift: Label = game.lift_hint
 	var previous_lift: String = lift.text
 	lift.text="USE / RETURN TO THE MAIN STATION  /  WAIT FOR THE NEXT AVAILABLE LIFT"
-	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640)]:
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640),Vector2(640,160),Vector2(200,80)]:
 		game._layout_lift_hint_for(viewport_size)
 		var width: float = lift.offset_right-lift.offset_left
 		var height: float = lift.offset_bottom-lift.offset_top
@@ -119,13 +119,17 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(height>=lift.get_theme_font("font").get_multiline_string_size(
 			lift.text,HORIZONTAL_ALIGNMENT_CENTER,width,lift.get_theme_font_size("font_size")).y,
 			"lift hint reserves height for all wrapped lines")
+		var top := viewport_size.y*.5+lift.offset_top
+		check.call(top>=-.1 and top+height*lift.scale.y<=viewport_size.y+.1,"lift text remains vertically visible")
+		if viewport_size.y>=640:
+			check.call(lift.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(lift.offset_top,110.0),"lift desktop position restores")
 	lift.text=previous_lift
 	game._update_lift_hint_layout()
 
 	var dialogue: Label = game._frontier_dialogue
 	var previous_dialogue: String = dialogue.text
 	dialogue.text="FRONTIER CITIZEN\nThe station is a long way from the gallery, and the old route is closed today. Visit the market to find the new route and ask about the local history."
-	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640)]:
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640),Vector2(640,160),Vector2(200,80)]:
 		game._layout_frontier_dialogue_for(viewport_size)
 		var width: float = dialogue.offset_right-dialogue.offset_left
 		var height: float = dialogue.offset_bottom-dialogue.offset_top
@@ -133,7 +137,10 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(height>=dialogue.get_theme_font("font").get_multiline_string_size(
 			dialogue.text,HORIZONTAL_ALIGNMENT_CENTER,width,dialogue.get_theme_font_size("font_size")).y,
 			"dialogue reserves room for all speaker and message lines")
-		check.call(is_equal_approx(dialogue.offset_bottom,-84.0),"dialogue grows upward")
+		var top := viewport_size.y+dialogue.offset_top
+		var bottom := top+height*dialogue.scale.y
+		check.call(top>=-.1 and bottom<=viewport_size.y+.1,"dialogue remains vertically visible")
+		check.call(is_equal_approx(bottom,viewport_size.y-minf(84.0,viewport_size.y*.25)),"dialogue retains its bottom margin")
 	dialogue.text=previous_dialogue
 	game._update_frontier_dialogue_layout()
 
@@ -149,13 +156,16 @@ static func check_layout(game: Node,check: Callable) -> void:
 	var feedback: Label = game._playtest_marker_hint
 	var old_feedback: String = feedback.text
 	feedback.text="NO ACTIVE PLAYTEST RECORDING"
-	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480)]:
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480),Vector2(640,160),Vector2(200,80)]:
 		game._layout_playtest_hint_for(viewport_size)
 		var width := feedback.offset_right-feedback.offset_left
 		var height := feedback.offset_bottom-feedback.offset_top
 		check.call(width<=viewport_size.x-32.0 and height>=feedback.get_theme_font("font").get_multiline_string_size(
 			feedback.text,HORIZONTAL_ALIGNMENT_CENTER,width,feedback.get_theme_font_size("font_size")).y,
 			"status feedback fits and wraps on narrow screens")
-		check.call(is_equal_approx(feedback.offset_top,115.0),"status feedback preserves its anchor")
+		check.call(feedback.offset_top>=-.1 and feedback.offset_top+height*feedback.scale.y<=viewport_size.y+.1,
+			"status feedback remains vertically visible")
+		if viewport_size.y>=480:
+			check.call(is_equal_approx(feedback.offset_top,115.0) and feedback.scale.is_equal_approx(Vector2.ONE),"status feedback preserves its normal anchor")
 	feedback.text=old_feedback
 	game._update_playtest_hint_layout()

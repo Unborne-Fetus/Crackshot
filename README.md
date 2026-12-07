@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 630 (v0.630.0)
+
+- Keep lift instructions, citizen dialogue and playtest status feedback within short viewports without discarding text. Preserve normal desktop geometry and extend the shared HUD regression to extreme window heights.
+
 ## Field Test 629 (v0.629.0)
 
 - Retain original terrain grades along the Meridian promenade and recorded canopy contact corridor while feathering the surrounding hills over the wider 110m transition. Check the marked foliage pocket and both side slopes in the routing suite.
