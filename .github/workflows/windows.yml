@@ -218,6 +218,7 @@ jobs:
                 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
                 'ghostlight_ore_hoist|CRACKSHOT GHOSTLIGHT ORE HOIST PASS'
                 'relay_terminal|CRACKSHOT RELAY TERMINAL PASS'
+                'basin_leaf_brush|CRACKSHOT LEAF BRUSH PASS'
                 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'
                 'water_effect_contact|WATER COSMETIC CONTACT PASS'
                 'utility_hand_presentation|CRACKSHOT UTILITY HAND PASS'
@@ -227,6 +228,9 @@ jobs:
               suites=(
                 'sidearm_time_stop|CRACKSHOT SIDEARM TIME STOP PASS'
                 'weapon_handling|CRACKSHOT WEAPON HANDLING PASS'
+                'earned_super|CRACKSHOT EARNED SUPER PASS'
+                'standard_shot_feedback|CRACKSHOT STANDARD SHOT FEEDBACK PASS'
+                'weapon_roles|CRACKSHOT WEAPON ROLES PASS'
                 'weapon_inspect|CRACKSHOT WEAPON INSPECT PASS'
                 'field_audio|CRACKSHOT FIELD AUDIO PASS'
                 'frontier_score_comfort|CRACKSHOT SCORE COMFORT PASS'

@@ -5,6 +5,9 @@
 global uniform vec4 crackshot_leaf_brush_body; // world feet + capsule height
 global uniform vec4 crackshot_leaf_brush_tail; // short damped wake + strength
 
+global uniform vec4 crackshot_leaf_shot_origin; // world origin + remaining strength
+global uniform vec4 crackshot_leaf_shot_end;
+
 vec2 basin_leaf_push(vec3 at, vec3 feet, float height, float radius, vec2 fallback) {
 	vec2 radial = at.xz-feet.xz;
 	float reach = length(radial);
@@ -59,13 +62,29 @@ void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
 		vec2 axis = crackshot_leaf_brush_body.xz-crackshot_leaf_brush_tail.xz;
 		vec2 fallback = length(axis)>.025 ? normalize(axis) : vec2(0.0,1.0);
 		float height = crackshot_leaf_brush_body.w;
-		float radius = mix(.90,1.55,canopy);
+		float radius = mix(1.19,1.78,canopy);
 		vec2 contact = basin_leaf_push(at,crackshot_leaf_brush_body.xyz,height,radius,fallback);
 		vec2 wake = basin_leaf_push(at,crackshot_leaf_brush_tail.xyz,height,radius, fallback);
-		drift += (contact*.67 + wake*crackshot_leaf_brush_tail.w*.15);
+		drift += (contact*.96 + wake*crackshot_leaf_brush_tail.w*.19);
+	}
+	if (brush_enabled && crackshot_leaf_shot_origin.w > 0.0) {
+		vec3 start = crackshot_leaf_shot_origin.xyz;
+		vec3 ray = crackshot_leaf_shot_end.xyz - start;
+		vec3 root_world = model[3].xyz;
+		float length_sq = max(.01,dot(ray,ray));
+		float nearest_root = clamp(dot(root_world.xz-start.xz,ray.xz)/max(.01,dot(ray.xz,ray.xz)),0.0,1.0);
+		if (length((root_world-start-ray*nearest_root).xz) < size*1.5+1.0) {
+			vec3 at = (model*vec4(p,1.0)).xyz;
+			float t = clamp(dot(at-start,ray)/length_sq,0.0,1.0);
+			vec3 separation = at-start-ray*t;
+			float proximity = 1.0-smoothstep(.10,.82,length(separation));
+			vec2 pushed = separation.xz + ray.xz*inversesqrt(length_sq)*.23;
+			drift += pushed/max(length(pushed),.025)*proximity*crackshot_leaf_shot_origin.w*.54;
+		}
 	}
 	// X/Z basis is orthogonal for existing flora transforms, including the
 	// non-uniform height scale. Preserve actual metres and existing yaw.
+	drift *= min(1.0,1.24/max(.001,length(drift)));
 	vec2 bend = vec2(dot(drift,x_basis)/x_size_sq,dot(drift,z_basis)/z_size_sq);
 	p.xz += bend*flexibility;
 	p.y += surface_bob*flexibility;

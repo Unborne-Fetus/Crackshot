@@ -28,7 +28,7 @@ func _run() -> void:
 		"friendly terrain is partially visible without pretending it was explored")
 	expect(_alpha(fog,friendly+Vector2(175,0))>_alpha(fog,friendly) and _alpha(fog,friendly+Vector2(520,0))>.95,
 		"friendly reveal is small and fades back to unknown")
-	expect(_alpha(fog,wild)>.95 and _alpha(fog,remote)>.95,"ordinary unvisited locations are covered")
+	expect(_alpha(fog,wild)==1.0 and _alpha(fog,remote)==1.0,"ordinary unvisited locations are opaque, with no terrain bleed-through")
 	expect(fog.note_position(wild) and _alpha(fog,wild)<.01 and fog.is_explored(wild) and not fog.note_position(wild),
 		"active travel reveals a bounded area and staying in one tile does not recalculate")
 	expect(not fog.is_explored(remote) and _alpha(fog,remote)>.95,"unvisited areas stay covered")

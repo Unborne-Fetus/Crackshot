@@ -86,9 +86,9 @@ func _check_score_fade() -> void:
 	var titles := {}
 	for i in Score.manual_track_count():
 		var title := Score.manual_title(i)
-		check(not title.is_empty() and title not in titles and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"every individual original score has a distinct packaged resource")
+		check(not title.is_empty() and title not in titles and ResourceLoader.exists(Score.recording_path(title)),"every individual original score has a distinct packaged resource")
 		titles[title]=true
-	check(Score.manual_track_count()==34 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="house_of_the_rising_sun" and Score.manual_title(33)=="a_spur_in_the_dark","existing selection IDs remain stable and all original cues are accessible")
+	check(Score.manual_track_count()==35 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="house_of_the_rising_sun" and Score.manual_title(33)=="a_spur_in_the_dark" and Score.manual_title(34)=="house_of_the_rising_sun_full_band","existing selection IDs remain stable and all original cues are accessible")
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
@@ -133,7 +133,7 @@ func _check_recomposed_bank() -> void:
 	for i in Score.manual_track_count():
 		var title := Score.manual_title(i)
 		if title in Score.MANUAL_ONLY:
-			check(not expected.has(title) and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"separate manual-only recording remains accessible: "+title)
+			check(not expected.has(title) and ResourceLoader.exists(Score.recording_path(title)),"separate manual-only recording remains accessible: "+title)
 			continue
 		if not expected.has(title):
 			check(false,"score manifest includes "+title)
@@ -149,6 +149,9 @@ func _check_recomposed_bank() -> void:
 		else:
 			check(false,"recomposed recording duration matches manifest: "+title)
 	check(matched==33 and matched+Score.MANUAL_ONLY.size()==Score.manual_track_count(),"all selectable cues match the recomposed durations")
+	var full_band := load("res://audio/jukebox/house_of_the_rising_sun_full_band.ogg") as AudioStreamOggVorbis
+	check(full_band!=null and absf(full_band.get_length()-263.523)<.25,
+		"the complete full-band arrangement is packaged as an offline local recording")
 	print("CRACKSHOT ORIGINAL SCORE WITNESS: ",matched," selectable recordings match staged durations")
 
 func _run() -> void:

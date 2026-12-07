@@ -808,12 +808,39 @@ func _update_leaf_brush(feet: Vector3, height: float, delta: float) -> void:
 		_leaf_brush_tail = wake_point
 		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",_leaf_brush_tail)
 
+# One short bounded visual impulse, no per-leaf CPU or collision.
+var _leaf_shot_origin:=Vector3.ZERO
+var _leaf_shot_end:=Vector3.ZERO
+var _leaf_shot_remaining:=0.0
+
+func pulse_leaf_shot(origin:Vector3, end:Vector3) -> void:
+	if not _environment_motion_active or not origin.is_finite() or not end.is_finite() or origin.distance_squared_to(end)<.01:
+		return
+	_leaf_shot_origin=origin
+	_leaf_shot_end=origin+(end-origin).limit_length(48.0)
+	_leaf_shot_remaining=.34
+	_write_leaf_shot()
+
+func _write_leaf_shot() -> void:
+	var strength:=smoothstep(0.0,.34,_leaf_shot_remaining)
+	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_origin",Vector4(_leaf_shot_origin.x,_leaf_shot_origin.y,_leaf_shot_origin.z,strength))
+	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_end",Vector4(_leaf_shot_end.x,_leaf_shot_end.y,_leaf_shot_end.z,0.0))
+
+func _tick_leaf_shot(delta:float) -> void:
+	if _leaf_shot_remaining<=0.0:
+		return
+	_leaf_shot_remaining=maxf(0.0,_leaf_shot_remaining-delta) if _environment_motion_active else 0.0
+	_write_leaf_shot()
+
 func _exit_tree() -> void:
+	_leaf_shot_remaining=0.0
+	_write_leaf_shot()
 	# No stale touch point in menu/workshop fallback scenes.
 	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_body",Vector4.ZERO)
 	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",Vector4.ZERO)
 
 func _process(delta: float) -> void:
+	_tick_leaf_shot(delta)
 	if _environment_motion_active:
 		if not is_instance_valid(_player):
 			_player = get_tree().get_first_node_in_group("player") as Node3D

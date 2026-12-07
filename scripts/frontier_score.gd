@@ -30,7 +30,8 @@ const ROAM_POOL := AMBIENT + EXTRA_AMBIENT
 const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenade"]
 const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 # Jukebox requests only. Never enter either automatic shuffle bag.
-const MANUAL_ONLY := ["house_of_the_rising_sun"]
+const FULL_BAND := "house_of_the_rising_sun_full_band"
+const MANUAL_ONLY := ["house_of_the_rising_sun", FULL_BAND]
 const BLEND := 4.0
 const LEVEL_DB := -4.0 # Leave headroom for equal-power crossfades.
 const SOFT_SCORE_BUS := &"FrontierScoreSoft"
@@ -75,13 +76,24 @@ static func manual_title(index: int) -> String:
 	if index==0:
 		return SPECIAL[Mood.FIGHT]
 	index-=1
-	if index<MANUAL_ONLY.size():
-		return MANUAL_ONLY[index]
-	return EXTRA_AMBIENT[index-MANUAL_ONLY.size()]
+	if index==0:
+		return MANUAL_ONLY[0]
+	# Preserve the original manual row, then the restored ambient rows, then
+	# append any new manual-only recordings without renumbering saved choices.
+	if index<=EXTRA_AMBIENT.size():
+		return EXTRA_AMBIENT[index-1]
+	return MANUAL_ONLY[index-EXTRA_AMBIENT.size()]
 
 static func manual_display_title(index: int) -> String:
 	var title := manual_title(index)
+	if title==FULL_BAND:
+		return "House of the Rising Sun (Full Electric Band)"
 	return "House of the Rising Sun (Instrumental)" if title=="house_of_the_rising_sun" else title.capitalize()
+
+static func recording_path(title: String) -> String:
+	if title==FULL_BAND:
+		return "res://audio/jukebox/house_of_the_rising_sun_full_band.ogg"
+	return "res://audio/frontier_score/%s.ogg" % title
 
 func direct(enabled: bool, mood: Mood, title: String = "") -> void:
 	audible = enabled
@@ -164,7 +176,7 @@ static func _bus_for_title(title: String) -> StringName:
 
 func _start(mood: Mood) -> void:
 	var title := _next_score_title(mood) if requested_title.is_empty() else requested_title
-	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
+	var stream := load(recording_path(title)) as AudioStreamOggVorbis
 	if stream == null:
 		return
 	if active < 0:

@@ -1,8 +1,8 @@
 extends SceneTree
 const GAME := preload("res://main.tscn")
 const SCORE := preload("res://scripts/frontier_score.gd")
-const TRACK := "house_of_the_rising_sun"
-const PACKAGED := "res://audio/frontier_score/house_of_the_rising_sun.ogg"
+const TRACK := "house_of_the_rising_sun_full_band"
+const PACKAGED := "res://audio/jukebox/house_of_the_rising_sun_full_band.ogg"
 var failures: int
 
 func _initialize() -> void:
@@ -21,7 +21,7 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene=game
 	await process_frame
-	check(game._jukebox_ambience==-1 and TRACK not in SCORE.AMBIENT and TRACK not in SCORE.RIDING
+	check(game._jukebox_ambience==-1 and TRACK not in SCORE.ROAM_POOL and TRACK not in SCORE.RIDING
 		and TRACK not in SCORE.SPECIAL.values(),"track is absent from automatic gameplay playlists and off by default")
 	var index := -1
 	for i in SCORE.manual_track_count():
@@ -29,11 +29,13 @@ func _run() -> void:
 			index=i
 			break
 	var picker: OptionButton=game.jukebox_picker
+	check(SCORE.manual_title(32)=="house_of_the_rising_sun" and picker.get_item_index(232)>=0,
+		"existing short arrangement keeps its saved selection")
 	var row := picker.get_item_index(200+index)
-	check(index>=0 and row>=0 and picker.get_item_text(row).contains("House of the Rising Sun (Instrumental)"),
-		"named instrumental is present in the actual physical cabinet selector")
+	check(index>=0 and row>=0 and picker.get_item_text(row).contains("House of the Rising Sun (Full Electric Band)"),
+		"named full-band arrangement is present in the actual physical cabinet selector")
 	var stream := ResourceLoader.load(PACKAGED,"AudioStreamOggVorbis") as AudioStreamOggVorbis
-	check(stream!=null and stream.get_length()>95.0 and stream.get_length()<160.0,"full stereo local Vorbis resource can be loaded")
+	check(stream!=null and absf(stream.get_length()-263.523)<0.25,"full stereo local Vorbis resource can be loaded")
 	if row<0 or stream==null:
 		quit(1)
 		return
@@ -74,5 +76,5 @@ func _run() -> void:
 	game.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT RISING SUN PASS: local full-length instrumental, physical menu selection, ordinary voice playback, opt-in only")
+		print("CRACKSHOT RISING SUN PASS: 4:24 electric guitar, brass and drums, physical menu selection, ordinary voice playback, opt-in only")
 	quit(int(failures>0))

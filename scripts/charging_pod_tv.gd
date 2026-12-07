@@ -9,7 +9,7 @@ const AUDIO_NEAR_DB := -18.0
 const AUDIO_OFF_DB := -80.0
 const LOOK_BOOST_DB := 3.0
 const MUSIC_DUCK_DB := 5.0
-const MUSIC_FOCUS_DUCK_DB := 17.0
+const MUSIC_FOCUS_MUTE_DB := -80.0
 const SCREEN_SIGHT_POINT := Vector3(-.047,0,-.189)
 var _player: VideoStreamPlayer
 var _display: SubViewport
@@ -101,8 +101,10 @@ func _process(delta: float) -> void:
 	var duck := 0.0
 	if _player.is_playing() and not _player.paused and target>AUDIO_OFF_DB and _reel_audio_enabled():
 		var focus := clampf(_look_boost/LOOK_BOOST_DB,0.0,1.0)
-		duck = -lerpf(MUSIC_DUCK_DB,MUSIC_FOCUS_DUCK_DB,focus) \
-			*(1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,sqrt(distance_squared)))
+		var distance := sqrt(distance_squared)
+		var proximity := 1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,distance)
+		var focus_in_range := focus*(1.0-smoothstep(AUDIO_FAR_METERS-.6,AUDIO_FAR_METERS,distance))
+		duck = lerpf(-MUSIC_DUCK_DB*proximity,MUSIC_FOCUS_MUTE_DB,focus_in_range)
 	_step_music_duck(delta,duck)
 	_clock += delta
 	if _clock<.20:
@@ -124,8 +126,10 @@ func _step_music_duck(delta: float, goal: float) -> void:
 			return
 		_music_duck = AudioEffectAmplify.new()
 		AudioServer.add_bus_effect(music,_music_duck)
-	var rate := 10.0 if goal<_music_duck.volume_db else 5.0
+	var rate := 10.0 if goal<_music_duck.volume_db else 8.5
 	_music_duck.volume_db = lerpf(_music_duck.volume_db,goal,1.0-exp(-delta*rate))
+	if goal==MUSIC_FOCUS_MUTE_DB and _music_duck.volume_db<goal+.2:
+		_music_duck.volume_db = goal
 	if goal==0.0 and _music_duck.volume_db>-.03:
 		_remove_music_duck()
 

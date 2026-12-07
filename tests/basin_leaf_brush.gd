@@ -25,7 +25,7 @@ func _check(ok: bool, subject: String) -> void:
 func _body_push(at: Vector3, feet: Vector3, height: float) -> float:
 	var radius := Vector2(at.x-feet.x,at.z-feet.z).length()
 	var outside_h := absf(at.y-clampf(at.y,feet.y+.18,feet.y+height))
-	return (1.0-smoothstep(.06,.65,outside_h))*(1.0-smoothstep(1.55*.24,1.55,radius))*.67
+	return (1.0-smoothstep(.06,.65,outside_h))*(1.0-smoothstep(1.78*.24,1.78,radius))*.96
 
 func _flex(p: Vector3, mask: float) -> float:
 	return smoothstep(.075,.735,p.y)*smoothstep(.17,.45,Vector2(p.x,p.z).length())*mask
@@ -45,6 +45,15 @@ func _run() -> void:
 		"teleport leaves no stretched trail and crouch uses the shorter body")
 	arena._update_leaf_brush(Vector3.ZERO,0.0,.016)
 	_check(arena._leaf_brush == Vector4.ZERO, "no body contact in the menu")
+	arena.set_environment_motion_active(true)
+	arena.pulse_leaf_shot(MARK,MARK+Vector3(300,0,0))
+	_check(arena._leaf_shot_origin==MARK and is_equal_approx(arena._leaf_shot_origin.distance_to(arena._leaf_shot_end),48.0),
+		"world contact uses a bounded visual ray")
+	arena._tick_leaf_shot(.1)
+	_check(arena._leaf_shot_remaining>0.0 and arena._leaf_shot_remaining<.34,"visible recoil decays")
+	arena.set_environment_motion_active(false)
+	arena._tick_leaf_shot(.05)
+	_check(is_zero_approx(arena._leaf_shot_remaining),"switching to a static scene cancels foliage recoil")
 	arena.free()
 
 	Catalog.apply_render_atlases()

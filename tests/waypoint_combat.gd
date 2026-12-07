@@ -133,11 +133,18 @@ func _run() -> void:
 		await _step(2)
 		_check(not world.command_arena_active() and towers._roofs.has(id),"roof stays after boss defeat; no return teleport: %s"%id)
 		var completed:Node3D=towers._roofs[id]
-		p.relocate_player(completed.to_global(Towers.TERMINAL_SITE+Vector3(0,.055,1.4)))
+		var card:=completed.get_node("DroppedSecurityKeycard") as Node3D
+		p.relocate_player(card.global_position)
 		p.set_physics_process(true)
 		await _step(6)
+		_check(towers.start_terminal(p),"each defeated guard leaves a reachable physical card")
+		p.relocate_player(completed.to_global(Towers.TERMINAL_SITE+Vector3(0,.055,1.4)))
+		await _step(6)
 		_check(towers.start_terminal(p),"each marked terminal accepts a grounded post-fight user")
-		await _step(142)
+		for gate in Towers.TERMINAL_GATES.size():
+			await _step(65)
+			_check(towers._terminal_waiting() and towers.start_terminal(p),"explicit link confirmation %d"%gate)
+		await _step(65)
 		p.set_physics_process(false)
 		_check(towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),"only the completed handshake unlocks its matching waypoint")
 		await _step(2)

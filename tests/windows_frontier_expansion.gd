@@ -190,12 +190,20 @@ func _run() -> void:
 		if not is_instance_valid(terminal):
 			expect(false,"streamed frontier rooftop has a physical terminal")
 			continue
+		var card:=wide_towers._roofs[id].get_node("DroppedSecurityKeycard") as Node3D
+		climber.relocate_player(card.global_position)
+		for _frame in 8:
+			await physics_frame
+		expect(wide_towers.start_terminal(climber),"each frontier guard drops a reachable card")
 		climber.relocate_player(terminal.to_global(Vector3(0,.05,1.34)))
 		for _frame in 8:
 			await physics_frame
 		expect(wide_towers.start_terminal(climber),"grounded player can start the defeated relay's handshake")
 		# Advance the timed interaction deterministically for each of the
 		# surveyed sites; the dedicated relay fixture covers frame timing.
+		for gate in Towers.TERMINAL_GATES.size():
+			wide_towers._tick_terminal(Towers.TERMINAL_SECONDS,climber)
+			expect(wide_towers.start_terminal(climber),"the live summit terminal accepts its prompted confirmation")
 		wide_towers._tick_terminal(Towers.TERMINAL_SECONDS,climber)
 		expect(id not in wide_towers.pending_ids() and wide_towers.landing(id).is_finite(),
 			"finishing the terminal handshake unlocks the actual landing")

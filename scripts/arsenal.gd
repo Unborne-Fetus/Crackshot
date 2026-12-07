@@ -4,6 +4,7 @@ extends Node3D
 
 const SUPER_DURATION: float = 6.0
 const SUPER_CHARGE_MAX := 100
+const SUPER_PASSIVE_INTERVAL := 3.0 # One point per three active seconds; defeats charge much faster.
 const SUPER_KILL_CHARGE := 20
 const SUPER_COMMANDER_CHARGE := 50
 const GRENADE_COOLDOWN: float = 3.0
@@ -67,6 +68,7 @@ const Awareness = preload("res://scripts/combat_awareness.gd")
 var awareness_squad: Callable
 var neighboring_fire_listener: Callable
 var wildlife_projectile_listener: Callable
+var foliage_visual_listener: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
 const RIFLE_RANGE := 3000.0
@@ -181,6 +183,7 @@ var last_weapon_slot := -1
 var magazines: Array[int] = [SHOTGUN_CAPACITY, 40, int(WEAPONS[PISTOL_SLOT]["capacity"]), RIFLE_CAPACITY]
 var super_remaining: float = 0.0
 var super_charge := 0
+var _super_passive_elapsed := 0.0
 var _temporary_rifle_mag := RIFLE_SUPER_CAPACITY
 var _reloading_temporary := false
 var _pistol_shot_side := 0
@@ -262,7 +265,10 @@ var _models: Array[Node3D] = []
 var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
 var _gridline_opalite: RefCounted
+const ProjectileFeedback := preload("res://scripts/projectile_feedback.gd")
 var _effects: Array[Dictionary] = []
+var _impact_feedback := ProjectileFeedback.new()
+var _surface_marks: Array[MeshInstance3D] = []
 var _shot_visuals: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
 var _commander_rockets: Array[Dictionary] = []
@@ -372,6 +378,7 @@ func reset_arsenal() -> void:
 		if is_instance_valid(r["mesh"]):
 			r["mesh"].queue_free()
 	_effects.clear()
+	_clear_surface_marks()
 	for case in _sidearm_cases:
 		if is_instance_valid(case.node):
 			case.node.queue_free()
@@ -395,6 +402,7 @@ func reset_arsenal() -> void:
 	last_weapon_slot = -1
 	super_remaining = 0.0
 	super_charge = 0
+	_super_passive_elapsed = 0.0
 	grenade_remaining = 0.0
 	hit_flash = 0.0
 	_shot_cooldowns.fill(0.0)
@@ -447,6 +455,7 @@ func activate_super() -> bool:
 		return false
 	_cancel_inspect()
 	super_charge = 0
+	_super_passive_elapsed = 0.0
 	super_remaining = SUPER_DURATION
 	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
 	_reloading_temporary = false
@@ -479,6 +488,18 @@ func reload_weapon() -> bool:
 	_reload_remaining = _reload_duration
 	_play_sound(&"reload", 1.0, -16.0)
 	return true
+
+func tick_passive_super(delta: float, roaming: bool) -> void:
+	if super_charge>=SUPER_CHARGE_MAX or super_remaining>0.0:
+		_super_passive_elapsed = 0.0
+		return
+	if not roaming or delta<=0.0 or not is_finite(delta):
+		return
+	_super_passive_elapsed += delta
+	var earned := floori((_super_passive_elapsed+0.000001)/SUPER_PASSIVE_INTERVAL)
+	if earned>0:
+		_super_passive_elapsed = maxf(0.0,_super_passive_elapsed-earned*SUPER_PASSIVE_INTERVAL)
+		super_charge = mini(super_charge+earned,SUPER_CHARGE_MAX)
 
 func tick_timers(delta: float) -> void:
 	_breach_hand_time = maxf(0.0,_breach_hand_time-delta)
@@ -533,7 +554,9 @@ func tick_timers(delta: float) -> void:
 				for i in _reload_shell_count:
 					var seat := full*(1.0-WeaponHandling.shell_seat_phase(i,_reload_shell_count))
 					if before_reload>seat and _reload_remaining<=seat:
-						# Alternate the impact variant, not the number of seated rounds.
+						# Each visible insertion commits once. Swapping or firing
+						# during the next pickup retains this already seated shell.
+						magazines[0] = mini(SHOTGUN_CAPACITY,magazines[0]+1)
 						_play_sound(&"shell_seat" if i%2==0 else &"seat",1.06 if i%2==0 else .90,-18.0)
 			else:
 				var seat := full*float([0.43,0.34,0.335,0.31][_reload_slot])
@@ -605,6 +628,14 @@ func request_fire() -> bool:
 		_pending_fire_remaining = 0.0
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or is_melee_active():
+		return false
+	if slot==0 and _reload_slot==0 and _reload_remaining>0.0 and _reload_shell_count>0 and magazines[0]>0:
+		_reload_remaining = 0.0
+		_reload_slot = -1
+		_reload_shell_count = 0
+		# Leave a short return-to-ready beat; preserve the existing rate limit.
+		_equip_remaining = maxf(_equip_remaining,.11)
+		_pending_fire_remaining = _fire_lock_remaining()+FIRE_BUFFER_WINDOW
 		return false
 	var lock_time: float = _fire_lock_remaining()
 	if lock_time <= 0.0:
@@ -1569,6 +1600,7 @@ func _fire_round(locked: Dictionary) -> bool:
 		gun_color = gun_color.lerp(Color.WHITE, 0.32)
 	var origin: Vector3 = _camera.global_position
 	var visuals: Array[Dictionary] = []
+	var trail_tip := Vector3.INF
 	var basis: Basis = _camera.global_basis
 	var forward: Vector3 = -basis.z
 	if not locked.is_empty():
@@ -1589,8 +1621,13 @@ func _fire_round(locked: Dictionary) -> bool:
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
-		if i==0 and wildlife_projectile_listener.is_valid():
-			wildlife_projectile_listener.call(origin,end)
+		if i==0:
+			if wildlife_projectile_listener.is_valid():
+				wildlife_projectile_listener.call(origin,end)
+			if foliage_visual_listener.is_valid():
+				foliage_visual_listener.call(origin,end)
+			if slot in [0,PISTOL_SLOT,3]:
+				trail_tip = end
 		# Full-length energy art belongs only to Gridline. Kinetic
 		# Supers and the earned minigun retain local muzzle/impact cues.
 		if _uses_gridline_beam() and i==0:
@@ -1599,7 +1636,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	_report_fire(origin,float([70.0,59.0,39.0,105.0][slot]))
 	var flare := float([0.19,0.071,0.026,0.17][slot])
 	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
-		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side)
+		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side,trail_tip)
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
@@ -1725,6 +1762,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			return end
 		var collider: Node = found["collider"] as Node
 		var point: Vector3 = found["position"]
+		var surface_normal: Vector3 = found.get("normal",-direction)
 		if not is_instance_valid(collider):
 			return point
 		var effective_damage := damage*penetration_scale
@@ -1750,7 +1788,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if bool(collider.call(&"damage_at", effective_damage, point, radius, tier)):
 				hit_flash = 0.13
 			_surface_report(breached_this_shot, collider, point, true)
-			_puff(point, Color("#e6bd90"), 0.060, 0.15)
+			_projectile_contact(point,surface_normal,Color("#e6bd90"),.060,.15)
 			if exit.is_finite() and origin.distance_squared_to(exit)<origin.distance_squared_to(end):
 				var check := excluded.duplicate()
 				check.append(found["rid"])
@@ -1760,7 +1798,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 					excluded = check
 					cover_crossed = true
 					penetration_scale = float(SOFT_COVER_DAMAGE[role])
-					_puff(exit,Color("#e6bd90"),0.050,0.13)
+					_projectile_contact(exit,direction,Color("#e6bd90"),.050,.13)
 					from = exit
 					continue
 			return point
@@ -1800,7 +1838,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 					Awareness.report_injury(collider as Node3D,point,origin)
 			if critical or heavy_impact:
 				var impact_tint := Color("#ffe39b") if critical or contact else tint.lightened(0.38)
-				_puff(point, impact_tint, 0.18 if contact else (0.11 if critical else 0.14), 0.24, 2.15)
+				_projectile_contact(point,surface_normal,impact_tint,.105 if contact else .075,.15)
 				if not breached_this_shot.has(&"body_audio"):
 					breached_this_shot[&"body_audio"] = true
 					_play_sound(&"critical" if critical else &"close_impact", 1.0, -16.0)
@@ -1812,7 +1850,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if role == 0 or role == 1:
 				_apply_weapon_pressure(collider, direction, origin.distance_to(point), role, role_super, pressure_this_shot)
 			hit_flash = 0.24 if critical or contact else maxf(hit_flash, 0.13)
-			_puff(point, tint, 0.055, 0.115)
+			_projectile_contact(point,surface_normal,tint,.055,.115)
 			if n + 1 < pierce and (role != 3 or collider.is_in_group(&"arena_enemy")):
 				excluded.append(found["rid"])
 				from = point + direction * 0.018
@@ -1820,9 +1858,37 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				continue
 		else:
 			_surface_report(breached_this_shot, collider, point)
-			_puff(point, Color("#e6bd90"), 0.042, 0.10)
+			_projectile_contact(point,surface_normal,Color("#e6bd90"),.044,.10)
+			if role in [0,PISTOL_SLOT,3] and collider is StaticBody3D and not collider.is_in_group(&"arena_enemy"):
+				_mark_static_hit(collider,point,surface_normal)
 		return point
 	return end
+
+# Directional visual feedback on the existing resolved hit; it has no
+# collision and never affects damage, penetration, spread, or ammo.
+func _projectile_contact(at: Vector3, normal: Vector3, tint: Color, size: float, life: float) -> void:
+	var fx := _impact_feedback.chips(tint)
+	add_child(fx)
+	fx.global_transform = ProjectileFeedback.pose(at,normal,size)
+	_effects.append({"mesh":fx,"life":life,"total":life,"grow":0.0,"opacity":.68})
+
+func _mark_static_hit(surface: StaticBody3D, at: Vector3, normal: Vector3) -> void:
+	if not normal.is_finite() or normal.length_squared()<.5:
+		return
+	while not _surface_marks.is_empty() and (not is_instance_valid(_surface_marks.front()) or _surface_marks.size()>=ProjectileFeedback.MARK_CAP):
+		var oldest: MeshInstance3D = _surface_marks.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+	var mark := _impact_feedback.mark()
+	surface.add_child(mark)
+	mark.global_transform = ProjectileFeedback.pose(at,normal,.024)
+	_surface_marks.append(mark)
+
+func _clear_surface_marks() -> void:
+	for mark in _surface_marks:
+		if is_instance_valid(mark):
+			mark.queue_free()
+	_surface_marks.clear()
 
 func _is_regular_enemy(collider: Node) -> bool:
 	return collider is CharacterBody3D and collider.is_in_group(&"arena_enemy") and "health" in collider \
@@ -2428,11 +2494,11 @@ func _uses_gridline_beam() -> bool:
 	return slot==1 and not _reward_active(&"minigun")
 
 func _queue_shot_visual(origin: Vector3, aim: Vector3, tint: Color, flare: float,
-		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}, side: int=0) -> void:
+		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}, side: int=0, trail_tip: Vector3=Vector3.INF) -> void:
 	var barrel := _second_barrel_end if side==1 else _barrel_end
 	_shot_visuals.append({"aim":aim,"tint":tint,"flare":flare,"lines":lines,
 		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,"side":side,
-		"gridline_optic":_uses_gridline_beam(),
+		"gridline_optic":_uses_gridline_beam(), "trail_tip":trail_tip,
 		"fallback":barrel.global_position if is_instance_valid(barrel) else origin})
 
 func _flush_shot_visuals() -> void:
@@ -2451,6 +2517,9 @@ func _flush_shot_visuals() -> void:
 			# Never draw a backwards tracer through the viewmodel.
 			if shot["gridline_optic"] and (end-at).dot(aim)>0.025:
 				_tracer(at,end,line["life"],line["radius"])
+		var trail_tip: Vector3 = shot["trail_tip"]
+		if trail_tip.is_finite():
+			_kinetic_streak(at,trail_tip,aim)
 		var flight: Dictionary = shot["rocket"]
 		if not flight.is_empty() and is_instance_valid(flight.get("mesh")):
 			var mesh: Node3D = flight["mesh"]
@@ -2460,10 +2529,30 @@ func _flush_shot_visuals() -> void:
 				mesh.show()
 		if same_weapon:
 			_flash_at_barrel(barrel,shot["tint"],shot["flare"],shot["gridline_optic"])
+			if int(shot["slot"])==0 and flight.is_empty():
+				_eject_shotgun_case()
 		if float(shot["smoke"])>0.0:
 			# A faint local wisp, not an opaque white sphere on the shot line.
 			_puff(at+aim*.18+Vector3.UP*.08,Color("#85766b"),float(shot["smoke"])*.61,.16,1.4,null,.18)
 	_shot_visuals.clear()
+
+func _kinetic_streak(muzzle: Vector3, hit: Vector3, aim: Vector3) -> void:
+	var travel := hit-muzzle
+	if travel.dot(aim)<.48 or travel.length_squared()<.24:
+		return # Never draw backward or through a point-blank surface.
+	var ray := travel.normalized()
+	var reach := travel.length()
+	# One short warm glint per trigger pull, not a connected energy beam.
+	var length := minf(2.65,reach*.27)
+	var leading := minf(reach-.025,12.0)
+	var midpoint := muzzle+ray*(leading-length*.5)
+	var streak := _impact_feedback.streak()
+	add_child(streak)
+	streak.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,ray)),midpoint)
+	streak.scale.y = length
+	var seconds := .070
+	_effects.append({"mesh":streak,"life":seconds,"total":seconds,"grow":0.0,
+		"opacity":.36,"velocity":ray*minf(21.0,maxf(0.0,reach-leading-.025)/seconds)})
 
 func _tracer(from: Vector3, end: Vector3, life: float, radius: float) -> void:
 	var direction: Vector3 = end - from
@@ -2573,6 +2662,35 @@ func _drop_sidearm_cases() -> void:
 			"velocity": inherited + ahead * (.78 + .14 * (i % 3)) + right * (.29 * (i - 2.5)) + Vector3.DOWN * (.42 + .19 * i),
 			"spin": Vector3(7.0 + i, 3.0 - i, -5.0 + 2 * i)})
 
+func _eject_shotgun_case() -> void:
+	if not is_instance_valid(_camera) or _viewmodel_rigs.is_empty():
+		return
+	var rig: Dictionary = _viewmodel_rigs[0]
+	var chassis: Node3D = rig.get("chassis")
+	var feed: Node3D = rig.get("feed")
+	if not is_instance_valid(chassis) or not is_instance_valid(feed):
+		return
+	if _sidearm_cases.size()>=SIDEARM_CASE_LIMIT:
+		var oldest: Dictionary = _sidearm_cases.pop_front()
+		oldest.node.queue_free()
+	# Reuse the actual game's red-and-brass reload prop as a cosmetic loose case.
+	var casing := feed.duplicate(0) as Node3D
+	casing.name = "SpentShotgunCase"
+	add_child(casing)
+	casing.top_level = true
+	var near_port: Vector3 = rig.feed_home
+	near_port.x = .10
+	near_port.y = .015
+	casing.global_transform = Transform3D(chassis.global_basis,chassis.to_global(near_port))
+	casing.show()
+	for child: Node in casing.get_children():
+		if child is GeometryInstance3D:
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var inherited := _actor.get_real_velocity() if is_instance_valid(_actor) else Vector3.ZERO
+	_sidearm_cases.append({"node":casing,"life":2.4,"bounces":0,
+		"velocity":inherited+_camera.global_basis.x*2.25+Vector3.UP*.67-_camera.global_basis.z*.22,
+		"spin":Vector3(-8.5,4.0,7.5)})
+
 func _tick_sidearm_cases(delta: float) -> void:
 	if _sidearm_cases.is_empty():
 		return
@@ -2582,13 +2700,14 @@ func _tick_sidearm_cases(delta: float) -> void:
 		exclude.append(_actor.get_rid())
 	for index in range(_sidearm_cases.size() - 1, -1, -1):
 		var fx: Dictionary = _sidearm_cases[index]
-		var case_mesh: MeshInstance3D = fx.node
+		var case_mesh: Node3D = fx.node
 		fx.life = float(fx.life) - delta
 		if fx.life <= 0.0:
 			case_mesh.queue_free()
 			_sidearm_cases.remove_at(index)
 			continue
-		case_mesh.transparency = 1.0 - smoothstep(0.0, .35, float(fx.life))
+		if case_mesh is MeshInstance3D:
+			case_mesh.transparency = 1.0 - smoothstep(0.0, .35, float(fx.life))
 		if fx.bounces >= 2:
 			continue
 		var velocity: Vector3 = fx.velocity + Vector3.DOWN * 12.0 * delta
@@ -2620,6 +2739,8 @@ func _tick_effects(delta: float) -> void:
 		var progress: float = 1.0 - float(e["life"]) / float(e["total"])
 		if float(e["grow"]) > 0.0:
 			model.scale = Vector3.ONE * (0.25 + progress * float(e["grow"]))
+		if e.has("velocity"):
+			model.global_position += Vector3(e["velocity"])*delta
 		var opacity: float = e.get("opacity",1.0)
 		if opacity<1.0:
 			var material := model.material_override as StandardMaterial3D

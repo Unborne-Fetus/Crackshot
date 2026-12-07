@@ -430,10 +430,12 @@ func _ready() -> void:
 	waypoint_towers.setup(arena.open_world)
 	waypoint_towers.unlocked.connect(_waypoint_unlocked)
 	waypoint_towers.commander_cleared.connect(_waypoint_guard_cleared)
+	waypoint_towers.security_card_collected.connect(_waypoint_card_collected)
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
 	arsenal.wildlife_projectile_listener = wildlife.report_projectile_pass
+	arsenal.foliage_visual_listener = arena.pulse_leaf_shot
 	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
@@ -2274,6 +2276,12 @@ func _tick_sky_bloom(delta: float) -> void:
 		_release_sky_bloom_controls()
 
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(arsenal):
+		var roaming: bool = playing and capture_confirmed and not dead and not atlas.travel_loading \
+			and not _bunk_modal_active() and not arsenal.input_suspended and not is_instance_valid(_vr_intro) \
+			and not is_instance_valid(_surface_workshop) and not _in_combat and not boss_panel.visible \
+			and not arena.open_world.command_arena_active()
+		arsenal.tick_passive_super(delta,roaming)
 	_tick_sky_bloom(delta)
 	_sync_sidearm_time_stop()
 	if _bunk_entry_phase>=0:
@@ -2421,7 +2429,7 @@ func _tick_lift_hint(delta: float) -> void:
 			prompt=("USE / " if touch_mode else "X / ")+prompt
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
 		prompt=waypoint_towers.terminal_prompt(player.global_position)
-		if prompt.begins_with("Hack"):
+		if prompt.begins_with("Hack") or prompt.begins_with("Tune relay") or prompt.begins_with("Transmit relay"):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
 		prompt=waypoint_towers.hoist_prompt(player.global_position)
@@ -2640,10 +2648,15 @@ func _update_atlas_waypoints() -> void:
 	atlas.set_waypoints(points)
 
 func _waypoint_guard_cleared(_id:StringName) -> void:
-	_world_message = "GUARD DOWN / HACK SUMMIT TERMINAL"
+	_world_message = "GUARD DOWN / RETRIEVE SECURITY KEYCARD"
 	_world_message_time = 6.0
 	_update_atlas_waypoints()
 	_update_score()
+	_save_campaign(false)
+
+func _waypoint_card_collected(_id:StringName) -> void:
+	_world_message = "KEYCARD RECOVERED / SWIPE AT SUMMIT TERMINAL"
+	_world_message_time = 5.0
 	_save_campaign(false)
 
 func _waypoint_unlocked(id: StringName) -> void:
@@ -2729,7 +2742,7 @@ func _restore_campaign_world() -> void:
 		waypoint_towers.set_unlocked(unlocked)
 	var ready_relays:Variant=_campaign.get("relay_pending",[])
 	if ready_relays is Array:
-		waypoint_towers.set_pending(ready_relays)
+		waypoint_towers.set_pending(ready_relays,SAVE.as_dictionary(_campaign.get("relay_dropped_cards",{})))
 	var removed_fauna: Variant = _campaign.get("wildlife_defeated",[])
 	if removed_fauna is Array:
 		wildlife.set_defeated(removed_fauna)
@@ -2941,7 +2954,7 @@ func _save_campaign(manual: bool) -> bool:
 		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
-		"waypoints":waypoint_towers.unlocked_ids(),"relay_pending":waypoint_towers.pending_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
+		"waypoints":waypoint_towers.unlocked_ids(),"relay_pending":waypoint_towers.pending_ids(),"relay_dropped_cards":waypoint_towers.dropped_cards(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
 		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
 		"boss_health":bosses,"damage":world._fort_damage.duplicate(true)}
 	var changed := data!=_campaign

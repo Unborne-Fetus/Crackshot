@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 584 (v0.584.0)
+
+- Require a reachable security card after each summit victory, then swipe, tune and transmit at the relay. Older pending and unlocked saves remain usable.
+- Make unexplored Atlas areas genuinely opaque and add slow Super recharge while actively traveling out of combat.
+- Replace bright projectile impact balls with short chips, add static-surface marks and faint motion trails, and let soft foliage recoil along the visible shot path. Hard scenery and rigid tree trunks keep their own collision.
+- Strengthen nearby foliage bending, eject the Breakbeam's visible shells and preserve seated rounds when interrupting its reload.
+- Fade music out while looking straight at the audible charging-pod CRT, and add the full 4:24 electric guitar, brass and drums recording of House of the Rising Sun to the Crew Quarters jukebox.
+
 ## Field Test 583 (v0.583.0)
 
 - Give reward announcements individual identifiers and accent colors, fit complete descriptions, show remaining display time, and cache text layout. Verify reward notices across multiple viewport sizes.

@@ -3,8 +3,11 @@ extends Node3D
 ## of the structures; only the small group near the player gets meshes.
 signal unlocked(id: StringName)
 signal commander_cleared(id: StringName)
+signal security_card_collected(id: StringName)
 const TERMINAL_SITE:=Vector3(-21.9,0,19.85)
 const TERMINAL_SECONDS:=2.30
+const TERMINAL_GATES:= [.78,1.56]
+const TERMINAL_ACTIONS:= ["Tune relay channel","Transmit relay code"]
 const TERMINAL_SEGMENTS:=8
 const World := preload("res://scripts/open_world.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
@@ -57,9 +60,12 @@ var _records: Array[Dictionary] = []
 var _items: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _defeated_pending: Dictionary = {}
+var _dropped_cards: Dictionary = {}
+var _card_nodes: Dictionary = {}
 var _terminals: Dictionary = {}
 var _hacking: StringName = &""
 var _hack_elapsed:=0.0
+var _hack_gate:=0
 var _live: Dictionary = {}
 var _roofs: Dictionary = {}
 var _cache: Dictionary = {}
@@ -159,14 +165,26 @@ func pending_ids() -> Array[StringName]:
 			ids.append(row.id)
 	return ids
 
-func set_pending(ids:Array) -> void:
+func dropped_cards() -> Dictionary:
+	return _dropped_cards.duplicate()
+
+func _safe_card_spot(p:Vector3) -> Vector3:
+	# Keep the dropped prop on the open middle of the roof, away from
+	# cover, moving side platforms, barriers and the ladder opening.
+	return Vector3(clampf(p.x,-3.2,3.2),.10,clampf(p.z,-17.0,-6.0))
+
+func set_pending(ids:Array, cards:Dictionary={}) -> void:
 	_cancel_terminal()
 	_defeated_pending.clear()
+	_dropped_cards.clear()
 	for raw:Variant in ids:
 		if raw is String or raw is StringName:
 			var id:=StringName(raw)
 			if _items.has(id) and not _unlocked.has(id):
 				_defeated_pending[id]=true
+				var spot:Variant=cards.get(id,cards.get(String(id)))
+				if spot is Vector3 and spot.is_finite():
+					_dropped_cards[id]=_safe_card_spot(spot)
 	for id:StringName in _live:
 		_refresh_light(id)
 
@@ -178,6 +196,9 @@ func _claim_commander(id: StringName) -> void:
 	# its terminal. Only the terminal writes the travel unlock.
 	var room := _roofs.get(id) as CommandArena
 	if is_instance_valid(room):
+		var guard:=_world._commander as Node3D
+		var spot:=room.to_local(guard.global_position) if is_instance_valid(guard) else CommandArena.BOSS
+		_dropped_cards[id]=_safe_card_spot(spot)
 		_world.finish_relay_rooftop.call_deferred(room.get_instance_id())
 	if _live.has(id):
 		_refresh_light(id)
@@ -205,8 +226,13 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 		var below := at.y<summit.y-2.0
 		var ready:=_defeated_pending.has(id)
 		var terminal:Vector3=(_roofs[id] as Node3D).to_global(TERMINAL_SITE+Vector3.BACK)
-		var target:=apron if below else (terminal if ready else summit)
-		guide = {"target":target,"title":"RELAY TERMINAL / SUMMIT" if ready else "TOWER BOSS / SUMMIT ARENA","rooftop":true,
+		var needs_card:=_dropped_cards.has(id)
+		var card:Vector3=(_roofs[id] as Node3D).to_global(_dropped_cards[id]) if needs_card else terminal
+		var target:=apron if below else (card if ready else summit)
+		var title:="TOWER BOSS / SUMMIT ARENA"
+		if ready:
+			title="SECURITY KEYCARD / SUMMIT" if needs_card else "RELAY TERMINAL / SUMMIT"
+		guide = {"target":target,"title":title,"rooftop":true,
 			"climb":below,"hoist":id==GHOSTLIGHT,"terminal":ready and not below,"height":maxf(0.0,summit.y-at.y)}
 	return guide
 
@@ -357,6 +383,7 @@ func update_view(at: Vector3,force: bool=false) -> void:
 			_live.erase(id)
 			_roofs.erase(id)
 			_terminals.erase(id)
+			_card_nodes.erase(id)
 			if _hacking==id:
 				_cancel_terminal()
 		if id==GHOSTLIGHT:
@@ -779,6 +806,7 @@ func _build_terminal(roof:Node3D,id:StringName) -> void:
 	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST,false)
 	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.43,.040),Vector3(0,1.34,.475),TRACE_TINT,false)
 	_part(kiosk,"RelayHandContact",Vector3(.33,.11,.24),Vector3(.38,.89,.506),HOSTILE_RUST,false)
+	_part(kiosk,"SecurityCardReader",Vector3(.19,.070,.025),Vector3(.37,1.11,.518),AMBER,false,.6)
 	var lever:=_part(kiosk,"RelayHandshakeLever",Vector3(.14,.26,.16),Vector3(-.43,.96,.50),HOSTILE_IRON,false)
 	var status:=Label3D.new()
 	status.name="TerminalStatus"
@@ -801,26 +829,76 @@ func _terminal_near(at:Vector3) -> StringName:
 			return id
 	return &""
 
+func _card_near(at:Vector3) -> StringName:
+	if _world.command_arena_active():
+		return &""
+	for id:StringName in _card_nodes:
+		var card:=_card_nodes[id] as Node3D
+		if at.distance_squared_to(card.global_position)<2.25:
+			return id
+	return &""
+
+func _refresh_card(id:StringName) -> void:
+	if _card_nodes.has(id) and not _dropped_cards.has(id):
+		(_card_nodes[id] as Node3D).queue_free()
+		_card_nodes.erase(id)
+	if not _dropped_cards.has(id):
+		return
+	if not _card_nodes.has(id):
+		var card:=Node3D.new()
+		card.name="DroppedSecurityKeycard"
+		(_roofs[id] as Node3D).add_child(card)
+		_card_nodes[id]=card
+		_part(card,"Card",Vector3(.31,.035,.19),Vector3(0,-.066,0),Color("#dbab58"))
+		_part(card,"ContactStripe",Vector3(.066,.004,.15),Vector3(.071,-.046,0),Color("#282e38"))
+		var label:=Label3D.new()
+		label.name="CardMarker"
+		label.text="SECURITY KEYCARD"
+		label.position.y=.66
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size=28
+		label.pixel_size=.0045
+		label.outline_size=6
+		label.modulate=AMBER
+		card.add_child(label)
+	(_card_nodes[id] as Node3D).position=_dropped_cards[id]
+
 func terminal_prompt(at:Vector3) -> String:
+	if _card_near(at)!=&"":
+		return "Pick up security keycard"
 	var id:=_terminal_near(at)
 	if id==&"":
 		return ""
 	if _hacking==id:
+		if _terminal_waiting():
+			return TERMINAL_ACTIONS[_hack_gate]
 		return "Linking relay  %d%%"%mini(99,roundi(_hack_elapsed/TERMINAL_SECONDS*100))
 	if _unlocked.has(id):
 		return "Relay online"
-	return "Hack relay terminal" if _defeated_pending.has(id) and not _world.command_arena_active() else "Terminal locked / defeat the commander"
+	if not _defeated_pending.has(id) or _world.command_arena_active():
+		return "Terminal locked / defeat the commander"
+	return "Retrieve the security keycard" if _dropped_cards.has(id) else "Swipe security keycard"
 
 func start_terminal(player:CharacterBody3D) -> bool:
 	if not is_instance_valid(player) or not player.active or player.health<=0.0 or not player.is_on_floor() or player.motorcycle_active or _world.command_arena_active():
 		return false
+	var card_id:=_card_near(player.global_position)
+	if card_id!=&"":
+		_dropped_cards.erase(card_id)
+		_refresh_light(card_id)
+		security_card_collected.emit(card_id)
+		return true
 	var id:=_terminal_near(player.global_position)
-	if id==&"" or _unlocked.has(id) or not _defeated_pending.has(id):
+	if id==&"" or _unlocked.has(id) or not _defeated_pending.has(id) or _dropped_cards.has(id):
 		return false
 	if _hacking==id:
+		if _terminal_waiting():
+			_hack_gate+=1
+			_refresh_terminal(id)
 		return true
 	_hacking=id
 	_hack_elapsed=0.0
+	_hack_gate=0
 	_refresh_terminal(id)
 	return true
 
@@ -828,8 +906,12 @@ func _cancel_terminal() -> void:
 	var old:=_hacking
 	_hacking=&""
 	_hack_elapsed=0.0
+	_hack_gate=0
 	if old!=&"":
 		_refresh_terminal(old)
+
+func _terminal_waiting() -> bool:
+	return _hack_gate<TERMINAL_GATES.size() and _hack_elapsed>=float(TERMINAL_GATES[_hack_gate])
 
 func _tick_terminal(delta:float,player:CharacterBody3D) -> void:
 	if _hacking==&"":
@@ -837,13 +919,17 @@ func _tick_terminal(delta:float,player:CharacterBody3D) -> void:
 	if not player.active or player.health<=0.0 or player.motorcycle_active or player.lift_passenger or _terminal_near(player.global_position)!=_hacking:
 		_cancel_terminal()
 		return
-	_hack_elapsed=minf(_hack_elapsed+delta,TERMINAL_SECONDS)
+	if _terminal_waiting():
+		return
+	var ceiling := float(TERMINAL_GATES[_hack_gate]) if _hack_gate<TERMINAL_GATES.size() else TERMINAL_SECONDS
+	_hack_elapsed=minf(_hack_elapsed+delta,ceiling)
 	if _hack_elapsed<TERMINAL_SECONDS:
 		_refresh_terminal(_hacking)
 		return
 	var id:=_hacking
 	_hacking=&""
 	_hack_elapsed=0.0
+	_hack_gate=0
 	_defeated_pending.erase(id)
 	_unlocked[id]=true
 	_refresh_light(id)
@@ -858,7 +944,9 @@ func _refresh_terminal(id:StringName) -> void:
 	var ready:=_defeated_pending.has(id)
 	var tint:=MINT if linked else (AMBER if ready else Color("#e26546"))
 	var status:Label3D=terminal.status
-	var next:="LINKED" if linked else ("VERIFYING LINK" if running else ("ACCESS GRANTED" if ready else "GUARD LOCK"))
+	var next:="LINKED" if linked else ("VERIFYING LINK" if running else (("CARD REQUIRED" if _dropped_cards.has(id) else "SWIPE CARD") if ready else "GUARD LOCK"))
+	if running and _terminal_waiting():
+		next = TERMINAL_ACTIONS[_hack_gate].to_upper()
 	if status.text!=next:
 		status.text=next
 		status.modulate=tint
@@ -878,7 +966,8 @@ func _refresh_light(id: StringName) -> void:
 	var hub: StaticBody3D = _live[id]
 	var lit := _unlocked.has(id)
 	var challenge := hub.get_node("SummitChallenge") as Label3D
-	challenge.text = "RELAY ONLINE" if lit else ("TERMINAL READY" if _defeated_pending.has(id) else "◆  SUMMIT ARENA")
+	challenge.text = "RELAY ONLINE" if lit else (("KEYCARD DROPPED" if _dropped_cards.has(id) else "TERMINAL READY") if _defeated_pending.has(id) else "◆  SUMMIT ARENA")
+	_refresh_card(id)
 	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
 	_refresh_terminal(id)
 	var tint := MINT if lit else HOSTILE_RED
