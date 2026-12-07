@@ -442,7 +442,10 @@ func _run() -> void:
 			_check(cross_bounds.intersection(side_bounds).size.x<.001,"corner has no coplanar overlapping rail footprint")
 			_check(absf(side_bounds.size.x-float(pair[2]))<.001,"existing longitudinal rail width is retained")
 		_check(corner_count==2,"both rear corners are covered by fitted rail joints")
-		_check(museum.find_children(String(pair[0])+"*","StaticBody3D",false,false).is_empty(),"continuous pane retains sole rear collision")
+		if pair[0]=="MuseumEndHeader":
+			_check_matching_frame_solids(museum,"MuseumEndHeader",1)
+		else:
+			_check(museum.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"rear sill retains existing pane collision")
 	var gallery_frames:=museum.find_children("MuseumGlazingMullion*","MeshInstance3D",false,false)+museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false)
 	_check(gallery_frames.size()==28,"all twenty-eight gallery window profiles retained")
 	_check_matching_frame_solids(museum,"MuseumGlazingMullion",23)
