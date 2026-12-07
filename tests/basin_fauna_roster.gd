@@ -113,6 +113,39 @@ func _run() -> void:
 						break
 				_check(matched_seat and matched_root and root_point.distance_to(seat_point)>.002,
 					"facial ornament root is embedded behind its actual face intersection: "+actor.species_name)
+		if is_instance_valid(actor._skeleton):
+			var leg_roots:PackedVector3Array=body.get_meta(&"leg_roots",PackedVector3Array())
+			_check(leg_roots.size()==actor._leg_chains.size(),"each skinned leg has an authored embedded root: "+actor.species_name)
+			var leg_torso_faces:PackedVector3Array=body.get_faces()
+			var leg_vertices:PackedVector3Array=actor._limbs[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for root_point:Vector3 in leg_roots:
+				var root_exists:=false
+				for vertex:Vector3 in leg_vertices:
+					if vertex.distance_to(root_point)<.001:
+						root_exists=true
+						break
+				var brackets:=0
+				for direction:float in [-1.0,1.0]:
+					var axis:=Vector3.RIGHT*direction
+					var ray_origin:=root_point+axis*2.0
+					for face_index in range(0,leg_torso_faces.size(),3):
+						var root_hit:Variant=Geometry3D.ray_intersects_triangle(ray_origin,-axis,leg_torso_faces[face_index],leg_torso_faces[face_index+1],leg_torso_faces[face_index+2])
+						if root_hit is Vector3 and (root_hit-root_point).dot(axis)>.005:
+							brackets+=1
+							break
+				_check(root_exists and brackets==2,"real skinned root vertex is enclosed by the torso: "+actor.species_name)
+		if i==2:
+			_check(actor._limbs.size()==4,"original Lumawing retains four articulated wings")
+			var thorax:PackedVector3Array=actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
+			for wing:MeshInstance3D in actor._limbs:
+				var outward:=Vector3.RIGHT*signf(wing.position.x)
+				var seated:=false
+				for face_index in range(0,thorax.size(),3):
+					var contact:Variant=Geometry3D.ray_intersects_triangle(wing.position+outward*2.0,-outward,thorax[face_index],thorax[face_index+1],thorax[face_index+2])
+					if contact is Vector3 and (contact-wing.position).dot(outward)>.005:
+						seated=true
+						break
+				_check(seated,"original Lumawing wing pivot is inside the actual thorax")
 		if i>=Species.FIRST:
 			max_instances=maxi(max_instances,draws)
 			worst_triangles=maxi(worst_triangles,triangles)
@@ -191,27 +224,7 @@ func _run() -> void:
 							else:
 								tail_sides.y+=1
 					_check(tail_sides.x>=8 and tail_sides.y>=8,"forked Cinder Kestrel tail has separated left and right tips")
-			if is_instance_valid(actor._skeleton):
-				var leg_roots:PackedVector3Array=body.get_meta(&"leg_roots",PackedVector3Array())
-				_check(leg_roots.size()==actor._leg_chains.size(),"each skinned leg has an authored embedded root: "+actor.species_name)
-				var leg_torso_faces:PackedVector3Array=body.get_faces()
-				var leg_vertices:PackedVector3Array=actor._limbs[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-				for root_point:Vector3 in leg_roots:
-					var root_exists:=false
-					for vertex:Vector3 in leg_vertices:
-						if vertex.distance_to(root_point)<.001:
-							root_exists=true
-							break
-					var brackets:=0
-					for direction:float in [-1.0,1.0]:
-						var axis:=Vector3.RIGHT*direction
-						var ray_origin:=root_point+axis*2.0
-						for face_index in range(0,leg_torso_faces.size(),3):
-							var root_hit:Variant=Geometry3D.ray_intersects_triangle(ray_origin,-axis,leg_torso_faces[face_index],leg_torso_faces[face_index+1],leg_torso_faces[face_index+2])
-							if root_hit is Vector3 and (root_hit-root_point).dot(axis)>.005:
-								brackets+=1
-								break
-					_check(root_exists and brackets==2,"real skinned root vertex is enclosed by the torso: "+actor.species_name)
+
 			_check(actor._height>actor._radius*2.0,"stable capsule fit")
 			actor.set_habitat_paused(false)
 			actor.react_to_disturbance(at+Vector3.FORWARD,true)

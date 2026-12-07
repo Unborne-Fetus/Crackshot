@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 679 (v0.679.0)
+
+- Complete attachment regression coverage for the original three wildlife models: witness the twelve existing skinned leg roots of Emberback and Glasshorn, and all four Lumawing thorax pivots. Preserve the authored geometry and use the same real mesh intersection checks as the newer roster.
+
 ## Field Test 678 (v0.678.0)
 
 - Preserve complete selected-location details and guidance in the atlas using measured, uniformly fitted text rows instead of clipping longer messages. Cover compact widths and portrait scales.

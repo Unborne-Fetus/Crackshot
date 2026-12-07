@@ -177,6 +177,7 @@ static func _emberback() -> Dictionary:
 			_loft(lum,[vent,vent+Vector3(side*.087,-.026,-.038)],[.009,.005],[.016,.004],hot,Color("#b75d3d"),6,.04,n)
 	var chains := []
 	var limb := _surface()
+	var leg_roots:=PackedVector3Array()
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var pivot := Vector3(side*.25,.70,.44-.70*row)
@@ -190,7 +191,9 @@ static func _emberback() -> Dictionary:
 				var front_tip := heel+Vector3(side*.108,-.395,-.13)
 				var bone := chains.size()*2
 				chains.append([pivot+origin,pivot+knee,pivot+front_tip,side,row*2+pair])
-				_loft(limb,[origin+Vector3(-side*.095,.045,0),origin.lerp(knee,.27),knee,heel.lerp(knee,.4),heel,front_tip],
+				var embedded:=origin+Vector3(-side*.095,.045,0)
+				leg_roots.append(pivot+embedded)
+				_loft(limb,[embedded,origin.lerp(knee,.27),knee,heel.lerp(knee,.4),heel,front_tip],
 					[.149,.165,.111,.109,.067,.017],[.142,.130,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair,[bone,[0.0,0.0,.46,1.0,1.0,1.0],pivot])
 				_loft(limb,[origin.lerp(knee,.30),knee+Vector3(-side*.033,.075,0),
 					knee+Vector3(side*.042,-.02,z*.29),heel.lerp(knee,.53)],
@@ -198,7 +201,9 @@ static func _emberback() -> Dictionary:
 				_loft(limb,[heel,front_tip+Vector3(-side*.031,.01,.028),front_tip+Vector3(-side*.10,-.008,-.015)],
 					[.040,.032,.008],[.032,.021,.008],shell,underside,7,.08,pair,[bone,[1.0,1.0,1.0],pivot])
 
-	return {"body":_finish(body),"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-1.8,-.35,-1.63),Vector3(3.6,2.04,3.48))}
+	var emberback_body:=_finish(body)
+	emberback_body.set_meta(&"leg_roots",leg_roots)
+	return {"body":emberback_body,"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-1.8,-.35,-1.63),Vector3(3.6,2.04,3.48))}
 
 static func _glasshorn() -> Dictionary:
 	var body := _surface()
@@ -280,6 +285,7 @@ static func _glasshorn() -> Dictionary:
 				[.024,.031,.005],[.025,.019,.005],limestone.lerp(slate,.48+.081*fold),jade,7,.07,88+fold)
 	var chains := []
 	var limb := _surface()
+	var leg_roots:=PackedVector3Array()
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var crouch := .05*float(row)
@@ -288,7 +294,9 @@ static func _glasshorn() -> Dictionary:
 			var toe := Vector3(side*.103,-.54-crouch,-.13)
 			var bone := chains.size()*2
 			chains.append([hip,hip+knee,hip+toe,side,row])
-			_loft(limb,[Vector3(-side*.075,.25,0),Vector3(side*.022,.005,.013),knee,toe],
+			var embedded:=Vector3(-side*.075,.25,0)
+			leg_roots.append(hip+embedded)
+			_loft(limb,[embedded,Vector3(side*.022,.005,.013),knee,toe],
 				[.19,.21,.143,.129],[.22,.26,.16,.091],moss,throat,11,.10,row,[bone,[0.0,0.0,.47,1.0],hip])
 			for dig in 3:
 				var x := (float(dig)-1.0)*.10
@@ -299,6 +307,7 @@ static func _glasshorn() -> Dictionary:
 	eye_art.set_meta(&"eye_head_faces",muzzle_face.get_faces())
 	var glasshorn_body := _finish(body)
 	glasshorn_body.set_meta(&"facial_roots",PackedVector3Array(glasshorn_roots))
+	glasshorn_body.set_meta(&"leg_roots",leg_roots)
 	return {"body":glasshorn_body,"light":eye_art,"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
 
 static func _lumawing() -> Dictionary:
