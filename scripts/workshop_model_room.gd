@@ -72,6 +72,9 @@ var _carry := Carry.new()
 var _map_show_anchor:Node3D
 var _map_show_bike:Node3D
 var _map_show_globe:MeshInstance3D
+var _map_show_bike_panels:Dictionary={}
+var _map_show_origin:=Vector3.ZERO
+var _map_show_beams:Array[MeshInstance3D]=[]
 
 func _ready() -> void:
 	position = ROOM_ORIGIN
@@ -465,18 +468,24 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	_build_basin_routes(bounds,elevations,low,span)
 	_build_basin_sites(bounds,elevations,low,span)
 	var hub: Vector2 = terrain_source.HUB_MAP
-	var mark := _paint(Color("#ffbc65"),.47)
-	mark.emission_enabled = true
-	mark.emission = Color("#ffb052")
-	mark.emission_energy_multiplier = .8
 	var hub_uv := _map_uv(hub,bounds)
 	var hub_y := _map_height_at(hub_uv,elevations,_survey_samples,low,span)
 	var pin_at:=Vector3((hub_uv.x-.5)*MODEL_SPAN,hub_y+.045,(hub_uv.y-.5)*MODEL_SPAN)
-	_box(pin_at,Vector3(.044,.09,.044),mark,"MeridianMapPin")
+	# Retain the exact surveyed point as a non-rendering reference.
+	var marker:=Marker3D.new()
+	marker.name="MeridianMapPin"
+	add_child(marker)
+	marker.position=pin_at
+	_map_show_origin=pin_at
+	var station:=get_node_or_null("BasinSiteMiniatures/Meridian") as MultiMeshInstance3D
+	if station!=null:
+		var poses:Array=station.get_meta(&"submitted_poses",[])
+		if poses.size()>=5:
+			_map_show_origin=(poses[0].origin+poses[4].origin)*.5
 	_map_show_anchor=Node3D.new()
 	_map_show_anchor.name="MeridianMapShow"
 	add_child(_map_show_anchor)
-	_map_show_anchor.position=pin_at+Vector3.UP*.19
+	_map_show_anchor.position=_map_show_origin+Vector3.UP*.041
 	_map_show_anchor.hide()
 
 # Use the already-authored display art, never the full show controller,
@@ -504,6 +513,7 @@ func _build_map_show_bike() -> void:
 		bounds=area if first else bounds.merge(area)
 		first=false
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_map_show_bike_panels[String(part.name)]=part
 	if first or bounds.size.length()<.001:
 		model.free()
 		return
@@ -515,40 +525,84 @@ func _build_map_show_bike() -> void:
 	# Preserve imported root orientation; normalize the measured model bounds.
 	model.transform=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*factor),-bounds.get_center()*factor)*model.transform
 
-func _build_map_show_globe() -> void:
+func _build_map_show_globe(source:MeshInstance3D) -> void:
 	_map_show_globe=MeshInstance3D.new()
 	_map_show_globe.name="MiniatureYMCA"
-	var sphere:=SphereMesh.new()
-	sphere.radius=.075
-	sphere.height=.15
-	sphere.radial_segments=32
-	sphere.rings=16
-	_map_show_globe.mesh=sphere
-	var finish:=ShaderMaterial.new()
-	finish.shader=load("res://assets/party_mirror_ball.gdshader") as Shader
+	# Share the immutable folding mesh, but never its world projection finish.
+	_map_show_globe.mesh=source.mesh
+	var finish:ShaderMaterial=(source.material_override as ShaderMaterial).duplicate()
 	finish.set_shader_parameter(&"landmark_deployed",0.0)
-	finish.set_shader_parameter(&"shell_radius",.075)
+	finish.set_shader_parameter(&"ball_view_far",0.0)
 	finish.set_shader_parameter(&"surface_detail",.25)
 	_map_show_globe.material_override=finish
+	_map_show_globe.scale=Vector3.ONE*(.075/float(finish.get_shader_parameter(&"shell_radius")))
 	_map_show_globe.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_map_show_anchor.add_child(_map_show_globe)
 
-func update_map_show(ymca:bool,kickstart:bool,delta:float) -> void:
-	if not is_instance_valid(_map_show_anchor):
+func _sync_map_spotlights(hub:Node3D) -> void:
+	var strength:float=hub._party_strength
+	if strength>0.0 and _map_show_beams.is_empty():
+		var cone:=CylinderMesh.new()
+		cone.bottom_radius=.001
+		cone.top_radius=.012
+		cone.height=.14
+		cone.radial_segments=8
+		for i in hub._party_beam_heads.size():
+			var beam:=MeshInstance3D.new()
+			beam.name="MiniatureSpotlight"+str(i)
+			beam.mesh=cone
+			var tint:=StandardMaterial3D.new()
+			tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			beam.material_override=tint
+			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(beam)
+			_map_show_beams.append(beam)
+	for i in _map_show_beams.size():
+		var beam:=_map_show_beams[i]
+		beam.visible=strength>0.0
+		if not beam.visible:
+			continue
+		var head:MeshInstance3D=hub._party_beam_heads[i]
+		var at:Vector3=hub._party_beam_origins[i]
+		beam.basis=head.basis
+		beam.position=_map_show_origin+Vector3(at.x*.00063,.025,at.z*.00063)+beam.basis.y*.07
+		var tint:Color=hub._party_tint(hub._rainbow_phase+float(i)/6.0,.86)
+		tint.a=.28*strength
+		(beam.material_override as StandardMaterial3D).albedo_color=tint
+
+# Observe the actual world show after its update; no independent clock,
+# extra full-size show controller, lights, physics or projection effects.
+func update_map_show(hub:Node3D) -> void:
+	if not is_instance_valid(_map_show_anchor) or not is_instance_valid(hub):
 		return
-	if ymca and not is_instance_valid(_map_show_globe):
-		_build_map_show_globe()
-	elif kickstart and not ymca and not is_instance_valid(_map_show_bike):
+	var source_globe:MeshInstance3D=hub._party_ball
+	var source_bike:Node3D=hub._kickstart_chopper
+	var show_globe:=is_instance_valid(source_globe) and source_globe.visible
+	var show_bike:=is_instance_valid(source_bike) and source_bike.visible
+	if show_globe and not is_instance_valid(_map_show_globe):
+		_build_map_show_globe(source_globe)
+	if show_bike and not is_instance_valid(_map_show_bike):
 		_build_map_show_bike()
-	var show_bike:=kickstart and not ymca and is_instance_valid(_map_show_bike)
-	var show_globe:=ymca and is_instance_valid(_map_show_globe)
-	if is_instance_valid(_map_show_bike):
-		_map_show_bike.visible=show_bike
 	if is_instance_valid(_map_show_globe):
 		_map_show_globe.visible=show_globe
-	_map_show_anchor.visible=show_bike or show_globe
-	if _map_show_anchor.visible and delta>0.0:
-		_map_show_anchor.rotation.y=fposmod(_map_show_anchor.rotation.y+delta*.55,TAU)
+		if show_globe:
+			var finish:=_map_show_globe.material_override as ShaderMaterial
+			finish.set_shader_parameter(&"unfold",hub._party_ball_unfold)
+			finish.set_shader_parameter(&"palette_phase",hub._rainbow_phase)
+			_map_show_globe.rotation=source_globe.rotation
+			_map_show_globe.position.y=(source_globe.position.y-(hub.TRACK_Y-.52))*.000234375
+	if is_instance_valid(_map_show_bike):
+		_map_show_bike.visible=show_bike
+		if show_bike:
+			for source_panel:MeshInstance3D in source_bike.panels:
+				var miniature:MeshInstance3D=_map_show_bike_panels.get(String(source_panel.name))
+				if is_instance_valid(miniature):
+					miniature.transform=source_panel.transform
+			_map_show_bike.rotation=source_bike.model.rotation
+			_map_show_bike.position.y=(source_bike.position.y-(hub.TRACK_Y-.52))*.000234375
+	_map_show_anchor.visible=show_globe or show_bike
+	_sync_map_spotlights(hub)
 
 ## Miniatures use the live POI coordinates and surveyed fortress footprint.
 ## Small settlements and anomalies are deliberately enlarged symbols; no

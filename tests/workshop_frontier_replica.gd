@@ -111,32 +111,54 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	_expect(route_steps<=route_limit and roads.mesh.surface_get_array_index_len(0)==route_steps*6
 		and Vector2(first_center.x,first_center.z).distance_to(_model_point(first_start,bounds))<.001,
 		"all existing roads still overlay the real aligned survey")
-	var hub := room.get_node("MeridianMapPin") as Node3D
-	_expect(Vector2(hub.position.x,hub.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001,
-		"Meridian shifts from north edge to its genuinely inland Windows coordinate")
+	var pin := room.get_node("MeridianMapPin") as Marker3D
+	_expect(pin!=null and pin.get_child_count()==0 and Vector2(pin.position.x,pin.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001,"survey location retained without visible yellow block")
 	var show_anchor:=room.get_node("MeridianMapShow") as Node3D
 	_expect(not show_anchor.visible and show_anchor.get_child_count()==0,"idle table does not instantiate either show model")
-	_expect(Vector2(show_anchor.position.x,show_anchor.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001 and show_anchor.position.y>hub.position.y+.14,"show anchor hovers directly above the surveyed Meridian pin")
-	room.update_map_show(false,true,1.0)
+	var source:=preload("res://scenes/meridian_twin_keels.tscn").instantiate()
+	root.add_child(source)
+	source._party_strength=1.0
+	source._party_payload=source.PartyPayload.CHOPPER
+	source._party_hatch_open=1.0
+	source._party_ball_rise=.65
+	source._update_party_ball(false,0.0,true)
+	room.update_map_show(source)
 	var bike:=show_anchor.get_node_or_null("MiniatureKickstart") as Node3D
-	_expect(bike!=null and bike.visible and show_anchor.visible,"Kickstart displays the authored miniature")
-	var angle:=show_anchor.rotation.y
-	room.update_map_show(false,true,0.0)
-	_expect(is_equal_approx(angle,show_anchor.rotation.y) and show_anchor.get_child_count()==1,"pause freezes miniature without rebuilding")
-	room.update_map_show(false,true,1.0)
-	_expect(not is_equal_approx(angle,show_anchor.rotation.y),"active miniature rotates")
-	room.update_map_show(true,false,1.0)
+	_expect(bike!=null and bike.visible and show_anchor.visible,"partially deployed world chopper appears in miniature")
+	var first_panel:MeshInstance3D=source._kickstart_chopper.panels[0]
+	var miniature:MeshInstance3D=room._map_show_bike_panels.get(String(first_panel.name))
+	_expect(miniature!=null and miniature.transform.is_equal_approx(first_panel.transform),"miniature copies the actual folded panel pose")
+	var old_pose:=miniature.transform
+	var old_height:=bike.position.y
+	room.update_map_show(source)
+	_expect(miniature.transform.is_equal_approx(old_pose) and is_equal_approx(old_height,bike.position.y),"unchanged source freezes the miniature")
+	source._party_ball_rise=1.0
+	source._update_party_ball(false,.1,true)
+	room.update_map_show(source)
+	_expect(miniature.transform.is_equal_approx(first_panel.transform) and not miniature.transform.is_equal_approx(old_pose),"miniature unfolds in lockstep with actual world panels")
+	_expect(room._map_show_beams.size()==source._party_beam_heads.size(),"all world spotlight directions represented by tiny display cones")
+	for i in room._map_show_beams.size():
+		_expect(room._map_show_beams[i].visible and room._map_show_beams[i].basis.is_equal_approx(source._party_beam_heads[i].basis),"miniature spot follows world sweep")
+	source._party_payload=source.PartyPayload.EARTH
+	source._party_ball_rise=.75
+	source._update_party_ball(true,0.0,false)
+	room.update_map_show(source)
 	var globe:=show_anchor.get_node_or_null("MiniatureYMCA") as MeshInstance3D
-	_expect(globe!=null and globe.visible and not bike.visible,"YMCA switches to the globe exclusively")
+	_expect(globe!=null and globe.visible and not bike.visible,"world switches to globe exclusively")
 	if globe!=null:
 		var globe_finish:=globe.material_override as ShaderMaterial
-		_expect(is_zero_approx(float(globe_finish.get_shader_parameter(&"landmark_deployed"))),"table globe never receives giant-world projection")
-	room.update_map_show(false,false,1.0)
-	_expect(not show_anchor.visible and not bike.visible and not globe.visible,"ordinary music and station off hide the miniatures")
-	room.update_map_show(false,true,1.0)
-	_expect(show_anchor.get_child_count()==2 and show_anchor.get_node("MiniatureKickstart")==bike,"returning to the show reuses its cached art")
-	_expect(show_anchor.find_children("*","CollisionObject3D",true,false).is_empty(),"map show is display-only")
-	room.update_map_show(false,false,0.0)
+		_expect(globe.mesh==source._party_ball.mesh and is_equal_approx(float(globe_finish.get_shader_parameter(&"unfold")),source._party_ball_unfold),"table globe uses same actual folding mesh and progress")
+		_expect(is_zero_approx(float(globe_finish.get_shader_parameter(&"landmark_deployed"))) and is_zero_approx(float(globe_finish.get_shader_parameter(&"ball_view_far"))),"table globe never receives giant-world projection")
+	source._party_ball_rise=0.0
+	source._party_hatch_open=0.0
+	source._party_strength=0.0
+	source._update_party_ball(false,0.0,false)
+	room.update_map_show(source)
+	_expect(not show_anchor.visible and not bike.visible and not globe.visible,"parked show hides miniatures")
+	for beam in room._map_show_beams:
+		_expect(not beam.visible,"parked show hides spotlights")
+	_expect(show_anchor.find_children("*","CollisionObject3D",true,false).is_empty() and room.find_children("MiniatureSpotlight*","Light3D",true,false).is_empty(),"miniature show is display-only without dynamic lights")
+	source.free()
 	var site_holder := room.get_node("BasinSiteMiniatures")
 	var station:=site_holder.get_node("Meridian") as MultiMeshInstance3D
 	var station_poses:Array=station.get_meta(&"submitted_poses")

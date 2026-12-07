@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 537 (v0.537.0)
+
+- Remove the yellow Workshop map pin's visible block while retaining the surveyed coordinate. Mirror actual Earth and motorcycle folding, raising and rotation state, and add tiny synchronized spotlight cones with no additional dynamic lights or collision. Add both survey extent regressions.
+
 ## Field Test 536 (v0.536.0)
 
 - Restore the charging pod TV’s original audio at low volume. It fades out by six meters and follows the Effects volume control. The black-and-white picture and jukebox audio are unchanged.
