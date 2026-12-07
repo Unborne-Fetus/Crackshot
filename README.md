@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 645 (v0.645.0)
+
+- Separate the surface museum arrival title from the first bank directory. Add seven contrasting non-colliding directory backplates and longer viewing ranges for all fourteen label faces. The focused workshop suite verifies label fit, spacing, orientation, clear aisles and retained specimen contacts.
+
 ## Field Test 644 (v0.644.0)
 
 - Keep navigation text on a stable logical canvas in very narrow windows, fitting its measured width and height together. Extend the resize restoration regression with individual panel diagnostics.
