@@ -67,6 +67,7 @@ static func _radius(ray: Vector2, split: float, radius: float) -> float:
 ## Authored in museum metres with objectives facing local -X.
 static var _specimen_meshes: Dictionary[Vector3, Mesh] = {}
 static var _specimen_cylinders: Dictionary[Vector3, CylinderMesh] = {}
+static var _specimen_rings: Dictionary[Vector4, ArrayMesh] = {}
 static var _specimen_finishes: Dictionary[StringName, StandardMaterial3D] = {}
 
 static func specimen_model() -> Node3D:
@@ -78,10 +79,10 @@ static func specimen_model() -> Node3D:
 		var suffix := "Left" if side<0.0 else "Right"
 		var z := side*.27
 		_specimen_round(model,"OpticsTube"+suffix,Vector3(0,0,z),Vector3(.185,.175,.84),&"body")
-		_specimen_round(model,"OpticsObjectiveRim"+suffix,Vector3(-.446,0,z),Vector3(.20,.20,.112),&"band")
-		_specimen_round(model,"OpticsFrontGlass"+suffix,Vector3(-.509,0,z),Vector3(.153,.153,.014),&"glass")
-		_specimen_round(model,"OpticsEyeCup"+suffix,Vector3(.445,0,z),Vector3(.185,.19,.11),&"rubber")
-		_specimen_round(model,"OpticsRearGlass"+suffix,Vector3(.507,0,z),Vector3(.128,.128,.014),&"glass")
+		_specimen_ring(model,"OpticsObjectiveRim"+suffix,Vector3(-.446,0,z),Vector4(.20,.20,.112,.152),&"band")
+		_specimen_round(model,"OpticsFrontGlass"+suffix,Vector3(-.480,0,z),Vector3(.153,.153,.014),&"glass")
+		_specimen_ring(model,"OpticsEyeCup"+suffix,Vector3(.445,0,z),Vector4(.185,.19,.11,.127),&"rubber")
+		_specimen_round(model,"OpticsRearGlass"+suffix,Vector3(.478,0,z),Vector3(.128,.128,.014),&"glass")
 		_specimen_round(model,"OpticsGrip"+suffix,Vector3(.10,0,z),Vector3(.192,.192,.12),&"rubber")
 	_specimen_part(model,"OpticsBridge",Vector3(.06,.01,0),Vector3(.42,.20,.22),&"bridge")
 	var dial := _specimen_round(model,"OpticsFocusDial",Vector3(.06,.147,0),Vector3(.105,.105,.09),&"band")
@@ -155,3 +156,30 @@ static func _specimen_round(parent:Node3D,label:String,at:Vector3,dimensions:Vec
 	var part := _specimen_mesh_part(parent,label,at,_specimen_cylinders[dimensions],finish)
 	part.rotation.z=-PI*.5
 	return part
+
+# A capped cylinder hides any lens recessed into it. Build a hollow ring
+# with both shoulders and inner wall, sharing meshes across both views.
+static func _specimen_ring(parent:Node3D,label:String,at:Vector3,dims:Vector4,finish:StringName) -> void:
+	if not _specimen_rings.has(dims):
+		var tool:=SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 24:
+			var a:=Vector3(cos(TAU*float(i)/24.0),0,sin(TAU*float(i)/24.0))
+			var b:=Vector3(cos(TAU*float(i+1)/24.0),0,sin(TAU*float(i+1)/24.0))
+			var top:=Vector3.UP*dims.z*.5
+			var bottom:=-top
+			var oa:=a*dims.x+top
+			var ob:=b*dims.x+top
+			var oc:=b*dims.y+bottom
+			var od:=a*dims.y+bottom
+			var ia:=a*dims.w+top
+			var ib:=b*dims.w+top
+			var ic:=b*dims.w+bottom
+			var id:=a*dims.w+bottom
+			for quad:Array in [[oa,ob,oc,od],[ib,ia,id,ic],[ob,oa,ia,ib],[od,oc,ic,id]]:
+				for j:int in [0,1,2,0,2,3]:
+					tool.add_vertex(quad[j])
+		tool.generate_normals()
+		_specimen_rings[dims]=tool.commit()
+	var part:=_specimen_mesh_part(parent,label,at,_specimen_rings[dims],finish)
+	part.rotation.z=-PI*.5

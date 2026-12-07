@@ -35,7 +35,17 @@ func _check_specimen() -> void:
 		var rear := museum.get_node("OpticsRearGlass"+side) as MeshInstance3D
 		var cup := museum.get_node("OpticsEyeCup"+side) as MeshInstance3D
 		var copper := tube.material_override as StandardMaterial3D
-		check(tube.mesh is CylinderMesh and rim.mesh is CylinderMesh and cup.mesh is CylinderMesh,"restored tube, rim and eyecup are round")
+		check(tube.mesh is CylinderMesh and rim.mesh is ArrayMesh and cup.mesh is ArrayMesh,"restored tube and hollow rims are round")
+		for pair:Array in [[rim,front],[cup,rear]]:
+			var housing:MeshInstance3D=pair[0]
+			var lens_part:MeshInstance3D=pair[1]
+			var ring_bounds:AABB=housing.transform*housing.get_aabb()
+			var lens_bounds:AABB=lens_part.transform*lens_part.get_aabb()
+			check(lens_bounds.position.x>ring_bounds.position.x and lens_bounds.end.x<ring_bounds.end.x,"optical glass is seated inside its housing")
+			var minimum_radius:=INF
+			for vertex:Vector3 in housing.mesh.get_faces():
+				minimum_radius=minf(minimum_radius,Vector2(vertex.x,vertex.z).length())
+			check(minimum_radius>.12 and minimum_radius<.16,"ring has an open central aperture rather than a solid cap")
 		check(copper.metallic>=.8 and copper.roughness<=.3 and copper.albedo_color.r>copper.albedo_color.g and copper.albedo_color.g>copper.albedo_color.b,"body uses a warm polished metal finish")
 		check(front.position.x<tube.position.x and rear.position.x>tube.position.x,"distinct front and rear lenses face their respective ends")
 		check(absf(tube.basis.y.dot(Vector3.RIGHT))>.999,"barrel axis follows the original exhibit alignment")
