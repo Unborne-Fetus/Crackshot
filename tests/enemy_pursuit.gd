@@ -34,7 +34,23 @@ func _expect(ok: bool,description: String) -> void:
 		failures += 1
 		printerr("PURSUIT FAIL: ",description)
 
+func _verify_fortress_search_memory() -> void:
+	var guard := Guard.new()
+	guard.exterior_creature = true
+	guard.fortress_crowd = true
+	guard._pursuing = true
+	var sighting := Vector3(8.0, 0.0, -12.0)
+	guard._remember_sighting(sighting)
+	guard.age_hidden_pursuit(4.0)
+	_expect(guard._pursuing and guard._last_seen_player==sighting, "ordinary fortress guard remembers its last sighting beyond 3.8 seconds")
+	guard.age_hidden_pursuit(2.9)
+	_expect(guard._pursuing and guard._last_seen_player==sighting, "ordinary fortress guard still searches just before seven seconds")
+	guard.age_hidden_pursuit(0.2)
+	_expect(not guard._pursuing and guard._last_seen_player==Vector3.INF, "ordinary fortress guard forgets the last sighting after seven seconds")
+	guard.free()
+
 func _run() -> void:
+	_verify_fortress_search_memory()
 	_block(Vector3(0,-0.5,-43),Vector3(180,1,185))
 	var screen := _block(Vector3(0,2.5,-18),Vector3(100,5,0.52))
 	var target := Target.new()
@@ -117,5 +133,5 @@ func _run() -> void:
 	world.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT PURSUIT PASS: roaming, real reacquisition, last-known search, timeout and streaming")
+		print("CRACKSHOT PURSUIT PASS: roaming, real reacquisition, last-known search, fortress timeout and streaming")
 	quit(0 if failures==0 else 1)

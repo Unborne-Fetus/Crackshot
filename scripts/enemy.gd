@@ -23,7 +23,6 @@ const FORTRESS_CONTACT_RANGE := 46.0
 const FORTRESS_VISUAL_RANGE := 65.0
 const FORTRESS_FIRE_RANGE := 31.0
 const FORTRESS_HOME_LEASH := 48.0
-const FORTRESS_COVER_RELEASE := 3.8
 const BODY_SEARCH_RADIUS := 6.8
 const BODY_SEARCH_MAX_SECONDS := 24.0
 const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
@@ -805,7 +804,7 @@ func _remember_sighting(point: Vector3) -> void:
 	if not _last_seen_player.is_finite() or _last_seen_player.distance_squared_to(point)>0.25:
 		_at_last_sighting = false
 	_last_seen_player = point
-	_pursuit_memory = FORTRESS_COVER_RELEASE if _is_crowd() else PURSUIT_MEMORY
+	_pursuit_memory = PURSUIT_MEMORY
 
 func age_hidden_pursuit(delta: float) -> void:
 	if not _pursuing:

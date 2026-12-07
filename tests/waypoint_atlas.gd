@@ -34,6 +34,17 @@ func click_at(atlas: Control, button := MOUSE_BUTTON_LEFT) -> bool:
 	return atlas.handle_atlas_input(event)
 
 func _run() -> void:
+	var world_road := preload("res://scripts/frontier_road.gd")
+	var full_stroke: Vector2 = world_road.map_stroke(.04)
+	var local_stroke: Vector2 = world_road.map_stroke(.38)
+	var large_stroke: Vector2 = world_road.map_stroke(1.20,1.25)
+	expect(is_equal_approx(full_stroke.x,2.25) and full_stroke.y>1.0 and full_stroke.y<full_stroke.x,
+		"world atlas retains a legible two-tone road at subpixel physical scale")
+	expect(is_equal_approx(local_stroke.x,2.0*world_road.HALF_WIDTH*.38) and local_stroke.y<local_stroke.x
+		and local_stroke.y>full_stroke.y and large_stroke.x<=7.01,
+		"local road width follows physical width within a bounded UI budget")
+	expect(world_road.MAP_SHOULDER.get_luminance()-world_road.MAP_DECK.get_luminance()>.18,
+		"mineral shoulders are distinguishable from the slate road deck")
 	var first := PackedVector2Array([Vector2(0,0),Vector2(22,10),Vector2(100,10)])
 	var last := PackedVector2Array([Vector2(105,15),Vector2(155,15),Vector2(180,25)])
 	var roads := {Vector2i(0,1):first,Vector2i(1,2):last,

@@ -77,6 +77,14 @@ func _run() -> void:
 					"the palm and suit cuff follow the live wrist axis")
 	check(not arsenal._view.is_visible_in_tree(),
 		"surface stroke does not overlap the firearm viewmodel")
+	var dry_ammo: int = arsenal.magazines[arsenal.slot]
+	check(not arsenal.request_fire() and not arsenal.fire_weapon()
+		and arsenal.magazines[arsenal.slot]==dry_ammo,"both input paths block a hidden shot during surface swim")
+	arsenal._pending_fire_remaining = .12
+	arsenal.tick_timers(.025)
+	check(arsenal._pending_fire_remaining==0.0 and arsenal.magazines[arsenal.slot]==dry_ammo,
+		"a trigger carried into the water is discarded rather than saved for the shore")
+
 	if is_instance_valid(p._swim_art):
 		var phase_before: float = p._swim_art.phase
 		p._tick_swim_presentation(.20)
@@ -98,6 +106,10 @@ func _run() -> void:
 	check(not p.is_swimming and p.is_on_floor() and p.position.y>World.WATER_LEVEL-.75,
 		"shoreward movement exits swimming without teleport or latch (%.2f)"%p.position.y)
 	check(arsenal._view.is_visible_in_tree(),"original weapon viewmodel returns naturally on dry ground")
+	arsenal.tick_timers(.80)
+	check(arsenal.magazines[arsenal.slot]==dry_ammo and arsenal.request_fire()
+		and arsenal.magazines[arsenal.slot]==dry_ammo-1,"first deliberate shore shot works without a stale queued shot")
+
 	p._tick_swim_presentation(1.0/60.0)
 	check(not is_instance_valid(p._swim_art) or not p._swim_art.visible,"shore exit hides swimming-only art")
 	w.update_view(OLD_LAKEBED,false)

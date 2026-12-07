@@ -170,6 +170,12 @@ const FOREST_SCOUT_ID := 31011
 const FOREST_SCOUT_MARKER := Vector2(69.0,6162.0)
 const FOREST_SCOUT_SPOTS := [Vector2(72.0,6176.5),Vector2(86.0,6192.5)]
 const WANDERING_PATROL_ID_START := 32000
+# Sparse authored cells in both terrain layouts; IDs are permanent save keys,
+# independent of the cell. Keep the bands separated by more than a view ring.
+const FRONTIER_BAND_CELLS := {
+	Vector2i(15,43): 39000, Vector2i(52,22): 39001, Vector2i(27,60): 39002,
+}
+const FRONTIER_BAND_SIZE := 15
 const PATROL_APPEARANCE_RADIUS := 143.0
 # A queued guard can replace a distant slot, not a live local patrol.
 # Leave a buffer between combat activation and distance-based eviction.
@@ -4586,6 +4592,20 @@ func _frontier_patrol_for(key: Vector2i) -> Array:
 		if _cell(at)==key and _safe_patrol_position(at,key):
 			return [post[0],PackedVector2Array([at]),&"posted"]
 	var origin := _origin(key)
+	if FRONTIER_BAND_CELLS.has(key):
+		var band := PackedVector2Array()
+		for index in FRONTIER_BAND_SIZE:
+			@warning_ignore("integer_division")
+			var row := index / 5
+			var column := index % 5
+			var at := origin+Vector2(38+column*13+(row%2)*4,44+row*16)
+			if not _safe_patrol_position(at,key):
+				break
+			band.append(at)
+		# If terrain changes, leave the normal roster in place rather than
+		# relocating a saved encounter or populating unsuitable ground.
+		if band.size()==FRONTIER_BAND_SIZE:
+			return [FRONTIER_BAND_CELLS[key],band,&"band"]
 	var ordinal := key.x*CELLS+key.y
 	# Leave most of the prior sparse pair sites as stable patrol circuits.
 	# Reuse their campaign IDs, so a new roster never erases their defeats.
@@ -4650,7 +4670,7 @@ func _populate_encounters(key: Vector2i) -> void:
 		for j in marks.size():
 			if not marks[j].is_finite():
 				continue
-			var patrol := _spawn_guard(holder,frontier[0],j,marks[j],cell_origin,local_enemies)
+			var patrol := _spawn_guard(holder,frontier[0],j,marks[j],cell_origin,local_enemies,INF,j%2 if frontier[2]==&"band" else -1)
 			if is_instance_valid(patrol):
 				patrol.set_meta(&"encounter_source",frontier[2])
 
@@ -4810,7 +4830,7 @@ func commander_in_combat(at: Vector3) -> CharacterBody3D:
 				selected = node
 	return selected
 
-func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D], platform: float=INF) -> CharacterBody3D:
+func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D], platform: float=INF, member_profile: int=-1) -> CharacterBody3D:
 	var h := _rendered_height(pos) if platform==INF else platform
 	var commander := id>=COMMANDER_ID
 	var crowd := id>=FORT_GUARD_ID_START and not commander
@@ -4831,16 +4851,19 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	# Keep the original boss assignments and spread regular encounters
 	# across six visual morphologies; encounter tuning is independent of the model.
 	e.remnant_archetype = posmod(id+index,3 if commander else Guard.RemnantSculpt.FORM_COUNT)
-	e.max_health = (120.0 + 18.0 * (index % 3))
-	e.attack_damage = 8.0 + (index%5 if crowd else index)
+	# A roster's save index need not be its ordinary member profile. Large
+	# bands repeat the existing pair profiles rather than scaling with size.
+	var profile := index if member_profile<0 else member_profile
+	e.max_health = (120.0 + 18.0 * (profile % 3))
+	e.attack_damage = 8.0 + (profile%5 if crowd else profile)
 	# Do not increase pressure in the Meridian approach, forts or bosses.
 	if not commander and not crowd and id!=30000:
 		e.attack_damage += 2.0
 		e.small_skirmish_pressure = true
-	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21
+	e.spawn_delay = 0.75 + (profile%7 if crowd else profile)*0.21
 	# Lone frontier patrols put steady pressure on exposed players; garrisons
 	# keep their individual cadence and use the shared recovery breaks.
-	e.attack_repeat_delay = 2.36 + (index%6)*0.14 if crowd else 1.70 + (index%4)*0.14
+	e.attack_repeat_delay = 2.36 + (profile%6)*0.14 if crowd else 1.70 + (profile%4)*0.14
 	if commander:
 		e.name = "FortressCommander_%d"%(id-COMMANDER_ID)
 		e.configure_commander(FORT_IDS.find(id-COMMANDER_ID))

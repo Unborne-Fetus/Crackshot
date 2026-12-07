@@ -4,6 +4,7 @@ extends Control
 signal travel_requested(id: StringName)
 signal pin_changed
 const World = preload("res://scripts/open_world.gd")
+const Road = preload("res://scripts/frontier_road.gd")
 const RoadRoute = preload("res://scripts/atlas_route.gd")
 const Fog = preload("res://scripts/atlas_fog.gd")
 var _fog := Fog.new()
@@ -694,8 +695,13 @@ func _draw() -> void:
 		draw_line(map.position + Vector2(0, d), map.position + Vector2(side, d), GRID, 1.0)
 	if _route_rect!=map or _indexed_route_count!=terrain._road_courseways.size():
 		_rebuild_routes(map)
+	var mapped_road := Road.map_stroke(side/_map_bounds().size.x,ui)
+	# Draw both shoulders first so connecting roads join as one roadbed.
+	# Tunnels and route hints keep their separate ink on top.
 	for line: PackedVector2Array in _route_paths:
-		draw_polyline(line,Color("#d9d4b4ab"),1.4*ui,true)
+		draw_polyline(line,Road.MAP_SHOULDER,mapped_road.x,true)
+	for line: PackedVector2Array in _route_paths:
+		draw_polyline(line,Road.MAP_DECK,mapped_road.y,true)
 	for index: int in World.FORT_IDS:
 		var area := _screen_area(terrain.fort_bounds(index),map)
 		draw_rect(area,Color("#9b654a41"))

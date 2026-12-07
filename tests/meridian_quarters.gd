@@ -313,11 +313,11 @@ func _run() -> void:
 	var armory := rooms.get_node("Armory") as Node3D
 	check(armory.position.z<11.0 and armory.position.x>-10.1,"old wall placement no longer puts the armory through the bow glazing")
 	_check_bow_furnishing_footprints(hub,rooms)
-	for zone: String in ["Armory","GearDisplay","MotorcycleBerth"]:
+	for zone: String in ["GearDisplay","MotorcycleBerth"]:
 		check(rooms.get_node(zone).find_children("*","Label3D",true,false).is_empty(),
 			"%s contains no display lettering"%zone)
-	check(armory.find_children("*", "MeshInstance3D",true,false).size()==8,
-		"armory contains exactly four issued and four Super meshes")
+	check(armory.find_children("*", "MeshInstance3D",true,false).size()==10,
+		"armory contains four issued and four Super meshes plus two separate accessories")
 	for slot in 4:
 		var issued := armory.get_node("WeaponBay%d/IssuedModel%d"%[slot,slot]) as MeshInstance3D
 		var super_model := armory.get_node("SuperBay%d/SuperModel%d"%[slot,slot]) as MeshInstance3D
@@ -328,6 +328,26 @@ func _run() -> void:
 			check(bounds.position.y>=-.35 and bounds.end.y<=.35 and bounds.end.z<-.07
 				and bounds.position.x>=-.72 and bounds.end.x<=.72,
 				"%s is framed within its row and wholly in front of its inset: %s"%[display.name,bounds])
+			check(is_equal_approx(display.rotation.z,deg_to_rad(-13.0)),
+				"%s tilts diagonally in the display plane"%display.name)
+			if slot==3:
+				var mount := display.get_parent().get_node("MagazineMount") as Node3D
+				var insert := mount.get_node("DisplayMagazine") as MeshInstance3D
+				var insert_bounds: AABB = mount.transform * insert.transform * insert.mesh.get_aabb()
+				var captions := mount.find_children("*","Label3D",false,false)
+				check(insert.mesh.get_surface_count()>0 and insert_bounds.position.x>bounds.end.x+.05
+					and insert_bounds.end.x<=.72 and insert_bounds.end.z<-.08,
+					"%s has a clearly separated accessory within the original bay"%display.name)
+				check(captions.size()==1 and captions[0].text==("ISSUED MAG" if display==issued else "SUPER MAG"),
+					"%s has a readable accessory caption"%display.name)
+				if captions.size()==1:
+					var label := captions[0] as Label3D
+					var label_dimensions := SignFit.dimensions(label)
+					var label_top := mount.position.y+label.position.y+label_dimensions.y*.5
+					check(label_dimensions.x<=.261 and label_dimensions.y>=.025
+						and label_top<insert_bounds.position.y and label.position.z<-.11
+						and label.basis.z.dot(Vector3.FORWARD)>.99,
+						"%s caption faces the aisle below the inset accessory"%display.name)
 		if slot==1:
 			# Gridline exhibit must come from the same approved exterior as
 			# the equipped version, without the layer-zero legacy chassis.
@@ -344,7 +364,13 @@ func _run() -> void:
 							"display uses the actual selected shell, not a blend of both")
 				check(finishes.has("Wood") and finishes.has("OpalBase") and finishes.has("OpalSuper")==is_super,
 					"both display tanks match their issued and Super configuration")
-		check(distinct_geometry(issued.mesh,super_model.mesh),
+		var issued_variant := issued
+		var super_variant := super_model
+		if slot==3:
+			# The sniper's distinguishing trim is now on the separate mount.
+			issued_variant = issued.get_parent().get_node("MagazineMount/DisplayMagazine")
+			super_variant = super_model.get_parent().get_node("MagazineMount/DisplayMagazine")
+		check(distinct_geometry(issued_variant.mesh,super_variant.mesh),
 			"Super %d is geometrically distinct from its issued variant"%slot)
 		var issued_low := (issued.transform * issued.mesh.get_aabb()).position.y
 		check(ray(base,Vector3(Q.ARMORY_X,10.53,Q.ARMORY_Z-3.6),
@@ -417,7 +443,7 @@ func _run() -> void:
 	base.free()
 	await _exercise_rest_timeline()
 	if failed==0:
-		print("CRACKSHOT MERIDIAN QUARTERS PASS: upright walk-in charging pod, timed doors and recovery, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
+		print("CRACKSHOT MERIDIAN QUARTERS PASS: upright walk-in charging pod, timed doors and recovery, safe lanes, tilted two-row armory with separate issued and Super displays, exact parked art and per-unlock gear displays")
 	quit(failed)
 
 func _exercise_rest_timeline() -> void:

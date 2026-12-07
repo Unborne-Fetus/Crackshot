@@ -4,6 +4,18 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 715 (v0.715.0)
+
+- Give ordinary fortress guards the same brief last-seen search window as other guards; keep cover and encounter boundaries intact.
+- Restore the layered steel and signal trim look on the Meridian thrusters without changing their mounts or exhaust.
+- Add three sparse, fixed-location patrol groups of 15 without replacing smaller patrols.
+- Angle the eight armory exhibits and display the two sniper accessories on separate mounts.
+- Give the atlas and minimap slate roadbeds with readable mineral shoulders, following the existing surveyed routes.
+- Block hidden held-item fire while swimming and discard any queued shot; preserve normal wading and shore controls.
+- Fit collision to the exposed lift cabin header without narrowing the doorway.
+- Restore an inset Skyway Lift sign above the approach, and verify it against the current shaft.
+- Show the held scope lift into view before its mask settles, without changing aim or zoom controls.
+
 ## Field Test 714 (v0.714.0)
 
 - Give held gear a cosmetic wet sheen alongside the player suit.

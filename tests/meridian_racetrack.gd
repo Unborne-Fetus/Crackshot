@@ -33,27 +33,31 @@ func _run() -> void:
 		var measured: Vector2 = fit.dimensions(sign)
 		var size: Vector3 = panel.mesh.get_aabb().size
 		expect(measured.x<=size.x-.23 and measured.y<=size.y-.13,"shaft caption and outline fit inside the plaque")
-		expect(not sign.double_sided and not sign.no_depth_test and
-			sign.position.z>panel.position.z+size.z*.5 and
-			is_equal_approx(sign.position.x,panel.position.x) and
-			is_equal_approx(sign.position.y,panel.position.y),"caption faces outward and clears the centered plaque")
-		var supports := 0
-		for child in panel.get_parent().get_children():
-			if not child is MeshInstance3D:
-				continue
-			var post := child as MeshInstance3D
-			if post.mesh==null:
-				continue
-			var dimensions := post.mesh.get_aabb().size
-			if not is_equal_approx(dimensions.x,.19) or not is_equal_approx(dimensions.z,.24):
-				continue
-			if absf(post.position.x-panel.position.x)+dimensions.x*.5>=size.x*.5:
-				continue
-			if absf(post.position.y-panel.position.y)+size.y*.5>dimensions.y*.5:
-				continue
-			if is_equal_approx(post.position.z+dimensions.z*.5,panel.position.z-size.z*.5):
-				supports+=1
-		expect(supports==2,"caption backing seats directly on both interior shaft mullions")
+		var label_offset:=panel.basis.inverse()*(sign.position-panel.position)
+		expect(not sign.double_sided and not sign.no_depth_test and label_offset.z>size.z*.5
+			and Vector2(label_offset.x,label_offset.y).length()<.002
+			and panel.basis.z.dot(Vector3.RIGHT)>.999 and sign.basis.is_equal_approx(panel.basis),
+			"caption faces the current inboard approach and clears the centered plaque")
+		var shaft:=panel.get_parent()
+		var header:=shaft.get_node_or_null("SkywayLiftCaptionRail") as MeshInstance3D
+		var mounts:=shaft.find_children("SkywayLiftCaptionMount*","MeshInstance3D",false,false)
+		expect(mounts.size()==2 and header!=null,"current lift plaque has two physical mounts and a fixed header")
+		if header!=null:
+			var bar:=header.transform*header.get_aabb()
+			var plaque:=panel.transform*panel.get_aabb()
+			var anchored:=0
+			for part:MeshInstance3D in shaft.find_children("LiftTowerPost*","MeshInstance3D",false,false):
+				var post:=part.transform*part.get_aabb()
+				if absf(bar.position.x-post.end.x)<.002 and post.position.y<bar.position.y and post.end.y>bar.end.y and \
+					minf(bar.end.z,post.end.z)>maxf(bar.position.z,post.position.z):
+					anchored+=1
+			expect(anchored==2,"header meets both actual inboard shaft posts")
+			for mount:MeshInstance3D in mounts:
+				var box:=mount.transform*mount.get_aabb()
+				expect(absf(box.position.x-bar.end.x)<.002 and absf(box.end.x-plaque.position.x)<.002
+					and box.position.z>plaque.position.z and box.end.z<plaque.end.z,
+					"mount physically bridges the header and plaque")
+			expect(plaque.position.y>hub.DECK_Y+3.5,"caption and mounts leave the lower walk-through clear")
 	var track:MeshInstance3D=hub.get_node("OpenSkyCircularTrack/ContinuousRingRoad")
 	expect(track.mesh.get_surface_count()==1 and track.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()==128*6,
 		"perimeter is continuous one-batch asphalt, not an enclosed old road")

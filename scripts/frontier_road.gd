@@ -12,6 +12,19 @@ const PAINT_PERIOD := 10.0 # Existing junction chainage cadence; now shared by m
 const MERIDIAN_FINISH_LENGTH := 28.8
 const NEUTRAL_BASE := Color("#424646")
 
+# Map stroke shares the road's actual cross section and neutral deck tint.
+# Whole-Basin scale cannot resolve a ten-metre road, so retain a readable
+# minimum; on local maps the gray deck expands inside the mineral shoulders.
+const MAP_SHOULDER := Color("#b7ab95")
+const MAP_DECK := Color("#515559")
+
+static func map_stroke(pixels_per_metre: float, ui_scale: float = 1.0) -> Vector2:
+	var minimum := 2.25*ui_scale
+	var maximum := 5.6*ui_scale
+	var shoulder := clampf(2.0*HALF_WIDTH*pixels_per_metre,minimum,maximum)
+	var deck := minf(shoulder*SHOULDER_START/HALF_WIDTH,shoulder-.92*ui_scale)
+	return Vector2(shoulder,deck)
+
 static var _material: ShaderMaterial
 
 static func material() -> ShaderMaterial:

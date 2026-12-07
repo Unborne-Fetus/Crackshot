@@ -8,7 +8,7 @@ const RANGE_M := 240.0
 const Hub := preload("res://scripts/meridian_twin_keels.gd")
 const ROAD_CACHE_M := 28.0
 const INK := Color("#eef7f8")
-const ROAD_INK := Color("#b8c4ae")
+const ROAD_INK := Color("#b8c4ae") # Secondary road legend text.
 const AQUA := Color("#91f0dc")
 const AMBER := Color("#ffcf80")
 const PIN := Color("#fa8fea")
@@ -277,8 +277,9 @@ func _draw() -> void:
 		draw_multiline(districts,FORT_OUTLINE,1.0,true)
 	var batch := _visible_segments(_road_lines,at,center,radius)
 	if batch.size()>=2:
-		draw_multiline(batch,Color("#0e1922"),3.5,true)
-		draw_multiline(batch,ROAD_INK,1.6,true)
+		var mapped_road := Road.map_stroke(radius/RANGE_M)
+		draw_multiline(batch,Road.MAP_SHOULDER,mapped_road.x,true)
+		draw_multiline(batch,Road.MAP_DECK,mapped_road.y,true)
 	for bore: Dictionary in terrain._tunnels:
 		var line := clip_line(map_offset(bore.a,at,radius),map_offset(bore.b,at,radius),radius-2.5)
 		if line.size()==2:

@@ -544,12 +544,35 @@ func _build_weapon_display(slot: Node3D,artist: RefCounted,index: int,enhanced: 
 	model.scale = Vector3.ONE
 	rig.firing.hide()
 	rig.offhand.hide()
+	var exhibit_offset := Vector2.ZERO
+	var exhibit_span := 1.38
+	if index == 3:
+		# Reuse the very same visible insert from the disposable exhibit rig.
+		# It gets its own pocket on the display, never touching the gameplay rig.
+		var insert: Node3D = rig.sleek_mag if enhanced else rig.feed
+		var mount := _zone("MagazineMount",Vector3(.53,.035,0),slot)
+		_part(mount,"AccessoryInset",Vector3(0,0,-.074),Vector3(.31,.42,.046),_frame,.018)
+		var accessory := _bake_display_geometry(insert,mount,"DisplayMagazine")
+		_fit_armory_item(accessory,Vector2.ZERO,Vector2(.22,.25),-.12)
+		var caption := _label(mount,"SUPER MAG" if enhanced else "ISSUED MAG",
+			Vector3(0,-.166,-.128),.0007,WARM)
+		SignFit.fit(caption,Vector2(.26,.055))
+		insert.hide()
+		exhibit_offset.x = -.165
+		exhibit_span = 1.015
 	var display_name := ("SuperModel%d" if enhanced else "IssuedModel%d") % index
 	var geometry := _bake_display_geometry(model,slot,display_name)
-	var bounds := geometry.mesh.get_aabb()
-	var fit := minf(1.12,minf(1.38/bounds.size.x,.62/bounds.size.y))
-	geometry.scale = Vector3.ONE*fit
-	geometry.position = Vector3(-bounds.get_center().x*fit,-bounds.get_center().y*fit,-.085-bounds.end.z*fit)
+	_fit_armory_item(geometry,exhibit_offset,Vector2(exhibit_span,.62),-.085,deg_to_rad(-13.0))
+	model.hide()
+	model.queue_free()
+
+func _fit_armory_item(geometry: MeshInstance3D,center: Vector2,extent: Vector2,front: float,roll := 0.0) -> void:
+	# X/Y lie on the wall. Fit the rotated bounds, not the original pose.
+	var orientation := Basis(Vector3.BACK,roll)
+	var bounds := Transform3D(orientation,Vector3.ZERO) * geometry.mesh.get_aabb()
+	var fit := minf(1.12,minf(extent.x/bounds.size.x,extent.y/bounds.size.y))
+	geometry.transform = Transform3D(orientation.scaled(Vector3.ONE*fit),
+		Vector3(center.x-bounds.get_center().x*fit,center.y-bounds.get_center().y*fit,front-bounds.end.z*fit))
 	geometry.visibility_range_end = 47.0
 
 func _bake_display_geometry(model: Node3D, slot: Node3D, display_name: String) -> MeshInstance3D:
@@ -575,8 +598,6 @@ func _bake_display_geometry(model: Node3D, slot: Node3D, display_name: String) -
 	display.mesh = merged
 	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	slot.add_child(display)
-	model.hide()
-	model.queue_free()
 	return display
 
 func _build_bike_berth() -> void:

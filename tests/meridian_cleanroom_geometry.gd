@@ -142,6 +142,32 @@ func _run() -> void:
 		for bell in bells:
 			var shape:=bell.mesh as CylinderMesh
 			_check(shape!=null and not shape.cap_bottom and shape.bottom_radius>shape.top_radius,"open nozzle expands downward")
+		# Cosmetic collars are continuous outside the physical nozzle and
+		# finish inside its existing rim envelope without capping the outlet.
+		var previous_bottom:=INF
+		var previous_radius:=INF
+		var seen_finishes:Array[Material]=[]
+		for family:String in ["CyberBellSteel","CyberBellRail","CyberBellSignal"]:
+			var bands:=keel.find_children(family+"*","MeshInstance3D",false,false)
+			_check(bands.size()==4 and keel.find_children(family+"*","StaticBody3D",false,false).is_empty(),"four cosmetic bands only: "+family)
+			for band:MeshInstance3D in bands:
+				var shape:=band.mesh as CylinderMesh
+				var top:=band.position.y+shape.height*.5
+				var bottom:=band.position.y-shape.height*.5
+				var original_top:=lerpf(2.18,3.25,(.745-top)/1.45)
+				var original_bottom:=lerpf(2.18,3.25,(.745-bottom)/1.45)
+				_check(not shape.cap_top and not shape.cap_bottom and shape.top_radius>original_top and shape.bottom_radius>original_bottom,"external collar leaves the original bore open: "+family)
+				_check(shape.bottom_radius<=3.26 and bottom>=-.65,"collar remains within the original lip envelope: "+family)
+				_check(is_inf(previous_bottom) or (is_equal_approx(previous_bottom,top) and is_equal_approx(previous_radius,shape.top_radius)),"aligned collar seams: "+family)
+				_check((band.material_override as StandardMaterial3D).emission_enabled==false,"no new lighting from trim")
+				_check(bells.any(func(bell:MeshInstance3D)->bool: return is_equal_approx(bell.position.x,band.position.x) and is_equal_approx(bell.position.z,band.position.z)),"collar shares nozzle axis: "+family)
+			if not bands.is_empty():
+				var band:=bands[0] as MeshInstance3D
+				var shape:=band.mesh as CylinderMesh
+				previous_bottom=band.position.y-shape.height*.5
+				previous_radius=shape.bottom_radius
+				_check(not seen_finishes.has(band.material_override),"distinct finish for each collar: "+family)
+				seen_finishes.append(band.material_override)
 		_check(keel.find_children("ThrusterLip*","MeshInstance3D",false,false).size()==4,"four finished nozzle rims per keel")
 		for family:String in ["ThrusterNozzle","ThrusterLip"]:
 			var profiles:=keel.find_children(family+"*","MeshInstance3D",false,false)
@@ -1419,6 +1445,26 @@ func _run() -> void:
 	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")
 	var departure:=cabin.position
+	var door_header:=cabin.get_node("CabinDoorPocket") as MeshInstance3D
+	var header_bounds:=door_header.transform*door_header.get_aabb()
+	var roof_mesh:=cabin.get_node("CabinRoof") as MeshInstance3D
+	var roof_bounds:=roof_mesh.transform*roof_mesh.get_aabb()
+	for z:float in [-3.7,0.0,3.7]:
+		var header_face:=Vector3(header_bounds.end.x,header_bounds.get_center().y,z)
+		# End the ray before the main roof. Only the projecting visible
+		# header can stop it, so main cabin collision cannot mask this gap.
+		var approach:=cabin.to_global(header_face+Vector3.RIGHT*.08)
+		var embedded:=cabin.to_global(Vector3((roof_bounds.end.x+header_bounds.end.x)*.5,header_face.y,z))
+		var hit:=cast(approach,embedded)
+		_check(hit.get("collider")==cabin and absf(cabin.to_local(hit.get("position",Vector3.ZERO)).x-header_bounds.end.x)<.003,
+			"exposed cabin header blocks a face probe at "+str(z))
+		var underside:=Vector3(header_bounds.position.x+.06,header_bounds.position.y,z)
+		var under_hit:=cast(cabin.to_global(underside+Vector3.DOWN*.055),cabin.to_global(underside+Vector3.UP*.012))
+		_check(under_hit.get("collider")==cabin and absf(cabin.to_local(under_hit.get("position",Vector3.ZERO)).y-header_bounds.position.y)<.003,
+			"exposed header underside retains its own contact at "+str(z))
+		var walkway:=Vector3(header_face.x,physical_top+1.8,z*.84)
+		_check(cast(cabin.to_global(walkway+Vector3.RIGHT*.2),cabin.to_global(walkway+Vector3.LEFT*.55)).is_empty(),
+			"header contact still leaves the docked doorway clear at player height")
 	var front_door:=cabin.get_node("CabinDoorLeft") as MeshInstance3D
 	_check(front_door.has_node("CabinDoorSillLeft") and cabin.has_node("CabinDoorPocket"),"moving clear panes have readable physical frames and a header pocket")
 	n.call_lift(true)
@@ -1435,6 +1481,12 @@ func _run() -> void:
 		_check(not cabin.get_node("CabinDoor"+side+"Shape").disabled and cabin.get_node("CabinDoor"+side).visible,"moving car has closed solid cabin doors")
 	var advanced:=cabin.position.y>departure.y
 	_check(advanced and is_equal_approx(front_door.scale.y,1.0),"lift only moves once the doors are fully seated")
+
+	var moving_header_face:=Vector3(header_bounds.end.x,header_bounds.get_center().y,0)
+	var moving_hit:=cast(cabin.to_global(moving_header_face+Vector3.RIGHT*.08),cabin.to_global(moving_header_face-Vector3.RIGHT*.035))
+	_check(moving_hit.get("collider")==cabin and absf(cabin.to_local(moving_hit.get("position",Vector3.ZERO)).x-header_bounds.end.x)<.003,
+		"exposed header collision rides with the car after departure")
+
 	for i in 250:
 		if n._lift_door_phase==n.LiftDoorPhase.OPENING:
 			break

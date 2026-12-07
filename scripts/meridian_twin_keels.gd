@@ -217,7 +217,7 @@ func _style() -> void:
 		["keel","#34383c",.62,.45],["frame","#788387",.50,.54],
 		["road","#24272b",.93,.04],["paint","#d4cabc",.75,.04],
 		["light","#efad68",.38,.05],["thruster_glow","#77b9b8",.38,.05],["glass","#eeeeee",.11,.11],
-		["rim","#414b54",.63,.47],["wood","#906d4c",.55,.04],
+		["thruster_signal","#458b89",.47,.35],["rim","#414b54",.63,.47],["wood","#906d4c",.55,.04],
 		["warm","#e9bf86",.46,.22],["interior","#d3b28e",.72,.09]
 	]:
 		var mat := StandardMaterial3D.new()
@@ -475,6 +475,11 @@ func _keel(side: float) -> void:
 		var center:=Vector3(side*KEEL_CENTER,0.0,z)
 		_thruster_ring(n,"ThrusterNozzle",center+Vector3.UP*.02,2.18,3.25,1.45,"keel",false,true)
 		_thruster_ring(n,"ThrusterLip",center-Vector3.UP*.69,3.26,3.26,.16,"frame",false,true)
+		# Echo the old three-band EngineBells on the outside of the current
+		# open shell. The existing lip, clear throat and collision stay put.
+		_thruster_ring(n,"CyberBellSteel",center+Vector3.UP*.37,2.35,2.68,.48,"panel",false)
+		_thruster_ring(n,"CyberBellRail",center+Vector3.UP*.05,2.68,2.91,.16,"frame",false)
+		_thruster_ring(n,"CyberBellSignal",center-Vector3.UP*.335,2.91,3.26,.61,"thruster_signal",false)
 		var outlet:=_thruster_ring(n,"ThrusterExhaust",center+Vector3.UP*.65,2.05,2.05,.13,"thruster_glow",true)
 		var individual := (_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		outlet.material_override=individual
@@ -2358,6 +2363,27 @@ func _lift_tower() -> void:
 		var x:float=-86.5+(-5.8 if i%2==0 else 5.8)
 		var z:float=-5.4 if i<2 else 5.4
 		_box(n,"LiftTowerPost",Vector3(x,22,z),Vector3(.43,22,.43),"frame",true)
+	# Fixed interior wayfinding above the ground-deck approach. The rear
+	# face of the new header meets the two inboard posts; short mounts
+	# attach the readable plaque without changing the passenger volume.
+	var label_basis:=Basis(Vector3.UP,PI*.5)
+	_box(n,"SkywayLiftCaptionRail",Vector3(-80.40,15.10,0),Vector3(10.8,.19,.17),"frame",false,label_basis)
+	for offset:float in [-1.12,1.12]:
+		_box(n,"SkywayLiftCaptionMount",Vector3(-80.27,15.10,offset),Vector3(.17,.24,.09),"rim",false,label_basis)
+	var plaque:=_box(n,"SkywayLiftCaptionPanel",Vector3(-80.185,15.10,0),Vector3(3.35,.64,.08),"keel",false,label_basis)
+	var sign:=Label3D.new()
+	sign.name="SkywayLiftCaption"
+	sign.text="SKYWAY LIFT"
+	sign.font_size=48
+	sign.pixel_size=.009
+	sign.outline_size=4
+	sign.modulate=Color("#e5c491")
+	sign.no_depth_test=false
+	sign.double_sided=false
+	n.add_child(sign)
+	sign.basis=plaque.basis
+	sign.position=plaque.position+plaque.basis.z*.051
+	SignFit.fit(sign,Vector2(3.10,.48))
 	for z: float in [-5.4,5.4]:
 		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,.20),"glass",true)
 	# Outer pane meets the inside faces of the two 20 cm side panes.
@@ -2393,7 +2419,7 @@ func _lift_tower() -> void:
 	_cabin_part("CarLantern",Vector3(-3.315,.98,0),Vector3(.15,1.38,5.9),"light")
 	# The moving car is a fully enclosed cabin, not a bare platform.
 	# Attach all its shapes to the existing animatable body.
-	_cabin_part("CabinRoof",Vector3(0,3.35,0),Vector3(7.15,.24,7.7),"frame")
+	var cabin_roof:=_cabin_part("CabinRoof",Vector3(0,3.35,0),Vector3(7.15,.24,7.7),"frame")
 	_cabin_part("CabinRear",Vector3(-3.48,1.79,0),Vector3(.19,3.10,7.7),"glass")
 	for side:float in [-1.0,1.0]:
 		var suffix:="Left" if side<0.0 else "Right"
@@ -2409,20 +2435,34 @@ func _lift_tower() -> void:
 		# These opaque edges make the travel legible through dark or tinted glazing.
 		_box(front,"CabinDoorSill"+suffix,Vector3(0,-1.46,0),Vector3(.24,.16,3.75),"frame")
 		_box(front,"CabinDoorMeetingStile"+suffix,Vector3(0,0,-side*1.82),Vector3(.24,2.92,.11),"frame")
-	_box(_lift,"CabinDoorPocket",Vector3(3.48,3.32,0),Vector3(.35,.23,7.7),"frame")
+	var header:=_box(_lift,"CabinDoorPocket",Vector3(3.48,3.32,0),Vector3(.35,.23,7.7),"frame")
+	# The roof already covers the center of the pocket. Fill only its
+	# exposed front and lower strips, with neither duplicate roof contacts
+	# nor any collider spanning the actual opening beneath the header.
+	var header_bounds:=header.transform*header.get_aabb()
+	var roof_bounds:=cabin_roof.transform*cabin_roof.get_aabb()
+	var outer_strip:=AABB(Vector3(roof_bounds.end.x,header_bounds.position.y,header_bounds.position.z),
+		Vector3(header_bounds.end.x-roof_bounds.end.x,header_bounds.size.y,header_bounds.size.z))
+	var underside_strip:=AABB(header_bounds.position,
+		Vector3(roof_bounds.end.x-header_bounds.position.x,roof_bounds.position.y-header_bounds.position.y,header_bounds.size.z))
+	_cabin_solid("CabinDoorPocketFront",outer_strip.get_center(),outer_strip.size)
+	_cabin_solid("CabinDoorPocketUnderside",underside_strip.get_center(),underside_strip.size)
 	_set_cabin_door_fraction(0.0)
 	_set_cabin_door_solid(false)
 
 func _cabin_part(label:String,at:Vector3,extent:Vector3,finish:String) -> MeshInstance3D:
 	var mesh:=_box(_lift,label,at,extent,finish)
+	_cabin_solid(String(mesh.name),at,extent)
+	return mesh
+
+func _cabin_solid(label:String,at:Vector3,extent:Vector3) -> void:
 	var solid:=CollisionShape3D.new()
-	solid.name=String(mesh.name)+"Shape"
+	solid.name=label+"Shape"
 	var shape:=BoxShape3D.new()
 	shape.size=extent
 	solid.shape=shape
 	solid.position=at
 	_lift.add_child(solid)
-	return mesh
 
 func _set_cabin_door_fraction(fraction:float) -> void:
 	# The two telescoping panes descend from the header, keeping the guide

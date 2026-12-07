@@ -115,6 +115,7 @@ var active: bool = true:
 			_cancel_input()
 var aiming: bool = false
 var _aim_blend: float = 0.0
+var _scope_presentation_blend := 0.0
 var _inspect_elapsed := -1.0
 var _inspect_enhanced := false
 var _inspect_hot_auto := false
@@ -395,6 +396,7 @@ func reset_arsenal() -> void:
 	_melee_remaining = 0.0
 	_finish_melee()
 	_aim_blend = 0.0
+	_scope_presentation_blend = 0.0
 	_sprint_blend = 0.0
 	_grenade_stow = 0.0
 	_grenade_release_visual = 0.0
@@ -601,8 +603,11 @@ func is_sprinting() -> bool:
 func _motorcycle_active() -> bool:
 	return is_instance_valid(_actor) and "motorcycle_active" in _actor and bool(_actor.get("motorcycle_active"))
 
+func _swim_active() -> bool:
+	return is_instance_valid(_actor) and "is_swimming" in _actor and bool(_actor.get("is_swimming"))
+
 func _stance_blocks_fire() -> bool:
-	return _motorcycle_active() or (slot != PISTOL_SLOT and is_sprinting())
+	return _motorcycle_active() or _swim_active() or (slot != PISTOL_SLOT and is_sprinting())
 
 ## Includes the short double-tap decision window: the grenade is still in hand.
 func is_grenade_prepared() -> bool:
@@ -774,9 +779,16 @@ func _process(delta: float) -> void:
 		_gait_clock = fposmod(_gait_clock+delta*TAU*horizontal_speed/stride,TAU)
 	var t := _gait_clock
 	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() and not is_grenade_prepared() else 0.0, 1.0 - exp(-delta * 24.0))
+	# Presentation alone reveals the scope after the held rig starts rising.
+	# It does not alter the instantaneous requested aim or camera zoom.
+	if slot==3:
+		_scope_presentation_blend = move_toward(_scope_presentation_blend,
+			1.0 if aiming and active and not input_suspended else 0.0,delta/.14)
+	else:
+		_scope_presentation_blend = 0.0
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var hip := _hip_view_pose()
-	var rest: Vector3 = hip.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
+	var rest: Vector3 = hip.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.080, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
 	var target_pos := rest + Vector3(sin(t)*bob_intensity-hands_working.y*0.065+equip*0.14,(.5-absf(cos(t)))*bob_intensity-dip-changeover*0.047+hands_working.z*0.025,_shot_pose*0.12*float(VIEW_KICK[slot])+changeover*0.035+equip*0.07)
@@ -1018,12 +1030,15 @@ func _clear_held_gear_from_suit() -> void:
 	_suit_last_offset = _view.get_parent().global_basis.inverse()*offset
 	_view.position += _suit_last_offset
 
+func scope_overlay_opacity() -> float:
+	return smoothstep(.32,.90,_scope_presentation_blend) if slot==3 and aiming and active and not input_suspended else 0.0
+
 func _weapon_visible() -> bool:
 	if workshop_observer or observing or hub_polisher_active or _motorcycle_active():
 		return false
-	# Surface swimming owns its own first-person stroke rig. Suppress only
-	# the carried viewmodel; the fire, aim and equipment state are unchanged.
-	if is_instance_valid(_actor) and "is_swimming" in _actor and bool(_actor.get("is_swimming")):
+	# Surface swimming owns the stroke rig and blocks fire separately.
+	# Shallow wading keeps the normal view and combat controls.
+	if _swim_active() or scope_overlay_opacity()>=.98:
 		return false
 	if is_melee_active():
 		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)

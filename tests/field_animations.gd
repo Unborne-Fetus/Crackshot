@@ -372,7 +372,46 @@ func strafe_gait() -> void:
 	foe.free()
 	target.free()
 
+func scope_pose_transition() -> void:
+	var p := Player.new()
+	root.add_child(p)
+	p.set_physics_process(false)
+	p.set_process(false)
+	var g := Arsenal.new()
+	root.add_child(g)
+	g.setup(p,p.camera)
+	g.set_physics_process(false)
+	g.set_process(false)
+	g.select_weapon(3)
+	g._equip_remaining = 0.0
+	for i in 25:
+		g._process(1.0/60.0)
+	var hip: float = g._view.position.y
+	var grip: Vector3 = p.camera.to_local(g._viewmodel_rigs[3].firing.global_position)
+	var camera_pose: Transform3D = p.camera.global_transform
+	var fov: float = p.camera.fov
+	g.aiming = true
+	for i in 4:
+		g._process(1.0/60.0)
+	expect(g._view.visible and g._view.position.y>hip+.055 and p.camera.to_local(g._viewmodel_rigs[3].firing.global_position).y>grip.y+.022,
+		"scoped held art and fitted hands visibly rise before the mask")
+	if g.has_method(&"scope_overlay_opacity"):
+		var reveal := float(g.call(&"scope_overlay_opacity"))
+		expect(reveal>0.0 and reveal<.9,"mask fades during the active raise")
+		for i in 10:
+			g._process(1.0/60.0)
+		expect(float(g.call(&"scope_overlay_opacity"))>=.99 and not g._view.visible,"settled mask has no foreground mesh")
+	g.aiming = false
+	for i in 25:
+		g._process(1.0/60.0)
+	expect(g._view.visible and absf(g._view.position.y-hip)<.012,"leaving the mask restores the normal hip pose")
+	expect(p.camera.global_transform.is_equal_approx(camera_pose) and is_equal_approx(p.camera.fov,fov),
+		"held art leaves camera transform and FOV untouched")
+	g.free()
+	p.free()
+
 func _run() -> void:
+	scope_pose_transition()
 	var ground := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()

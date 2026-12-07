@@ -5598,7 +5598,7 @@ func _draw_crosshair() -> void:
 		return
 	if aimed:
 		if arsenal.slot == 3:
-			_draw_rifle_scope(center)
+			_draw_rifle_scope(center,arsenal.scope_overlay_opacity())
 		else:
 			for side in [-1.0, 1.0]:
 				var middle := center + Vector2(side * 10.0, 4.0)
@@ -5627,24 +5627,26 @@ func _draw_crosshair() -> void:
 		crosshair.draw_line(center + v * inner, center + v * (inner + 5.0), color, 1.5, true)
 	crosshair.draw_circle(center, 1.45, color)
 
-func _draw_rifle_scope(center: Vector2) -> void:
+func _draw_rifle_scope(center: Vector2,opacity: float) -> void:
+	if opacity<=0.0:
+		return
 	var radius := minf(center.x, center.y) * 0.81
 	var display := "%d×   Z / WHEEL"%RIFLE_ZOOM[rifle_zoom_index]
-	crosshair.draw_string(ThemeDB.fallback_font,center+Vector2(radius*0.38,radius*0.70),display,HORIZONTAL_ALIGNMENT_LEFT,-1,16,AQUA)
+	crosshair.draw_string(ThemeDB.fallback_font,center+Vector2(radius*0.38,radius*0.70),display,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color(AQUA,AQUA.a*opacity))
 	for segment in 80:
 		var a := TAU * float(segment) / 80.0
 		var b := TAU * float(segment + 1) / 80.0
 		var a_dir := Vector2.from_angle(a)
 		var b_dir := Vector2.from_angle(b)
 		var extent := center.length() + 4.0
-		crosshair.draw_colored_polygon(PackedVector2Array([center + a_dir * radius, center + a_dir * extent, center + b_dir * extent, center + b_dir * radius]), Color("#050c17f2"))
-	crosshair.draw_arc(center, radius, 0.0, TAU, 80, Color("#97b9d2"), 2.0, true)
-	crosshair.draw_arc(center, radius - 7.0, 0.0, TAU, 80, Color("#2c435e"), 1.0, true)
+		crosshair.draw_colored_polygon(PackedVector2Array([center + a_dir * radius, center + a_dir * extent, center + b_dir * extent, center + b_dir * radius]), Color(Color("#050c17f2"),Color("#050c17f2").a*opacity))
+	crosshair.draw_arc(center, radius, 0.0, TAU, 80, Color(Color("#97b9d2"),Color("#97b9d2").a*opacity), 2.0, true)
+	crosshair.draw_arc(center, radius - 7.0, 0.0, TAU, 80, Color(Color("#2c435e"),Color("#2c435e").a*opacity), 1.0, true)
 	for direction in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		crosshair.draw_line(center + direction * 9.0, center + direction * radius * 0.88, Color("#aacde6b8"), 1.0, true)
-	crosshair.draw_circle(center, 2.0, GOLD, true, -1.0, true)
+		crosshair.draw_line(center + direction * 9.0, center + direction * radius * 0.88, Color(Color("#aacde6b8"),Color("#aacde6b8").a*opacity), 1.0, true)
+	crosshair.draw_circle(center, 2.0, Color(GOLD,GOLD.a*opacity), true, -1.0, true)
 	for tick in [20.0, 39.0, 58.0, 77.0]:
-		crosshair.draw_line(center + Vector2(-4.0, tick), center + Vector2(4.0, tick), AQUA, 1.0, true)
+		crosshair.draw_line(center + Vector2(-4.0, tick), center + Vector2(4.0, tick), Color(AQUA,AQUA.a*opacity), 1.0, true)
 
 func _draw_lock_brackets(at: Vector2) -> void:
 	for x in [-1.0, 1.0]:
