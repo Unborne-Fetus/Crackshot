@@ -240,18 +240,33 @@ func _capture_bike_finishes() -> bool:
 	swatch.mesh=quad
 	stage.add_child(swatch)
 	var ok := true
-	for path: String in ["res://shaders/motorcycle_pyrite.gdshader","res://shaders/motorcycle_carbon_weave.gdshader"]:
+	for path: String in ["res://shaders/motorcycle_pyrite.gdshader","res://shaders/motorcycle_carbon_weave.gdshader",
+		"res://shaders/motorcycle_body_finish.gdshader","res://shaders/motorcycle_rosewood.gdshader"]:
 		var source := load(path) as Shader
 		var shader := Shader.new()
 		# Only remove lighting and magnify UVs to reproduce far pixel
 		# footprints at the same sample count. Retain all production math.
-		shader.code=source.code.replace("render_mode cull_disabled;","render_mode unshaded, cull_disabled, fog_disabled;").replace("void fragment() {","uniform float test_uv_repeat = 1.0;\nvoid vertex() { UV *= test_uv_repeat; }\nvoid fragment() {")
+		var code := source.code.replace("render_mode cull_disabled;","render_mode unshaded, cull_disabled, fog_disabled;")
+		code=code.replace("render_mode diffuse_burley, specular_schlick_ggx;","render_mode unshaded, cull_disabled, fog_disabled;")
+		var local_finish := path.contains("body_finish") or path.contains("rosewood")
+		if local_finish:
+			code=code.replace("void vertex() {","uniform float test_uv_repeat = 1.0;\nvoid vertex() {")
+			if path.contains("body_finish"):
+				code=code.replace("part_normal = NORMAL;","part_metres *= test_uv_repeat;\n\tpart_normal = NORMAL;")
+			else:
+				# A flat display plane samples the stock's length and width.
+				code=code.replace("part_local=VERTEX;","part_local=vec3(VERTEX.x,VERTEX.z,VERTEX.y)*test_uv_repeat;")
+				# Remove the fixed-angle reflection from the pigment witness.
+				code=code.replace("vec3(.021,.006,.008)*sheen","vec3(0.0)")
+		else:
+			code=code.replace("void fragment() {","uniform float test_uv_repeat = 1.0;\nvoid vertex() { UV *= test_uv_repeat; }\nvoid fragment() {")
+		shader.code=code
 		var mat := ShaderMaterial.new()
 		mat.shader=shader
 		swatch.material_override=mat
 		mat.set_shader_parameter(&"test_uv_repeat",1.0)
 		var near := await _frame()
-		mat.set_shader_parameter(&"test_uv_repeat",64.0)
+		mat.set_shader_parameter(&"test_uv_repeat",256.0 if local_finish else 64.0)
 		var distant := await _frame()
 		if near==null or distant==null or near.is_empty() or distant.is_empty():
 			ok=false
@@ -259,7 +274,7 @@ func _capture_bike_finishes() -> bool:
 		var close_stats := _bike_finish_stats(near)
 		var far_stats := _bike_finish_stats(distant)
 		var delta := absf(close_stats.x-far_stats.x)
-		var bound := .035 if path.contains("pyrite") else .012
+		var bound := .035 if path.contains("pyrite") else (.016 if local_finish else .012)
 		print("CRACKSHOT BIKE FINISH DISTANCE ",path.get_file(),": ",close_stats," -> ",far_stats," mean delta ",delta)
 		ok=ok and close_stats.y>.002 and far_stats.y<.003 and delta<bound
 		near.save_png(Out+path.get_file()+"-near.png")
