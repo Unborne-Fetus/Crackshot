@@ -137,6 +137,21 @@ func _run() -> void:
 			"former outdoor-looking deck section uses dark Meridian Atrium treatment: "+str(local))
 		expect(switch(game,at+Vector3.UP*1.65)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 			"ordinary jumping on the same deck does not flip the rig")
+	# Archived v359 report 4487: the inboard museum deck formerly
+	# switched to the Basin lighting while the player was still on it.
+	# Replay the marked telemetry in carrier-local coordinates. Retain
+	# the recorded airborne points rather than testing only floor centers.
+	var archived_gallery_path:Array[Vector3]=[Vector3(73.060,13.710,39.527),Vector3(70.310,11.760,32.167),Vector3(71.490,13.470,24.437),Vector3(68.490,11.050,17.247),Vector3(68.620,11.050,17.487),Vector3(71.050,11.050,21.777),Vector3(71.440,11.050,26.067),Vector3(70.860,11.050,30.557),Vector3(71.440,11.050,33.327)]
+	for i in range(archived_gallery_path.size()-1):
+		for step in range(11):
+			var local:Vector3=archived_gallery_path[i].lerp(archived_gallery_path[i+1],float(step)/10.0)
+			var at:Vector3=hub.to_global(local)
+			expect(switch(game,at)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),"archived inboard museum path retains Atrium illumination: "+str(local))
+			expect(a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED and hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"archived inboard museum path retains reflection and glazing modes")
+	var archived_mark:Vector3=hub.to_global(archived_gallery_path.back())
+	var archived_floor:=PhysicsRayQueryParameters3D.create(archived_mark+Vector3.UP*.20,archived_mark-Vector3.UP*.30,1,[game.player.get_rid()])
+	var archived_hit:=hub.get_world_3d().direct_space_state.intersect_ray(archived_floor)
+	expect(not archived_hit.is_empty() and String(archived_hit.collider.name).begins_with("FlightDeckBody"),"marked camera location retains physical flight deck")
 	# Report 465: port roof departure crosses an Atrium zone sliver,
 	# then lands on ExternalRaceTrussBody3. Sample the actual recorded
 	# local trajectory, including interpolation between telemetry points.
