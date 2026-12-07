@@ -428,14 +428,15 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	if lift_mix>=0.0:
 		return lift_mix
 	var x:=absf(local.x-91.0)
-	# The whole flight deck keeps the Atrium rig. Start the fade once
-	# the player steps onto the physical arrival ramp, not on the bow.
-	if x<=8.3 and local.z>=96.0 and local.z<=112.0:
+	# Spread the outdoor transition across the complete physical ramp.
+	# The old 16m blend changed every visible surface too quickly and
+	# reached the reflection endpoint well before the ground landing.
+	if x<=8.3 and local.z>=96.0 and local.z<=151.0:
 		var road_y:=lerpf(11.0,-hub.arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
 		# Preserve the spatial blend while briefly airborne over the ramp.
 		# Fade upward smoothly instead of falling through to a binary zone.
 		if local.y>=road_y-.45 and local.y<road_y+9.0:
-			var ramp_mix:=smoothstep(96.0,112.0,local.z)
+			var ramp_mix:=smoothstep(96.0,151.0,local.z)
 			return lerpf(ramp_mix,1.0,smoothstep(5.2,9.0,local.y-road_y))
 	return -1.0
 
