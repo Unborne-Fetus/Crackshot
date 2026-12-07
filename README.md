@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 550 (v0.550.0)
+
+- Replace white full-length standard shot streaks with brief existing shot feedback. Give the six-shot sidearm a 1.5-second reload and a one-hit ordinary-enemy role without changing commander damage.
+- Shape tapered crowns and pointed branches, distinguish bark and ground-cover variants, and keep existing foliage placement and collision.
+- Replace highway paint with inset mineral guides and weather the slopes with exposed tilted rock bands. Smooth Emberback recovery and remake the Cinder Kestrel's wings and tail without adding surfaces.
+
 ## Field Test 549 (v0.549.0)
 
 - Guide the first Meridian outing to the actual Ghostlight Stoop Relay, not the relocated fortress. Remove the marked redundant exterior sign without removing nearby boards.

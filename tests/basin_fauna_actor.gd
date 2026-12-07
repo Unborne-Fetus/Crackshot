@@ -91,6 +91,52 @@ func check_gait(animal: Node3D,limbs: int) -> void:
 	expect(animal._moving_mix<.005 and is_equal_approx(eventual,animal._stride_phase) and animal._phase>source_phase,
 		"stopping a body blends to breathing idle without walking in place")
 
+func check_ember_follow_through(animal: Node3D) -> void:
+	var rig: Node3D = animal._rig
+	var was_state: int = animal.behavior_state
+	var was_windup: float = animal._windup
+	var was: Vector3 = animal.position
+	var step := 1.0/120.0
+	animal.behavior_state = Fauna.State.WINDUP
+	# Follow the actual visual windup, including its last zero-timer tick.
+	for i in 52:
+		animal._windup = maxf(0.0,.42-float(i)*step)
+		animal._update_rig(step,0.0)
+	var peak := rig.position.z
+	var peak_pitch := rig.rotation.x
+	animal.behavior_state = Fauna.State.CHASE
+	animal._update_rig(step,0.0)
+	var frame_delta := absf(rig.position.z-peak)
+	var pitch_delta := absf(rig.rotation.x-peak_pitch)
+	expect(peak < -.24 and frame_delta<.021 and pitch_delta<.029,
+		"Emberback retains a strong lunge then releases smoothly, %.3f m and %.3f rad change"%[frame_delta,pitch_delta])
+	for i in 50:
+		animal._update_rig(step,0.0)
+	expect(absf(rig.position.z)<.002 and animal.position.is_equal_approx(was),
+		"follow-through settles fully and never moves the collision body")
+	animal.behavior_state=was_state
+	animal._windup=was_windup
+
+func check_ember_stride_under_noisy_travel(animal: Node3D) -> void:
+	var rig: Node3D = animal._rig
+	var skeleton: Skeleton3D = animal._skeleton
+	animal.behavior_state=Fauna.State.ROAM
+	for i in 35:
+		animal._update_rig(1.0/120.0,4.1)
+	var peak := 0.0
+	for frame in 240:
+		var before := PackedVector3Array()
+		for i in animal._leg_chains.size():
+			before.append(_toe(animal,rig,skeleton,i))
+		animal._update_rig(1.0/120.0,5.8 if frame%2==0 else 2.2)
+		for i in animal._leg_chains.size():
+			peak = maxf(peak,_toe(animal,rig,skeleton,i).distance_to(before[i]))
+	expect(peak<.17,"terrain speed impulses must not snap an Emberback toe %.3f m in a single 120 Hz pose"%peak)
+
+func _toe(animal: Node3D, rig: Node3D, skeleton: Skeleton3D, i: int) -> Vector3:
+	var chain: Array = animal._leg_chains[i]
+	return rig.transform*(skeleton.get_bone_global_pose(i*2+1)*(Vector3(chain[2])-Vector3(chain[1])))
+
 func check_wings(animal: Node3D) -> void:
 	var minimum := 2.0
 	var maximum := -2.0
@@ -175,6 +221,8 @@ func _run() -> void:
 			if component is MeshInstance3D:
 				faces += component.mesh.get_faces().size() / 3
 		expect(faces>1000 and faces<4350,"articulated sculpt stays within its capped triangle budget")
+	check_ember_follow_through(ember)
+	check_ember_stride_under_noisy_travel(ember)
 	check_gait(ember,8)
 	check_gait(grazer,4)
 	check_wings(wing)

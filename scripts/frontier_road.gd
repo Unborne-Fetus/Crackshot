@@ -8,7 +8,7 @@ const DRAW_BIAS := .075
 const EDGE_LIP_WIDTH := .22
 const EDGE_LIP_HEIGHT := .065
 const EDGE_LIP_INNER_LIFT := .008
-const PAINT_PERIOD := 10.0
+const PAINT_PERIOD := 10.0 # Existing junction chainage cadence; now shared by mineral guides.
 const NEUTRAL_BASE := Color("#424646")
 
 static var _material: ShaderMaterial
@@ -17,13 +17,13 @@ static func material() -> ShaderMaterial:
 	if not is_instance_valid(_material):
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
-		SURFACES.finish(_material,&"road_aggregate",.60,.61)
+		SURFACES.finish(_material,&"orchid_vein_slate",.45,.34)
 		_material.set_shader_parameter(&"surface_shoulder_material_id",SURFACES.id(&"shale_gravel"))
 		_material.set_shader_parameter(&"shoulder_start",SHOULDER_START)
 		_material.set_shader_parameter(&"road_half_width",HALF_WIDTH)
-		_material.set_shader_parameter(&"paint_period",PAINT_PERIOD)
+		_material.set_shader_parameter(&"beacon_period",PAINT_PERIOD)
 		_material.set_shader_parameter(&"pavement_character",1.0)
-		_material.set_shader_parameter(&"paint_strength",1.0)
+		_material.set_shader_parameter(&"guide_strength",1.0)
 		_material.set_shader_parameter(&"shoulder_detail",.65)
 	return _material
 
@@ -68,7 +68,7 @@ static func _piece(strip: Dictionary,points: PackedVector2Array,junction: bool=f
 	return {"line":strip.line,"outline":points,"lower":lower,"upper":upper,
 		"half_width":strip.half_width,"markings":strip.get("markings",true),"junction":junction or strip.get("junction",false)}
 
-# Each live terrain triangle has a single asphalt layer. Stable road-index
+# Each live terrain triangle has a single finished pathway layer. Stable road-index
 # order owns overlaps; neutral pavement in genuinely shared areas suppresses
 # the old zebra flicker and markings cutting through another lane.
 static func disjoint_pavement(strips: Array[Dictionary]) -> Array[Dictionary]:
@@ -251,7 +251,7 @@ static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin
 		_vertex(surface,point,height[i],origin,uv_at(line,point),false)
 	return winding.size()
 
-# The central promenade is a level slab rather than terrain-clipped asphalt.
+# The central promenade is a level slab rather than terrain-clipped road.
 # Use the identical shoulder profile, with shallow fades at the ramp and
 # network joins. No additional physical edge or roadway height is introduced.
 static func append_apron_edges(surface: SurfaceTool,low: Vector3,high: Vector3) -> void:

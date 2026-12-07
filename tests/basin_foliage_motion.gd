@@ -145,20 +145,27 @@ func _run() -> void:
 				var uv: PackedVector2Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 				var bark := mesh.surface_get_material(0) as ShaderMaterial
 				var tile: Texture2D=bark.get_shader_parameter(&"bark_relief")
-				check(tile!=null and tile.get_width()==512 and tile.get_height()==512 and tile.get_image().has_mipmaps(),
-					"actual canopy material uses the compact mipmapped relief tile")
+				check(tile!=null and tile.get_width()==384 and tile.get_height()==256 and tile.get_image().has_mipmaps(),
+					"actual canopy material uses the compact mipmapped six-profile relief atlas")
 				var bark_vertices := 0
 				for k in uv.size():
 					if uv[k].x>=0.0:
 						bark_vertices+=1
-						check(k<216 and is_zero_approx(uv2[k].x),"relief reserved for rigid trunk sidewalls")
-				check(bark_vertices==216,"all and only the wrapped trunk walls have bark UVs")
+						check(k<288 and is_zero_approx(uv2[k].x) and is_equal_approx(uv2[k].y,float(kind)),
+							"bark reserved for the rigid trunk, carrying the authored profile")
+				check(bark_vertices==(216 if kind==2 else 252),"wrapped trunk and tapered leaders have bark UVs")
 				var proxy: PackedVector3Array=world._flora_species.trunks[kind]
 				check(proxy.size()==288,"closed unmodified canopy collision proxy triangle count")
 				var max_trunk_gap := 0.
 				for i in range(proxy.size()):
-					max_trunk_gap=maxf(max_trunk_gap,unit_verts[i].distance_to(proxy[i]))
-				check(max_trunk_gap<.00010,"proxy and displayed trunk vertices match within mesh quantization")
+					var separation := unit_verts[i].distance_to(proxy[i])
+					if i>=216 and (i-216)%6==3 and kind!=2:
+						# The twelve visual cone triangles use the exact old ring.
+						# Only their central apex extends beyond solid collision.
+						check(unit_verts[i].y>proxy[i].y and separation<.16,"visual leader extends from the unchanged collision cap")
+					else:
+						max_trunk_gap=maxf(max_trunk_gap,separation)
+				check(max_trunk_gap<.00010,"displayed trunk walls, base and top rim still match the collision within mesh quantization")
 				for i in range(proxy.size()):
 					check(is_zero_approx(uv2[i].x),"authored collision trunk deformation mask must be zero")
 					root_vertices+=1
@@ -173,6 +180,20 @@ func _run() -> void:
 						check(out.is_zero_approx(),"root and collision mesh never move")
 					if out.length()>.020:
 						moved_vertices+=1
+			if not canopy:
+				for v: Vector3 in unit_verts:
+					for width: float in [.6,1.4,2.9,4.1]:
+						for seed: Vector2 in [Vector2.ZERO,Vector2(.08,.87),Vector2(.84,.16),Vector2.ONE]:
+							var grow:=smoothstep(0.0,.78,maxf(0.0,v.y))
+							var limit:=minf(1.0,.95/maxf(width,.18))
+							var drift:= grow*limit*(Vector2(v.x,v.z)*(seed.y-.5)*.65+(seed-Vector2.ONE*.5)*.33)
+							for height: float in [.52,1.0,2.05,2.90]:
+								var vertical:=maxf(0.0,v.y)*grow*(seed.x-.52)*.86*minf(1.0,.49/maxf(height,.18))
+								var spread:=Vector2(drift.length()*width+.31,absf(vertical)*height+.025).length()
+								check(spread<World.FOLIAGE_VIEW_BEND_MARGIN,
+									"static growth variability plus maximum wind stays inside existing draw bounds")
+								if v.y<=0.0:
+									check(drift.is_zero_approx() and is_zero_approx(vertical),"roots remain pinned across growth habits")
 		for i in range(item.poses.size()):
 			var t: Transform3D=holder.global_transform*item.poses[i]
 			var pigment:Color=item.colors[i]

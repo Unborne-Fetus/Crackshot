@@ -98,6 +98,23 @@ func _run() -> void:
 				for part: MeshInstance3D in actor._limbs:
 					roots_inside=roots_inside and absf(part.position.x)<=float(data[3])*.30
 				_check(roots_inside,"wing pivots are embedded in the thorax instead of offset outside it: "+actor.species_name)
+				if actor.species==13:
+					_check(actor._limbs.size()==2,"Cinder Kestrel retains its two articulated wing surfaces")
+					for part: MeshInstance3D in actor._limbs:
+						var wing_points: PackedVector3Array=part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+						var trailing_tips := 0
+						for point in wing_points:
+							if point.z>.45 and absf(point.x)>.54 and absf(point.x)<1.18:
+								trailing_tips+=1
+						_check(trailing_tips>=20,"Cinder Kestrel wing has modeled trailing primaries, not a single slab")
+					var tail_sides := Vector2i.ZERO
+					for p: Vector3 in vertices:
+						if p.z>.77 and absf(p.x)>.115:
+							if p.x<0.0:
+								tail_sides.x+=1
+							else:
+								tail_sides.y+=1
+					_check(tail_sides.x>=8 and tail_sides.y>=8,"forked Cinder Kestrel tail has separated left and right tips")
 			_check(actor._height>actor._radius*2.0,"stable capsule fit")
 			actor.set_habitat_paused(false)
 			actor.react_to_disturbance(at+Vector3.FORWARD,true)

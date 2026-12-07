@@ -82,6 +82,8 @@ var _idle_break_phase := 0.0
 var _stride_phase := 0.0
 var _moving_mix := 0.0
 var _alert_mix := 0.0
+var _ember_strike_pose := 0.0
+var _ember_motion_speed := 0.0
 var _glide := 0.0
 var _leg_chains: Array = []
 var _skeleton: Skeleton3D
@@ -467,7 +469,23 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	var idle_wave := _phase*float(idle[0])
 	var rest_mix := (1.0-_moving_mix)*(1.0-_alert_mix)
 	var motion := Species.motion_profile(species)
-	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,actual_speed))*float(motion[0])
+	# Ground snaps can alternate a real walk with a zero-distance frame.
+	# Emberback's visual stride length cannot follow those instantaneous
+	# samples or eight planted toes change reach at once. Still advance
+	# the phase from traveled distance, so a stopped actor does not tread.
+	var gait_speed := actual_speed
+	if species==TERRITORIAL:
+		_ember_motion_speed = lerpf(_ember_motion_speed,actual_speed,1.0-exp(-delta*9.0))
+		gait_speed = _ember_motion_speed
+		# The one-frame strike completion used to reset the whole shell
+		# by 25 cm and 15 degrees on the next behavior tick. Retain only
+		# the visual follow-through; the strike timing stays unchanged.
+		if warn>0.0:
+			_ember_strike_pose = pow(strike,4.0)
+		else:
+			_ember_strike_pose = move_toward(_ember_strike_pose,0.0,delta*4.0)
+		strike = pow(_ember_strike_pose,.25)
+	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,gait_speed))*float(motion[0])
 	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
 	var gait := TAU*_stride_phase
 	var charge := pow(strike,4.0)

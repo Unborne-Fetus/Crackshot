@@ -1,7 +1,7 @@
 [gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
 [ext_resource type="Shader" path="res://shaders/canopy_bark.gdshader" id="1_shader"]
-[ext_resource type="Texture2D" path="res://art/basin_bark_relief.png" id="2_relief"]
+[ext_resource type="Texture2D" path="res://art/basin_bark_species.png" id="2_relief"]
 
 [resource]
 shader = ExtResource("1_shader")

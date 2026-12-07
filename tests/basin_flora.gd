@@ -371,6 +371,12 @@ func _run() -> void:
 		if count>previous_max:
 			push_warning("CANOPY TRIANGLE BUDGET: %s uses %d vs %d"%[FLORA.LARGE_NAMES[kind],count,previous_max])
 			art_failed=true
+	# Independent regressions for marked blunt tops, open branch ends,
+	# and the exact six material swatches sampled by the gameplay shader.
+	if not _check_canopy_endings_and_bark(world_canopy_material):
+		art_failed=true
+	else:
+		print("BASIN CANOPY ENDINGS: five tapered leaders, 15 pointed shoots, and six periodic bark profiles")
 	if not _check_closed_crown_blades(canopy_detail):
 		push_warning("CANOPY CLOSED LEAVES: zero thickness, detached base, or open topology")
 		art_failed=true
@@ -596,3 +602,59 @@ func _check_dormant_flora(world: RecordWorld,key: Vector2i) -> bool:
 	world._set_flora_collision(key,false)
 	print("MERIDIAN DORMANT FLORA PASS: exact shape reused, same active ray hit, inactive collision off, cache bounded")
 	return world._dormant_flora.has(key)
+
+
+func _check_canopy_endings_and_bark(paint: ShaderMaterial) -> bool:
+	if paint==null:
+		return false
+	var atlas := paint.get_shader_parameter(&"bark_relief") as Texture2D
+	if atlas==null or atlas.get_size()!=Vector2(384,256):
+		return false
+	var image: Image = atlas.get_image()
+	if image==null or not image.has_mipmaps():
+		return false
+	var factory := FLORA.new()
+	var fingerprints := {}
+	for kind in 6:
+		var tree := factory.canopy(kind,paint)
+		var arrays: Array = tree.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var last_ring := -INF
+		for v: Vector3 in factory.trunks[kind]:
+			last_ring=maxf(last_ring,v.y)
+		var leader := -INF
+		var edges := {}
+		for j in range(0,points.size(),3):
+			if uv[j].x>=0.0:
+				for k in 3:
+					if not is_equal_approx(uv2[j+k].y,float(kind)):
+						return false
+					leader=maxf(leader,points[j+k].y)
+			elif kind in [0,3] and uv[j].x==-2.0 and points[j].y>.35 and points[j+1].y>.35 and points[j+2].y>.35:
+				for k in 3:
+					var a := str(points[j+k])
+					var b := str(points[j+(k+1)%3])
+					var edge := a+"|"+b if a<b else b+"|"+a
+					edges[edge]=int(edges.get(edge,0))+1
+		if kind!=2 and (leader<last_ring+.035 or leader>last_ring+.15):
+			push_warning("Canopy leader outside visual taper bounds for %d: %s vs %s"%[kind,leader,last_ring])
+			return false
+		if kind in [0,3]:
+			var boundaries := int(edges.values().count(1))
+			if boundaries!=(20 if kind==0 else 40) or edges.values().any(func(value): return value>2):
+				push_warning("Canopy branch ends not closed for %d: %d boundary edges"%[kind,boundaries])
+				return false
+		var base := Vector2i((kind%3)*128,floori(float(kind)/3.0)*128)+Vector2i(12,12)
+		var swatch := PackedByteArray()
+		for i in 32:
+			var p := base+Vector2i((i*13)%104,(i*43)%104)
+			var pixel := image.get_pixelv(p)
+			swatch.append(roundi(pixel.b*255))
+		fingerprints[swatch.hex_encode()]=true
+		for i in range(0,104,7):
+			# Left/right gutters repeat the opposite edge, not neighboring art.
+			if image.get_pixelv(base+Vector2i(-1,i))!=image.get_pixelv(base+Vector2i(103,i)) or image.get_pixelv(base+Vector2i(104,i))!=image.get_pixelv(base+Vector2i(0,i)):
+				return false
+	return fingerprints.size()==6

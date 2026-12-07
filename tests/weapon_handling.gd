@@ -173,7 +173,7 @@ func _run() -> void:
 	sample(arsenal, .2)
 	arsenal.magazines[2] = 0
 	var sidearm_duration: float = Arsenal.WEAPONS[2].reload
-	expect(is_equal_approx(sidearm_duration,2.0) and arsenal.reload_weapon(), "sidearm reload is exactly two seconds")
+	expect(is_equal_approx(sidearm_duration,1.5) and arsenal.reload_weapon(), "sidearm reload is 1.5 seconds (25% shorter)")
 	sample(arsenal, sidearm_duration * .38)
 	expect(arsenal._sidearm_cases.is_empty(), "no spent cases before the drop beat")
 	sample(arsenal, sidearm_duration * .03)

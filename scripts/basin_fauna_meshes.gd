@@ -543,6 +543,14 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 				var prow := Vector3(0,base+.015,-l*.46)
 				_loft(body,[prow,prow+Vector3(0,.012,-l*.20),prow+Vector3(0,-h*.16,-l*.30)],
 					[w*.34,w*.18,.007],[h*.10,h*.072,.006],flash,skin,8,.02,kind)
+				for side: float in [-1.,1.]:
+					# Embedded inner roots flare into a forked steering tail.
+					# The gap is a silhouette feature, not a painted line.
+					var tail := Vector3(side*w*.16,base-h*.08,.35*l)
+					var fan := Vector3(side*w*.97,base-h*.145,.89*l)
+					_loft(body,[tail,tail.lerp(fan,.53)+Vector3(0,.028,0),fan],
+						[w*.24,w*.38,.011],[h*.050,h*.042,.007],
+						skin.lerp(flash,.24),dark,8,.035,kind)
 		12,16:
 			var start := Vector3(0,base,.48*l)
 			var length := (1.04 if kind==12 else .55)*l
@@ -566,15 +574,41 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 		_:
 			pass
 
+# Cinder Kestrel's tapered wing spars carry layered organic primaries,
+# not one broad five-triangle fan. Everything stays on the two original
+# moving wing surfaces so there are no extra meshes or per-part draw calls.
+static func _kestrel_wing(side: float,p: Vector3,span: float,skin: Color,dark: Color,flash: Color) -> ArrayMesh:
+	var wing := _surface()
+	_loft(wing,[
+		Vector3.ZERO,Vector3(side*span*.18,p.y*.08,-p.z*.17),
+		Vector3(side*span*.39,p.y*.095,-p.z*.24),Vector3(side*span*.64,p.y*.06,-p.z*.14),
+		Vector3(side*span*.82,p.y*.015,p.z*.12),Vector3(side*span*.93,-p.y*.075,p.z*.37)],
+		[p.z*.12,p.z*.197,p.z*.217,p.z*.145,p.z*.091,.012],
+		[p.y*.052,p.y*.057,p.y*.052,p.y*.047,p.y*.034,.010],skin,dark,10,.045,13)
+	for j in 6:
+		var t := float(j)/5.0
+		var root := Vector3(side*span*lerpf(.12,.74,t),p.y*(.057-.041*t),p.z*(-.09+.12*t*t))
+		var tip := Vector3(side*span*(.29+.65*t),p.y*(-.059-.095*t),p.z*(.38+.26*t))
+		var bend := root.lerp(tip,.68)+Vector3(side*span*.045,.02,-.021)
+		var pigment := skin.lerp(flash,.11+.24*t)
+		_loft(wing,[root,root.lerp(bend,.57),bend,tip],
+			[p.z*.105,p.z*.112,p.z*.067,.009],[p.y*.025,p.y*.029,p.y*.018,.005],
+			pigment,dark,8,.043,37+j)
+	return _finish(wing)
+
 static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span: float,skin: Color,dark: Color,flash: Color) -> void:
+	if kind==13:
+		for side: float in [-1.0,1.0]:
+			out.append([_kestrel_wing(side,p,span,skin,dark,flash),Vector3(side*p.x*.29,base,0)])
+		return
 	var rows := 2 if kind in [10,14,19] else 1
 	for row in rows:
 		for side: float in [-1.0,1.0]:
 			var wing := _surface()
 			# Pivot inside the thorax so animated wing roots stay embedded.
 			var root := Vector3(side*p.x*.29,base,.15*p.z*row)
-			var front := Vector3(side*span*.37,p.y*.12,-p.z*(.51 if kind in [11,13] else .25))
-			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind in [12,13] else -.13))
+			var front := Vector3(side*span*.37,p.y*.12,-p.z*(.51 if kind==11 else .25))
+			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind==12 else -.13))
 			var back := Vector3(side*span*.53,-.033,p.z*(.43 if kind==12 else .30))
 			var aft := Vector3(side*span*.15,-.052,p.z*.47)
 			var rib := Vector3(side*span*.30,.048,p.z*.04)
@@ -582,11 +616,6 @@ static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span:
 				front.z *= .40
 				tip.z *= .34
 				back.z *= 1.42
-			if kind==13:
-				tip.z += p.z*.64
-				tip.y -= p.y*.19
-				back.x *= .83
-				back.z *= 1.63
 			if kind in [14,19]:
 				tip.y = -p.y*(.30 if kind==14 else .12)
 				front.z *= .76

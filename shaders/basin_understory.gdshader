@@ -6,14 +6,41 @@ uniform float flora_time = -1.0;
 #include "res://shaders/basin_foliage_motion.gdshaderinc"
 #include "res://shaders/basin_leaf_detail.gdshaderinc"
 
+varying float site_pigment;
+
 void vertex() {
+	// Stable individual growth habits without animations, new instances, or
+	// changes to authored ground placement. Hold every planted root fixed.
+	vec2 site=MODEL_MATRIX[3].xz;
+	float phase=fract(sin(dot(site,vec2(.117,.083)))*4375.1);
+	float habit=fract(sin(dot(site,vec2(.409,-.267)))*1941.7);
+	float shoot=max(0.0,VERTEX.y);
+	float grow=smoothstep(0.0,.78,shoot);
+	float width=max(length(MODEL_MATRIX[0].xz),length(MODEL_MATRIX[2].xz));
+	float bounded=min(1.0,.95/max(width,.18));
+	vec2 lean=vec2(phase-.5,habit-.5)*(.33*bounded);
+	float crown_scale=1.0+(habit-.5)*.65*bounded;
+	float spread=1.0+grow*(crown_scale-1.0);
+	float height=length(MODEL_MATRIX[1].xyz);
+	float habit_height=(phase-.52)*.86*min(1.0,.49/max(height,.18));
+	// Transform the normal by the inverse transpose of the shape warp.
+	float d_grow=shoot<.78 ? (6.0*shoot/.78)*(1.0-shoot/.78)/.78 : 0.0;
+	vec2 sideways=d_grow*(VERTEX.xz*(crown_scale-1.0)+lean);
+	NORMAL.xz/=spread;
+	NORMAL.y=(NORMAL.y-dot(NORMAL.xz,sideways))/(1.0+habit_height*(grow+shoot*d_grow));
+	NORMAL=normalize(NORMAL);
+	VERTEX.xz=VERTEX.xz*spread+lean*grow;
+	VERTEX.y+=shoot*grow*habit_height;
+	site_pigment=phase;
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
 		0.0,1.0,flora_time<0.0 ? crackshot_basin_motion_seconds : flora_time);
 }
 
 void fragment() {
 	// Maintain the underlying species pigment and standard matte response.
-	ALBEDO = COLOR.rgb;
+	// The same species can age toward russet or keep pale new leaves.
+	vec3 age = mix(vec3(1.10,.83,.69),vec3(.76,1.04,1.16),site_pigment);
+	ALBEDO = COLOR.rgb*age;
 	ROUGHNESS = .88;
 	METALLIC = 0.0;
 	SPECULAR = .50;

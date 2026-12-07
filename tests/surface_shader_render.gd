@@ -104,6 +104,34 @@ func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
 	return before.save_png(Out+title+"-before.png")==OK and after.save_png(Out+title+"-after.png")==OK
 
 
+## The marked Windows report positions enter the real terrain streaming
+## path. Only the relevant shader feature changes between captures.
+func _capture_upland(camera: Camera3D, world: Node3D, marker: Vector3, heading: float,
+		title: String, parameter: StringName) -> bool:
+	var at := marker + Vector3.UP*1.65
+	for i in 12:
+		world.update_view(at,false)
+	var angle := deg_to_rad(heading)
+	var direction := Vector3(-sin(angle),-.027,-cos(angle))
+	camera.global_position=at
+	camera.look_at(at+direction)
+	var finish: ShaderMaterial = world._terrain_mat
+	finish.set_shader_parameter(parameter,0.0)
+	var before := await _frame()
+	finish.set_shader_parameter(parameter,1.0)
+	var after := await _frame()
+	if before==null or after==null or before.is_empty() or after.is_empty() or before.get_size()!=after.get_size():
+		return false
+	var changed := 0
+	for y in range(roundi(after.get_height()*.26),roundi(after.get_height()*.82),4):
+		for x in range(roundi(after.get_width()*.08),roundi(after.get_width()*.92),4):
+			var a := before.get_pixel(x,y)
+			var b := after.get_pixel(x,y)
+			changed += int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.027)
+	print("CRACKSHOT UPLAND FORMS changed samples ",title," ",changed)
+	return changed>=24 and before.save_png(Out+title+"-before.png")==OK and after.save_png(Out+title+"-after.png")==OK
+
+
 func _capture_authored_world() -> bool:
 	var level := Arena.new()
 	root.add_child(level)
@@ -124,10 +152,11 @@ func _capture_authored_world() -> bool:
 	for i in 10:
 		world.update_view(at,false)
 	var road_mat := Road.material()
-	var paint_policy := is_equal_approx(float(road_mat.get_shader_parameter(&"paint_strength")),1.0) \
+	var guide_policy := is_equal_approx(float(road_mat.get_shader_parameter(&"guide_strength")),1.0) \
 		and is_equal_approx(float(road_mat.get_shader_parameter(&"shoulder_detail")),.65) \
-		and road_mat.shader.code.contains("dash_integral(UV.y+downroad*.5") \
-		and road_mat.shader.code.contains("stripe_coverage(UV.x,-4.21")
+		and int(road_mat.get_shader_parameter(&"surface_material_id"))==Catalog.id(&"orchid_vein_slate") \
+		and road_mat.shader.code.contains("guide = clamp(rib+stud") \
+		and not road_mat.shader.code.contains("center_paint")
 	var road_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
 		Road.material(),"03-road")
 	var character_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
@@ -162,8 +191,12 @@ func _capture_authored_world() -> bool:
 	print("CRACKSHOT TERRAIN RAIN samples changed=",wet_hits," darkened=",dark_hits)
 	wet_ok=wet_ok and dry.save_png(Out+"05-terrain-dry.png")==OK and wet.save_png(Out+"06-terrain-wet.png")==OK
 	world.set_rain_wetness(0.)
+	var mountain := await _capture_upland(camera,world,Vector3(22.44,23.28,-6040.87),-33.9,
+		"07-weathered-mountain",&"uplift_weathering")
+	var cliff := await _capture_upland(camera,world,Vector3(37.97,65.21,-5788.85),-121.0,
+		"08-layered-escarpment",&"escarpment_strata")
 	level.free()
-	return paint_policy and road_ok and character_ok and terrain_ok and wet_ok
+	return guide_policy and road_ok and character_ok and terrain_ok and wet_ok and mountain and cliff
 
 
 func _run() -> void:

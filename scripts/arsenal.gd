@@ -99,7 +99,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 2.0, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "One clean hit takes down a regular enemy. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 1.5, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: twice the rate and 50% more damage.", "capacity": RIFLE_CAPACITY, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -1484,7 +1484,9 @@ func _fire_round(locked: Dictionary) -> bool:
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
 		if i==0 and wildlife_projectile_listener.is_valid():
 			wildlife_projectile_listener.call(origin,end)
-		if i == 0 or is_super or i % 2 == 0:
+		# Standard non-energy roles already get muzzle/impact cues. Emitting
+		# a full ray-length mesh made those cues read like persistent beams.
+		if (is_super or slot==1) and (i == 0 or is_super or i % 2 == 0):
 			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
 			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
 			visuals.append({"end":end,"life":line_life,"radius":line_width})
@@ -1676,10 +1678,8 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			# including an arm or head, never a radius kill or a proximity sweep.
 			# Any such pellet carries the whole contact impact so spread, pose
 			# and the narrow fitted hitboxes cannot turn a hit into a chip.
-			var contact := not cover_crossed and role==0 and distance <= SHOTGUN_CONTACT_LIM and collider is CharacterBody3D \
-				and collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
-			contact = contact and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
-			if contact:
+			var contact := not cover_crossed and role==0 and distance <= SHOTGUN_CONTACT_LIM and _is_regular_enemy(collider)
+			if contact or (role==PISTOL_SLOT and not cover_crossed and _is_regular_enemy(collider)):
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
@@ -1714,6 +1714,10 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			_puff(point, Color("#e6bd90"), 0.042, 0.10)
 		return point
 	return end
+
+func _is_regular_enemy(collider: Node) -> bool:
+	return collider is CharacterBody3D and collider.is_in_group(&"arena_enemy") and "health" in collider \
+		and float(collider.get("health"))>0.0 and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
 
 func _surface_report(shot: Dictionary, collider: Node, point: Vector3, breach: bool = false) -> void:
 	if not is_instance_valid(_camera) or _camera.global_position.distance_squared_to(point)>58.0*58.0:

@@ -69,8 +69,7 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var rise: float = [.11,.27,.18,.31,.27][i]
 				var crown := socket+d*reach+Vector3.UP*rise
 				var hinge := socket.lerp(crown,.50)+Vector3.UP*.036
-				_tube(mesh,socket,hinge,.042,.027,BARK[kind],STEM[kind],5)
-				_tube(mesh,hinge,crown,.028,.014,STEM[kind],LEAF[kind],5)
+				_branch_tip(mesh,socket,hinge,crown+d*.088+Vector3.DOWN*.025,.042,.025,kind)
 				var side := d.cross(Vector3.UP)
 				var lit: Color = LEAF[kind].lerp(TIP[kind],.31+.12*float(i%3))
 				_crown_blade(mesh,hinge,crown+d*(.17+.037*(i%2))+Vector3.DOWN*.04,
@@ -113,12 +112,12 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var joint := trunk+Vector3.UP*(-.065+float(i%3)*.140)
 				var bend := joint+d*(.16+.033*float(i%2))+Vector3.UP*(.105+float(i%3)*.054)
 				var tip := bend+d*(.167+.068*float(i%2))+lean*(.034+.052*float(i%3))+Vector3.UP*.064
-				_tube(mesh,joint,bend,.036,.023,BARK[kind],STEM[kind],6)
-				_tube(mesh,bend,tip,.024,.009,STEM[kind],LEAF[kind],5)
+				_branch_tip(mesh,joint,bend,tip+d*.049+lean*.026,.036,.022,kind)
 				_crown_blade(mesh,bend,tip+d*.092+Vector3.DOWN*(.21+.046*float(i%3)),lean,
 					.114,STEM[kind],TIP[kind],.090,.47-.18*float(i%3))
 				var twig := bend+d*.047-lean*.116
-				_tube(mesh,bend,twig,.016,.008,STEM[kind],STEM[kind],4)
+				var twig_axis := (twig-bend).normalized()
+				_branch_tip(mesh,bend,bend.lerp(twig,.57),twig+twig_axis*.032,.016,.010,kind,true)
 				_crown_blade(mesh,twig,twig+d*.115-lean*.094+Vector3.DOWN*(.30+.034*float(i%2)),lean,
 					.074,LEAF[kind],TIP[kind],.086,-.30+.20*float(i%3),4)
 
@@ -437,9 +436,9 @@ func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3
 					var v := (float((centers[j] as Vector3).y)+.072)*3.5
 					var next_v := (float((centers[j+1] as Vector3).y)+.072)*3.5
 					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high,
-						Vector2(u,v),Vector2(next_u,v),Vector2(u,next_v),0.0)
+						Vector2(u,v),Vector2(next_u,v),Vector2(u,next_v),0.0,float(kind))
 					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high,
-						Vector2(next_u,v),Vector2(next_u,next_v),Vector2(u,next_v),0.0)
+						Vector2(next_u,v),Vector2(next_u,next_v),Vector2(u,next_v),0.0,float(kind))
 				else:
 					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high,Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
 					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high,Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
@@ -448,8 +447,19 @@ func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3
 			var n := (i+1)%SIDES
 			_triangle(surface,centers[0],rings[0][n],rings[0][i],BARK[kind],BARK[kind],BARK[kind],
 				Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
-			_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind],
-				Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
+			# Only the render crown grows beyond its last ring; the original
+			# invisible trunk collision and root position remain byte-identical.
+			if surface==mesh and kind!=2:
+				var apex := end+(end-middle).normalized()*float([.115,.135,.0,.114,.092,.085][kind])
+				apex += Vector3(.016,0.0,-.018)
+				var u0 := float(i)*2.0/SIDES
+				var u1 := float(i+1)*2.0/SIDES
+				_triangle(surface,apex,rings[top][i],rings[top][n],LEAF[kind],STEM[kind],STEM[kind],
+					Vector2((u0+u1)*.5,(apex.y+.072)*3.5),Vector2(u0,(end.y+.072)*3.5),
+					Vector2(u1,(end.y+.072)*3.5),0.0,float(kind))
+			else:
+				_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind],
+					Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
 
 # The large canopy blades are solid folded laminae. Their pointed basal
 # end is buried along the petiole direction inside the real branch joint,
@@ -549,19 +559,45 @@ static func _leaf_uv(across: float,along: float) -> Vector2:
 	return Vector2(-3.0-across,along)
 
 func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color,
-		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2),flex: float=1.0) -> void:
+		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2),flex: float=1.0,bark_kind: float=0.0) -> void:
 	s.set_color(ta)
 	s.set_uv(uva)
-	s.set_uv2(Vector2(flex,0.))
+	s.set_uv2(Vector2(flex,bark_kind))
 	s.add_vertex(a)
 	s.set_color(tb)
 	s.set_uv(uvb)
-	s.set_uv2(Vector2(flex,0.))
+	s.set_uv2(Vector2(flex,bark_kind))
 	s.add_vertex(b)
 	s.set_color(tc)
 	s.set_uv(uvc)
-	s.set_uv2(Vector2(flex,0.))
+	s.set_uv2(Vector2(flex,bark_kind))
 	s.add_vertex(c)
+
+# A continuous wood shoot has shared elbow rings and actual tapered
+# terminal geometry, never an open end with a broad cut profile.
+func _branch_tip(s: SurfaceTool,base: Vector3,elbow: Vector3,tip: Vector3,base_width: float,
+		elbow_width: float,kind: int,short_shoot:=false) -> void:
+	const COUNT := 4
+	var points := [base] if short_shoot else [base,elbow,elbow.lerp(tip,.75)]
+	var widths := [base_width] if short_shoot else [base_width,elbow_width,elbow_width*.39]
+	var frames := [Basis(Quaternion(Vector3.UP,(elbow-base).normalized())),
+		Basis(Quaternion(Vector3.UP,(tip-base).normalized())),
+		Basis(Quaternion(Vector3.UP,(tip-elbow).normalized()))]
+	var colors := [BARK[kind],STEM[kind],STEM[kind].lerp(LEAF[kind],.43)]
+	var rings: Array[PackedVector3Array] = []
+	for row in points.size():
+		var ring := PackedVector3Array()
+		for j in COUNT:
+			ring.append((points[row] as Vector3)+frames[row]*_radial(j,COUNT,.24)*float(widths[row]))
+		rings.append(ring)
+	for row in rings.size()-1:
+		for j in COUNT:
+			var k := (j+1)%COUNT
+			_triangle(s,rings[row][j],rings[row][k],rings[row+1][j],colors[row],colors[row],colors[row+1])
+			_triangle(s,rings[row][k],rings[row+1][k],rings[row+1][j],colors[row],colors[row+1],colors[row+1])
+	var far := rings.size()-1
+	for j in COUNT:
+		_triangle(s,rings[far][j],rings[far][(j+1)%COUNT],tip,colors[far],colors[far],LEAF[kind])
 
 func _tube(s: SurfaceTool,a: Vector3,b: Vector3,from_width: float,to_width: float,lo: Color,hi: Color,sides: int) -> void:
 	var m := Basis(Quaternion(Vector3.UP,(b-a).normalized()))

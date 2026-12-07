@@ -7,13 +7,15 @@ uniform float flora_time = -1.0;
 uniform bool use_environment_clock = false;
 // One mipmapped tap contains tangent relief (RG) and fissure pigment (B).
 // Keep this data linear; RGB is not a display-color image.
-uniform sampler2D bark_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bark_relief : filter_linear_mipmap_anisotropic, repeat_disable;
 varying float bark_phase;
+varying flat float bark_kind;
 #include "res://shaders/basin_foliage_motion.gdshaderinc"
 #include "res://shaders/basin_leaf_detail.gdshaderinc"
 
 void vertex() {
 	// Per-tree offsets preserve the cylinder seam and avoid copied scars.
+	bark_kind=UV2.y;
 	bark_phase=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(.411,.615)))*1991.37);
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
 		1.0,UV2.x,flora_time<0.0 ? (use_environment_clock ? crackshot_basin_motion_seconds : TIME) : flora_time);
@@ -47,8 +49,18 @@ void fragment() {
 	// its separate negative range; seed cores and trunk ends stay untextured.
 	float detail = 1.0-smoothstep(37.0,108.0,length(VERTEX));
 	if (UV.x>=0.0 && detail>.001) {
-		vec2 bark_uv = UV + vec2(bark_phase,1.699*bark_phase);
-		vec3 relief = texture(bark_relief,bark_uv).rgb;
+		vec2 original = UV + vec2(bark_phase,1.699*bark_phase);
+		vec2 atlas_size = vec2(384.0,256.0);
+		// Individual trees use one of three compatible grains, not only
+		// different offsets in the exact same texture within a grove.
+		float profile = mod(bark_kind+(bark_phase<.56 ? 0.0 : (bark_phase<.79 ? 1.0 : 5.0)),6.0);
+		vec2 cell = vec2(mod(profile,3.0),floor(profile/3.0));
+		// Tile-local wrapping with periodic gutters. Explicit gradients
+		// avoid selecting a distant mip on a wrap seam.
+		vec2 bark_uv = (cell*128.0+12.0+fract(original)*104.0)/atlas_size;
+		vec2 uv_dx = clamp(dFdx(original)*104.0,vec2(-7.0),vec2(7.0))/atlas_size;
+		vec2 uv_dy = clamp(dFdy(original)*104.0,vec2(-7.0),vec2(7.0))/atlas_size;
+		vec3 relief = textureGrad(bark_relief,bark_uv,uv_dx,uv_dy).rgb;
 		vec3 direction_x = dFdx(VERTEX);
 		vec3 direction_y = dFdy(VERTEX);
 		vec2 uv_x = dFdx(UV);
@@ -65,8 +77,9 @@ void fragment() {
 		NORMAL = normalize(n+t*bump.x+b*bump.y);
 		float cork = relief.b;
 		float body = pow(cork,.81);
-		float pigment = mix(.46,1.44,body);
-		vec3 limestone = vec3(.070,.058,.047)*smoothstep(.64,.98,cork);
+		float pigment = mix(.43,1.52,body);
+		vec3 mineral = mix(vec3(.082,.047,.020),vec3(.040,.062,.087),step(.5,mod(bark_kind+1.0,2.0)));
+		vec3 limestone = mineral*smoothstep(.52,.86,cork);
 		ALBEDO = mix(COLOR.rgb,COLOR.rgb*pigment+limestone,detail);
 		ROUGHNESS = mix(.88,.96-.15*body,detail);
 		SPECULAR = mix(.50,.32,detail);

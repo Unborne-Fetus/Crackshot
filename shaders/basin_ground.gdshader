@@ -21,6 +21,8 @@ uniform int surface_ash_material_id = -1;
 uniform int surface_dry_sand_id = -1;
 uniform int surface_wet_sand_id = -1;
 uniform bool use_region_surfaces = false;
+uniform float uplift_weathering : hint_range(0.0,1.0) = 1.0;
+uniform float escarpment_strata : hint_range(0.0,1.0) = 1.0;
 uniform float surface_variation : hint_range(0.0,1.0) = 1.0;
 uniform int region_surface_ids[12];
 
@@ -273,6 +275,37 @@ void fragment() {
 		* smoothstep(42.0,115.0,ground_pos.y);
 	float far_strength = rock_face * (1.0-smoothstep(.36,9.0,footprint_sq));
 	float ridge_relief = ((bowls-.5)*1.42 + (mineral_beds-.5)*.87 + (mill-.5)*.61) * horizon_depth;
+	// Large landforms were formerly near-uniform on foot: the existing
+	// scan drops out long before the skyline. Keep legible, atlas-free
+	// erosion at tens to hundreds of metres of spatial wavelength.
+	float high_country = smoothstep(33.0,112.0,ground_pos.y);
+	float incline = 1.0-axis.y;
+	float exposed_rise = smoothstep(.028,.29,incline);
+	float broad_wash = smoothstep(.19,.80,deposit*.60+bowls*.40);
+	float stone_run = smoothstep(.33,.70,deposit*.42+bowls*.43+mineral_beds*.15);
+	float talus = smoothstep(.30,.76,(1.0-bowls)*.57+mill*.29+deposit*.14);
+	vec3 high_rock = mix(vec3(.90,.79,1.13),vec3(1.23,.92,.77),broad_wash);
+	high_rock = mix(high_rock,vec3(.71,.73,.86),stone_run*.73);
+	high_rock = mix(high_rock,vec3(1.22,1.19,1.09),talus*.59);
+	float crest_weight = high_country*(.42+.58*exposed_rise)*uplift_weathering;
+	base *= mix(vec3(1.0),high_rock,crest_weight*.94);
+
+	// Varied oblique beds terminate in the gully field, rather than
+	// following one repeating line of constant altitude. Wider slabs
+	// survive scopes and horizon LOD; thin seams fade by pixel area.
+	float escarpment = smoothstep(.065,.47,incline)*smoothstep(6.0,34.0,ground_pos.y);
+	float bedding_phase = (ground_pos.y+terrain.x*.078-terrain.y*.044
+		+(deposit-.5)*35.0+(bowls-.5)*20.0)*.093;
+	float bed_fract = fract(bedding_phase);
+	float resolve_bed = 1.0-smoothstep(.10,.38,fwidth(bedding_phase));
+	float fault = smoothstep(.27,.72,bowls*.48+deposit*.40+mill*.12);
+	float seam = (smoothstep(.12,.24,bed_fract)*(1.0-smoothstep(.51,.67,bed_fract)))*resolve_bed*fault;
+	float lip = smoothstep(.69,.76,bed_fract)*(1.0-smoothstep(.81,.90,bed_fract))*resolve_bed*fault;
+	float gully = smoothstep(.57,.86,(1.0-mineral_beds)*.48+mill*.34+deposit*.18);
+	float scarp_weight = escarpment*escarpment_strata;
+	base *= mix(vec3(1.0),vec3(.66,.58,.73),seam*scarp_weight*.78);
+	base *= mix(vec3(1.0),vec3(1.38,1.21,1.035),lip*scarp_weight*.84);
+	base *= mix(vec3(1.0),vec3(.62,.76,.81),gully*scarp_weight*.54);
 	// Oxide flats alternate with contour-following chalk banks; at walk height
 	// these read as broad patches and at a distance join into distinct bends.
 	vec2 salinity = brine_stratum(ground_pos.xz,deposit,bowls,mill,1.0-axis.y);
@@ -288,7 +321,8 @@ void fragment() {
 	// Preserve the original near texture perturbation. Distant relief
 	// uses the same derivative frame and maximum 7.7 degree slope change.
 	vec3 n = normalize(NORMAL);
-	float surface_relief = relief_height + ridge_relief;
+	float scarp_relief = (lip*.79+seam*.31-gully*.44)*scarp_weight;
+	float surface_relief = relief_height + ridge_relief + scarp_relief;
 	vec2 screen_bump = vec2(dFdx(surface_relief),dFdy(surface_relief));
 	if (near_detail > 0.0 || (horizon_depth > 0.0 && far_strength > 0.0)) {
 		vec3 b1 = cross(dy,n);
@@ -297,6 +331,7 @@ void fragment() {
 		vec3 bump = sign(determinant)*(screen_bump.x*b1 + screen_bump.y*b2) / max(abs(determinant),0.000015);
 		float magnitude = max(length(bump),0.001);
 		float strength = near_detail > 0.0 ? mix(.025,.008,ash_coverage) : far_strength;
+		strength = max(strength,scarp_weight*resolve_bed*.72);
 		NORMAL = normalize(n-bump*min(strength,.135/magnitude));
 	}
 	AO = 1.0;

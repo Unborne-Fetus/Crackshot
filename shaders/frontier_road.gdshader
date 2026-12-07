@@ -2,16 +2,16 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 // Physical UVs: signed metres from the centre and chainage in metres.
-// Every open, bore and city road uses this one surface and stripe pattern.
-uniform vec4 deck : source_color = vec4(0.205, 0.223, 0.229, 1.0);
-uniform vec4 shoulder : source_color = vec4(0.293, 0.279, 0.260, 1.0);
-uniform vec4 edge_paint : source_color = vec4(0.76, 0.72, 0.61, 1.0);
-uniform vec4 center_paint : source_color = vec4(0.85, 0.65, 0.38, 1.0);
+// One cast mineral surface shared by exposed routes, bores and settlements.
+uniform vec4 deck : source_color = vec4(0.34, 0.265, 0.385, 1.0);
+uniform vec4 shoulder : source_color = vec4(0.42, 0.287, 0.312, 1.0);
+uniform vec4 edge_inlay : source_color = vec4(0.455, 0.76, 0.72, 1.0);
+uniform vec4 throat_inlay : source_color = vec4(0.33, 0.57, 0.64, 1.0);
 uniform float shoulder_start = 4.32;
 uniform float road_half_width = 5.15;
-uniform float paint_period = 10.0;
+uniform float beacon_period = 10.0;
 uniform float pavement_character : hint_range(0.0,1.0) = 1.0;
-uniform float paint_strength : hint_range(0.0,1.0) = 1.0;
+uniform float guide_strength : hint_range(0.0,1.0) = 1.0;
 uniform float shoulder_detail : hint_range(0.0,1.0) = .65;
 varying vec2 world_xz;
 
@@ -40,19 +40,12 @@ float wear(vec2 p) {
 		mix(fleck(i+vec2(0.0,1.0)),fleck(i+vec2(1.0,1.0)),u.x),u.y);
 }
 
-// Integrate stripe coverage over the pixel footprint, rather than widening
-// the physical stripe as camera distance increases.
-float stripe_coverage(float x, float center, float half_width, float pixel) {
-	float left = x-pixel*.5;
-	float right = x+pixel*.5;
-	return clamp((min(right,center+half_width)-max(left,center-half_width))/pixel,0.0,1.0);
-}
-
-// Integral of a repeating dash (one interval per period), including negative
-// chainage. The difference over a pixel converges to its true duty cycle.
-float dash_integral(float station,float period,float dash_length) {
-	float x = station+dash_length*.5;
-	return floor(x/period)*dash_length+clamp(mod(x,period),0.0,dash_length);
+// Survey studs are short material inserts, paired across the shoulders.
+// Both axes fade before approaching the pixel frequency; no thin stripe
+// stretches down the route or across the middle of a junction.
+float bevel_mask(float distance, float width, float footprint) {
+	return (1.0-smoothstep(width-footprint,width+footprint,distance))
+		*(1.0-smoothstep(width*.65,width*1.9,footprint));
 }
 
 void fragment() {
@@ -60,7 +53,7 @@ void fragment() {
 	float feather = max(fwidth(UV.x), 0.003);
 	float downroad = max(fwidth(UV.y), 0.005);
 	float divided = 1.0 - clamp(COLOR.g, 0.0, 1.0);
-	// Rolled basalt gives way to compressed ash. Keep the tone shift wide
+	// Sintered, laminar slate gives way to compressed ash. Keep the tone shift wide
 	// enough to read like material, rather than a second painted border.
 	// Local aggregate spill makes the shoulder transition less ruler-straight.
 	// Keep it within the existing shoulder and preserve junction suppression.
@@ -72,69 +65,79 @@ void fragment() {
 	vec2 pebble_grid = world_xz * 22.0;
 	float grain_cover = 1.0 - smoothstep(0.14,0.74,length(fwidth(pebble_grid)));
 	float grains = (fleck(floor(pebble_grid)) - 0.5) * grain_cover;
-	// A continuous, filtered aggregate bed and irregular patches of
-	// weathered binder break up the broad flat color without changing UVs.
+	// A continuous, filtered mineral bed and irregular patches of
+	// weathered slate break up the broad flat color without changing UVs.
 	float surface_depth = 1.0-smoothstep(35.0,100.0,length(VERTEX));
 	float character = pavement_character * surface_depth;
 	float patch = smoothstep(-.12,.20,wash);
 	float ravel = smoothstep(.02,.35,bedding);
 	float exposed = character * (patch*.12 + ravel*.085);
 	float grain_detail = grains * character * .15;
-	float track_near = (section - 1.55) * 1.43;
-	float track_far = (section - 3.03) * 1.43;
-	float track = divided * (exp(-track_near * track_near) + exp(-track_far * track_far));
-	float tone = 0.997 + wash * .057 + bedding * .021 + grains * .060 - track * .022;
-	tone += character*(wash*.10+bedding*.07-track*.023)+grain_detail;
 	float age = surface_wear(clamp(.5 + wash*.50 + bedding*.50,0.0,1.0), .91);
-	vec3 base = mix(deck.rgb, shoulder.rgb, verge) * tone;
-	base = mix(base, base * vec3(1.24,1.20,1.12), age * (.64 + verge*.24));
+	// Angular growth cells, not a grid of rectangles. Running the phase
+	// from world coordinates hides first/last vertices on every road piece.
+	vec2 tilespace = vec2(dot(world_xz,vec2(.29,.14)),dot(world_xz,vec2(-.12,.26)));
+	vec2 bed_warp = vec2(wash,bedding)*.54;
+	vec2 hex = vec2(1.0,1.7320508);
+	vec2 skew = tilespace+bed_warp;
+	vec2 cell_a = mod(skew,hex)-hex*.5;
+	vec2 cell_b = mod(skew-hex*.5,hex)-hex*.5;
+	vec2 cell = dot(cell_a,cell_a)<dot(cell_b,cell_b) ? cell_a : cell_b;
+	vec2 abs_cell = abs(cell);
+	float seam_pos = max(abs_cell.x,dot(abs_cell,vec2(.5,.8660254)));
+	float seam_rate = max(length(fwidth(skew)),.005);
+	float join = smoothstep(.465,.49,seam_pos)*(1.0-smoothstep(.06,.27,seam_rate));
+	float shard = fleck(floor((skew-cell)*vec2(3.0,2.1)+.5))-.5;
+	float shard_lod = 1.0-smoothstep(.1,.7,seam_rate);
+	float tone = .99+wash*.15+bedding*.10+grain_detail+shard*.17*shard_lod;
+	vec3 strata = mix(vec3(.80,.962,1.185),vec3(1.20,.94,.81),smoothstep(-.28,.28,wash+bedding*.40));
+	vec3 base = mix(deck.rgb*strata,shoulder.rgb,verge)*tone;
+	base *= mix(vec3(1.0),vec3(.69,.72,.79),join*pavement_character*(1.0-verge*.74));
+	base = mix(base,base*vec3(1.24,1.20,1.12),age*(.35+verge*.28));
+	base *= 1.0+pavement_character*surface_depth*(wash*.26+bedding*.18+grain_detail);
 
-	vec2 asphalt_uv = world_xz * surface_material_scale;
-	vec2 asphalt_dx = dFdx(asphalt_uv);
-	vec2 asphalt_dy = dFdy(asphalt_uv);
-	float asphalt_visibility = ((1.0-smoothstep(52.0,140.0,length(VERTEX)))) * surface_material_mix;
+	vec2 slate_uv = world_xz * surface_material_scale;
+	vec2 slate_dx = dFdx(slate_uv);
+	vec2 slate_dy = dFdy(slate_uv);
+	float slate_visibility = ((1.0-smoothstep(52.0,140.0,length(VERTEX)))) * surface_material_mix;
 	int road_id = (surface_shoulder_material_id >= 0 && verge >= .92) ? surface_shoulder_material_id : surface_material_id;
-	SurfaceFinish asphalt = surface_book_sample(asphalt_visibility > .001 ? road_id : -1,
-		asphalt_uv,asphalt_dx,asphalt_dy);
-	float cover = asphalt.coverage*asphalt_visibility;
-	if (surface_shoulder_material_id >= 0 && asphalt_visibility > .001 && verge > .30 && verge < .92) {
-		SurfaceFinish grit = surface_book_sample(surface_shoulder_material_id,asphalt_uv,asphalt_dx,asphalt_dy);
+	SurfaceFinish slate = surface_book_sample(slate_visibility > .001 ? road_id : -1,
+		slate_uv,slate_dx,slate_dy);
+	float cover = slate.coverage*slate_visibility;
+	if (surface_shoulder_material_id >= 0 && slate_visibility > .001 && verge > .30 && verge < .92) {
+		SurfaceFinish grit = surface_book_sample(surface_shoulder_material_id,slate_uv,slate_dx,slate_dy);
 		float shoulder_weight = smoothstep(.30,.92,verge);
-		asphalt.tint = mix(asphalt.tint,grit.tint,shoulder_weight);
-		asphalt.orm = mix(asphalt.orm,grit.orm,shoulder_weight);
-		asphalt.normal_xy = mix(asphalt.normal_xy,grit.normal_xy,shoulder_weight);
-		cover = mix(cover,grit.coverage*asphalt_visibility,shoulder_weight);
+		slate.tint = mix(slate.tint,grit.tint,shoulder_weight);
+		slate.orm = mix(slate.orm,grit.orm,shoulder_weight);
+		slate.normal_xy = mix(slate.normal_xy,grit.normal_xy,shoulder_weight);
+		cover = mix(cover,grit.coverage*slate_visibility,shoulder_weight);
 	}
-	base = surface_book_tint(base,asphalt.tint,cover);
+	base = surface_book_tint(base,slate.tint,cover);
 	base = mix(base,base*vec3(1.17,1.13,1.08),exposed*(.65+verge*.35));
 
-	// Shared pavement may retain the owning lane's center dashes, but no
-	// shoulder stripe can cross another branch of the intersection.
-	float edge = divided * clamp(stripe_coverage(UV.x,4.21,.055,feather)
-		+stripe_coverage(UV.x,-4.21,.055,feather),0.0,1.0);
-	float axispaint = stripe_coverage(UV.x,0.0,.082,feather);
-	float period = max(paint_period,3.32);
-	float dash = clamp((dash_integral(UV.y+downroad*.5,period,3.32)
-		-dash_integral(UV.y-downroad*.5,period,3.32))/downroad,0.0,1.0);
-	float street = clamp(COLOR.r, 0.0, 1.0);
-	float paint_wear = (0.86+wash*.038)*(1.0-age*.25);
-	float paint_coverage = paint_wear*street*paint_strength;
-	float center = axispaint*dash;
-	float marking = clamp(edge+center,0.0,1.0)*paint_wear*paint_strength;
-	// Preserve each ink's own color even when both are subpixel.
-	ALBEDO = mix(base,center_paint.rgb,center*paint_coverage);
-	ALBEDO = mix(ALBEDO,edge_paint.rgb,edge*paint_coverage);
-	// Blue vertex channel is used only by compact city crossing decals;
-	// the usual road surface and shoulders remain identical.
-	ALBEDO = mix(ALBEDO, edge_paint.rgb, clamp(COLOR.b, 0.0, 1.0) * 0.73);
-	float underpaint = clamp(1.0-max(marking*street,clamp(COLOR.b,0.0,1.0)),0.0,1.0);
-	ROUGHNESS = clamp(mix(mix(.92,.97,verge),min(1.0,asphalt.orm.g + age*.06),cover*underpaint*.67)
-		+ (exposed*.10-character*track*.025)*underpaint,.55,1.0);
+	// Offset the left and right studs: no centerline and no dual painted
+	// shoulders. Neutral junction vertex weights still suppress guides.
+	float phase = UV.y + (UV.x<0.0 ? 0.0 : beacon_period*.5);
+	float station = abs(mod(phase + beacon_period*.5,beacon_period)-beacon_period*.5);
+	float pin = bevel_mask(station,.61,downroad);
+	float rib_at = abs(section-(3.57+station*.31));
+	float rib = pin*bevel_mask(rib_at,.15,feather);
+	float stud = bevel_mask(station,.21,downroad)*bevel_mask(abs(section-3.18),.22,feather);
+	float street = clamp(COLOR.r,0.0,1.0);
+	float guide = clamp(rib+stud*.9,0.0,1.0)*divided*street*guide_strength;
+	// City crossing meshes retain a muted mineral threshold rather than
+	// an opaque white crosswalk. Never overlay a junction's shoulder.
+	float throat = clamp(COLOR.b,0.0,1.0)*.49;
+	ALBEDO = mix(base,edge_inlay.rgb,guide*.80);
+	ALBEDO = mix(ALBEDO,throat_inlay.rgb,throat);
+	float under_inlay = 1.0-max(guide,throat);
+	ROUGHNESS = clamp(mix(mix(.81,.96,verge),min(1.0,slate.orm.g + age*.06),cover*under_inlay*.67)
+		+ (exposed*.10 + join*.11*pavement_character)*under_inlay,.55,1.0);
 	if (cover > .001) {
-		AO = mix(1.0,asphalt.orm.r,cover*.35);
-		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,asphalt.normal_xy,cover*underpaint*.22);
+		AO = mix(1.0,slate.orm.r,cover*.35);
+		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,slate.normal_xy,cover*under_inlay*.22);
 	}
 	METALLIC = 0.015;
 	SPECULAR = 0.17;
-	EMISSION = ALBEDO * (0.024 + 0.033 * marking * street);
+	EMISSION = ALBEDO*.017 + edge_inlay.rgb*guide*.095 + throat_inlay.rgb*throat*.054;
 }

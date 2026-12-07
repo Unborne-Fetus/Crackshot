@@ -160,11 +160,8 @@ func _run() -> void:
 	guns.reset_arsenal()
 	guns.select_weapon(2)
 	await ticks(40)
-	expect(guns.fire_weapon() and target.enabled and target.health<65.0,"real sidearm shot wounds a surviving target")
-	expect(witness.has_combat_reaction() and hearing.has_combat_reaction(),"sidearm injury and firing cues reach nearby guards")
-	target.health = 8.0
-	await ticks(18)
-	expect(guns.fire_weapon() and not target.enabled,"next sidearm hit defeats the target")
+	expect(guns.fire_weapon() and not target.enabled,"one real sidearm shot defeats a regular target")
+	expect(witness.has_combat_reaction() and hearing.has_combat_reaction(),"sidearm defeat and firing cues reach nearby guards")
 	expect(not target.is_in_group(Awareness.BODY_GROUP),"sidearm defeat creates no stealth corpse")
 	# Real thrown and rolled grenades outside damage range still make nearby
 	# guards investigate the impact, not reveal the player's position.
