@@ -55,6 +55,7 @@ func _check_score_fade() -> void:
 	check(score.active>=0,"score begins in an active voice")
 	if score.active>=0:
 		var voice := score.active
+		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==&"Music","automatic foreground score reaches the revised gain with crossfade headroom")
 		score.direct(false,Score.Mood.ROAM)
 		score._process(Score.BLEND*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")

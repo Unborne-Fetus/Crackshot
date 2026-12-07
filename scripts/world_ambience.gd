@@ -7,8 +7,9 @@ const JUKEBOX_TRACKS := ["INTERIOR AMBIENCE","ATRIUM AMBIENCE","BASIN AMBIENCE",
 const RATE := 12000
 const LEG := 4.0
 const MIX := [-20.0,-23.0,-23.0,-22.0,-21.0,-22.0]
-const SCORE_VOLUME_DB := -10.0
-const OUTDOOR_WEATHER_MIX := .36
+const SCORE_VOLUME_DB := -6.0
+# Reduce surf-like noise and gusts without weakening the ship's engine bed.
+const OUTDOOR_WEATHER_MIX := .22
 const SCORE_RATE := 12000
 const SCORE_SECONDS := 32
 const SCORE_SAMPLES := SCORE_RATE*SCORE_SECONDS

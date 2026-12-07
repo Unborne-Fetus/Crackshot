@@ -12,7 +12,7 @@ func check(ok: bool,label: String) -> void:
 		printerr("AMBIENCE WARMUP FAIL: ",label)
 
 func _run() -> void:
-	check(Ambience.SCORE_VOLUME_DB==-10.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.36),"outdoor weather is attenuated separately from the foreground score")
+	check(Ambience.SCORE_VOLUME_DB==-6.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.22),"quieter weather and stronger manual score have separate gain controls")
 	var bed := Ambience.new()
 	root.add_child(bed)
 	var deck := Ambience.Zone.DECK
@@ -107,6 +107,7 @@ func _run() -> void:
 	for frame in 100:
 		bed._process(DELTA)
 	check(bed._score.playing and is_equal_approx(bed._score_gain,1.0),"manual score plays without a weather bed")
+	check(is_equal_approx(bed._score.volume_db,Ambience.SCORE_VOLUME_DB) and bed._score.bus==&"Music","full manual score uses its increased Music-bus gain")
 	for lane: Dictionary in bed._lanes:
 		check(not lane.voice.playing,"score-only choice releases environmental playback")
 	bed.set_manual_selection(basin)
