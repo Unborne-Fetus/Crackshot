@@ -2976,6 +2976,16 @@ func _horizon_shared(q: Vector2) -> bool:
 func _horizon_height(q: Vector2) -> float:
 	return height_at(q) if _horizon_shared(q) else maxf(_roadbed_height(q,_uncut_height(q,_cell(q),true)),WATER_LEVEL)
 
+# Reuse the four neighbors already baked for normals. Rain collects on
+# a shallow valley floor or saddle with a contained rim, not on a flat
+# plain, crest, or a surface that can drain downhill on one side.
+static func rain_hollow_strength(h:float, west:float, east:float, north:float, south:float) -> float:
+	var cross_rise := (west+east)*.5-h
+	var along_rise := (north+south)*.5-h
+	var relief := maxf(cross_rise,along_rise)*.78+maxf(0.0,minf(cross_rise,along_rise))*.22
+	var escape := maxf(0.0,h-minf(minf(west,east),minf(north,south)))
+	return smoothstep(.065,.46,relief)*(1.0-smoothstep(.11,.74,escape))
+
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):
 		return
@@ -3021,6 +3031,10 @@ func _ensure_chunk(key: Vector2i) -> void:
 			var dy := (padded[center+padded_width]-padded[center-padded_width])/maxf(step_y*2.0,0.001)
 			surface.set_normal(Vector3(-dx,1.0,dy).normalized())
 			surface.set_color(_ground_color(q,h,cell))
+			var hollow := rain_hollow_strength(h,padded[center-1],padded[center+1],padded[center-padded_width],padded[center+padded_width])
+			# UV2 was unused by the fine ground. The sentinel excludes the
+			# separate coarse, cliff and architectural meshes using this shader.
+			surface.set_uv2(Vector2(0.0 if wet_samples[y*r+x]>0 else hollow,-7.25))
 			surface.add_vertex(Vector3(delta.x, h, -delta.y))
 	for y in SUBDIVISIONS:
 		for x in SUBDIVISIONS:

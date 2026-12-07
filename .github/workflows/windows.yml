@@ -202,6 +202,7 @@ jobs:
                 'world_ambience_warmup|CRACKSHOT AMBIENCE WARMUP PASS'
                 'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS'
                 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS'
+                'basin_rain_hollows|CRACKSHOT RAIN HOLLOWS PASS'
                 'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'
                 'frontier_road_edge_relief|CRACKSHOT FRONTIER ROAD EDGE PASS'
               )

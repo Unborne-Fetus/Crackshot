@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 603 (v0.603.0)
+
+- Let rain collect in shallow terrain hollows and drain off open slopes. Reuse the terrain mesh so the puddles add no collision or separate draws.
+- Keep the training-to-Pressure Hall walkthrough clear of both the side glass and the low cover while retaining the full-capsule checks at the opening.
+
 ## Field Test 602 (v0.602.0)
 
 - Correct the shared tutorial-to-Pressure Hall traversal regression to use the actual center of the 3.6 m opening; the previous test put the 34 cm radius capsule only 20 cm from the side glass. Check five full-capsule lanes, including two intentionally obstructed edges, and run the full real-player route in the mandatory Windows Meridian lane as well as Web.

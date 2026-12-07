@@ -77,7 +77,11 @@ func _run() -> void:
 		pose.origin=lane_start
 		var blocked:=actor.test_move(pose,lane_end-lane_start)
 		_expect(blocked==(absf(offset)>1.4),"full capsule clearance at portal offset "+str(offset))
-	var through_shared: Array[Vector3] = [Vector3(-83,11.09,60.0),Vector3(-94,11.09,60.0),
+	# Passing the central opening witness is not enough to pass the full
+	# dogleg: the nearer edge of the low cover blocks that center line.
+	# Use the corridor that clears both the glass and that authored cover.
+	const WALK_LANE_Z := 59.15
+	var through_shared: Array[Vector3] = [Vector3(-83,11.09,WALK_LANE_Z),Vector3(-94,11.09,WALK_LANE_Z),
 		Vector3(-94,11.09,35),Vector3(-103,11.09,35)]
 	actor.relocate_player(hub.to_global(through_shared[0]))
 	await _settle(1)
