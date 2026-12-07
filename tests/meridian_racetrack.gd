@@ -25,6 +25,18 @@ func _run() -> void:
 	var base:Node3D=game.arena.open_world.base
 	var hub:Node3D=base._new_hub
 	var player:CharacterBody3D=game.player
+	var sign := hub.find_child("SkywayLiftCaption",true,false) as Label3D
+	var panel := hub.find_child("SkywayLiftCaptionPanel",true,false) as MeshInstance3D
+	expect(sign!=null and panel!=null,"shaft caption has a physical backing panel")
+	if sign!=null and panel!=null:
+		var fit := preload("res://scripts/physical_sign_fit.gd")
+		var measured: Vector2 = fit.dimensions(sign)
+		var size: Vector3 = panel.mesh.get_aabb().size
+		expect(measured.x<=size.x-.23 and measured.y<=size.y-.13,"shaft caption and outline fit inside the plaque")
+		expect(not sign.double_sided and not sign.no_depth_test and
+			sign.position.z>panel.position.z+size.z*.5 and
+			is_equal_approx(sign.position.x,panel.position.x) and
+			is_equal_approx(sign.position.y,panel.position.y),"caption faces outward and clears the centered plaque")
 	var track:MeshInstance3D=hub.get_node("OpenSkyCircularTrack/ContinuousRingRoad")
 	expect(track.mesh.get_surface_count()==1 and track.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()==128*6,
 		"perimeter is continuous one-batch asphalt, not an enclosed old road")
