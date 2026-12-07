@@ -862,6 +862,18 @@ func _run() -> void:
 		meridian.update_sentry_party(0.0,0.0)
 		check(left_arm.elbow.position.is_equal_approx(left_home) and left.party_model.position.is_equal_approx(left.party_position),"linked arm and shell both return to their original position")
 		check(left.party_model.rotation.is_equal_approx(left.party_pose) and right.party_model.rotation.is_equal_approx(right.party_pose),"both shells return to their ordinary pose")
+		var festival_left:MeshInstance3D=left.festival_aurora
+		var festival_right:MeshInstance3D=right.festival_aurora
+		var ordinary_left:int=left.pulses
+		var ordinary_right:int=right.pulses
+		check(not festival_left.visible and not festival_right.visible,"festival accents vanish when the show stops")
+		meridian.update_sentry_party(3.12/6.0,1.0)
+		check(festival_left.visible and festival_right.visible and festival_left.scale.is_equal_approx(festival_right.scale),"paired decorative accents appear together on the shared phrase beat")
+		check(festival_left.global_position.y>left.party_model.global_position.y and festival_right.global_position.y>right.party_model.global_position.y,"both accents rise visually above the models")
+		meridian.update_sentry_party(3.7/6.0,1.0)
+		check(not festival_left.visible and not festival_right.visible,"accents remain intermittent between beats")
+		check(left.pulses==ordinary_left and right.pulses==ordinary_right,"festival visuals do not change ordinary pulse state")
+		meridian.update_sentry_party(0.0,0.0)
 	var cabin_tint:Color=hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")
 	var cabin_lantern:Color=hub._cabin_side_finish.get_shader_parameter(&"steel_tint")
 	var old_pose:Basis=hub._party_beams[0].basis
