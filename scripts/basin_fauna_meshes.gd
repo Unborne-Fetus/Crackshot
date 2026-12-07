@@ -436,7 +436,7 @@ static func _new_species(kind: int) -> Dictionary:
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
 	_species_detail(body,kind,profile,mat_center,skin,dark,flash)
 	if Species.flight(gait):
-		_new_species_wings(limbs,kind,profile,mat_center,span,skin,dark,flash)
+		_new_species_wings(limbs,kind,profile,points,span,skin,dark,flash)
 	elif gait==Species.Gait.UNDULATE:
 		for i in 3:
 			var fin := _surface()
@@ -444,13 +444,7 @@ static func _new_species(kind: int) -> Dictionary:
 			# guessed height along the taper. Each rotating fin has a
 			# volume around its pivot, including the narrower tail root.
 			var station:float=l*(.19+i*.14)
-			var pivot:=Vector3(0,mat_center,station)
-			for rib_index in range(points.size()-1):
-				var a:Vector3=points[rib_index]
-				var b:Vector3=points[rib_index+1]
-				if station<=a.z and station>=b.z:
-					pivot.y=lerpf(a.y,b.y,(a.z-station)/(a.z-b.z))
-					break
+			var pivot:=Vector3(0,_spine_height(points,station),station)
 			var tip := Vector3(0,h*(.41-i*.083),l*.26)
 			_loft(fin,[Vector3(0,0,-.115*l),Vector3.ZERO,Vector3(0,0,.075*l)],
 				[w*.065,w*.12,w*.055],[h*.045,h*.085,h*.038],skin,dark,6,.025,kind+i)
@@ -672,17 +666,28 @@ static func _kestrel_wing(side: float,p: Vector3,span: float,skin: Color,dark: C
 			pigment,dark,8,.043,37+j)
 	return _finish(wing)
 
-static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span: float,skin: Color,dark: Color,flash: Color) -> void:
+# A shared interpolation of the authored loft stations seats each
+# appendage in the local torso, including asymmetric tapered profiles.
+static func _spine_height(points:Array,station:float) -> float:
+	for i in range(points.size()-1):
+		var a:Vector3=points[i]
+		var b:Vector3=points[i+1]
+		if station<=a.z and station>=b.z:
+			return lerpf(a.y,b.y,(a.z-station)/(a.z-b.z))
+	return float(points[0].y) if station>float(points[0].z) else float(points[-1].y)
+
+static func _new_species_wings(out: Array,kind: int,p: Vector3,spine: Array,span: float,skin: Color,dark: Color,flash: Color) -> void:
 	if kind==13:
 		for side: float in [-1.0,1.0]:
-			out.append([_kestrel_wing(side,p,span,skin,dark,flash),Vector3(side*p.x*.29,base,0)])
+			out.append([_kestrel_wing(side,p,span,skin,dark,flash),Vector3(side*p.x*.29,_spine_height(spine,0.0),0)])
 		return
 	var rows := 2 if kind in [10,14,19] else 1
 	for row in rows:
 		for side: float in [-1.0,1.0]:
 			var wing := _surface()
 			# Pivot inside the thorax so animated wing roots stay embedded.
-			var root := Vector3(side*p.x*.29,base,.15*p.z*row)
+			var station:float=.15*p.z*row
+			var root := Vector3(side*p.x*.29,_spine_height(spine,station),station)
 			var front := Vector3(side*span*.37,p.y*.12,-p.z*(.51 if kind==11 else .25))
 			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind==12 else -.13))
 			var back := Vector3(side*span*.53,-.033,p.z*(.43 if kind==12 else .30))

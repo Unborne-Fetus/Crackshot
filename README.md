@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 675 (v0.675.0)
+
+- Seat eighteen newer flying-species wing pivots at their local torso loft height, including rear wing pairs, instead of sharing a single generic height. Reuse the spine sampler for the six existing fin roots and check actual outward torso intersections. Preserve wing geometry and animation timing.
+
 ## Field Test 674 (v0.674.0)
 
 - Fit atlas friendly-stop and pin labels within measured map bounds, reserving room for their text outlines and keeping labels on the side with more space. Add edge and compact-scale layout checks.

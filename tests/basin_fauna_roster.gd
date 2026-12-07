@@ -160,8 +160,19 @@ func _run() -> void:
 					_check(contacts==2,"animated fin pivot is bracketed by actual torso surfaces: "+actor.species_name)
 			if Species.flight(int(data[2])):
 				var roots_inside := true
+				var wing_torso_faces:PackedVector3Array=body.get_faces()
 				for part: MeshInstance3D in actor._limbs:
 					roots_inside=roots_inside and absf(part.position.x)<=float(data[3])*.30
+					var side_axis:=Vector3.RIGHT*signf(part.position.x)
+					var ray_origin:=part.position+side_axis*2.0
+					var outward_contact:=INF
+					for face_index in range(0,wing_torso_faces.size(),3):
+						var wing_contact:Variant=Geometry3D.ray_intersects_triangle(ray_origin,-side_axis,wing_torso_faces[face_index],wing_torso_faces[face_index+1],wing_torso_faces[face_index+2])
+						if wing_contact is Vector3:
+							var offset:float=(wing_contact-part.position).dot(side_axis)
+							if offset>0.0:
+								outward_contact=minf(outward_contact,offset)
+					_check(is_finite(outward_contact) and outward_contact>.005,"wing pivot is seated behind actual outward torso geometry: "+actor.species_name)
 				_check(roots_inside,"wing pivots are embedded in the thorax instead of offset outside it: "+actor.species_name)
 				if actor.species==13:
 					_check(actor._limbs.size()==2,"Cinder Kestrel retains its two articulated wing surfaces")
