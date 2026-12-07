@@ -619,7 +619,7 @@ func _run() -> void:
 	_check(enclosure_panes.size()==13,"remaining thirteen supported port bays have glazing")
 	for pane:MeshInstance3D in enclosure_panes:
 		var size:Vector3=(pane.mesh as BoxMesh).size
-		_check(pane.material_override==port_glass.material_override,"enclosure shares the existing port glass finish")
+		_check(not approach_windows.is_empty() and pane.material_override==(approach_windows[0] as MeshInstance3D).material_override,"enclosure shares the adjacent fitted window finish")
 		_check(absf(pane.position.y-size.y*.5-n.DECK_Y)<.001
 			and absf(pane.position.y+size.y*.5-(n.PORT_ROOF_Y-.24-.38))<.001,"pane fills the vertical bay from deck to tie")
 		for height:float in [12.0,14.0,16.9]:
