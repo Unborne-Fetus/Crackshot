@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, blend_add;
 uniform float progress = 0.0;
+uniform bool compact_ascent = true;
 uniform float gain = 0.0;
 uniform int burst_style = 0;
 uniform float burst_scale = 1.0;
@@ -11,6 +12,7 @@ uniform vec4 tint : source_color = vec4(1.0,0.8,0.3,1.0);
 
 varying vec4 burst_timing;
 varying vec4 burst_motion;
+varying vec2 effect_uv;
 
 void vertex(){
 	// A cosmetic camera-facing billboard. Nothing collides or applies force.
@@ -19,7 +21,16 @@ void vertex(){
 	float distance_to_effect=length(MODELVIEW_MATRIX[3].xyz);
 	float min_screen_scale=max(1.0,distance_to_effect*remote_min_angle/max(1.0,effect_width));
 	float size_gain=mix(1.0,min_screen_scale,smoothstep(2000.0,7000.0,distance_to_effect));
-	vec4 view_vertex=MODELVIEW_MATRIX*vec4(VERTEX*(burst_scale*size_gain),1.0);
+	// The initial decorative streak occupies a narrow central region.
+	// Preserve the original UV coordinates while cropping unused quad area.
+	vec2 crop=vec2(1.0);
+	if (compact_ascent && progress<.23) {
+		crop=vec2(.30,.60);
+	}
+	effect_uv=(UV-.5)*crop+.5;
+	vec3 billboard_vertex=VERTEX;
+	billboard_vertex.xy*=crop;
+	vec4 view_vertex=MODELVIEW_MATRIX*vec4(billboard_vertex*(burst_scale*size_gain),1.0);
 	// Preserve the bearing and angular size beyond the ordinary far plane
 	// without asking the terrain renderer to draw more of the map.
 	if (effect_view_far>0.0 && center_depth>0.0){
@@ -41,7 +52,7 @@ float seventh(float x){ float x2=x*x; return x2*x2*x2*x; }
 void fragment(){
 	// This additive effect writes no depth: an invisible volley can skip shading.
 	if (gain<=0.0 || progress<=0.0 || progress>=.9769) { discard; }
-	vec2 p=UV*2.0-1.0;
+	vec2 p=effect_uv*2.0-1.0;
 	float ink=0.0;
 	float gold=0.0;
 	if (progress<.23){
