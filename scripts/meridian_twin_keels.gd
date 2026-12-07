@@ -1740,6 +1740,77 @@ func _museum() -> void:
 	for x:float in [78.0,104.0]:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
 	_build_utility_exhibit(n)
+	_build_western_cinema_exhibit(n)
+
+func _build_western_cinema_exhibit(parent:Node3D) -> void:
+	# Read-only cinema memorabilia, within the 7.6 m gap between
+	# the existing -70 and -55 finish shelves. Match their aisle edge.
+	var display:=Node3D.new()
+	display.name="WesternCinemaExhibit"
+	parent.add_child(display)
+	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,-62.5)
+	_box(display,"CinemaShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
+	for z:float in [-2.2,2.2]:
+		_box(display,"CinemaShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
+	var gold:=StandardMaterial3D.new()
+	gold.albedo_color=Color("#d9ab45")
+	gold.metallic=.94
+	gold.roughness=.29
+	var felt:=StandardMaterial3D.new()
+	felt.albedo_color=Color("#e8d6b3")
+	felt.roughness=.85
+	var band:=StandardMaterial3D.new()
+	band.albedo_color=Color("#76523a")
+	band.roughness=.78
+	for i in 3:
+		var bay:=Node3D.new()
+		bay.name=["GoldMemorabilia","FilmReferencePlaque","CowboyHatMemorabilia"][i]
+		display.add_child(bay)
+		bay.position=Vector3(0,1.47,-1.8+float(i)*1.8)
+		_box(bay,"CinemaPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim")
+		match i:
+			0:
+				# Stacked decorative bullion, no interactive item or reward.
+				for tier:int in range(3):
+					for j:int in range(3-tier):
+						var brick:=_box(bay,"GoldIngot",Vector3(-.12+float(tier)*.03,.24+.16*float(tier),(float(j)-float(2-tier)*.5)*.35),Vector3(.76,.16,.30),"warm")
+						brick.material_override=gold
+			1:
+				# A film-title reference plate, not a functional replica.
+				var plate:=_box(bay,"FilmReferencePlate",Vector3(0,.53,0),Vector3(.12,.74,1.05),"wood")
+				var title:=Label3D.new()
+				title.name="FilmReferenceTitle"
+				title.text="NO COUNTRY\nFOR OLD MEN"
+				title.font_size=28
+				title.pixel_size=.008
+				title.outline_size=2
+				title.modulate=Color("#f0dbaf")
+				bay.add_child(title)
+				title.position=plate.position+Vector3.LEFT*.071
+				title.rotation.y=-PI*.5
+				SignFit.fit(title,Vector2(.94,.60))
+			2:
+				# A broad oval felt brim with a raised tapered crown.
+				var brim:=_exhibit_cylinder(bay,"HatBrim",Vector3(0,.20,0),.08,.53,.53,"warm",32,Vector3.UP)
+				brim.scale=Vector3(1.35,1.0,1.0)
+				brim.material_override=felt
+				var crown:=_exhibit_cylinder(bay,"HatCrown",Vector3(0,.47,0),.46,.29,.36,"warm",32,Vector3.UP)
+				crown.scale=Vector3(1.18,1.0,1.0)
+				crown.material_override=felt
+				var ribbon:=_exhibit_cylinder(bay,"HatBand",Vector3(0,.30,0),.09,.365,.37,"wood",32,Vector3.UP)
+				ribbon.scale=Vector3(1.18,1.0,1.0)
+				ribbon.material_override=band
+		var caption:=Label3D.new()
+		caption.name="CinemaCaption"
+		caption.text=["WESTERN GOLD","FILM TRIBUTE","COWBOY HAT"][i]
+		caption.font_size=32
+		caption.pixel_size=.007
+		caption.outline_size=2
+		caption.modulate=Color("#e9dfce")
+		bay.add_child(caption)
+		caption.position=Vector3(-1.38,.20,0)
+		caption.rotation.y=-PI*.5
+		SignFit.fit(caption,Vector2(1.40,.22))
 
 func _exhibit_cylinder(parent:Node3D,label:String,at:Vector3,length:float,front:float,back:float,finish:String,segments:=20,axis:=Vector3.LEFT) -> MeshInstance3D:
 	var part:=MeshInstance3D.new()
