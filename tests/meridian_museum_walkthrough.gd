@@ -357,6 +357,31 @@ func _run() -> void:
 				finish_keys[key]=true
 				check(specimen.material_override==rooms.get_parent()._materials.get(key),"specimen reuses the original Meridian material resource")
 	check(finish_keys.size()==14,"all fourteen selected legacy finishes are represented once")
+	# Keep the decorative cinema shelf inside the existing exhibit gap.
+	var cinema_display:=hall.get_node("WesternCinemaExhibit") as Node3D
+	var cinema_shelf:=cinema_display.get_node("CinemaShelf") as MeshInstance3D
+	var cinema_bounds:AABB=cinema_display.transform*cinema_shelf.transform*cinema_shelf.mesh.get_aabb()
+	check(cinema_bounds.position.x>99.0 and 109.89-cinema_bounds.end.x>2.5,"cinema shelf retains the central aisle and window-side clearance")
+	for node:MeshInstance3D in shelves:
+		var bounds:AABB=node.transform*node.mesh.get_aabb()
+		check(not cinema_bounds.intersects(bounds),"cinema shelf does not overlap any restored finish shelf")
+	var cinema_body:=cinema_display.get_node("CinemaShelfBody") as StaticBody3D
+	check(cinema_body.transform.is_equal_approx(cinema_shelf.transform),"cinema shelf retains matching collision")
+	for bay_name:String in ["GoldMemorabilia","FilmReferencePlaque","CowboyHatMemorabilia"]:
+		var bay:=cinema_display.get_node(bay_name) as Node3D
+		var plinth:=bay.get_node("CinemaPlinth") as MeshInstance3D
+		var plinth_bounds:AABB=cinema_display.transform*bay.transform*plinth.transform*plinth.mesh.get_aabb()
+		check(plinth_bounds.position.x>=cinema_bounds.position.x and plinth_bounds.end.x<=cinema_bounds.end.x and plinth_bounds.position.z>=cinema_bounds.position.z and plinth_bounds.end.z<=cinema_bounds.end.z,"cinema plinth fits its shelf")
+		check(absf(plinth_bounds.position.y-cinema_bounds.end.y)<.001,"cinema plinth sits flush on shelf")
+		var cinema_caption:=bay.get_node("CinemaCaption") as Label3D
+		var cinema_extent:=SignFit.dimensions(cinema_caption)
+		check(cinema_extent.x<=1.401 and cinema_extent.y<=.221,"cinema caption stays inside its allocated display area")
+		check(cinema_caption.basis.z.dot(Vector3.LEFT)>.999,"cinema caption faces the visitor aisle")
+		check(bay.find_children("*","StaticBody3D",true,false).is_empty(),"decorative cinema items add no independent aisle colliders")
+	check(cinema_display.get_node("GoldMemorabilia").find_children("GoldIngot*","MeshInstance3D",false,false).size()==6,"gold arrangement retains six decorative ingots")
+	for part:String in ["HatBrim","HatCrown","HatBand"]:
+		check(cinema_display.get_node("CowboyHatMemorabilia").has_node(part),"hat retains its authored detail: "+part)
+
 	# Structural finish pieces must remain solid without depending on
 	# generated sibling name suffixes. Match their actual local geometry.
 	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1]]:
