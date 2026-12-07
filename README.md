@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 655 (v0.655.0)
+
+- Adapt the bow glazing surface-contact regression to the fitted convex collider, sampling its actual interior face and shared miter edge. Preserve the same-pane contact and obstruction assertions.
+
 ## Field Test 654 (v0.654.0)
 
 - Fit the lower HUD status card and radio status as one responsive stack, preserving the measured gap and restoring normal desktop geometry. Verify both controls stay inside short and narrow viewports.
