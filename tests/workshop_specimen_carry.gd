@@ -49,6 +49,15 @@ func _run() -> void:
 	game._enter_surface_workshop(true)
 	game._apply_capture_state(1.,true)
 	var room: Room = game._surface_workshop
+	# The new room's static bodies must be registered in the physics
+	# server before testing any direct-space queries.
+	await physics_frame
+	await physics_frame
+	var deck_hit:=room.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(Vector3(-4.4,.6,4.5)),room.to_global(Vector3(-4.4,-.6,4.5)),1))
+	if deck_hit.is_empty() or absf(room.to_local(deck_hit.position).y)>.015:
+		printerr("CRACKSHOT WORKSHOP SPECIMEN CARRY FAIL: deck collision does not match authored datum: ",deck_hit)
+		quit(1)
+		return
 	# Confirm every newer plant preview derives from its live factory, not
 	# merely from a matching resource name in the shipped mesh library.
 	var plant_factory := Room.Gallery.Flora.new()

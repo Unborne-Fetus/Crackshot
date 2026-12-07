@@ -131,8 +131,11 @@ func _body_with_box(at: Vector3, dimensions: Vector3, label: String,
 	shape.size = dimensions
 	collision.shape = shape
 	rigid.add_child(collision)
-	add_child(rigid)
+	# Register the body at its final local transform. Adding first can
+	# briefly register the shape at the room origin before a physics step.
 	rigid.position = at
+	add_child(rigid)
+	rigid.force_update_transform()
 	return rigid
 
 func _box(at: Vector3, dimensions: Vector3, material: Material, name_suffix: String,
