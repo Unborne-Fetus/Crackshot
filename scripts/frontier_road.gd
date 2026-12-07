@@ -191,6 +191,21 @@ static func uv_at(line: Array,p: Vector2) -> Vector2:
 	var direction := float(line[6]) if line.size()>6 else 1.0
 	return Vector2(lateral,float(line[4])+a.distance_to(b)*t*direction)
 
+# Each land route carries one advertised road grade. Near and horizon
+# meshes tessellate the surface differently but share this shading frame.
+# Zero is reserved for surfaces with no authored grade (e.g. separate rims).
+static func grade_shading_uv(line: Array) -> Vector2:
+	if line.size()<9:
+		return Vector2.ZERO
+	var span:Vector2 = line[1]-line[0]
+	var length := span.length()
+	if length<.01:
+		return Vector2.ZERO
+	var rise := clampf((float(line[8])-float(line[7]))/length,-.45,.45)
+	var direction := span/length
+	var normal := Vector3(-rise*direction.x,1.0,rise*direction.y).normalized()
+	return Vector2(normal.x,normal.z)*.5+Vector2(.5,.5)
+
 static func overlaps(strip: Dictionary, lo: Vector2, hi: Vector2) -> bool:
 	var lower: Vector2 = strip.lower
 	var upper: Vector2 = strip.upper
@@ -224,6 +239,7 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 	if absf(cross)<.00005:
 		return 0
 	var count := 0
+	var grade_uv := grade_shading_uv(strip.line)
 	for i in range(1,points.size()-1):
 		var a := points[0]
 		var b := points[i]
@@ -238,7 +254,7 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
 			var finish := _meridian_finish(strip,p)
 			_vertex(surface,p,_finished_road_y(strip,p,h+lift,lift),origin,uv_at(strip.line,p),
-				markings and (not junction or center_only),junction,finish)
+				markings and (not junction or center_only),junction,finish,grade_uv)
 			count += 1
 	if lip and not junction and count>0 and not strip.has("terminal_y"):
 		# Only vertices on the authored longitudinal boundaries qualify.
@@ -359,8 +375,10 @@ static func mesh_instance(surface: SurfaceTool,instance_name: String) -> MeshIns
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return deck
 
-static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,junction: bool=false,meridian_finish: float=0.0) -> void:
+static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,
+		junction: bool=false,meridian_finish: float=0.0,grade_uv := Vector2.ZERO) -> void:
 	var at := p-origin
 	surface.set_uv(uv)
+	surface.set_uv2(grade_uv)
 	surface.set_color(Color(float(markings),float(junction),0.0,1.0-meridian_finish))
 	surface.add_vertex(Vector3(at.x,y,-at.y))

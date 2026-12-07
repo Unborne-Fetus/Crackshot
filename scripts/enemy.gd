@@ -102,6 +102,7 @@ var _shot_death_live_pose := PackedVector3Array()
 var _shot_death_live_embers: Array[Transform3D] = []
 var _dummy_defeat_pivots: Array[Node3D] = []
 var _dummy_defeat_live: Array[Transform3D] = []
+var _dummy_defeat_carry := Vector3.ZERO
 var _hit_flash: Tween
 var _pressure_time := 0.0
 var _pressure_push := Vector3.ZERO
@@ -926,6 +927,7 @@ func reset_enemy() -> void:
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
+	_dummy_defeat_carry = Vector3.ZERO
 	_shot_death_live_pose.clear()
 	_shot_death_live_embers.clear()
 	_dummy_defeat_pivots.clear()
@@ -997,8 +999,27 @@ func _begin_shot_death() -> void:
 	_shot_death_live_embers.clear()
 	_dummy_defeat_pivots.clear()
 	_dummy_defeat_live.clear()
+	_dummy_defeat_carry = Vector3.ZERO
 	if not exterior_creature:
 		_capture_dummy_defeat()
+		# Carry the existing run or strafe into the visible fall. A target
+		# at rest keeps its authored pose; the collision body never moves.
+		var motion := Vector3(velocity.x,0.0,velocity.z)
+		if motion.length_squared()>.16:
+			var carry := (motion*.082).limit_length(.48)
+			if is_inside_tree():
+				# Reserve shoulder room against the actual fixtures. This is
+				# a single cosmetic query, not an extra moving collision.
+				var from := global_position+Vector3.UP*.76
+				var direction := carry.normalized()
+				var query := PhysicsRayQueryParameters3D.create(from,from+carry+direction*.34,
+					SIGHT_MASK|ROOF_GUARD_MASK,[get_rid()])
+				var hit := get_world_3d().direct_space_state.intersect_ray(query)
+				if not hit.is_empty():
+					var room := maxf(0.0,from.distance_to(hit.position)-.34)
+					carry = carry.limit_length(room)
+			_dummy_defeat_carry = global_basis.inverse()*carry
+			_dummy_defeat_carry.y = 0.0
 	if exterior_creature and not has_method(&"commander_engaged"):
 		_shot_death_live_pose.append(_head.rotation)
 		for arm: Node3D in _arms:
@@ -1137,6 +1158,13 @@ func _advance_shot_death(delta: float) -> void:
 			_arms[i].rotation = Vector3(0.39 + hit * (0.23 + i * 0.16) - settle * 0.58, 0, side * (0.12 + hit * 0.30 + settle * (0.42 if i == 0 else 0.14)))
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
 	if not _dummy_defeat_live.is_empty():
+		# Choreography sets a fresh absolute visual pose before this offset.
+		# Let the inherited direction ease to a rest, not swing back.
+		var drag := clampf(t/.43,0.0,1.0)
+		var carry_factor := 1.0-(1.0-drag)*(1.0-drag)*(1.0-drag)
+		_visual_root.position += _dummy_defeat_carry*carry_factor
+		var balance := smoothstep(0.0,.18,t)*(1.0-smoothstep(.23,.54,t))
+		_visual_root.rotation += Vector3(_dummy_defeat_carry.z*.29,0.0,-_dummy_defeat_carry.x*.35)*balance
 		_reset_practice_display()
 		var handoff := smoothstep(0.0,0.16,_shot_death_time)
 		if handoff < 1.0:
@@ -1148,6 +1176,7 @@ func _advance_shot_death(delta: float) -> void:
 		_present_remnant_aftermath(t)
 	if t >= 1.0:
 		_shot_death_time = -1.0
+		_dummy_defeat_carry = Vector3.ZERO
 		_shot_death_live_pose.clear()
 		_shot_death_live_embers.clear()
 		_dummy_defeat_pivots.clear()

@@ -993,6 +993,25 @@ jobs:
           grep -F 'RAIN HOLLOW RENDER:' /tmp/crackshot-basin_rain_hollows.log
           grep -F 'FOLIAGE MOTION PASS' /tmp/crackshot-basin_foliage_motion.log
           test "$(grep -Fc 'FOLIAGE MOTION RENDER' /tmp/crackshot-basin_foliage_motion.log)" -ge 3
+      - name: Verify close and distant road lighting in Compatibility
+        if: matrix.lane == 'world'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          timeout 65s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x480 --max-fps 45 --script res://tests/road_grade_lighting.gd -- --expanded --render 2>&1 | tee /tmp/crackshot-road-grade.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-road-grade.log
+          grep -F 'CRACKSHOT ROAD GRADE LIGHTING PASS' /tmp/crackshot-road-grade.log
+          test "$(find build/road-grade-lighting -type f -name '*.png' | wc -l)" -eq 4
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.lane == 'world'
+        with:
+          name: crackshot-road-lighting-handoff
+          path: |
+            /tmp/crackshot-road-grade.log
+            build/road-grade-lighting/*.png
+          if-no-files-found: ignore
       - name: Verify real leaf clearance, puncture and reset
         if: matrix.lane == 'world'
         shell: bash

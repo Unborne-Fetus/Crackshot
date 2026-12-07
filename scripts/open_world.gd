@@ -2832,7 +2832,7 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	node.position = _world(start)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
 	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
-	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array()]
+	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array(),PackedVector2Array()]
 	var owned: Dictionary = {}
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
@@ -2855,6 +2855,7 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 				decks[1].append_array(road[Mesh.ARRAY_NORMAL])
 				decks[2].append_array(road[Mesh.ARRAY_COLOR])
 				decks[3].append_array(road[Mesh.ARRAY_TEX_UV])
+				decks[4].append_array(road[Mesh.ARRAY_TEX_UV2])
 	var deck := node.get_node_or_null(^"HorizonRoadways") as MeshInstance3D
 	if decks[0].is_empty():
 		if is_instance_valid(deck):
@@ -2893,6 +2894,8 @@ func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = data[1]
 	arrays[Mesh.ARRAY_COLOR] = data[2]
 	arrays[Mesh.ARRAY_TEX_UV if road else Mesh.ARRAY_INDEX] = data[3]
+	if road:
+		arrays[Mesh.ARRAY_TEX_UV2] = data[4]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh

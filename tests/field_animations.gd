@@ -254,6 +254,51 @@ func practice_cue_blend() -> void:
 			"cosmetic hand blend does not update actor or collision transforms")
 	foe.free()
 
+func carry_defeat_motion() -> void:
+	var foe := Enemy.new()
+	foe.active = false
+	root.add_child(foe)
+	foe.rotation.y = .46
+	var directions: Array[Vector3] = [Vector3.ZERO,Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD]
+	var poses: Array[Vector3] = []
+	for direction in directions:
+		foe.reset_enemy()
+		foe.rotation.y = .46
+		foe._shot_death_count = 5
+		foe.velocity = foe.global_basis*direction*6.0
+		var baseline := foe.global_transform
+		var visual := foe._visual_root.transform
+		foe.take_damage(foe.max_health+1.0)
+		foe._advance_shot_death(0.0)
+		expect(foe._visual_root.transform.is_equal_approx(visual),"moving defeat starts on the live visible pose")
+		foe._advance_shot_death(foe._shot_death_duration*.45)
+		poses.append(foe._visual_root.position)
+		expect(foe.global_transform.is_equal_approx(baseline) and not foe.enabled,
+			"carried presentation never moves the defeated actor body")
+		foe.reset_enemy()
+		expect(foe._dummy_defeat_carry.is_zero_approx() and foe._visual_root.position.is_zero_approx(),
+			"moving defeat never leaks a displacement into reset")
+	for i in range(1,directions.size()):
+		var travel := poses[i]-poses[0]
+		expect(travel.dot(directions[i])>.35 and travel.length()<=.49,
+			"opposing real local movement produces a distinct, bounded fall")
+	var wall:=StaticBody3D.new()
+	var wall_shape:=CollisionShape3D.new()
+	var wall_box:=BoxShape3D.new()
+	wall_box.size=Vector3(.12,2.0,2.0)
+	wall_shape.shape=wall_box
+	wall.add_child(wall_shape)
+	root.add_child(wall)
+	wall.position=foe.global_position+foe.global_basis.x*.43+Vector3.UP*.75
+	wall.rotation.y=foe.rotation.y
+	await physics_frame
+	await physics_frame
+	foe.velocity=foe.global_basis.x*6.0
+	foe.take_damage(foe.max_health+1.0)
+	expect(foe._dummy_defeat_carry.length()<.12,"a nearby real wall clips only the added carry")
+	wall.free()
+	foe.free()
+
 func strafe_gait() -> void:
 	var target := Target.new()
 	target.position = Vector3(0,0.02,-6.3)
@@ -305,6 +350,7 @@ func _run() -> void:
 	await deaths(guard(Vector3(7,.04,0),true,true),3,9)
 	await gestures()
 	practice_cue_blend()
+	await carry_defeat_motion()
 	await strafe_gait()
 	if failures==0:
 		print("CRACKSHOT FIELD ANIMATIONS PASS: 8 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures and two-way strafe gait")

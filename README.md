@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 693 (v0.693.0)
+
+- Keep distant Basin roads lit according to their authored slope when detail levels swap. Close-up surfaces, textures, curbs and physical geometry stay as they were.
+- Moving ordinary guards carry some of their direction into the start of a fall. Nearby fixtures limit the extra motion. Defeat timing and collision are unchanged.
+
 ## Field Test 692 (v0.692.0)
 
 - Commander arenas now recognize repeated side-to-side movement at the same distance. Reversals can dodge a projected spot, but a clearly marked band calls for stepping inward or outward. Damage, ward strength and warning time are unchanged.
