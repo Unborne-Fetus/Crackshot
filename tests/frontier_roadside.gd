@@ -127,6 +127,7 @@ func _run() -> void:
 	for gate: Array in GATES:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
+	_check_cargo_marker_mounts()
 	_check_fixture_road_envelopes(world)
 	await _check_elevated_light_housings(world)
 	await _check_bollard_road_edge(world)
@@ -169,6 +170,27 @@ func _check_elevated_light_housings(world: World) -> void:
 		checked_heads+=heads
 	check(checked_heads==12,"twelve elevated light housings retain physical tops across seven streamed fixtures")
 	print("FRONTIER ELEVATED LIGHTS: ",checked_heads," matched heads")
+
+func _check_cargo_marker_mounts() -> void:
+	for direction:Vector2 in [Vector2.RIGHT,Vector2(.6,.8),Vector2(-.8,.6)]:
+		var landscape:=Land.new()
+		var origin:=Vector3(10,5,-20)
+		landscape.build_feature(origin,direction,1,76,func(_p:Vector3) -> float: return 5.0)
+		var lamps:=0
+		for lamp:Transform3D in landscape.groups[1]:
+			if not lamp.basis.get_scale().is_equal_approx(Vector3(.23,.24,.58)):
+				continue
+			lamps+=1
+			var matched:=false
+			for piece:Array in landscape.solids:
+				if not (piece[2] as Vector3).is_equal_approx(Vector3(8.4,1.55,.3)):
+					continue
+				var wall_basis:Basis=piece[0]
+				var local:Vector3=wall_basis.inverse()*(lamp.origin-(piece[1] as Vector3))
+				if local.is_equal_approx(Vector3(3.9,.16,0)) and lamp.basis.orthonormalized().is_equal_approx(wall_basis):
+					matched=true
+			check(matched,"each tilted cargo marker remains seated on its own solid side panel")
+		check(lamps==3,"all three carriage marker lamps retain their original count")
 
 func _check_wind_relay_art(world: World) -> void:
 	var id := Land.WEST_WIND_RELAY_ID

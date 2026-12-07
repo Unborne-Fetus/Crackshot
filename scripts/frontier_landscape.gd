@@ -57,7 +57,11 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 					part(loc+n*lane*1.92+Vector3.UP*2.65,Vector3(7.7,0.12,0.15),rot,BONE)
 				if i!=1:
 					part(loc+Vector3.UP*3.0,Vector3(8.4,0.32,3.82),rot,SLATE,true)
-				part(loc+axis*3.9+Vector3.UP*2.12,Vector3(0.23,0.24,0.58),rot,tint,false,true)
+				# Seat the marker on the front end of the existing side wall.
+				# The carriage's yaw, not the road yaw, defines that attachment.
+				var car_axis := Vector3(cos(rot),0,-sin(rot))
+				var car_side := car_axis.cross(Vector3.UP)
+				part(loc+car_axis*3.9+car_side*1.75+Vector3.UP*2.12,Vector3(0.23,0.24,0.58),rot,tint,false,true)
 			bar(at+cross*16.5-axis*18+Vector3.UP*6.5,at+cross*16.5+axis*4+Vector3.UP*6.5,0.42,SLATE,true)
 		2:
 			# Terraced heat exchanger with oversized liquid pipes and shelter.
