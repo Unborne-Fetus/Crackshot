@@ -1054,7 +1054,14 @@ func _run() -> void:
 		var seat_bottom:=seat_mesh.position.y+seat_mesh.get_aabb().position.y
 		_check(absf(seat_top-roof_mesh.position.y-roof_mesh.get_aabb().position.y-.005)<.001
 			and absf(light_mesh.position.y+light_mesh.get_aabb().end.y-seat_bottom-.005)<.001,"ceiling light seat connects both physical surfaces: "+fixture_prefix)
-		_check(not room_node.has_node(fixture_prefix+"CeilingLightSeatBody"),"decorative seat introduces no new collision")
+		# The mounted lens and steel seat are solid, not the emitted light.
+		for fixture_mesh:MeshInstance3D in [light_mesh,seat_mesh]:
+			var fixture_body:=room_node.get_node(String(fixture_mesh.name)+"Body") as StaticBody3D
+			var fixture_shape:=fixture_body.get_child(0) as CollisionShape3D
+			_check(fixture_body.transform.is_equal_approx(fixture_mesh.transform) and (fixture_shape.shape as BoxShape3D).size.is_equal_approx(fixture_mesh.get_aabb().size) and not fixture_shape.disabled,"ceiling fixture matches its authored solid: "+String(fixture_mesh.name))
+		var center:=light_mesh.global_position
+		_check(cast(center-Vector3.UP*.35,center).get("collider")==room_node.get_node(fixture_prefix+"CeilingLightBody"),"mounted lens blocks contact below its roof")
+		_check(cast(center-Vector3.UP*2.5,center-Vector3.UP*.5).is_empty(),"ceiling fixture retains walking headroom")
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	var dome:=n.get_node("OpenSkyCircularTrack/RetractableTrackDome") as MeshInstance3D
 	var dome_body:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody") as StaticBody3D

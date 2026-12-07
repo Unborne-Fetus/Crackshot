@@ -2014,8 +2014,8 @@ func _port_rooms() -> void:
 				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.535,edge_z),Vector3(.63,5.91,.22),"frame",true)
 		# Bridge the 45 mm gap between the lens and roof underside with
 		# a shallow steel seat, without changing light position or output.
-		_box(n,rooms[i]+"CeilingLightSeat",Vector3(-100,17.7175,z),Vector3(10.12,.055,.49),"frame")
-		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
+		_box(n,rooms[i]+"CeilingLightSeat",Vector3(-100,17.7175,z),Vector3(10.12,.055,.49),"frame",true)
+		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light",true)
 		_glow(n,Vector3(-101,16,z),12,.8)
 		_batch_training_trim(n,first_part,"TrainingGlazingBatch"+str(i))
 		_batch_training_panels(n,first_part,"TrainingPanelBatch"+str(i))
@@ -2034,8 +2034,8 @@ func _port_rooms() -> void:
 	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.0),"frame",true)
 	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.0),"frame",true)
 	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.535,49.0),Vector3(.63,5.91,.22),"frame",true)
-	_box(link,"LinkCeilingLightSeat",Vector3(-103.50,17.7175,47.50),Vector3(3.82,.055,.50),"frame")
-	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
+	_box(link,"LinkCeilingLightSeat",Vector3(-103.50,17.7175,47.50),Vector3(3.82,.055,.50),"frame",true)
+	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light",true)
 	# A dogleg breaks the line from the training route into the live lane.
 	# The overlap with the portal sightline is deliberate; both flanks
 	# remain open and the connecting centerline has walkable clearance.
