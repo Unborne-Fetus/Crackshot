@@ -559,7 +559,13 @@ func _run() -> void:
 				var ring:=optics.get_node("OpticsObjectiveRim"+suffix) as MeshInstance3D
 				var glass:=optics.get_node("OpticsFrontGlass"+suffix) as MeshInstance3D
 				var coat:=tube.material_override as StandardMaterial3D
-				_check(tube.mesh is CylinderMesh and ring.mesh is CylinderMesh and glass.mesh is CylinderMesh,"both tubes and lenses have round geometry")
+				_check(tube.mesh is CylinderMesh and ring.mesh is ArrayMesh and glass.mesh is CylinderMesh,"round tube and lens use the fitted hollow objective rim")
+				var aperture:=INF
+				for vertex:Vector3 in ring.mesh.get_faces():
+					aperture=minf(aperture,Vector2(vertex.x,vertex.z).length())
+				var ring_bounds:=ring.transform*ring.get_aabb()
+				var glass_bounds:=glass.transform*glass.get_aabb()
+				_check(absf(aperture-.152)<.001 and glass_bounds.position.x>ring_bounds.position.x and glass_bounds.end.x<ring_bounds.end.x,"objective aperture stays open and lens recessed: "+suffix)
 				_check(coat.metallic>.80 and coat.roughness<.30 and coat.albedo_color.r>coat.albedo_color.g and coat.albedo_color.g>coat.albedo_color.b,"warm polished copper casing")
 			var lowered:=preload("res://scripts/field_binoculars.gd").lowered_model()
 			_check(lowered.get_node("BinocularSpecimen/OpticsTubeLeft").mesh==optics.get_node("OpticsTubeLeft").mesh,"lowered prop and exhibit share the same round mesh")
