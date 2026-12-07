@@ -2452,13 +2452,17 @@ func _tick_sky_bloom(delta: float) -> void:
 	if not _sky_bloom.aiming:
 		_release_sky_bloom_controls()
 
+func _passive_super_allowed() -> bool:
+	# Passive charge is suspended in boss encounters, not ordinary play.
+	# Preserve the existing modal and equipment suspension rules.
+	return playing and capture_confirmed and not dead and not atlas.travel_loading \
+		and not _bunk_modal_active() and not arsenal.input_suspended and not is_instance_valid(_vr_intro) \
+		and not is_instance_valid(_surface_workshop) and not boss_panel.visible \
+		and not arena.open_world.command_arena_active()
+
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(arsenal):
-		var roaming: bool = playing and capture_confirmed and not dead and not atlas.travel_loading \
-			and not _bunk_modal_active() and not arsenal.input_suspended and not is_instance_valid(_vr_intro) \
-			and not is_instance_valid(_surface_workshop) and not _in_combat and not boss_panel.visible \
-			and not arena.open_world.command_arena_active()
-		arsenal.tick_passive_super(delta,roaming)
+		arsenal.tick_passive_super(delta,_passive_super_allowed())
 	_tick_sky_bloom(delta)
 	_sync_sidearm_time_stop()
 	if _bunk_entry_phase>=0:
