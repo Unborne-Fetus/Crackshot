@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 636 (v0.636.0)
+
+- Filter subpixel turbulence in the decorative Meridian motorcycle display haze while retaining its mean brightness and shared depth. Native rendering confirms near and distant display visibility.
+
 ## Field Test 635 (v0.635.0)
 
 - Remove freestanding outdoor direction plaques and their physical poles at every landmark. Keep atlas routes and functional station labels. Verify the actual natural-landmark and Meridian approach builders do not spawn direction boards or leftover pole collision.
