@@ -4444,15 +4444,23 @@ func _direction_plaque(board: Node3D,destination: String,miles: float) -> void:
 		board.add_child(sign,true)
 
 func _sign(holder: Node3D, at: Vector3, title: String, ink: Color) -> void:
-	var text := Label3D.new()
-	text.text = title
-	text.pixel_size = 0.016
-	text.font_size = 32
-	text.modulate = ink
-	text.outline_size = 7
-	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	text.position = at
-	holder.add_child(text)
+	# Relay cabinets are .50 m deep and at least .85 m wide. Mount
+	# the name on both cabinet faces, below the existing lamp.
+	var face_center := at-Vector3.UP*.86
+	for side: float in [-1.0,1.0]:
+		_block(holder,Vector3(.81,.34,.028),face_center+Vector3.BACK*side*.252,_trim,false)
+		var text := Label3D.new()
+		text.name = "RelayCabinetCaption"
+		text.text = title.replace(" RELAY","\nRELAY")
+		text.pixel_size = .008
+		text.font_size = 32
+		text.modulate = ink
+		text.outline_size = 3
+		text.double_sided = false
+		text.position = face_center+Vector3.BACK*side*.275
+		text.rotation.y = PI if side<0.0 else 0.0
+		SignFit.fit(text,Vector2(.73,.27))
+		holder.add_child(text)
 
 func _build_forest_survey(holder: Node3D, cell_origin: Vector2) -> void:
 	# The discontinuous lights make a discoverable stop rather than a new sign
