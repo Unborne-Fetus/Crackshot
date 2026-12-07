@@ -177,6 +177,18 @@ func _run() -> void:
 		for part: String in ["ChamferedPlating","ShadowChine"]:
 			var body:=keel.get_node_or_null(NodePath(part+"Body")) as StaticBody3D
 			_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"structural collision matches "+keel_name+"/"+part)
+	# Test the real underside from both sides, away from all eight nozzle
+	# housings. The older exterior collision reports concern the carrier
+	# itself, not the deliberately non-solid exhaust decorations.
+	for side:float in [-1.0,1.0]:
+		var keel:=n.get_node("PortKeel" if side<0.0 else "StarboardKeel")
+		var underside:=keel.get_node("ShadowChineBody") as StaticBody3D
+		for x:float in [80.0,102.0]:
+			for z:float in [-34.0,4.0,41.0]:
+				var low:=Vector3(side*x,2.7,z)
+				var high:=Vector3(side*x,3.3,z)
+				for hit:Dictionary in [cast(low,high),cast(high,low)]:
+					_check(hit.get("collider")==underside and absf((hit.get("position",Vector3.ZERO) as Vector3).y-3.0)<.002,"lower hull physically seals at "+str([side*x,z]))
 	for side:float in [-1.0,1.0]:
 		var hit:=cast(Vector3(side*125,9,30),Vector3(side*100,9,30))
 		_check(not hit.is_empty() and String(hit.collider.name).begins_with("ChamferedPlating"),"outer keel plating blocks passage from the exterior")
