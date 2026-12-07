@@ -69,7 +69,12 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 			var visual:=finish[0] as MeshInstance3D
 			var solid:=fixed.get_child(0) as CollisionShape3D
 			_check((visual.mesh as BoxMesh).size.is_equal_approx((solid.shape as BoxShape3D).size),"fixed garage trim collision matches its visible dimensions")
-	_check(_crossing(hub,player,17.65,0,Z).get("collider")==upper,"upper closure seals the seam between lintel and roof")
+	var cap:=hub.get_node("PortTraining/SentryFoundryLintelCapBody") as StaticBody3D
+	var cap_shape:BoxShape3D=(cap.get_child(0) as CollisionShape3D).shape
+	var upper_shape:BoxShape3D=(upper.get_child(0) as CollisionShape3D).shape
+	_check(upper_shape.size.z-cap_shape.size.x>=.039,"clean upper trim projects past the structural cap without coplanar surfaces")
+	for lane:float in [-4.0,0.0,4.0]:
+		_check(_crossing(hub,player,17.65,lane,Z).get("collider")==upper,"upper closure seals the seam between lintel and roof")
 	var leaf := mount.get_node_or_null("TargetPracticeGarageShutter") as AnimatableBody3D
 	_check(is_instance_valid(leaf),"Target Practice has its own powered collision leaf")
 	if not is_instance_valid(leaf):

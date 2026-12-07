@@ -270,7 +270,10 @@ func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, ful
 		top.collision_mask=0
 		mount.add_child(top)
 		var top_shape:=BoxShape3D.new()
-		top_shape.size=Vector3(10.12,.20,.45)
+		# The structural lintel cap behind this clean trim is .45m deep.
+		# A distinct 2cm face on either side avoids coplanar steel and
+		# ambiguous equal-distance physics hits without lowering the opening.
+		top_shape.size=Vector3(10.12,.20,.49)
 		var top_collision:=CollisionShape3D.new()
 		top_collision.shape=top_shape
 		top.add_child(top_collision)
