@@ -453,6 +453,37 @@ func _run() -> void:
 	print("PARTY OPTICS settlement celebration energy: ",burst_energy)
 	check(burst_energy>1.0,"settlement starburst renders in an oblique camera")
 	check(burst_frame.save_png(OUT+"06-settlement-celebration.png")==OK,"capture actual celebration shader")
+	# Compare the optimized zero-contribution branches to the original
+	# unconditional equations at launch, early flash and late burst.
+	var old_equations:=Shader.new()
+	var original_code: String=effect.shader.code
+	var reference_code:=original_code
+	reference_code=reference_code.replace("float trail=0.0;\n\t\tif (p.y>0.0 && p.y<.48) {\n\t\t\ttrail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));\n\t\t}","float trail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));")
+	reference_code=reference_code.replace("float flash=0.0;\n\t\tif (burst_timing.w>0.0) {\n\t\t\tflash=exp(-dot(fall,fall)*100.0)*burst_timing.w;\n\t\t}","float flash=exp(-dot(fall,fall)*100.0)*burst_timing.w;")
+	reference_code=reference_code.replace("float skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));\n\t\t\tink=flash;\n\t\t\tif (skirts>0.0) {\n\t\t\t\tfloat wa=atan(willow.y,willow.x);\n\t\t\t\tfloat spokes=.5+.5*cos(wa*15.0-wr*7.0);\n\t\t\t\tfloat spokes_squared=spokes*spokes;\n\t\t\t\tspokes=spokes_squared*spokes_squared;\n\t\t\t\tink=spokes*skirts*.82+flash;\n\t\t\t}","float wa=atan(willow.y,willow.x);\n\t\t\tfloat spokes=.5+.5*cos(wa*15.0-wr*7.0);\n\t\t\tfloat spokes_squared=spokes*spokes;\n\t\t\tspokes=spokes_squared*spokes_squared;\n\t\t\tfloat skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));\n\t\t\tink=spokes*skirts*.82+flash;")
+	check(reference_code!=original_code,"reference uses the original unconditional equations")
+	old_equations.code=reference_code
+	var reference_effect:=effect.duplicate() as ShaderMaterial
+	reference_effect.shader=old_equations
+	reference_effect.set_shader_parameter(&"gain",1.0)
+	reference_effect.set_shader_parameter(&"tint",Color(1.0,.5,.2))
+	for phase: Vector2 in [Vector2(.12,0),Vector2(.29,1),Vector2(.47,1),Vector2(.80,3)]:
+		for material: ShaderMaterial in [effect,reference_effect]:
+			material.set_shader_parameter(&"progress",phase.x)
+			material.set_shader_parameter(&"burst_style",int(phase.y))
+		burst.material_override=reference_effect
+		var reference_frame:=await capture()
+		burst.material_override=effect
+		var optimized_frame:=await capture()
+		var max_delta:=0.0
+		for y in range(0,optimized_frame.get_height(),2):
+			for x in range(0,optimized_frame.get_width(),2):
+				var a:=reference_frame.get_pixel(x,y)
+				var b:=optimized_frame.get_pixel(x,y)
+				max_delta=maxf(max_delta,maxf(absf(a.r-b.r),maxf(absf(a.g-b.g),absf(a.b-b.b))))
+		print("CELEBRATION ZERO CONTRIBUTION phase ",phase,": max RGB delta ",max_delta)
+		check(max_delta<=1.0/255.0+.0001,"skip only zero-contribution shading")
+	effect.set_shader_parameter(&"burst_style",0)
 	# The launch core/trail must remain visible and balanced across its
 	# vertical centerline, including negative Gaussian coordinates.
 	effect.set_shader_parameter(&"progress",.12)

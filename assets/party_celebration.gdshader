@@ -46,7 +46,10 @@ void fragment(){
 	float gold=0.0;
 	if (progress<.23){
 		float core=exp(-dot(p,p)*480.0);
-		float trail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));
+		float trail=0.0;
+		if (p.y>0.0 && p.y<.48) {
+			trail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));
+		}
 		ink=(core+trail*.78)*burst_motion.z;
 	} else {
 		float burst=burst_timing.x;
@@ -54,17 +57,23 @@ void fragment(){
 		vec2 fall=p-vec2(0.0,burst_motion.x);
 		float wave=burst_timing.y;
 		float envelope=burst_timing.z;
-		float flash=exp(-dot(fall,fall)*100.0)*burst_timing.w;
+		float flash=0.0;
+		if (burst_timing.w>0.0) {
+			flash=exp(-dot(fall,fall)*100.0)*burst_timing.w;
+		}
 		if (burst_style==1){
 			// Willow: long gold branches curve down as the tips cool.
 			vec2 willow=p-vec2(0.0,burst_motion.y);
 			float wr=length(vec2(willow.x,willow.y*.88));
-			float wa=atan(willow.y,willow.x);
-			float spokes=.5+.5*cos(wa*15.0-wr*7.0);
-			float spokes_squared=spokes*spokes;
-			spokes=spokes_squared*spokes_squared;
 			float skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));
-			ink=spokes*skirts*.82+flash;
+			ink=flash;
+			if (skirts>0.0) {
+				float wa=atan(willow.y,willow.x);
+				float spokes=.5+.5*cos(wa*15.0-wr*7.0);
+				float spokes_squared=spokes*spokes;
+				spokes=spokes_squared*spokes_squared;
+				ink=spokes*skirts*.82+flash;
+			}
 			gold=.7;
 		} else if (burst_style==2){
 			// Double halo: a broad bright outer ring and a tighter inner one.
