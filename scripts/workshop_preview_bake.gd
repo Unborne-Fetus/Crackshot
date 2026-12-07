@@ -44,6 +44,12 @@ static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayM
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
 	_collect(source,source.transform,points,colors)
+	if row.id==&"base_turret":
+		# Release temporary surface overrides while the donor meshes still exist.
+		for piece: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+			if piece.mesh!=null:
+				for i in piece.mesh.get_surface_count():
+					piece.set_surface_override_material(i,null)
 	source.free()
 	if points.is_empty():
 		return null
