@@ -2361,7 +2361,7 @@ func _lift_tower() -> void:
 	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.6),"glass",true)
 	for y:float in [14.7,19.7,24.7,29.7]:
 		for z:float in [-5.43,5.43]:
-			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame")
+			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame",true)
 	_upper_warning=_box(n,"UpperLiftGate",Vector3(-84.9,TRACK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)
 	_upper_landing_guard=n.get_node("UpperLiftGateBody") as StaticBody3D
 	_lower_warning=_box(n,"LowerLiftGate",Vector3(-84.9,DECK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)

@@ -1323,6 +1323,12 @@ func _run() -> void:
 			var outer_hit:=cast(outer_at-Vector3.RIGHT*.35,outer_at+Vector3.RIGHT*.35)
 			_check(not side_hit.is_empty() and String(side_hit.collider.name).begins_with("FullHeightLiftGlass"),"shaft side glass remains solid")
 			_check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("OuterGlazing"),"shaft outer glass remains solid")
+	_check_matching_frame_solids(tower,"LiftFloorBand",8)
+	for band:MeshInstance3D in tower.find_children("LiftFloorBand*","MeshInstance3D",false,false):
+		var center:=band.global_position
+		var outward:=Vector3.BACK*signf(band.position.z)
+		var hit:=cast(center+outward*.25,center+outward*.12)
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with("LiftFloorBand"),"fixed lift band has collision beyond the outside glass face")
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
 	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape
