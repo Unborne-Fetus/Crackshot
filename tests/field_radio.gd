@@ -90,6 +90,28 @@ func _check_score_fade() -> void:
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
+func _check_interrupted_score_fade() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(0))
+	score._process(Score.BLEND)
+	var outgoing := score.active
+	var original:AudioStream=score.voices[outgoing].stream
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(1))
+	score._process(Score.BLEND*.25)
+	check(score.active!=outgoing and is_equal_approx(score.gains[outgoing],.75),"initial crossfade leaves the outgoing recording audible")
+	score.direct(false,Score.Mood.ROAM)
+	score._process(Score.BLEND*.25)
+	check(score.active==-1 and is_equal_approx(score.gains[outgoing],.50) and score.voices[outgoing].stream==original,"interrupted transition retains the fading recording after the incoming voice stops")
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(2))
+	score._process(Score.BLEND*.10)
+	check(score.active!=outgoing and score.voices[outgoing].stream==original and is_equal_approx(score.gains[outgoing],.40),"re-enable never replaces an audible outgoing voice")
+	check(score.active>=0 and is_equal_approx(score.gains[score.active],.10) and score.voices[score.active].stream.resource_path.ends_with(Score.manual_title(2)+".ogg"),"selected recording fades in from the silent voice")
+	score._process(Score.BLEND)
+	check(score.voices[outgoing].stream==null and is_zero_approx(score.gains[outgoing]),"old audio is released only after fade completion")
+	score.free()
+
 func _check_recomposed_bank() -> void:
 	const WITNESS := "res://audio/frontier_score/recomposition_manifest.json"
 	if not FileAccess.file_exists(WITNESS):
@@ -128,6 +150,7 @@ func _run() -> void:
 	_check_recomposed_bank()
 	_check_score_shuffle()
 	_check_score_fade()
+	_check_interrupted_score_fade()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.

@@ -136,7 +136,12 @@ func _start(mood: Mood) -> void:
 	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
 	if stream == null:
 		return
-	active = 0 if active < 0 else 1-active
+	# A stopped incoming stream can leave a different voice fading out.
+	# Reuse the quieter slot instead of replacing audible audio.
+	if active < 0:
+		active = 0 if float(gains[0])<=float(gains[1]) else 1
+	else:
+		active = 1-active
 	current = mood
 	active_manual_title = requested_title
 	voices[active].stream = stream
