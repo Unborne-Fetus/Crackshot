@@ -6,6 +6,7 @@ const Stream := preload("res://scripts/playtest_stream.gd")
 const Base := preload("res://scripts/meridian_base.gd")
 const Q := preload("res://scripts/meridian_quarters.gd")
 const Bike := preload("res://scripts/motorcycle_presentation.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 var failed := 0
 
 func _initialize() -> void:
@@ -80,6 +81,24 @@ func _check_bow_furnishing_footprints(hub:Node3D,rooms:Node3D) -> void:
 	check(hull_clear,"corners of the moved displays and pod clear the actual angled glazing")
 	check(feet==2,"both armory feet sit on deck beneath the preserved display rows")
 
+func _check_fitted_nameplate(parent:Node3D,plate_name:String,caption:String) -> void:
+	var plate:=parent.get_node_or_null(plate_name) as MeshInstance3D
+	var label:Label3D=null
+	for item:Label3D in parent.find_children("*","Label3D",false,false):
+		if item.text==caption:
+			label=item
+			break
+	check(plate!=null and label!=null,"physical caption plaque exists: "+caption)
+	if plate==null or label==null:
+		return
+	var bounds:=plate.transform*plate.get_aabb()
+	var extent:=SignFit.dimensions(label)
+	check(absf(label.position.x-plate.position.x)+extent.x*.5<bounds.size.x*.5 and
+		absf(label.position.y-plate.position.y)+extent.y*.5<bounds.size.y*.5 and
+		label.position.z<bounds.position.z and not label.double_sided and
+		label.basis.z.dot(Vector3.FORWARD)>.999,
+		"caption fits the visible face of "+plate_name)
+
 func _run() -> void:
 	var base:=Base.new()
 	base.position=Vector3(19,3,-17)
@@ -100,6 +119,9 @@ func _run() -> void:
 	check(not rooms.has_node("BasinSurveyTable"),"only the marked noninteractive survey table is absent")
 	var exhibit:=rooms.get_node_or_null("MeridianJukebox/ApolloSoyuzDisplay") as Node3D
 	check(exhibit!=null,"the Apollo–Soyuz exhibit is mounted on the physical jukebox")
+	_check_fitted_nameplate(rooms.get_node("MeridianJukebox"),"JukeboxNameplate","JUKEBOX")
+	if exhibit!=null:
+		_check_fitted_nameplate(exhibit,"MiniatureNameplate","APOLLO–SOYUZ")
 	if exhibit!=null:
 		var miniature:=exhibit.get_node("DockedMiniature") as Node3D
 		var orbital:=miniature.get_node_or_null("FittedSoyuzOrbitalShell") as MeshInstance3D
