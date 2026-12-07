@@ -19,9 +19,13 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * v;
 }
 void fragment() {
-	ALBEDO = paint.rgb;
-	// Reduce tiny specular flicker and keep the silhouette legible at distance.
+	// The compressed far proxy must not inherit the lighting at its
+	// artificial depth. Blend toward a stable, shaded landmark finish.
+	// Keep authored paint differences and surface orientation at distance.
+	float relief = 0.62 + 0.53 * max(0.0,dot(normalize(NORMAL),normalize(vec3(-0.35,0.65,1.0))));
+	ALBEDO = paint.rgb * (1.0-distant_finish);
 	METALLIC = mix(metal,0.0,distant_finish);
 	ROUGHNESS = mix(rough,0.85,distant_finish);
-	EMISSION = paint.rgb * mix(0.30,0.65,distant_finish);
+	SPECULAR = mix(0.5,0.0,distant_finish);
+	EMISSION = paint.rgb * mix(0.30,relief,distant_finish);
 }

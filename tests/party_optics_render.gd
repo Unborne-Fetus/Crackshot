@@ -547,6 +547,31 @@ func _run() -> void:
 	check(zoom_pixels>1000,"magnified distant chopper retains a substantial visible silhouette")
 	check(zoom_change/float(maxi(1,zoom_samples))<.015,"magnified distant display is stable when camera far plane changes")
 	check(zoom_low.save_png(OUT+"10d-distant-chopper-magnified.png")==OK,"capture magnified far display")
+	# Change only ambient illumination, not the camera or the rig.
+	# A fully distant opaque finish must preserve its authored colors.
+	var chopper_ambient_source:=env.environment.ambient_light_source
+	var chopper_ambient_color:=env.environment.ambient_light_color
+	var chopper_ambient_energy:=env.environment.ambient_light_energy
+	env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color=Color(1.0,.12,.08)
+	env.environment.ambient_light_energy=2.0
+	var chopper_warm_ambient:=await capture()
+	env.environment.ambient_light_color=Color(.08,.18,1.0)
+	var chopper_cool_ambient:=await capture()
+	var chopper_ambient_error:=0.0
+	var chopper_ambient_samples:=0
+	for py in range(0,chopper_warm_ambient.get_height(),2):
+		for px in range(0,chopper_warm_ambient.get_width(),2):
+			if zoom_high.get_pixel(px,py).get_luminance()-zoom_background.get_pixel(px,py).get_luminance()>.035:
+				var warm_pixel:=chopper_warm_ambient.get_pixel(px,py)
+				var cool_pixel:=chopper_cool_ambient.get_pixel(px,py)
+				chopper_ambient_error+=absf(warm_pixel.r-cool_pixel.r)+absf(warm_pixel.g-cool_pixel.g)+absf(warm_pixel.b-cool_pixel.b)
+				chopper_ambient_samples+=1
+	print("PARTY OPTICS distant chopper ambient error: ",chopper_ambient_error/float(maxi(1,chopper_ambient_samples)))
+	check(chopper_ambient_samples>1000 and chopper_ambient_error/float(maxi(1,chopper_ambient_samples))<.025,"fully distant motorcycle paint stays stable under contrasting ambient light")
+	env.environment.ambient_light_source=chopper_ambient_source
+	env.environment.ambient_light_color=chopper_ambient_color
+	env.environment.ambient_light_energy=chopper_ambient_energy
 	camera.fov=65.0
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	# Isolate both authored pane windings against a bright background.
