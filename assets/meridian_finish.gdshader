@@ -74,6 +74,12 @@ float resolved_cloud(vec2 p, float footprint) {
 	return weight>.001 ? mix(.5,cloud(p),weight) : .5;
 }
 
+// GLSL pow is undefined for negative bases, even with exponent 2.
+// Window reflections can have negative signed distances.
+float gaussian(float x) {
+	return exp(-x*x);
+}
+
 float stripe(float d, float width, float px) {
 	return 1.0 - smoothstep(width, width + px, d);
 }
@@ -322,16 +328,17 @@ void fragment() {
 			vec2 hit = q.xz+r.xz*travel;
 			float d = abs(length(hit/vec2(9.3,6.8))-1.0)*7.0;
 			if (!training_steel) {
-				pool += exp(-pow(d/(.24+ROUGHNESS*1.25),2.0))*.42;
+				pool += gaussian(d/(.24+ROUGHNESS*1.25))*.42;
 			}
-			pool += exp(-pow((abs(hit.x)-16.2)/(.45+ROUGHNESS*2.1),2.0))*.23*(1.0-smoothstep(10.0,15.0,abs(hit.y)));
+			pool += gaussian((abs(hit.x)-16.2)/(.45+ROUGHNESS*2.1))*.23*(1.0-smoothstep(10.0,15.0,abs(hit.y)));
 		}
 		vec3 glint_a = normalize((training_steel ? vec3(3.9,14.7,1.2) : vec3(14.0,12.8,7.0))-q);
 		vec3 glint_b = normalize((training_steel ? vec3(-3.7,14.2,-3.0) : vec3(-18.0,12.8,-3.0))-q);
 		float lobe = pow(max(0.0,dot(r,glint_a)),mix(84.0,14.0,clamp(ROUGHNESS*2.3,0.0,1.0))*lobe_skew) +
 			pow(max(0.0,dot(r,glint_b)),mix(115.0,23.0,clamp(ROUGHNESS*2.3,0.0,1.0))*lobe_skew)*.68;
 		float window = smoothstep(.26,.88,abs(r.z))*(1.0-smoothstep(.14,.93,abs(r.y)));
-		float fresnel = .43+.57*pow(1.0-max(0.0,dot(eye,n)),3.0);
+		float edge_facing = 1.0-clamp(dot(eye,n),0.0,1.0);
+		float fresnel = .43+.57*edge_facing*edge_facing*edge_facing;
 		vec3 lamps = mix(vec3(.73,.85,.99),vec3(1.0,.49,.14),station_steel_night);
 		vec3 window_tint = mix(vec3(.73,.85,.99),vec3(.18,.25,.41),station_steel_night);
 		vec3 reflected = (lamps*(pool+.29*lobe)+window_tint*.125*window)*fresnel*(training_steel ? .59 : 1.0);
