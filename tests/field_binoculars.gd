@@ -46,6 +46,18 @@ func _check_specimen() -> void:
 			for vertex:Vector3 in housing.mesh.get_faces():
 				minimum_radius=minf(minimum_radius,Vector2(vertex.x,vertex.z).length())
 			check(minimum_radius>.12 and minimum_radius<.16,"ring has an open central aperture rather than a solid cap")
+			var faces:PackedVector3Array=housing.mesh.get_faces()
+			check(faces.size()==24*24,"each annular segment has four complete quadrilateral faces")
+			for k in range(0,faces.size(),3):
+				var a:=faces[k]
+				var b:=faces[k+1]
+				var c:=faces[k+2]
+				var normal:Vector3=(c-a).cross(b-a).normalized()
+				var center:Vector3=(a+b+c)/3.0
+				var radial:=Vector3(center.x,0,center.z).normalized()
+				var face_group:int=(k%24)/6
+				var expected:Vector3=radial if face_group==0 else (-radial if face_group==1 else (Vector3.UP if face_group==2 else Vector3.DOWN))
+				check(normal.dot(expected)>.98,"ring face winding points toward its visible side")
 		check(copper.metallic>=.8 and copper.roughness<=.3 and copper.albedo_color.r>copper.albedo_color.g and copper.albedo_color.g>copper.albedo_color.b,"body uses a warm polished metal finish")
 		check(front.position.x<tube.position.x and rear.position.x>tube.position.x,"distinct front and rear lenses face their respective ends")
 		check(absf(tube.basis.y.dot(Vector3.RIGHT))>.999,"barrel axis follows the original exhibit alignment")

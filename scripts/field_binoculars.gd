@@ -177,7 +177,8 @@ static func _specimen_ring(parent:Node3D,label:String,at:Vector3,dims:Vector4,fi
 			var ic:=b*dims.w+bottom
 			var id:=a*dims.w+bottom
 			for quad:Array in [[oa,ob,oc,od],[ib,ia,id,ic],[ob,oa,ia,ib],[od,oc,ic,id]]:
-				for j:int in [0,1,2,0,2,3]:
+				# Godot front faces use clockwise triangle winding.
+				for j:int in [0,2,1,0,3,2]:
 					tool.add_vertex(quad[j])
 		tool.generate_normals()
 		_specimen_rings[dims]=tool.commit()
