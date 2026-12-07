@@ -954,7 +954,15 @@ func _run() -> void:
 	var support:Material=(n.get_node("StarboardPanoramicMuseum/MuseumBaseRail") as MeshInstance3D).material_override
 	for frame:MeshInstance3D in outside_sills+outside_headers+outside_mullions:
 		_check(frame.material_override==support,"training trim shares the actual preview gallery frame recipe")
-		_check(not frame.get_parent().has_node(String(frame.name)+"Body"),"glazing framing adds no duplicate collision")
+	for family:String in ["TrainingExteriorWindowSill","TrainingExteriorWindowHeader","TrainingExteriorWindowMullion"]:
+		_check_matching_frame_solids(port,family,9 if family.ends_with("Mullion") else 3)
+		if not family.ends_with("Mullion"):
+			_check_matching_frame_solids(connector,family,1)
+	# Ray stops inside the projected frame width, before reaching the glass.
+	for z:float in [35.0,60.0,-35.0]:
+		var sample:=Vector3(-113.4,14.4,z)
+		var hit:=cast(sample+Vector3.RIGHT*.5,sample+Vector3.RIGHT*.16)
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with("TrainingExteriorWindowMullion"),"central exterior frame projects beyond the pane")
 	for z:float in [46.08,46.09,48.91,48.92]:
 		_check(not cast(Vector3(-112.9,14.4,z),Vector3(-113.8,14.4,z)).is_empty(),"joined exterior pane stays physically sealed")
 	for z:float in [46.34,46.36,48.64,48.66]:

@@ -1967,12 +1967,12 @@ func _port_rooms() -> void:
 		_box(n,rooms[i]+"Roof",Vector3(-100,18.1,z),Vector3(27.7,.72,22.7),"panel",true)
 		_box(n,rooms[i]+"ExteriorGlass",Vector3(-113.4,14.4,z),Vector3(.27,6.8,22.17),"glass",true)
 		# Give each of the three existing outer training panes the same
-		# readable structural profile as the gallery. The glazing itself
-		# already owns the collision, so these fitted skins add no bodies.
-		_box(n,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,z),Vector3(.39,.18,22.17),"frame")
-		_box(n,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,z),Vector3(.39,.18,22.17),"frame")
+		# readable structural profile as the gallery. The steel projects
+		# 6 cm beyond each glass face; match the exposed solid profile.
+		_box(n,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,z),Vector3(.39,.18,22.17),"frame",true)
+		_box(n,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,z),Vector3(.39,.18,22.17),"frame",true)
 		for offset:float in [-10.93,0.0,10.93]:
-			_box(n,"TrainingExteriorWindowMullion",Vector3(-113.4,14.4,z+offset),Vector3(.39,6.44,.22),"frame")
+			_box(n,"TrainingExteriorWindowMullion",Vector3(-113.4,14.4,z+offset),Vector3(.39,6.44,.22),"frame",true)
 		for dz: float in [-11.,11.]:
 			# Both facing bulkheads open to one enclosed combat sim. Leave
 			# the original upper planes and the two exterior entries intact.
@@ -2026,8 +2026,8 @@ func _port_rooms() -> void:
 	# Previously a single 3.12m length overlapped both roofs and panes.
 	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,2.30),"panel",true)
 	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,2.83),"glass",true)
-	_box(link,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,47.50),Vector3(.39,.18,2.83),"frame")
-	_box(link,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,47.50),Vector3(.39,.18,2.83),"frame")
+	_box(link,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,47.50),Vector3(.39,.18,2.83),"frame",true)
+	_box(link,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,47.50),Vector3(.39,.18,2.83),"frame",true)
 	# The short connector was an opaque interruption between the two
 	# fixed entrance windows. Match their thickness, plane and tint.
 	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.0),"glass",true)
