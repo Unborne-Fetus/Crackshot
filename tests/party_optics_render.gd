@@ -379,6 +379,19 @@ func _run() -> void:
 	print("PARTY OPTICS settlement celebration energy: ",burst_energy)
 	check(burst_energy>1.0,"settlement starburst renders in an oblique camera")
 	check(burst_frame.save_png(OUT+"06-settlement-celebration.png")==OK,"capture actual celebration shader")
+	# The launch core/trail must remain visible and balanced across its
+	# vertical centerline, including negative Gaussian coordinates.
+	effect.set_shader_parameter(&"progress",.12)
+	var launch_frame:=await capture()
+	var launch_center:=launch_frame.get_size()/2
+	var launch_left:=0.0
+	var launch_right:=0.0
+	for y in range(launch_center.y-100,launch_center.y+100):
+		for x in range(1,41):
+			launch_left+=maxf(0.0,launch_frame.get_pixel(launch_center.x-x,y).get_luminance()-burst_control.get_pixel(launch_center.x-x,y).get_luminance())
+			launch_right+=maxf(0.0,launch_frame.get_pixel(launch_center.x+x,y).get_luminance()-burst_control.get_pixel(launch_center.x+x,y).get_luminance())
+	check(launch_left+launch_right>1.0,"launch core and trail remain visible")
+	check(absf(launch_left-launch_right)/maxf(1.0,launch_left+launch_right)<.35,"launch glow is approximately symmetric")
 	effect.set_shader_parameter(&"gain",0.0)
 	var off_frame:=await capture()
 	var off_energy:=0.0

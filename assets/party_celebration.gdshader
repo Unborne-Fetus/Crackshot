@@ -25,26 +25,24 @@ void vertex(){
 	POSITION=PROJECTION_MATRIX*view_vertex;
 }
 
+// Gaussian arguments can be negative; multiplication is defined on both sides.
+float gaussian(float x){ return exp(-x*x); }
+float seventh(float x){ float x2=x*x; return x2*x2*x2*x; }
 void fragment(){
 	// This additive effect writes no depth: an invisible volley can skip shading.
-	if (gain<=0.0) { discard; }
+	if (gain<=0.0 || progress<=0.0 || progress>=.9769) { discard; }
 	vec2 p=UV*2.0-1.0;
 	float ink=0.0;
 	float gold=0.0;
 	if (progress<.23){
 		float core=exp(-dot(p,p)*480.0);
-		float trail=exp(-pow(p.x/.023,2.0))*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));
+		float trail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));
 		ink=(core+trail*.78)*smoothstep(0.0,.035,progress);
 	} else {
 		float burst=clamp((progress-.23)/.77,0.0,1.0);
 		if (burst>=.97) { discard; }
 		vec2 fall=p-vec2(0.0,burst*burst*.24);
-		float radius=length(fall);
-		float angle=atan(fall.y,fall.x);
 		float wave=smoothstep(0.0,.56,sqrt(burst));
-		float variation=1.0+.12*cos(angle*7.0)+.08*sin(angle*11.0);
-		float ring=exp(-pow((radius-wave*.74*variation)/.073,2.0));
-		float rays=pow(.5+.5*cos(angle*19.0+burst*1.2),7.0);
 		float envelope=(1.0-smoothstep(.39,.97,burst));
 		float flash=exp(-dot(fall,fall)*100.0)*(1.0-smoothstep(0.0,.18,burst));
 		if (burst_style==1){
@@ -52,25 +50,41 @@ void fragment(){
 			vec2 willow=p-vec2(0.0,burst*burst*.41);
 			float wr=length(vec2(willow.x,willow.y*.88));
 			float wa=atan(willow.y,willow.x);
-			float spokes=pow(.5+.5*cos(wa*15.0-wr*7.0),4.0);
+			float spokes=.5+.5*cos(wa*15.0-wr*7.0);
+			spokes*=spokes;
+			spokes*=spokes;
 			float skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));
 			ink=spokes*skirts*.82+flash;
 			gold=.7;
 		} else if (burst_style==2){
 			// Double halo: a broad bright outer ring and a tighter inner one.
-			float outer=exp(-pow((radius-wave*.73)/.057,2.0));
-			float inner=exp(-pow((radius-wave*.42)/.041,2.0));
+			float radius=length(fall);
+			float angle=atan(fall.y,fall.x);
+			float rays=seventh(.5+.5*cos(angle*19.0+burst*1.2));
+			float outer=gaussian((radius-wave*.73)/.057);
+			float inner=gaussian((radius-wave*.42)/.041);
 			ink=outer*(.44+.56*rays)+inner*.73+flash;
 		} else if (burst_style==3){
 			// Palm: fewer, much wider curved sprays with hotter tips.
-			float spoke=pow(.5+.5*cos((angle+radius*.38)*6.0),5.0);
+			float radius=length(fall);
+			float angle=atan(fall.y,fall.x);
+			float variation=1.0+.12*cos(angle*7.0)+.08*sin(angle*11.0);
+			float ring=gaussian((radius-wave*.74*variation)/.073);
+			float s=.5+.5*cos((angle+radius*.38)*6.0);
+			float s2=s*s;
+			float spoke=s2*s2*s;
 			float leaf=smoothstep(.075,.20,radius)*(1.0-smoothstep(wave*.68,wave*.68+.13,radius));
 			ink=spoke*(leaf*.82+ring*.58)+flash;
 			gold=.33;
 		} else {
 			// Only the default chrysanthemum uses the inner rays and tail.
-			float smaller=exp(-pow((radius-wave*.52)/.060,2.0))*pow(.5+.5*cos(angle*13.0-.6),7.0);
-			float tail=exp(-pow((radius-wave*.64*variation)/.12,2.0))*rays*.32;
+			float radius=length(fall);
+			float angle=atan(fall.y,fall.x);
+			float variation=1.0+.12*cos(angle*7.0)+.08*sin(angle*11.0);
+			float ring=gaussian((radius-wave*.74*variation)/.073);
+			float rays=seventh(.5+.5*cos(angle*19.0+burst*1.2));
+			float smaller=gaussian((radius-wave*.52)/.060)*seventh(.5+.5*cos(angle*13.0-.6));
+			float tail=gaussian((radius-wave*.64*variation)/.12)*rays*.32;
 			ink=ring*rays+smaller*.77+tail+flash;
 		}
 		ink*=envelope;
