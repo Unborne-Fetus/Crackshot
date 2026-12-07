@@ -384,7 +384,7 @@ func _run() -> void:
 
 	# Structural finish pieces must remain solid without depending on
 	# generated sibling name suffixes. Match their actual local geometry.
-	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3]]:
+	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[arrival,"BowWindowMullion",4],[arrival,"BowCornerMullion",2],[arrival,"PortalReturnMullion",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3]]:
 		var owner_node: Node = fixture[0]
 		var prefix: String = fixture[1]
 		var meshes := owner_node.find_children(prefix+"*","MeshInstance3D",false,false)
@@ -491,19 +491,23 @@ func _run() -> void:
 		var roof_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,24,z)),hub.to_global(Vector3(x,17,z)),1,[game.player.get_rid()])
 		var taper_hit:=space.intersect_ray(roof_ray)
 		check(not taper_hit.is_empty() and String(taper_hit.collider.name).begins_with("GalleryWalkCanopy"),"tapered cover reaches diagonal pane")
+	var bow_frame_exclusions:Array[RID]=[game.player.get_rid()]
+	for family:String in ["BowWindowMullion","BowCornerMullion","PortalReturnMullion"]:
+		for body:StaticBody3D in arrival.find_children(family+"*","StaticBody3D",false,false):
+			bow_frame_exclusions.append(body.get_rid())
 	for child in arrival.find_children("PortalGlazingReturn*","MeshInstance3D",false,false):
 		var return_pane:=child as MeshInstance3D
 		if not String(return_pane.name).contains("Sill"):
 			check(return_pane.material_override==hub._colors["glass"],"pillar return uses same glass")
-			var edge_ray:=PhysicsRayQueryParameters3D.create(return_pane.to_global(Vector3(-.7,0,0)),return_pane.to_global(Vector3(.7,0,0)),1,[game.player.get_rid()])
+			var edge_ray:=PhysicsRayQueryParameters3D.create(return_pane.to_global(Vector3(-.7,0,0)),return_pane.to_global(Vector3(.7,0,0)),1,bow_frame_exclusions)
 			var edge_hit:=space.intersect_ray(edge_ray)
 			check(not edge_hit.is_empty() and String(edge_hit.collider.name).begins_with("PortalGlazingReturn"),"pillar connection has matching collision")
 	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==1,"starboard return remains solid and the charging pod stays clear")
 	check(arrival.find_children("PortalReturnMullion*","MeshInstance3D",false,false).size()==2,"two return profiles beyond the shared corner")
 	check(arrival.find_children("BowWindowMullion*","MeshInstance3D",false,false).size()==4,"two bow glazing profiles per side before the shared corner")
 	check(arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false).size()==2,"one common corner profile per side replaces overlapping posts")
-	check(arrival.find_children("BowCornerMullion*","StaticBody3D",false,false).is_empty(),"shared corner profiles add no redundant collision")
-	check(arrival.find_children("PortalReturnMullion*","StaticBody3D",false,false).is_empty(),"decorative window frames do not duplicate glass colliders")
+	check(arrival.find_children("BowCornerMullion*","StaticBody3D",false,false).size()==2,"each shared corner has one matching solid profile")
+	check(arrival.find_children("PortalReturnMullion*","StaticBody3D",false,false).size()==2,"return frames match their exposed collision widths")
 	for x:float in [85.0,91.0,97.0]:
 		var portal_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,13,82)),hub.to_global(Vector3(x,13,95)),1,[game.player.get_rid()])
 		check(space.intersect_ray(portal_ray).is_empty(),"central portal remains unobstructed at "+str(x))
@@ -515,7 +519,7 @@ func _run() -> void:
 		check(hub.layout_zone(hub.to_global(at))==&"hub","reported rim position retains station zone")
 		hub.update_exterior_glazing(hub.to_global(at+Vector3.UP*1.6))
 		check(hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"rim observer never turns every window opaque")
-	var return_exclusions:Array[RID]=[game.player.get_rid()]
+	var return_exclusions:Array[RID]=bow_frame_exclusions.duplicate()
 	for frame_body:StaticBody3D in framed_link.find_children("OutboardWindowMullion*","StaticBody3D",false,false):
 		return_exclusions.append(frame_body.get_rid())
 	var return_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(111,13,45)),hub.to_global(Vector3(114,13,45)),1,return_exclusions)

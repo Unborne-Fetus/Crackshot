@@ -292,6 +292,11 @@ func _run() -> void:
 					shared_vertices[Vector3i((shared_at*1000.0).round())]=true
 		_check(shared_vertices.size()==4,"four identical miter vertices join the bow and return header")
 		_check(not arrival.has_node(opposite_name+"Body"),"header trim adds no duplicate collision")
+	var bow_frame_exclusions:Array[RID]=[]
+	for family:String in ["BowWindowMullion","BowCornerMullion","PortalReturnMullion"]:
+		_check_matching_frame_solids(arrival,family,4 if family=="BowWindowMullion" else 2)
+		for body:StaticBody3D in arrival.find_children(family+"*","StaticBody3D",false,false):
+			bow_frame_exclusions.append(body.get_rid())
 	var glass_return:=arrival.get_node("PortalGlazingReturn") as MeshInstance3D
 	for wing:MeshInstance3D in panes:
 		if wing.position.x<91.0:
@@ -316,9 +321,9 @@ func _run() -> void:
 			for altitude:float in [12.6,14.5,16.8]:
 				for fraction:float in [-.35,0.0,.35]:
 					var point:=Vector3(part.position.x,altitude,part.position.z)+part.basis.z*datum.z*fraction
-					var contact:=cast(point-cross,point+cross)
+					var contact:=cast(point-cross,point+cross,bow_frame_exclusions)
 					_check(not contact.is_empty() and String(contact.collider.name).begins_with("HubGlazedWing" if part==wing else "PortalGlazingReturn"),"fitted pane retains physical obstruction")
-					var reverse:=cast(point+cross,point-cross)
+					var reverse:=cast(point+cross,point-cross,bow_frame_exclusions)
 					_check(not reverse.is_empty() and reverse.get("collider")==contact.get("collider"),"fitted pane remains solid in both directions")
 					if not contact.is_empty() and not reverse.is_empty():
 						_check(absf((Vector3(reverse.position)-Vector3(contact.position)).length()-.24)<.002,"fitted glazing keeps original thickness")
