@@ -250,6 +250,75 @@ func _verify_exhibit_reflection_transition() -> bool:
 	print("CRACKSHOT EXHIBIT MIRROR DISTANCE: ",ok," (1.0 -> .5 -> 0.0; original range, reused viewport)")
 	return ok
 
+# Measure the real parked model against a uniform, distinguishable background.
+# No replacement meshes or shader overrides: the native materials are rendered.
+func _bike_silhouette(frame: Image) -> Vector3:
+	var background := frame.get_pixel(0,0)
+	var lower := frame.get_size()
+	var upper := Vector2i(-1,-1)
+	var count := 0
+	for y in frame.get_height():
+		for x in frame.get_width():
+			var pixel := frame.get_pixel(x,y)
+			if absf(pixel.r-background.r)+absf(pixel.g-background.g)+absf(pixel.b-background.b)>.12:
+				lower=Vector2i(mini(lower.x,x),mini(lower.y,y))
+				upper=Vector2i(maxi(upper.x,x),maxi(upper.y,y))
+				count+=1
+	return Vector3(upper.x-lower.x+1,upper.y-lower.y+1,count) if count>0 else Vector3.ZERO
+
+func _capture_whole_bike_distance() -> bool:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var art := preload("res://scripts/motorcycle_presentation.gd")
+	var bike := art.new()
+	bike.parked_display=true
+	stage.add_child(bike)
+	bike.set_mirrors_enabled(false)
+	var world_settings := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("#d93bb5")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("#cdd6e0")
+	env.ambient_light_energy=.72
+	world_settings.environment=env
+	stage.add_child(world_settings)
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees=Vector3(-38,-52,0)
+	lamp.light_energy=1.15
+	stage.add_child(lamp)
+	var camera := Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	stage.add_child(camera)
+	camera.make_current()
+	var center := Vector3(0,.70,-.35)
+	var bearing := Vector3(1,.12,.25).normalized()
+	var measurements: Array[Vector3] = []
+	for factor: float in [1.0,2.0,4.0]:
+		camera.position=center+bearing*5.0*factor
+		camera.look_at(center)
+		camera.size=3.5*factor
+		var capture := await _frame()
+		if capture==null or capture.is_empty():
+			stage.free()
+			return false
+		measurements.append(_bike_silhouette(capture))
+		capture.save_png(Out+"bike-whole-%dx.png"%int(factor))
+	stage.free()
+	var near := measurements[0]
+	var ok := near.x>50.0 and near.y>30.0 and near.z>800.0
+	for i in range(1,measurements.size()):
+		var factor := pow(2.0,float(i))
+		var sample := measurements[i]
+		var width_ratio := sample.x*factor/maxf(1.0,near.x)
+		var height_ratio := sample.y*factor/maxf(1.0,near.y)
+		var coverage_ratio := sample.z*factor*factor/maxf(1.0,near.z)
+		ok=ok and width_ratio>.78 and width_ratio<1.22 and height_ratio>.78 and height_ratio<1.22
+		ok=ok and coverage_ratio>.68 and coverage_ratio<1.32
+		print("CRACKSHOT BIKE WHOLE DISTANCE ",factor,": ",sample," normalized ratios ",Vector3(width_ratio,height_ratio,coverage_ratio))
+	print("CRACKSHOT BIKE WHOLE DISTANCE: ",ok," near ",near)
+	return ok
+
 func _capture_bike_finishes() -> bool:
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -385,6 +454,8 @@ func _run() -> void:
 		fail="exhibit mirrors must fade without extending their capture range"
 	if fail.is_empty() and not await _capture_bike_finishes():
 		fail="motorcycle finish color changes with unresolved texture footprints"
+	if fail.is_empty() and not await _capture_whole_bike_distance():
+		fail="complete motorcycle silhouette changes unexpectedly with distance"
 	if fail.is_empty() and not await _capture_authored_world():
 		fail = "existing road or terrain failed the atlas comparison"
 	if fail.is_empty():
