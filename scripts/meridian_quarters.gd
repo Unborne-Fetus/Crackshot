@@ -12,18 +12,19 @@ const Gridline := preload("res://scripts/gridline_finish.gd")
 const Opalite := preload("res://scripts/gridline_opalite.gd")
 const Bike := preload("res://scripts/motorcycle_presentation.gd")
 const DECK_Y := 9.0
-const BED_X := -13.6
-const ARMORY_X := -10.2
+const BED_X := -11.20
+const ARMORY_X := -9.8
 const ARMORY_Y := 9.65
-const ARMORY_Z := 19.43
+const ARMORY_Z := 10.0
 const BIKE_X := 8.2
 # Only the earned Atrium showpiece is oversized. Keep the ridden and
 # Workshop models on their authored scale and leave the berth footprint.
 const SHOWCASE_BIKE_SCALE := 1.25
-const LOCKER_X := 15.5
-const WALL_Z := 14.6
+const LOCKER_X := 12.05
+const LOCKER_Z := 13.60
+const WALL_Z := 13.25
 const APOLLO_SOYUZ := preload("res://art/apollo_soyuz/soyuz_apollo.glb")
-const JUKEBOX_SITE := Vector3(-16.0,DECK_Y,19.43)
+const JUKEBOX_SITE := Vector3(-12.0,DECK_Y,6.6)
 const MUSEUM_HALF_OPENING := 1.34
 const MUSEUM_CLEAR_HEIGHT := 3.18
 const MUSEUM_THRESHOLD := -2.58
@@ -228,12 +229,56 @@ func _build_apollo_soyuz(cabinet: Node3D) -> void:
 	var miniature := APOLLO_SOYUZ.instantiate() as Node3D
 	miniature.name = "DockedMiniature"
 	exhibit.add_child(miniature)
+	# Lenda's supplied mesh is retained intact. Its front orbital hull has
+	# several empty or incomplete axial slices, visible from both sides.
+	# Add only the fitted exterior over that interval, under the original
+	# detached hoops and hardware, without widening the model or the cradle.
+	_add_soyuz_orbital_shell(miniature)
 	var bounds := _miniature_bounds(miniature,Transform3D.IDENTITY)
 	var ratio := minf(.78/bounds.size.x,.45/bounds.size.z)
 	miniature.scale = Vector3.ONE*ratio
 	miniature.position = Vector3(-bounds.get_center().x*ratio,.142-bounds.position.y*ratio,-bounds.get_center().z*ratio)
 	var plaque := _label(exhibit,"APOLLO–SOYUZ",Vector3(0,.032,-.268),.0008,WARM)
 	SignFit.fit(plaque,Vector2(.47,.030))
+
+func _add_soyuz_orbital_shell(miniature:Node3D) -> void:
+	# Positions are the supplied scene's unscaled docking axis, in metres
+	# before the common tabletop fit. Ends tuck inside proven solid rings.
+	var profiles:=PackedVector2Array([
+		Vector2(-5.42,2.71),Vector2(-4.53,2.91),Vector2(-3.73,3.27),
+		Vector2(-2.80,4.42),Vector2(-1.68,4.98),Vector2(-.15,5.20),
+		Vector2(1.35,4.98),Vector2(2.73,4.36),Vector2(3.90,3.38),
+		Vector2(4.92,2.44),Vector2(5.60,1.58),Vector2(6.30,1.81)])
+	var orbital:=miniature.find_child("Soyuz_3",true,false) as MeshInstance3D
+	var shell:=SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if orbital!=null:
+		shell.set_material(orbital.get_active_material(0))
+	const SIDES:=36
+	for i in profiles.size()-1:
+		var lo:=profiles[i]
+		var hi:=profiles[i+1]
+		var slope:=(hi.y-lo.y)/(hi.x-lo.x)
+		for j in SIDES:
+			var a:=TAU*float(j)/float(SIDES)
+			var b:=TAU*float(j+1)/float(SIDES)
+			_add_orbital_shell_vertex(shell,lo,a,slope)
+			_add_orbital_shell_vertex(shell,hi,b,slope)
+			_add_orbital_shell_vertex(shell,lo,b,slope)
+			_add_orbital_shell_vertex(shell,lo,a,slope)
+			_add_orbital_shell_vertex(shell,hi,a,slope)
+			_add_orbital_shell_vertex(shell,hi,b,slope)
+	shell.index()
+	var fill:=MeshInstance3D.new()
+	fill.name="FittedSoyuzOrbitalShell"
+	fill.mesh=shell.commit()
+	fill.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	miniature.add_child(fill)
+
+func _add_orbital_shell_vertex(shell:SurfaceTool,profile:Vector2,angle:float,slope:float) -> void:
+	var r:=Vector3(0,cos(angle),sin(angle))
+	shell.set_normal((r-Vector3.RIGHT*slope).normalized())
+	shell.add_vertex(Vector3.RIGHT*profile.x+r*profile.y)
 
 func _miniature_bounds(node: Node3D,pose: Transform3D) -> AABB:
 	var bounds := AABB()
@@ -425,8 +470,17 @@ func tick_pod_door(delta: float) -> void:
 func _build_armory() -> void:
 	var p := Vector3(ARMORY_X,ARMORY_Y,ARMORY_Z)
 	var wall := _zone("Armory",p)
-	# Match the previous case envelope and collision footprint: two recessed
-	# rows share one support backing, clear of the walkway and the window.
+	# Set the two rows on floor legs instead of hanging their unsupported
+	# backing across the angled glass. The models and insets move together.
+	for side:float in [-1.0,1.0]:
+		var foot:=Vector3(side*2.71,DECK_Y-ARMORY_Y+.07,-.09)
+		var column:=foot+Vector3.UP*.45
+		var shoe_size:=Vector3(.51,.14,.62)
+		var column_size:=Vector3(.35,.82,.44)
+		_part(wall,"ArmoryFoot",foot,shoe_size,_frame,.032)
+		_part(wall,"ArmoryFloorLeg",column,column_size,_metal,.035)
+		_solid(p+foot,shoe_size)
+		_solid(p+column,column_size)
 	_part(wall,"WallBacking",Vector3(0,1.04,.12),Vector3(6.34,1.88,.23),_frame,.07)
 	for y: float in [.27,1.93]:
 		_part(wall,"CaseEdge",Vector3(0,y,-.13),Vector3(6.36,.105,.43),_metal,.033)
@@ -537,7 +591,7 @@ func _build_parked_collision(bike: Node3D) -> void:
 		body.add_child(collider)
 
 func _build_gear_wall() -> void:
-	var p := Vector3(LOCKER_X,DECK_Y,WALL_Z+.36)
+	var p := Vector3(LOCKER_X,DECK_Y,LOCKER_Z)
 	var wall := _zone("GearDisplay",p)
 	_part(wall,"Frame",Vector3(0,1.08,0),Vector3(6.88,2.14,.82),_frame,.12)
 	_part(wall,"Header",Vector3(0,2.12,-.41),Vector3(6.92,.19,.09),_accent,.03)

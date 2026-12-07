@@ -2,9 +2,20 @@
 // waves only where the placement code put roots in an authored waterbody.
 // Instance tint alpha is a non-transparency channel: 1 land, 0 fully wet.
 #include "res://shaders/basin_ripple_field.gdshaderinc"
+global uniform vec4 crackshot_leaf_brush_body; // world feet + capsule height
+global uniform vec4 crackshot_leaf_brush_tail; // short damped wake + strength
+
+vec2 basin_leaf_push(vec3 at, vec3 feet, float height, float radius, vec2 fallback) {
+	vec2 radial = at.xz-feet.xz;
+	float reach = length(radial);
+	float vertical = 1.0-smoothstep(0.06,0.65,abs(at.y-clamp(at.y,feet.y+.18,feet.y+height)));
+	vec2 away = radial + fallback * (1.0-smoothstep(0.0,.19,reach)) * .13;
+	return away/max(length(away),.035) * vertical *
+		(1.0-smoothstep(radius*.24,radius,reach));
+}
 
 void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
-		float canopy, float authored_flex, float seconds) {
+		float canopy, float authored_flex, float seconds, bool brush_enabled) {
 	// Both displacement and its vertical derivative are zero at the roots.
 	// The unanimated canopy trunk is also used as the player collision proxy.
 	float crown = clamp((p.y-.075)/.66,0.0,1.0);
@@ -39,6 +50,19 @@ void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
 		vec2 wave_drift = waves.xy*3.75 + vec2(.57,.82)*((waves.z-.5)*.072+waves.w*.018);
 		drift = mix(drift,wave_drift*mix(1.0,1.55,canopy),wet);
 		surface_bob = wet*(waves.z-.5)*.025/(max(length(model[1].xyz),.01));
+	}
+	if (brush_enabled && crackshot_leaf_brush_body.w > 0.0 &&
+			length(root-crackshot_leaf_brush_body.xz) < size*1.5+2.2) {
+		// Per vertex, so a person at leaf height can brush aside a hanging
+		// canopy frond without flexing the trunk or another branch above it.
+		vec3 at = (model*vec4(p,1.0)).xyz;
+		vec2 axis = crackshot_leaf_brush_body.xz-crackshot_leaf_brush_tail.xz;
+		vec2 fallback = length(axis)>.025 ? normalize(axis) : vec2(0.0,1.0);
+		float height = crackshot_leaf_brush_body.w;
+		float radius = mix(.90,1.55,canopy);
+		vec2 contact = basin_leaf_push(at,crackshot_leaf_brush_body.xyz,height,radius,fallback);
+		vec2 wake = basin_leaf_push(at,crackshot_leaf_brush_tail.xyz,height,radius, fallback);
+		drift += (contact*.67 + wake*crackshot_leaf_brush_tail.w*.15);
 	}
 	// X/Z basis is orthogonal for existing flora transforms, including the
 	// non-uniform height scale. Preserve actual metres and existing yaw.

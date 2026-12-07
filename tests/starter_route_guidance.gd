@@ -75,6 +75,20 @@ func _run() -> void:
 			nearby_other+=1
 	check(nearby_other==2,"separate nearby wayfinding signs are unchanged")
 	check(world._sign_links[World.HUB_SITE].has(World.GHOSTLIGHT_SITE),"outpost relationship remains available to map and road network")
+	# The newly marked early road asks for optional world-space cues.
+	# Stream the exact fork vicinity rather than granting an automatic pin.
+	var points := world.relay_road_wayfinding_points()
+	check(points.size()==4,"two modest directional boards are tied to the old relay road")
+	for i in range(0,points.size(),2):
+		var spot: Vector2 = points[i]
+		check(world._road_sign_clear(spot) and points[i+1].y>.95,"each board is off the drivable strip and faces outbound travelers")
+		var here := _feet(world,spot)
+		world.update_view(here,false)
+		var board := world.find_child("RelayRouteBoard%d"%i,true,false) as Node3D
+		check(board!=null and board.global_position.distance_to(here)<.05
+			and board.get_node("RelayRouteLegend").text.contains("GHOSTLIGHT RELAY")
+			and board.find_children("*","StaticBody3D",true,false).is_empty(),
+			"the live route sign sits on the shoulder and is nonblocking")
 	_route_checks(world,towers,true)
 	towers.queue_free()
 	world.queue_free()

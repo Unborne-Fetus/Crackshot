@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 557 (v0.557.0)
+
+- Blend lighting across the Meridian north ramp without sudden reflection or glazing switches, and connect the visible bow rails to the ramp.
+- Extend the marked pane, move displays inward, support the armory, and restore the missing hull silhouette on the credited Apollo–Soyuz display.
+- Let nearby foliage bend aside without blocking traversal, and replace repetitive bark patterns with irregular, scale-aware grain.
+- Open a walkable exit from the reported ravine and add two optional roadside cues toward Ghostlight Relay.
+- Give Breakbeam a sharper initial shot sound without changing the soundtrack, volume settings, or gameplay.
+
 ## Field Test 556 (v0.556.0)
 
 - Carry forward the ten playtest fixes from the 555 candidate while standardizing glazing frames on the existing museum support steel.

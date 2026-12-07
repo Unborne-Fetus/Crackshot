@@ -2239,7 +2239,23 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 		var shoulder := 1.0-smoothstep(8.0,27.0,absf(local.x))
 		var approach := smoothstep(156.0,166.0,local.y) * (1.0-smoothstep(196.0,229.0,local.y))
 		h = lerpf(h,minf(h,_site_heights[HUB_SITE]),shoulder*approach)
-	return _cinder_crossing_grade(p,h)
+	return _ash_ravine_escape_grade(p,_cinder_crossing_grade(p,h))
+
+# Field report 2fdcac34: the ravine floor is walkable lengthwise, but the
+# steep triangular walls and a trunk narrowed the recorded exit.
+# Follow the measured southward exit with a blended dirt shelf; keep the
+# surrounding ravine and the next hillside intact.
+func _ash_ravine_escape_grade(p: Vector2,h: float) -> float:
+	if p.y<=5737.0 or p.y>=5800.0 or p.x<=32.0 or p.x>=91.0:
+		return h
+	var north := p.y-5780.0
+	var across := _ash_ravine_escape_lateral(p)
+	var blend := (1.0-smoothstep(9.0,24.0,across))*smoothstep(5737.0,5752.0,p.y) \
+		*(1.0-smoothstep(5786.0,5800.0,p.y))
+	return lerpf(h,0.8-north*.32,blend)
+
+func _ash_ravine_escape_lateral(p: Vector2) -> float:
+	return absf(p.x-(59.5-(p.y-5780.0)*.20))
 
 func _cinder_crossing_grade(p: Vector2, h: float) -> float:
 	# The Breathing Stones road descends from the village plateau. Blend
@@ -3013,6 +3029,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_meridian_meadow(holder,p,Vector2(step_x,step_y)*SUBDIVISIONS)
 	_build_corridor(holder,key,p)
 	_build_farlight_arrival(holder,key,p)
+	_build_relay_road_wayfinding(holder,key,p)
 	_tunnel_works(holder,key,p)
 	if windows_expansion_enabled():
 		preload("res://scripts/friendly_frontier.gd").build_chunk(holder,p,extent,Callable(self,&"_rendered_height"))
@@ -3857,6 +3874,10 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	var biome := biome_at(q)
 	var tint := BasinFlora.canopy_tint(biome,_rng.randf()) if form>=6 else Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.30,0.70))
 	var yaw := _rng.randf_range(-PI,PI)
+	# Keep the escape shelf clear of solid growth without rerolling any
+	# surrounding vegetation: the usual tint and rotation draws ran above.
+	if q.y>5746.0 and q.y<5792.0 and _ash_ravine_escape_lateral(q)<9.5:
+		return
 	var delta := q-p
 	# Keep all marked station trees and road-edge specimens at their original
 	# scale. Grow only the more remote, clear canopy sites.
@@ -4601,6 +4622,57 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		land.part(Vector3(kiosk.x,y+0.92,-kiosk.y),Vector3(0.14,1.85,0.18),0.0,FrontierLand.SLATE,true)
 		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
 	_flush_landscape(holder,land,"CorridorInfrastructure")
+
+# Two quiet, fixed roadside confirmations. This uses the actual old
+# relay road (not the relocated Windows fortress) and does not pin a
+# destination, close other roads, or create a collision obstacle.
+func relay_road_wayfinding_points() -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	var path: PackedVector2Array = _road_courseways.get(Vector2i(HUB_SITE,GHOSTLIGHT_SITE),PackedVector2Array())
+	for station: float in [5515.0,5830.0]:
+		for index in range(1,path.size()):
+			var a := path[index-1]
+			var b := path[index]
+			if station<a.y or station>b.y or b.y-a.y<.001:
+				continue
+			var at := a.lerp(b,(station-a.y)/(b.y-a.y))
+			var heading := (b-a).normalized()
+			var shoulder := _road_sign_shoulder(-1,at,Vector2.ZERO,heading)
+			var board_at := at+shoulder
+			if _road_sign_clear(board_at):
+				result.append(board_at)
+				result.append(heading)
+			break
+	return result
+
+func _build_relay_road_wayfinding(holder: Node3D, key: Vector2i, origin: Vector2) -> void:
+	var points := relay_road_wayfinding_points()
+	for i in range(0,points.size(),2):
+		var at := points[i]
+		if _cell(at)!=key:
+			continue
+		var facing := points[i+1]
+		var board := Node3D.new()
+		board.name = "RelayRouteBoard%d"%i
+		holder.add_child(board)
+		board.position = Vector3(at.x-origin.x,_rendered_height(at),origin.y-at.y)
+		# +Z faces toward travelers coming from Meridian.
+		board.rotation.y = atan2(-facing.x,facing.y)
+		_building = board
+		_block(board,Vector3(.14,2.6,.14),Vector3(0,1.3,0),_wood,false)
+		_block(board,Vector3(2.85,.62,.11),Vector3(0,2.39,0),_wood,false)
+		_block(board,Vector3(2.69,.49,.02),Vector3(0,2.39,.063),_trim,false)
+		var legend := Label3D.new()
+		legend.name = "RelayRouteLegend"
+		legend.text = "↑  GHOSTLIGHT RELAY"
+		legend.position = Vector3(0,2.39,.078)
+		legend.pixel_size = .017
+		legend.font_size = 32
+		legend.outline_size = 2
+		legend.modulate = Color("#302831")
+		SignFit.fit(legend,Vector2(2.52,.38))
+		board.add_child(legend)
+		_flush_structure(board)
 
 func _build_farlight_arrival(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	for i in FarlightArrival.APPROACHES.size():

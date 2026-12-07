@@ -142,7 +142,10 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out = .65*sweep(t,67.0+shift,-59.0)*when(t,0.0,.007,.043)
 				out += .32*sweep(t,129.0+shift,-155.0)*when(t,.002,.004,.037)
 				out += .19*sweep(t,216.0,-375.0)*when(t,.001,.002,.021)
-				out += pressure_crack(t,.0068)*.25 + warm*.30*when(t,0.0,.001,.012)
+				# Brief leading edge above the soft body; stays inside the same SFX voice.
+				var bite := pressure_crack(t,.00175)-.37*pressure_crack(t-.00082,.00205)
+				out += bite*.48 + pressure_crack(t,.0068)*.25
+				out += (warm*.30 + air*.137)*when(t,0.0,.00048,.0032)
 				out += sweep(t-.058,81.0,-98.0)*when(t,.058,.006,.031)*.19
 			&"automatic":
 				# Hard narrow rifle bark: very fast crack and short metal cycling, no bloom.

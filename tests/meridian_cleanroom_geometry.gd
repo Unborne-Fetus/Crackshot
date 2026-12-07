@@ -126,6 +126,18 @@ func _run() -> void:
 	_check(n._rainbow_exhausts[0].emission.r>n._rainbow_exhausts[0].emission.b,"night exhaust is orange")
 	n.set_cabin_night(0.0)
 	_check(n._rainbow_exhausts[0].emission.b>n._rainbow_exhausts[0].emission.r,"day exhaust is teal")
+	var north_mount := n.get_node("StarboardArrival")
+	var rim_ends := north_mount.find_children("RoadGuardJoin*","MeshInstance3D",false,false)
+	var light_ends := north_mount.find_children("RoadEdgeLightJoin*","MeshInstance3D",false,false)
+	_check(rim_ends.size()==2 and light_ends.size()==2,"each visible ramp rail and its light connect to the bow rim")
+	for part: MeshInstance3D in rim_ends+light_ends:
+		var bounds: AABB = part.transform*part.mesh.get_aabb()
+		var lower_x := minf(absf(bounds.position.x-91.0),absf(bounds.end.x-91.0))
+		_check(bounds.position.z<96.035 and bounds.end.z>96.03 and lower_x>5.25
+			and (part.mesh as BoxMesh).size.y>.44,
+			"rail neck spans the real gap without entering the drive lane")
+	_check(north_mount.find_children("RoadGuardJoin*","StaticBody3D",false,false).is_empty(),
+		"fitting the decorative rail does not change the ramp collision")
 	var glazing: StandardMaterial3D=n._colors["glass"]
 	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"initial glazing has neutral white tint")
@@ -174,6 +186,11 @@ func _run() -> void:
 	_check(cast(transom_center-side_offset,transom_center+side_offset).get("collider")==transom_body,"port pillar and glazing connect above the passage")
 	var lower:=Vector3(transom_center.x,14.0,transom_center.z)
 	_check(cast(lower-side_offset,lower+side_offset).is_empty(),"port return preserves the walk-through at head height")
+	var extension:=Vector3(transom_center.x,14.54,transom_center.z)
+	var rail:=arrival.get_node("PortPortalTransomLowerRail") as MeshInstance3D
+	_check(cast(extension-side_offset,extension+side_offset).get("collider")==transom_body,"marked pane now occupies the old open band above the walk-through")
+	_check(absf((transom.position.y+transom.get_aabb().end.y)-17.85)<.001 and absf(rail.position.y-14.30)<.001,
+		"only the lower pane edge and fitted rail move; the upper roof joint stays fixed")
 	var museum:=n.get_node("StarboardPanoramicMuseum")
 	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
 	# The three upper panes and bridge transom used to stop 6cm short

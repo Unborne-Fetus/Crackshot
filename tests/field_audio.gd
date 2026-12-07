@@ -60,6 +60,17 @@ func color_ratio(clip: AudioStreamWAV, from_seconds: float = 0.0, until_seconds:
 		previous = value
 	return derivative/maxf(0.00001,level)
 
+func onset_edge(clip: AudioStreamWAV) -> float:
+	var samples := clip.data
+	var count := floori(.008*clip.mix_rate)
+	var previous := 0.0
+	var total := 0.0
+	for i in count:
+		var current := samples.decode_s16(i*2)/32768.0
+		total += pow(current-previous,2)
+		previous = current
+	return total/maxi(count,1)
+
 func wall_fixture(at: Vector3, material_name: String) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = material_name
@@ -179,6 +190,7 @@ func _run() -> void:
 	check(color_ratio(auto)>color_ratio(scatter)*1.4,"Gridline has a crisp transient and Breakbeam a lower, heavier body")
 	check(color_ratio(long,0.0,.025)>color_ratio(scatter,0.0,.025)*5.0,"rifle crack is much brighter than the shotgun blast at onset")
 	check(power(scatter,.010,.075)>power(scatter,.105,.185)*10.0,"shotgun energy stays in its short close thump, not a sandy tail")
+	check(onset_edge(scatter)>.0011,"Breakbeam has a crisp initial edge before the body")
 	check(power(long,0.0,.006)>power(long,.010,.075)*30.0,"rifle report is a single dominant crack, not a sequence of electronic notes")
 	check(power(long,.139,.166)<power(long,.102,.134)*.45 and power(long,.22,.30)<power(long,.10,.14)*.01,"rifle reflections blend and decay without spaced replies or sandy late noise")
 	check(power(metallic,.15,.24)>power(sandy,.15,.24)*4.0,"metal rings after the analogous dust burst has faded")

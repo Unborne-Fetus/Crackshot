@@ -37,6 +37,47 @@ func bike_bounds(bike: Node3D,coordinate_space: Node3D) -> AABB:
 		first = false
 	return result
 
+func _check_bow_furnishing_footprints(hub:Node3D,rooms:Node3D) -> void:
+	var windows:Array[MeshInstance3D]=[]
+	for pane in hub.get_node("StarboardArrival").find_children("HubGlazedWing*","MeshInstance3D",false,false):
+		windows.append(pane as MeshInstance3D)
+	for name_:String in ["PortPortalTransom","PortalGlazingReturn"]:
+		windows.append(hub.get_node("StarboardArrival/"+name_) as MeshInstance3D)
+	var checked:Dictionary={}
+	var feet:=0
+	var floor_clear:=true
+	var hull_clear:=true
+	for solid:CollisionShape3D in rooms._rack.get_children():
+		var shape:=solid.shape as BoxShape3D
+		var match_fixture:=""
+		for fixture:String in ["Armory","CrewBunk","MeridianJukebox","GearDisplay"]:
+			var at:Vector3=rooms.get_node(fixture).position
+			if absf(solid.position.z-at.z)<1.45 and absf(solid.position.x-at.x)<(3.55 if fixture in ["Armory","GearDisplay"] else 1.28):
+				match_fixture=fixture
+				break
+		if match_fixture.is_empty():
+			continue
+		checked[match_fixture]=true
+		if match_fixture=="Armory" and absf(solid.position.y-shape.size.y*.5-Q.DECK_Y)<.001:
+			feet+=1
+		for sx:float in [-1.0,1.0]:
+			for sz:float in [-1.0,1.0]:
+				var corner:=solid.to_global(Vector3(sx*shape.size.x*.5,-shape.size.y*.5,sz*shape.size.z*.5))
+				var on_deck:=hub.to_local(corner)
+				on_deck.y=hub.DECK_Y
+				var down:=PhysicsRayQueryParameters3D.create(hub.to_global(on_deck+Vector3.UP*.13),hub.to_global(on_deck-Vector3.UP*.11),1,[rooms._rack.get_rid()])
+				var floor:=hub.get_world_3d().direct_space_state.intersect_ray(down)
+				floor_clear=floor_clear and not floor.is_empty() and String(floor.collider.name)=="FlightDeckBody"
+				for window:MeshInstance3D in windows:
+					var local:=window.to_local(corner)
+					var window_size:Vector3=(window.mesh as BoxMesh).size
+					if absf(local.z)<window_size.z*.5+.18:
+						var inward:float=signf(window.to_local(hub.to_global(Vector3(91,14,70))).x)
+						hull_clear=hull_clear and local.x*inward>window_size.x*.5+.22
+	check(checked.size()==4 and floor_clear,"all four moved bow furnishing footprints are over the actual FlightDeck collider")
+	check(hull_clear,"corners of the moved displays and pod clear the actual angled glazing")
+	check(feet==2,"both armory feet sit on deck beneath the preserved display rows")
+
 func _run() -> void:
 	var base:=Base.new()
 	base.position=Vector3(19,3,-17)
@@ -59,9 +100,29 @@ func _run() -> void:
 	check(exhibit!=null,"the Apollo–Soyuz exhibit is mounted on the physical jukebox")
 	if exhibit!=null:
 		var miniature:=exhibit.get_node("DockedMiniature") as Node3D
+		var orbital:=miniature.get_node_or_null("FittedSoyuzOrbitalShell") as MeshInstance3D
 		check(miniature.scene_file_path=="res://art/apollo_soyuz/soyuz_apollo.glb"
-			and miniature.find_children("*","MeshInstance3D",true,false).size()==16,
-			"live exhibit instantiates all 16 meshes from Lenda's imported asset, not a handmade proxy")
+			and miniature.find_children("*","MeshInstance3D",true,false).size()==17 and orbital!=null,
+			"live exhibit retains all 16 meshes from Lenda's imported asset plus one localized orbital shell")
+		if orbital!=null:
+			var skin:=orbital.mesh.surface_get_material(0) as BaseMaterial3D
+			var original:=miniature.find_child("Soyuz_3",true,false) as MeshInstance3D
+			check(skin!=null and skin.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED and skin==original.get_active_material(0)
+				and orbital.mesh.get_aabb().position.x> -5.5 and orbital.mesh.get_aabb().end.x<6.4,
+				"only the intended axial gap receives fitted opaque material from the supplied orbital hull")
+			var faces:=orbital.mesh.get_faces()
+			var continuous:=true
+			for x:float in [-5.0,-3.0,-1.0,0.0,2.0,3.0,4.1,5.1,5.9]:
+				for angle_step in 8:
+					var angle:=TAU*(float(angle_step)+.11)/8.0
+					var outward:=Vector3(0,cos(angle),sin(angle))
+					var hit_shell:=false
+					for k in range(0,faces.size(),3):
+						if Geometry3D.ray_intersects_triangle(Vector3(x,0,0)+outward*7.0,-outward,faces[k],faces[k+1],faces[k+2])!=null:
+							hit_shell=true
+							break
+					continuous=continuous and hit_shell
+			check(continuous,"the reported front and reverse views and six other azimuths have no daylight holes through the fitted sections")
 		var bounds:=bike_bounds(miniature,exhibit)
 		var soyuz:=miniature.find_child("Soyuz_2",true,false) as MeshInstance3D
 		var adapter:=miniature.find_child("Cylinder_021_0_002",true,false) as MeshInstance3D
@@ -223,7 +284,8 @@ func _run() -> void:
 		check(ray(base,Vector3(x,9.95,-18.40),Vector3(x,9.95,-4.8)).is_empty(),
 			"travel through and alongside the former survey table bay stays clear")
 	var armory := rooms.get_node("Armory") as Node3D
-	check(armory.position.z>19.3,"armory sits against the Atrium wall, not on the walking path")
+	check(armory.position.z<11.0 and armory.position.x>-10.1,"old wall placement no longer puts the armory through the bow glazing")
+	_check_bow_furnishing_footprints(hub,rooms)
 	for zone: String in ["Armory","GearDisplay","MotorcycleBerth"]:
 		check(rooms.get_node(zone).find_children("*","Label3D",true,false).is_empty(),
 			"%s contains no display lettering"%zone)
@@ -258,11 +320,11 @@ func _run() -> void:
 		check(distinct_geometry(issued.mesh,super_model.mesh),
 			"Super %d is geometrically distinct from its issued variant"%slot)
 		var issued_low := (issued.transform * issued.mesh.get_aabb()).position.y
-		check(ray(base,Vector3(Q.ARMORY_X,10.53,12.35),
+		check(ray(base,Vector3(Q.ARMORY_X,10.53,Q.ARMORY_Z-3.6),
 			Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,Q.ARMORY_Y+.66+issued_low,Q.ARMORY_Z-.48)).is_empty(),
 			"issued row %d remains fully above furniture from the main aisle"%slot)
-		check(ray(base,Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,10.8,17.7),
-			Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,10.8,18.95)).is_empty(),
+		check(ray(base,Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,10.8,Q.ARMORY_Z-2.2),
+			Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,10.8,Q.ARMORY_Z-.48)).is_empty(),
 			"approach to display column %d has no blocking wall or furniture"%slot)
 	base.set_earned_gear_on_display({&"motorcycle":true,&"grapple":true,&"glider":false})
 	await process_frame

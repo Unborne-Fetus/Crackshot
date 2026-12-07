@@ -1071,6 +1071,15 @@ func _arrival() -> void:
 		var o:=Vector3(side*5.52,.16,0)
 		_beam(n,"RoadGuard",foot+o+Vector3.UP*.40,ARRIVAL_THRESHOLD+o+Vector3.UP*.40,.83,"rim",true)
 		_beam(n,"RoadEdgeLight",foot+o+Vector3.UP*.84,ARRIVAL_THRESHOLD+o+Vector3.UP*.84,.08,"light")
+		# The bow rim ends at x=91±6 and the downhill rail starts
+		# at x=91±5.52. Fit a short metal return and luminous bend
+		# between their actual end faces, outside the drivable lane.
+		var bow_end := Vector3(91.0+side*6.02,DECK_Y+.56,95.99)
+		var ramp_end := ARRIVAL_THRESHOLD+o+Vector3.UP*.40
+		_beam(n,"RoadGuardJoin",bow_end,ramp_end+Vector3(0,-.08,.13),.44,"rim")
+		var bow_lens := Vector3(bow_end.x,DECK_Y+1.145,bow_end.z)
+		var ramp_lens := ARRIVAL_THRESHOLD+o+Vector3.UP*.84
+		_beam(n,"RoadEdgeLightJoin",bow_lens,ramp_lens+Vector3(0,-.024,.035),.075,"light")
 	# Keep a slim entry arch rather than two full-depth solid walls. The
 	# surrounding bow canopy remains the actual overhead weather cover.
 	const PORTAL_Z := 89.0
@@ -1107,9 +1116,14 @@ func _arrival() -> void:
 		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
 		# Preserve the quarters route beneath a framed upper connection.
 		if edge<0.0:
-			_box(n,"PortPortalTransom",Vector3(return_mid.x,16.85,return_mid.z),Vector3(.24,2.00,return_axis.length()+.22),"glass",true,return_basis)
+			# Lower this isolated upper pane, not either neighboring wing.
+			# The fitted lower rail still leaves 3.21 m of clear headroom.
+			const TRANSOM_TOP:=17.85
+			const TRANSOM_BOTTOM:=DECK_Y+3.30
+			_box(n,"PortPortalTransom",Vector3(return_mid.x,(TRANSOM_TOP+TRANSOM_BOTTOM)*.5,return_mid.z),
+				Vector3(.24,TRANSOM_TOP-TRANSOM_BOTTOM,return_axis.length()+.22),"glass",true,return_basis)
 			_box(n,"PortPortalTransomHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
-			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,15.85,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
+			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
 		else:
 			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
 			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
@@ -2671,7 +2685,17 @@ func update_exterior_glazing(where:Vector3) -> void:
 	# The port roof is itself walkable. Keep panes clear while standing
 	# on its covered footprint, without changing its outdoor lighting.
 	var on_port_roof := local.y>=PORT_ROOF_Y and local.y<=PORT_ROOF_Y+3.0 and _port_roof_contains(local)
-	var on_station := in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
+	# A camera is above the player's feet and can cross the narrow
+	# gameplay trigger while still directly over the same ramp panel.
+	# Use the physical ramp grade and a bounded air strip for optics.
+	var over_arrival_ramp := false
+	if local.z>=94.0 and local.z<=168.0:
+		var grade := lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
+		# The apron is on the Basin plane, outside the narrow ramp's
+		# gameplay zone. Keep the same pane mode through the whole landing.
+		var side_margin := lerpf(7.85,11.0,smoothstep(138.0,151.0,local.z))
+		over_arrival_ramp = absf(local.x-91.0)<=side_margin and local.y>=grade-.55 and local.y<=grade+8.1
+	var on_station := over_arrival_ramp or in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
 	var glass: StandardMaterial3D = _colors["glass"]
 	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
 	# Keep the authored tint, wear, roughness and material identity. Only

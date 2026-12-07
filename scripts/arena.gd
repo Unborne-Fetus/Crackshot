@@ -128,6 +128,8 @@ var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
 var _environment_motion_seconds := 0.0
+var _leaf_brush: Vector4 = Vector4.ZERO
+var _leaf_brush_tail: Vector4 = Vector4.ZERO
 var _basin_clock := 0.0
 var _party_sky_offset := 0.0
 var _basin_clock_tick := 0.0
@@ -428,25 +430,36 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	if lift_mix>=0.0:
 		return lift_mix
 	var x:=absf(local.x-91.0)
-	# The whole flight deck keeps the Atrium rig. Start the fade once
-	# the player steps onto the physical arrival ramp, not on the bow.
-	if x<=8.3 and local.z>=96.0 and local.z<=112.0:
-		var road_y:=lerpf(11.0,-hub.arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
-		# Preserve the spatial blend while briefly airborne over the ramp.
-		# Fade upward smoothly instead of falling through to a binary zone.
-		if local.y>=road_y-.45 and local.y<road_y+9.0:
-			var ramp_mix:=smoothstep(96.0,112.0,local.z)
-			return lerpf(ramp_mix,1.0,smoothstep(5.2,9.0,local.y-road_y))
+	# Start at the actual ramp threshold, but fade across its sides and
+	# vertical envelope as well as along the road. Stepping a few cm
+	# over the old 8.3m boundary used to flip 22% daylight to 100%.
+	if x<13.0 and local.z>=96.0 and local.z<=112.0:
+		var road_y:=lerpf(11.0,-hub.arrival_drop,(local.z-96.0)/55.0)
+		var height:=local.y-road_y
+		var along:=smoothstep(96.0,112.0,local.z)
+		var side:=smoothstep(5.7,13.0,x)
+		var over:=smoothstep(5.2,9.0,height)
+		var under:=1.0-smoothstep(-4.0,-.45,height)
+		return 1.0-(1.0-along)*(1.0-side)*(1.0-over)*(1.0-under)
 	return -1.0
 
-func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0) -> void:
+func suppress_ramp_reflection_switch(world_position: Vector3) -> bool:
+	if not is_instance_valid(open_world) or not is_instance_valid(open_world.base) or not is_instance_valid(open_world.base._new_hub):
+		return false
+	var local: Vector3 = open_world.base._new_hub.to_local(world_position)
+	# Reflection source is discrete. Keep one mode throughout the physical
+	# ramp and its immediate approach, not at the 99→100% light boundary.
+	return absf(local.x-91.0)<=27.0 and local.z>=93.5 and local.z<=176.0
+
+func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0, suppress_sky_reflection := false) -> void:
 	if not is_instance_valid(_atmosphere):
 		return
 	# Authored bays can request the same Basin sky through their openings
 	# without replacing the room's separate indoor illumination profile.
 	var sky := _basin_sky if value or atrium_windows else _interior_sky
 	var mix := clampf(portal_mix,0.0,1.0) if portal_mix>=0.0 else (1.0 if value else 0.0)
-	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix):
+	var reflection := Environment.REFLECTION_SOURCE_SKY if mix>=1.0 and not suppress_sky_reflection else Environment.REFLECTION_SOURCE_DISABLED
+	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix) and _atmosphere.reflected_light_source==reflection:
 		return
 	var entering_basin := _atmosphere.sky!=_basin_sky and sky==_basin_sky
 	_applied_outdoor_mix = mix
@@ -461,8 +474,7 @@ func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = 
 		_atmosphere.fog_enabled = fog_on
 	_atmosphere.fog_density = _basin_fog_density*mix
 	_atmosphere.fog_height_density = BASIN_FOG_HEIGHT_DENSITY*mix
-	# Reflection source is discrete; restore it only once clear of the portal.
-	var reflection := Environment.REFLECTION_SOURCE_SKY if mix>=1.0 else Environment.REFLECTION_SOURCE_DISABLED
+	# Reflection source is discrete; keep the bound mode around the ramp.
 	if _atmosphere.reflected_light_source!=reflection:
 		_atmosphere.reflected_light_source = reflection
 	_apply_basin_illumination(mix)
@@ -777,8 +789,38 @@ func zone_barriers(zone: int) -> Array[StaticBody3D]:
 func set_environment_motion_active(active: bool) -> void:
 	_environment_motion_active = active
 
+# Track the body, not the bobbing camera. Keep one short damped wake so
+# a frond springs back after the player's trailing shoulder clears it.
+func _update_leaf_brush(feet: Vector3, height: float, delta: float) -> void:
+	var last := Vector3(_leaf_brush.x,_leaf_brush.y,_leaf_brush.z)
+	var tail := Vector3(_leaf_brush_tail.x,_leaf_brush_tail.y,_leaf_brush_tail.z)
+	if _leaf_brush.w <= 0.0 or feet.distance_squared_to(last) > 16.0 or height <= 0.0:
+		tail = feet
+	else:
+		tail = tail.lerp(feet,1.0-exp(-11.0*delta))
+		tail = feet + (tail-feet).limit_length(1.1)
+	var body_point := Vector4(feet.x,feet.y,feet.z,height)
+	var wake_point := Vector4(tail.x,tail.y,tail.z,smoothstep(.04,.92,feet.distance_to(tail)))
+	if _leaf_brush != body_point:
+		_leaf_brush = body_point
+		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_body",_leaf_brush)
+	if _leaf_brush_tail != wake_point:
+		_leaf_brush_tail = wake_point
+		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",_leaf_brush_tail)
+
+func _exit_tree() -> void:
+	# No stale touch point in menu/workshop fallback scenes.
+	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_body",Vector4.ZERO)
+	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",Vector4.ZERO)
+
 func _process(delta: float) -> void:
 	if _environment_motion_active:
+		if not is_instance_valid(_player):
+			_player = get_tree().get_first_node_in_group("player") as Node3D
+		if is_instance_valid(_player):
+			_update_leaf_brush(_player.global_position,1.08 if _player.get(&"is_crouched")==true else 1.82,delta)
+		elif _leaf_brush.w > 0.0:
+			_update_leaf_brush(Vector3.ZERO,0.0,delta)
 		_environment_motion_seconds += delta
 		RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",_environment_motion_seconds)
 		_advance_basin_sky(delta)

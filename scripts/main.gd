@@ -467,7 +467,8 @@ static func meridian_zone_title(zone: int) -> String:
 
 func _sync_zone_view(at:Vector3,next_zone:int) -> void:
 	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_is_enclosed()
-	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
+	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone),
+		arena.suppress_ramp_reflection_switch(at))
 	arena.update_carrier_shadow_receiver(at)
 	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
 

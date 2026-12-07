@@ -33,7 +33,7 @@ void vertex() {
 	VERTEX.y+=shoot*grow*habit_height;
 	site_pigment=phase;
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
-		0.0,1.0,flora_time<0.0 ? crackshot_basin_motion_seconds : flora_time);
+		0.0,1.0,flora_time<0.0 ? crackshot_basin_motion_seconds : flora_time, true);
 }
 
 void fragment() {
