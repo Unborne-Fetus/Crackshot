@@ -121,9 +121,9 @@ func _run_mode(which:String, prefix:String) -> void:
 			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both inboard partitions removed")
 			_expect(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"marked link partition removed")
 			for x:float in [-104.0,-98.0,-90.0]:
-				# Mounted lights now collide on the underside; isolate the roof from above.
-				var roof_hit:=_ray(hub,Vector3(x,18.6,47.5),Vector3(x,17,47.5))
-				_expect(not roof_hit.is_empty() and String(roof_hit.collider.name).begins_with("LinkRoof"),"roof gap closed")
+				# Probe the narrow air gap below the upper deck and above LinkRoof.
+				var roof_hit:=_ray(hub,Vector3(x,18.495,47.5),Vector3(x,18.35,47.5))
+				_expect(not roof_hit.is_empty() and String(roof_hit.collider.name).begins_with("LinkRoof") and absf(hub.to_local(roof_hit.position).y-18.46)<.005,"roof gap closed at "+str(x)+" hit="+str(roof_hit.get("collider")))
 			for z:float in [46.0,49.0]:
 				_expect(_ray(hub,Vector3(-94,12.2,z-.5),Vector3(-94,12.2,z+.5)).is_empty(),"shared opening clear")
 			# Check the actual glass on both sides of the newly solid central mullion.
