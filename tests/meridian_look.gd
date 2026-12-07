@@ -186,7 +186,14 @@ func _run() -> void:
 			var ray:=PhysicsRayQueryParameters3D.create(pane.to_global(Vector3(-.7,-.5,along)),
 				pane.to_global(Vector3(.7,-.5,along)),1,[game.player.get_rid()])
 			var hit := arrival.get_world_3d().direct_space_state.intersect_ray(ray)
-			expect(hit.get("collider")==pane,"the matching panoramic pane blocks torso-height passage")
+			var collider:Node=hit.get("collider")
+			if is_zero_approx(along):
+				expect(is_instance_valid(collider) and String(collider.name).begins_with("BowWindowMullionBody"),"solid center mullion blocks torso-height passage")
+				# Exclude only the intervening mullion to verify the glass behind it.
+				if collider is StaticBody3D:
+					ray.exclude=[game.player.get_rid(),collider.get_rid()]
+					hit=arrival.get_world_3d().direct_space_state.intersect_ray(ray)
+			expect(hit.get("collider")==pane,"the matching panoramic pane blocks torso-height passage at "+str(along))
 	expect(glass_count==2,"both arrival glazing spans exist and were physically tested")
 	# Verify the actual outdoor endpoint at noon and midnight, plus
 	# intermediate lift illumination and the nonblack indoor endpoint.
