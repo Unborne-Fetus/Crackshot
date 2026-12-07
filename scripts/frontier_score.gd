@@ -101,6 +101,14 @@ func direct(enabled: bool, mood: Mood, title: String = "") -> void:
 	requested_title = title
 
 func _process(delta: float) -> void:
+	# A naturally ended or interrupted stream cannot contribute to the
+	# overlap. Drop its stale envelope before deciding whether a new
+	# request must wait for the other voice.
+	for i in voices.size():
+		if not voices[i].playing and gains[i] > 0.0:
+			gains[i] = 0.0
+		if i != active and not voices[i].playing and voices[i].stream != null:
+			voices[i].stream = null
 	var fading := active >= 0 and float(gains[1-active]) > 0.0
 	if current == Mood.RIDE:
 		release_hold = 0.0
