@@ -103,7 +103,7 @@ func _run() -> void:
 	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
 	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
 	for side:float in [-1.0,1.0]:
-		var shoulder:=n._bow_shoulder_profile(side)
+		var shoulder:PackedVector3Array=n._bow_shoulder_profile(side)
 		var endpoint:Vector3=shoulder[0].lerp(shoulder[1],n.BOW_GLAZING_FAR_T)
 		var forward:Vector3=(shoulder[1]-shoulder[0]).normalized()
 		var toward_pillar:Vector3=(Vector3(91.0+side*7.2,17.60,89.0)-endpoint).normalized()
