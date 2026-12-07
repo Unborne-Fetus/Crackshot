@@ -1,0 +1,29 @@
+name: Original score loudness audit
+on:
+  pull_request:
+    paths:
+      - 'audio/frontier_score/**'
+      - 'tools/audit_frontier_score.py'
+      - '.github/workflows/score-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure FFmpeg is installed
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Measure original score
+        run: python3 tools/audit_frontier_score.py --output score-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-score-loudness
+          path: score-audit.json
+          retention-days: 7
