@@ -58,6 +58,16 @@ func _check_specimen() -> void:
 				var face_group:int=(k%24)/6
 				var expected:Vector3=radial if face_group==0 else (-radial if face_group==1 else (Vector3.UP if face_group==2 else Vector3.DOWN))
 				check(normal.dot(expected)>.98,"ring face winding points toward its visible side")
+			var arrays:Array=housing.mesh.surface_get_arrays(0)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+			check(normals.size()==vertices.size(),"all ring vertices carry authored normals")
+			for k in mini(vertices.size(),normals.size()):
+				var radial:=Vector3(vertices[k].x,0,vertices[k].z).normalized()
+				var face_group:int=(k%24)/6
+				var taper:float=.005/.11 if housing==cup else 0.0
+				var expected:Vector3=(radial+Vector3.UP*taper).normalized() if face_group==0 else (-radial if face_group==1 else (Vector3.UP if face_group==2 else Vector3.DOWN))
+				check(normals[k].dot(expected)>.999,"curved walls remain smooth and flat shoulders retain crisp normals")
 		check(copper.metallic>=.8 and copper.roughness<=.3 and copper.albedo_color.r>copper.albedo_color.g and copper.albedo_color.g>copper.albedo_color.b,"body uses a warm polished metal finish")
 		check(front.position.x<tube.position.x and rear.position.x>tube.position.x,"distinct front and rear lenses face their respective ends")
 		check(absf(tube.basis.y.dot(Vector3.RIGHT))>.999,"barrel axis follows the original exhibit alignment")

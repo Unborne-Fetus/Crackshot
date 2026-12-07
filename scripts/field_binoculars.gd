@@ -176,11 +176,22 @@ static func _specimen_ring(parent:Node3D,label:String,at:Vector3,dims:Vector4,fi
 			var ib:=b*dims.w+top
 			var ic:=b*dims.w+bottom
 			var id:=a*dims.w+bottom
-			for quad:Array in [[oa,ob,oc,od],[ib,ia,id,ic],[ob,oa,ia,ib],[od,oc,ic,id]]:
-				# Godot front faces use clockwise triangle winding.
+			var quads:Array = [[oa,ob,oc,od],[ib,ia,id,ic],[ob,oa,ia,ib],[od,oc,ic,id]]
+			var taper:float=(dims.y-dims.x)/dims.z
+			# Smooth the curved walls without blending normals across the
+			# machined shoulders. The tapered eyecup uses its true slope.
+			for face_index:int in quads.size():
+				var quad:Array=quads[face_index]
 				for j:int in [0,2,1,0,3,2]:
-					tool.add_vertex(quad[j])
-		tool.generate_normals()
+					var point:Vector3=quad[j]
+					var radial:=Vector3(point.x,0,point.z).normalized()
+					var normal:Vector3=Vector3.UP
+					match face_index:
+						0: normal=(radial+Vector3.UP*taper).normalized()
+						1: normal=-radial
+						3: normal=Vector3.DOWN
+					tool.set_normal(normal)
+					tool.add_vertex(point)
 		_specimen_rings[dims]=tool.commit()
 	var part:=_specimen_mesh_part(parent,label,at,_specimen_rings[dims],finish)
 	part.rotation.z=-PI*.5
