@@ -2274,13 +2274,21 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 		var shoulder := 1.0-smoothstep(8.0,27.0,absf(local.x))
 		var approach := smoothstep(156.0,166.0,local.y) * (1.0-smoothstep(196.0,229.0,local.y))
 		h = lerpf(h,minf(h,_site_heights[HUB_SITE]),shoulder*approach)
-	# Port ramp landing in the same Basin datum as the existing station.
-	# Local ship (-91,166..178) maps to (-182,-80..-92) relative to
-	# HUB_MAP; feather only this small landing and its shoulders.
-	if _site_heights.size()>HUB_SITE and absf(local.x+182.0)<30.0 and local.y>-120.0 and local.y<-52.0:
-		var lateral:=1.0-smoothstep(12.0,30.0,absf(local.x+182.0))
-		var lengthwise:=smoothstep(-120.0,-100.0,local.y)*(1.0-smoothstep(-70.0,-52.0,local.y))
-		h=lerpf(h,float(_site_heights[HUB_SITE])-.07,lateral*lengthwise)
+	# Keep the terrain lattice below the final descending lane, then
+	# support the apron on a continuous shelf. The 8m vertex grid needs
+	# clearance beyond the 11m paved width and beyond both seam vertices.
+	if _site_heights.size()>HUB_SITE and absf(local.x+182.0)<42.0 and local.y>-144.0 and local.y<-32.0:
+		var lateral:=1.0-smoothstep(17.0,42.0,absf(local.x+182.0))
+		var lengthwise:=smoothstep(-144.0,-112.0,local.y)*(1.0-smoothstep(-48.0,-32.0,local.y))
+		var datum:=float(_site_heights[HUB_SITE])
+		var z:=86.0-local.y
+		var ramp_grade:=datum+34.0*(1.0-clampf((z-96.0)/70.0,0.0,1.0))
+		var shelf:=datum-.16
+		var clearance_grade:=ramp_grade-1.15
+		# Finish the cut before the apron rather than introducing an
+		# uphill terrain face at the physical slope-to-flat join.
+		var target:=lerpf(minf(h,clearance_grade),shelf,smoothstep(156.0,164.0,z))
+		h=lerpf(h,target,lateral*lengthwise)
 	return _ash_ravine_escape_grade(p,_cinder_crossing_grade(p,h))
 
 # Field report 2fdcac34: the ravine floor is walkable lengthwise, but the
@@ -3578,6 +3586,12 @@ func _growth_clearance(q: Vector2, clearance: float) -> bool:
 	return _growth_clearance_in_cell(q,clearance,_cell(q))
 
 func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i) -> bool:
+	# The port ramp extends beyond the original station vegetation
+	# exclusion circle. Reserve a continuous lane and apron, including
+	# the maximum footprint of the sampled tree or rock.
+	var port:=q-HUB_MAP
+	if absf(port.x+182.0)<7.5+clearance and port.y>=-104.0-clearance and port.y<=-10.0+clearance:
+		return false
 	if (q.y<22.0 and absf(q.x)<29.0) or _fort_index_in_cell(q,key)>=0 \
 			or (_tunnel_bins.has(key) and _in_tunnel(q,clearance+9.0)):
 		return false

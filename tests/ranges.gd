@@ -106,6 +106,15 @@ func _run() -> void:
 			var surface:=_cast(level,at+Vector3.UP*.5,at-Vector3.UP*.5)
 			_expect(surface.get("collider")==hub.get_node("PortArrival/PortSlopingArrivalLaneBody"),"port ramp floor on integrated terrain")
 			_expect(level.open_world.road_supports_travel(at),"port ramp is recognized as paved support")
+		# Sample the actual terrain lattice at the last few metres and
+		# across the apron, rather than only casting from above its deck.
+		for z:float in [156.0,160.0,164.0,166.0,170.0,174.0,178.0]:
+			var y:=lerpf(11.0,-hub.arrival_drop,clampf((z-96.0)/70.0,0.0,1.0))
+			var surface_at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
+			var map_at:Vector2=level.open_world._map(surface_at)
+			var terrain_y:float=level.open_world._rendered_height(map_at)
+			_expect(terrain_y<=surface_at.y+.02,"terrain stays below port pavement at "+str(z)+" lane="+str(x_offset)+" clearance="+str(surface_at.y-terrain_y))
+			_expect(not level.open_world._growth_clearance(map_at,9.5),"port landing reserves vegetation clearance")
 		var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,173.0))
 		_expect(_cast(level,landing+Vector3.UP*.5,landing-Vector3.UP*.5).get("collider")==hub.get_node("PortArrival/PortRampLandingBody"),"port apron clears streamed Basin terrain")
 	# Both independent approaches must carry the real player and vehicle.
@@ -125,6 +134,12 @@ func _run() -> void:
 			for frame in 420:
 				await physics_frame
 				var local:Vector3=hub.to_local(actor.global_position)
+				if side<0.0 and descending and local.z>=153.0 and local.z<=178.0:
+					for contact_index:int in actor.get_slide_collision_count():
+						var contact:=actor.get_slide_collision(contact_index)
+						var normal:=contact.get_normal()
+						if normal.y<.70:
+							trace.append("obstruction "+str(local)+" collider="+str(contact.get_collider())+" normal="+str(normal))
 				if frame%30==0:
 					trace.append("%d: %s velocity=%s floor=%s paved=%s mounted=%s"%[frame,str(local),str(actor.velocity),str(actor.is_on_floor()),str(level.open_world.road_supports_travel(actor.global_position)),str(actor.motorcycle_active)])
 				if (local.z>descent_z and absf(local.y+hub.arrival_drop)<.6) if descending else (local.z<92.0 and absf(local.y-11.)<.6):

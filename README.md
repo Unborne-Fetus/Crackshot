@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 612 (v0.612.0)
+
+- Clear terrain lattice and vegetation footprints from the port descent and apron. Keep a consistent physical landing shelf; probe terrain clearance through the full lower join and identify any remaining side contacts in the traversal test.
+
 ## Field Test 611 (v0.611.0)
 
 - Recognize both independently authored arrival ramps as paved support at their actual height; preserve glazing mode above port access and add descent diagnostics without relaxing the traversal assertion.
