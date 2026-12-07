@@ -318,6 +318,16 @@ func _run() -> void:
 			var second_color:=far_palette_shift.get_pixel(px,py)
 			palette_error+=absf(first_color.r-second_color.r)+absf(first_color.g-second_color.g)+absf(first_color.b-second_color.b)
 	check(palette_error<.1,"far globe geography is stable across rainbow tile phases")
+	earth.set_shader_parameter(&"surface_detail",0.0)
+	var far_no_detail:=await capture()
+	var detail_error:=0.0
+	for py in range(tiled_center.y-20,tiled_center.y+21):
+		for px in range(tiled_center.x-20,tiled_center.x+21):
+			var a_color:=far_palette_shift.get_pixel(px,py)
+			var b_color:=far_no_detail.get_pixel(px,py)
+			detail_error+=absf(a_color.r-b_color.r)+absf(a_color.g-b_color.g)+absf(a_color.b-b_color.b)
+	check(detail_error<.1,"fully distant fast path ignores the close-detail switch")
+	earth.set_shader_parameter(&"surface_detail",1.0)
 	earth.set_shader_parameter(&"palette_phase",.15)
 	# Render the same decorative billboard shader used at every settlement.
 	globe.hide()

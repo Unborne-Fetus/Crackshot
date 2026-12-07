@@ -76,14 +76,11 @@ void fragment() {
 		vec3 q=normalize(closed_surface);
 		globe_uv=vec2(fract(.5+atan(q.z,q.x)/6.2831853),acos(clamp(q.y,-1.0,1.0))/3.14159265);
 	}
-	vec2 tiles=globe_uv*(folding_tiles?vec2(80.0,40.0):vec2(48.0,24.0));
-	vec2 edge=abs(fract(tiles)-0.5);
-	float tile=1.0-smoothstep(0.455,0.49,max(edge.x,edge.y));
-	vec2 tile_id=floor(tiles);
-	float shade=fract(sin(dot(tile_id,vec2(12.9898,78.233)))*43758.5453);
-	float hue=palette_phase+tile_id.x/48.0+tile_id.y/72.0;
-	vec3 rainbow=0.55+0.45*cos(6.2831853*(hue+vec3(0.0,0.6666667,0.3333333)));
-	vec2 p=folding_tiles?globe_uv:mix((tile_id+0.5)/vec2(48.0,24.0),UV,far_detail);
+	// Only the near nonfolding fixture needs the quantized geographic UV.
+	vec2 p=globe_uv;
+	if (!folding_tiles && far_detail<1.0) {
+		p=mix((floor(globe_uv*vec2(48.0,24.0))+0.5)/vec2(48.0,24.0),UV,far_detail);
+	}
 	// The coastline perturbation is identical for all seven silhouettes.
 	float coast=0.10*sin(p.x*127.0+p.y*43.0)+0.08*sin(p.y*89.0-p.x*59.0);
 	float land=continent(p,vec2(.21,.31),vec2(.11,.16),-.48,coast);
@@ -117,19 +114,30 @@ void fragment() {
 		detailed=mix(detailed,vec3(.80,.87,.94),clouds);
 		earth=mix(earth,detailed,detail);
 	}
-	vec3 silver=earth*mix(.70,1.30,shade);
-	vec3 tiled_albedo=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
-	// Fade all high-frequency material channels, not just emission.
-	// Otherwise metallic tile highlights and moving palette seams still
-	// shimmer over the distant geographic silhouette.
-	ALBEDO=mix(tiled_albedo,earth,far_detail);
-	METALLIC=mix(0.85,0.0,far_detail);
-	ROUGHNESS=mix(clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90),0.85,far_detail);
-	vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10*(1.0+terrain_relief*detail*.16);
-	// At landmark scale preserve the blue/green geographic contrast, not
-	// the metallic seams that would shimmer on a single screen pixel.
+	// At landmark scale preserve geographic contrast. Once the blend is
+	// complete, no tile hash, palette trigonometry, or seam math is needed.
 	vec3 landmark_light=mix(vec3(.025,.23,.73),vec3(.14,.73,.14),land);
 	landmark_light=mix(landmark_light,vec3(.68,.84,1.0),ice);
 	float sphere_shade=mix(.48,1.45,smoothstep(0.0,0.82,max(0.0,dot(normalize(NORMAL),normalize(VIEW)))));
-	EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail)*plate_light;
+	if (far_detail>=1.0) {
+		ALBEDO=earth;
+		METALLIC=0.0;
+		ROUGHNESS=0.85;
+		EMISSION=landmark_light*sphere_shade*plate_light;
+	} else {
+		vec2 tiles=globe_uv*(folding_tiles?vec2(80.0,40.0):vec2(48.0,24.0));
+		vec2 edge=abs(fract(tiles)-0.5);
+		float tile=1.0-smoothstep(0.455,0.49,max(edge.x,edge.y));
+		vec2 tile_id=floor(tiles);
+		float shade=fract(sin(dot(tile_id,vec2(12.9898,78.233)))*43758.5453);
+		float hue=palette_phase+tile_id.x/48.0+tile_id.y/72.0;
+		vec3 rainbow=0.55+0.45*cos(6.2831853*(hue+vec3(0.0,0.6666667,0.3333333)));
+		vec3 silver=earth*mix(.70,1.30,shade);
+		vec3 tiled_albedo=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
+		ALBEDO=mix(tiled_albedo,earth,far_detail);
+		METALLIC=mix(0.85,0.0,far_detail);
+		ROUGHNESS=mix(clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90),0.85,far_detail);
+		vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10*(1.0+terrain_relief*detail*.16);
+		EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail)*plate_light;
+	}
 }

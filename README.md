@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 513 (v0.513.0)
+
+- Skip tile hashes, rainbow palette and seam shading on the fully distant performance globe while preserving the same geographic silhouette, color and roughness. Extend rendered regression coverage for far-detail invariance. GPU frame-time gains remain unmeasured.
+
 ## Field Test 512 (v0.512.0)
 
 - Gate local-only performance lights beyond the scene clipping distance with an 800 m allowance. Avoid submitting invisible near-range distant hull trim, restore nearby lighting on approach, and preserve the globe, beams and optical effects. Add near/far/return regression coverage. GPU frame-rate improvement is not yet measured.
