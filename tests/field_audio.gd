@@ -1,4 +1,5 @@
 extends SceneTree
+const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 
 const Player := preload("res://scripts/player.gd")
 const Guard := preload("res://scripts/enemy.gd")
@@ -153,6 +154,13 @@ func _run() -> void:
 	player.position = Vector3(0,0.1,0)
 	root.add_child(player)
 	player.footstep.connect(func(gait: StringName): strides.append(gait))
+	await ticks(8)
+	player._process(.08)
+	check(not player.camera.is_position_in_frustum(player._lower_suit.to_global(player._lower_suit._chest_pose.origin)),
+		"normal forward view keeps the torso outside the center of the view")
+	player._apply_look_angles(Vector2(0,deg_to_rad(84)))
+	BodyVisibility.check_torso(player,check)
+	player._apply_look_angles(Vector2(0,-deg_to_rad(84)))
 	await walk(player,Vector3(0,0.1,0))
 	var grit: AudioStreamWAV = player._step_audio.stream
 	check(grit==Sounds.sample(&"grit",(player._step_index-1)%4) and not strides.is_empty(),"walking over actual terrain plays a grit step and keeps gameplay step signal")
