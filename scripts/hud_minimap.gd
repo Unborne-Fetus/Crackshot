@@ -259,6 +259,12 @@ func _draw() -> void:
 		if line.size()==2:
 			draw_dashed_line(center+line[0],center+line[1],AQUA,1.8,3.8,true,true)
 	_draw_station(at,center,radius)
+	var show_kind:int=atlas.meridian_show_kind()
+	if show_kind!=0 and is_instance_valid(terrain.base) and is_instance_valid(terrain.base._new_hub):
+		var station_offset:=map_offset(terrain._map(terrain.base._new_hub.global_position),at,radius)
+		var badge_offset:=station_offset+Vector2(0,-10)
+		if badge_offset.length()<radius-9.0:
+			atlas.draw_meridian_show_badge(self,center+badge_offset,show_kind,Time.get_ticks_msec()*.0014,5.5)
 	var guide := _visible_segments(_route_lines,at,center,radius,
 		_bore_on_other_level(at,actor.global_position.y))
 	if guide.size()>=2:

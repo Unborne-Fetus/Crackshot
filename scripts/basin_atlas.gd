@@ -39,6 +39,8 @@ var _indexed_route_count := -1
 var _route_paths: Array[PackedVector2Array] = []
 var _last_draw_position := Vector3.INF
 var _last_draw_forward := Vector3.INF
+var _show_badge_after := 0
+var _last_show_kind := 0
 var navigation_pin := Vector2.INF
 var navigation_pin_title := ""
 var _pinned_site := -1
@@ -364,6 +366,12 @@ func handle_atlas_input(event: InputEvent) -> bool:
 func _process(_delta: float) -> void:
 	if not visible or not is_instance_valid(terrain) or not terrain.initialized:
 		return
+	var show_kind:=meridian_show_kind()
+	var now:=Time.get_ticks_msec()
+	if show_kind!=_last_show_kind or (show_kind!=0 and now>=_show_badge_after):
+		_last_show_kind=show_kind
+		_show_badge_after=now+48
+		queue_redraw()
 	# Sample each grid point only once. Paint rows as soon as their southern
 	# neighbor exists so the tactile relief fills in progressively on Web.
 	if _row < MAP_SIZE:
@@ -725,6 +733,33 @@ func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Col
 	draw_string(font,Vector2(left,map.end.y+66*ui),_fit_text(font,help,width,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,ink)
 
 # The twin-keel station uses a unique silhouette on both maps.
+# Derive the marker from the actual show payload, including the
+# retraction period. No scene duplication or additional camera is needed.
+func meridian_show_kind() -> int:
+	if not is_instance_valid(terrain) or not is_instance_valid(terrain.base) or not is_instance_valid(terrain.base._new_hub):
+		return 0
+	var hub:Node3D=terrain.base._new_hub
+	return int(hub._party_payload) if hub._party_strength>.05 else 0
+
+func draw_meridian_show_badge(canvas:CanvasItem,at:Vector2,kind:int,phase:float,r:float) -> void:
+	if kind==0:
+		return
+	canvas.draw_circle(at,r+1.5,Color("#131b29"),true,-1,true)
+	if kind==1:
+		canvas.draw_circle(at,r,Color("#2684c4"),true,-1,true)
+		var x:=r*.48*cos(phase)
+		canvas.draw_colored_polygon(PackedVector2Array([at+Vector2(x-r*.18,-r*.61),at+Vector2(x+r*.22,-r*.38),at+Vector2(x+r*.12,r*.10),at+Vector2(x-r*.20,r*.48),at+Vector2(x-r*.25,-r*.10)]),Color("#62bc76"))
+		canvas.draw_arc(at,r*.66,-PI*.5,PI*.5,12,Color("#a3e8dd"),1.0,true)
+		canvas.draw_arc(at,r,0,TAU,20,AQUA,1.0,true)
+	else:
+		var stretch:=maxf(.22,absf(cos(phase)))
+		var a:=at+Vector2(-r*.55*stretch,r*.28)
+		var b:=at+Vector2(r*.55*stretch,r*.28)
+		canvas.draw_circle(a,r*.32,Color("#ff7770"),false,1.2,true)
+		canvas.draw_circle(b,r*.32,Color("#ff7770"),false,1.2,true)
+		canvas.draw_polyline(PackedVector2Array([a,at+Vector2(-r*.15*stretch,-r*.18),at+Vector2(r*.30*stretch,-r*.25),b]),Color("#ffd5ba"),1.5,true)
+		canvas.draw_line(at+Vector2(r*.30*stretch,-r*.25),at+Vector2(r*.40*stretch,-r*.65),Color("#ffd5ba"),1.2,true)
+
 func is_meridian_marker(point:Dictionary) -> bool:
 	return StringName(point.get("id",&""))==&"meridian"
 
@@ -766,6 +801,7 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			for side:float in [-1.0,1.0]:
 				draw_line(Vector2(side*r*.35,-r*.43),Vector2(side*r*.35,r*.43),MERIDIAN_INK,1.8,true)
 			draw_line(Vector2(-r*.35,0),Vector2(r*.35,0),MERIDIAN_INK,1.3,true)
+			draw_meridian_show_badge(self,Vector2(0,-r-7.0),meridian_show_kind(),Time.get_ticks_msec()*.0014,5.5)
 			continue
 		draw_circle(center,10.5 if active else 8.3,Color("#131b29"),true,-1,true)
 		draw_arc(center,10.0 if active else 7.8,0,TAU,28,edge,2.1 if active else 1.25,true)

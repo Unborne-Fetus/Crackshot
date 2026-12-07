@@ -96,6 +96,15 @@ func _run() -> void:
 		var clipped:PackedVector2Array=game.minimap._visible_segments(station_lines[5],origin+Vector2(220,0),Vector2.ZERO,74)
 		for point:Vector2 in clipped:
 			check(point.length()<=71.51,"station linework obeys round clipping")
+	var show_hub:Node3D=world.base._new_hub
+	check(game.atlas.meridian_show_kind()==0,"no show badge during normal play")
+	show_hub.set_underside_rainbow(true,.1)
+	check(game.atlas.meridian_show_kind()==1,"YMCA map badge follows globe payload")
+	show_hub.set_underside_rainbow(false,.1,true)
+	check(game.atlas.meridian_show_kind()==2,"Kickstart map badge follows motorcycle payload")
+	for i in 30:
+		show_hub.set_underside_rainbow(false,.1,false)
+	check(game.atlas.meridian_show_kind()==0,"ordinary map marker restores after show")
 	_verify_bore_overlay(game.minimap,world)
 	var route: PackedVector2Array = world._road_courseways[Vector2i(World.HUB_SITE,16)]
 	var sample: Vector2 = route[route.size()/2]

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 497 (v0.497.0)
+
+- Add animated Earth and motorcycle badges above Meridian on both Atlas and local minimap. Derive the badge from the active display payload, share drawing code, refresh the Atlas only while visible and active, and restore the ordinary station marker after the show. Add show-state checks.
+
 ## Field Test 496 (v0.496.0)
 
 - Refine the museum utility exhibits with a sculpted flashlight lens, bezel, tail cap, grip rings and switch, plus a radio speaker grille, separate dials, guards, antenna socket and carry handle. Add geometry regressions.
