@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 696 (v0.696.0)
+
+- Show live FPS and average frame time in the top-left gameplay HUD. The reading uses real elapsed time, so gameplay slow motion does not distort it. The touch minimap sits just below it.
+
 ## Field Test 695 (v0.695.0)
 
 - Restore the Web release check for waypoint battles. The test now changes distance when a commander telegraphs a ring attack, then verifies the same armor windows, keycard pickup, and fast-travel unlock. Gameplay is unchanged.

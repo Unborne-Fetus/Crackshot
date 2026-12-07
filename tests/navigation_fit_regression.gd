@@ -241,8 +241,8 @@ static func check_layout(game: Node,check: Callable) -> void:
 			if viewport_size==Vector2(1152,648):
 				check.call(map_control.scale.is_equal_approx(Vector2.ONE)
 					and is_equal_approx(map_control.size.x,112.0 if mobile else 160.0)
-					and is_equal_approx(map_control.offset_top,22.0 if mobile else 19.0),
-					"minimap restores its original desktop or touch geometry")
+					and is_equal_approx(map_control.offset_top,46.0 if mobile else 19.0),
+					"minimap restores standard desktop or frame-meter-aware touch geometry")
 	game._layout_minimap()
 
 	var top_panel: Panel = game.boss_panel

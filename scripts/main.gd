@@ -28,6 +28,7 @@ const ATLAS = preload("res://scripts/basin_atlas.gd")
 const ATLAS_BEACON = preload("res://scripts/atlas_beacon.gd")
 var _atlas_beacon: MeshInstance3D
 const MINIMAP = preload("res://scripts/hud_minimap.gd")
+const FRAME_METER = preload("res://scripts/frame_meter.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
@@ -1555,7 +1556,7 @@ func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
 		return
 	var diameter := 112.0 if mobile else 160.0
 	var side := minf(16.0 if mobile else 20.0,visible_size.x*.08)
-	var top := minf(22.0 if mobile else 19.0,visible_size.y*.08)
+	var top := minf(46.0,visible_size.y*.24) if mobile else minf(19.0,visible_size.y*.08)
 	var factor := clampf(minf(visible_size.x*.38/diameter,
 		(visible_size.y*.5-top)/diameter),.001,1.0)
 	var extent := Vector2.ONE*diameter
@@ -5135,6 +5136,15 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	var frame_meter := FRAME_METER.new()
+	frame_meter.name = "FrameMeter"
+	frame_meter.position = Vector2(16,12)
+	frame_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_meter.add_theme_font_size_override("font_size",13)
+	frame_meter.add_theme_color_override("font_color",PAPER)
+	frame_meter.add_theme_color_override("font_outline_color",Color("#101d26"))
+	frame_meter.add_theme_constant_override("outline_size",5)
+	hud.add_child(frame_meter)
 	damage_feedback = DAMAGE_FEEDBACK.new()
 	damage_feedback.name = "IncomingDamage"
 	hud.add_child(damage_feedback)
