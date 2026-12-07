@@ -264,16 +264,46 @@ func _run() -> void:
 
 	var port_elevation:=n.get_node("ContinuousPortRoofAndGlazedTrainingElevation")
 	var port_glass:=port_elevation.get_node("IntegratedOutboardTrainingGlass") as MeshInstance3D
-	var port_span:float=(port_glass.mesh as BoxMesh).size.z
-	_check(is_equal_approx(port_glass.position.z-port_span*.5,-88.0) and is_equal_approx(port_glass.position.z+port_span*.5,77.0),"port glazing matches both straight roof endpoints")
+	_check(absf(port_glass.position.z+5.5)<.001,"straight glazing remains centered on its original roof span")
+	var port_sections:Array[String]=["PortSternInner","PortSternOuter","IntegratedOutboard","PortBow"]
+	# Each pair must share all four cross-section corners at the
+	# three bend points. Convex solids must match the authored skins.
+	for finish_label:String in ["Glass","Brow","Sill"]:
+		var previous_vertices:=PackedVector3Array()
+		for segment:int in port_sections.size():
+			var part_name:=port_sections[segment]+finish_label
+			if part_name=="IntegratedOutboardGlass":
+				part_name="IntegratedOutboardTrainingGlass"
+			var section_mesh:=port_elevation.get_node(part_name) as MeshInstance3D
+			var section_body:=port_elevation.get_node(part_name+"Body") as StaticBody3D
+			var section_shape:ConvexPolygonShape3D=(section_body.get_child(0) as CollisionShape3D).shape
+			_check(section_body.transform.is_equal_approx(section_mesh.transform) and section_shape.points.size()==8,"mitered section has matching eight-point convex collision: "+part_name)
+			var vertices:=PackedVector3Array()
+			for corner:Vector3 in section_shape.points:
+				vertices.append(section_mesh.transform*corner)
+				var on_skin:=false
+				for visible:Vector3 in section_mesh.mesh.get_faces():
+					if visible.distance_to(corner)<.0001:
+						on_skin=true
+						break
+				_check(on_skin,"solid corner lies on visible section: "+part_name)
+			if segment>0:
+				var matching:=0
+				for corner:Vector3 in vertices:
+					for earlier:Vector3 in previous_vertices:
+						if corner.distance_to(earlier)<.0001:
+							matching+=1
+							break
+				_check(matching==4,"four shared miter vertices without protruding trim: "+part_name)
+			previous_vertices=vertices
 	_check(cast(Vector3(-115.8,14.0,-86.5),Vector3(-114.3,14.0,-86.5)).get("collider")==port_elevation.get_node("IntegratedOutboardTrainingGlassBody"),"formerly unglazed stern edge is now solid")
 	# Every perimeter section must seal the roof and deck, including the
 	# formerly non-solid narrow strip above the glass.
 	for prefix:String in ["IntegratedOutboard","PortBow","PortSternOuter","PortSternInner"]:
 		var upper_frame:=port_elevation.get_node(prefix+"Brow") as MeshInstance3D
 		var lower_frame:=port_elevation.get_node(prefix+"Sill") as MeshInstance3D
-		_check(upper_frame.position.y+(upper_frame.mesh as BoxMesh).size.y*.5>=n.PORT_ROOF_Y,"brow overlaps roof: "+prefix)
-		_check(lower_frame.position.y-(lower_frame.mesh as BoxMesh).size.y*.5<=n.DECK_Y,"sill overlaps deck: "+prefix)
+		_check(upper_frame.position.y+upper_frame.get_aabb().end.y>=n.PORT_ROOF_Y-.001,"brow overlaps roof: "+prefix)
+		_check(lower_frame.position.y+lower_frame.get_aabb().position.y<=n.DECK_Y+.001,"sill overlaps deck: "+prefix)
 		for section:String in ["Brow","Sill"]:
 			var trim:=port_elevation.get_node(prefix+section) as MeshInstance3D
 			var witness:=trim.position
@@ -294,7 +324,7 @@ func _run() -> void:
 		_check(cast(center-offset,center+offset).get("collider")==pane_body and cast(center+offset,center-offset).get("collider")==pane_body,"solid glass return in both directions: "+label)
 		_check(pane_body.basis.is_equal_approx(pane.basis) and pane_body.position.is_equal_approx(center),"return collision matches visual orientation: "+label)
 		_check(brow.basis.is_equal_approx(pane.basis) and sill.basis.is_equal_approx(pane.basis),"return trim follows glass angle: "+label)
-		_check(is_equal_approx((brow.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z) and is_equal_approx((sill.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"return trim spans full pane: "+label)
+		_check(brow.position.distance_to(Vector3(pane.position.x,brow.position.y,pane.position.z))<.001 and sill.position.distance_to(Vector3(pane.position.x,sill.position.y,pane.position.z))<.001,"return trim shares pane centerline: "+label)
 		_check(port_elevation.find_children("Port"+label+"Mullion*","MeshInstance3D",false,false).size()>0,"visible framing on "+label)
 	for at:Vector3 in [Vector3(-83,17.5,-102),Vector3(-92,17.5,-100),Vector3(-100,17.5,-98)]:
 		_check(n.layout_zone(n.to_global(at))==&"port_deck","covered port stern retains indoor lighting above head height")

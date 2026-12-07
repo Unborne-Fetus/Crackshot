@@ -1635,10 +1635,25 @@ func _port_profile() -> void:
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
 	const GLAZING_BOW := 77.0
-	var glazing_mid:float=(GLAZING_STERN+GLAZING_BOW)*.5
-	var glazing_span:float=GLAZING_BOW-GLAZING_STERN
-	_box(n,"IntegratedOutboardTrainingGlass",Vector3(-115,14.92,glazing_mid),Vector3(.21,7.30,glazing_span),"glass",true)
-	_port_glazing_frame(n,"IntegratedOutboard",Vector3(-115,0,glazing_mid),glazing_span,Basis.IDENTITY)
+	# One continuous plan fixes all three chamfer joins. Each pane and
+	# both rails meet the same bisector instead of overlapping boxes.
+	var glazing_plan:Array[Vector3]=[
+		Vector3(-83,0,-108),Vector3(-110,0,-99),Vector3(-115,0,GLAZING_STERN),
+		Vector3(-115,0,GLAZING_BOW),Vector3(-104,0,94.8)]
+	var prefixes:Array[String]=["PortSternInner","PortSternOuter","IntegratedOutboard","PortBow"]
+	for segment:int in range(glazing_plan.size()-1):
+		var start:=glazing_plan[segment]
+		var end:=glazing_plan[segment+1]
+		var normal:Vector3=(end-start).normalized().cross(Vector3.UP)
+		var start_miter:=normal if segment==0 else _rim_corner(glazing_plan[segment-1],start,end)
+		var end_miter:=normal if segment==glazing_plan.size()-2 else _rim_corner(start,end,glazing_plan[segment+2])
+		var label_:String=prefixes[segment]
+		var glass_label:="IntegratedOutboardTrainingGlass" if segment==2 else label_+"Glass"
+		_port_glazing_section(n,glass_label,start,end,start_miter,end_miter,14.92,.21,7.30,"glass",segment==0,segment==3)
+		_port_glazing_section(n,label_+"Brow",start,end,start_miter,end_miter,
+			(PORT_GLAZING_BROW_TOP+PORT_GLAZING_BROW_BOTTOM)*.5,.63,PORT_GLAZING_BROW_TOP-PORT_GLAZING_BROW_BOTTOM,"frame",segment==0,segment==3)
+		_port_glazing_section(n,label_+"Sill",start,end,start_miter,end_miter,
+			(PORT_GLAZING_SILL_TOP+PORT_GLAZING_SILL_BOTTOM)*.5,.71,PORT_GLAZING_SILL_TOP-PORT_GLAZING_SILL_BOTTOM,"frame",segment==0,segment==3)
 	for i in 22:
 		var z:=lerpf(GLAZING_STERN,GLAZING_BOW,float(i)/21.0)
 		_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
@@ -1652,24 +1667,35 @@ func _port_profile() -> void:
 	_port_glazing_return(n,"SternInner",Vector3(-110,0,-99),Vector3(-83,0,-108))
 
 func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) -> void:
+	# Keep the existing mullion spacing and locations. The continuous
+	# glazing and rails are authored separately from this decoration.
 	var axis:=end-start
 	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
-	var midpoint:=(start+end)*.5
-	var span:=axis.length()+.12
-	_box(parent,"Port"+label+"Glass",midpoint+Vector3.UP*14.92,Vector3(.21,7.30,span),"glass",true,orientation)
-	_port_glazing_frame(parent,"Port"+label,midpoint,span,orientation)
 	var divisions:=maxi(1,ceili(axis.length()/7.71))
 	for i in range(1,divisions+1):
 		var at:=start.lerp(end,float(i)/divisions)
 		_box(parent,"Port"+label+"Mullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
 
-func _port_glazing_frame(parent:Node3D,label:String,midpoint:Vector3,span:float,orientation:Basis) -> void:
-	# Seal the narrow strips above and below each pane, matching the
-	# roof and deck datums. Both trim sections have physical thickness.
-	var brow_y:float=(PORT_GLAZING_BROW_TOP+PORT_GLAZING_BROW_BOTTOM)*.5
-	var sill_y:float=(PORT_GLAZING_SILL_TOP+PORT_GLAZING_SILL_BOTTOM)*.5
-	_box(parent,label+"Brow",midpoint+Vector3.UP*brow_y,Vector3(.63,PORT_GLAZING_BROW_TOP-PORT_GLAZING_BROW_BOTTOM,span),"frame",true,orientation)
-	_box(parent,label+"Sill",midpoint+Vector3.UP*sill_y,Vector3(.71,PORT_GLAZING_SILL_TOP-PORT_GLAZING_SILL_BOTTOM,span),"frame",true,orientation)
+func _port_glazing_section(parent:Node3D,label:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,center_y:float,width:float,height:float,finish:String,cap_start:bool,cap_end:bool) -> void:
+	var axis:=end-start
+	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
+	var midpoint:=(start+end)*.5
+	var at:=midpoint+Vector3.UP*center_y
+	var inverse:=orientation.inverse()
+	var body:=_body(parent,label+"Body")
+	body.position=at
+	body.basis=orientation
+	var surface:=_surface()
+	surface.set_smooth_group(-1)
+	var low:=Vector3.DOWN*height*.5
+	_rim_span(surface,inverse*(start-midpoint)+low,inverse*(end-midpoint)+low,
+		inverse*start_miter*width*.5,inverse*end_miter*width*.5,height,cap_start,cap_end,body)
+	var collider:=body.get_child(0) as CollisionShape3D
+	collider.set_meta(&"hub_polish_kind",&"window" if finish=="glass" else &"wall")
+	_finish(parent,label,surface,finish)
+	var mesh:=parent.get_node(label) as MeshInstance3D
+	mesh.position=at
+	mesh.basis=orientation
 
 # The race ring is a 128-sided polygon, not a mathematically smooth
 # circle. Use its exact vertices and linear chords for the landing joint.
