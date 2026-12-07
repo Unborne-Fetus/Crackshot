@@ -358,8 +358,10 @@ func _build_museum_entrances() -> void:
 			_solid(origin+spec[1],spec[2])
 		for side: float in [-1.0,1.0]:
 			_part(portal,"PassageGuide",Vector3(side*1.14,.011,-1.61),Vector3(.072,.022,3.26),_charge_lens,.008)
-		_part(portal,"PassageHeader",Vector3(0,3.38,.04),Vector3(2.64,.37,.13),_frame,.028)
-		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,3.38,.125),.012,Color("#e7f5f0"))
+		# The passage roof ends at z=.16. Seat the header against that
+		# face rather than burying its lower half and text inside the roof.
+		_part(portal,"PassageHeader",Vector3(0,3.38,.225),Vector3(2.64,.37,.13),_frame,.028)
+		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,3.38,.310),.012,Color("#e7f5f0"))
 		sign.rotation.y=0.0
 		SignFit.fit(sign,Vector2(2.35,.24))
 		# Five flush architectural details per vestibule. Use existing
@@ -368,7 +370,7 @@ func _build_museum_entrances() -> void:
 		for side: float in [-1.0,1.0]:
 			_part(portal,"MuseumJambInlay",Vector3(side*1.45,1.62,.172),Vector3(.090,2.87,.025),_metal,.008)
 			_part(portal,"MuseumJambCap",Vector3(side*1.45,3.19,.172),Vector3(.16,.085,.038),_accent,.010)
-		_part(portal,"MuseumHeaderRule",Vector3(0,3.235,.122),Vector3(2.27,.028,.025),_accent,.005)
+		_part(portal,"MuseumHeaderRule",Vector3(0,3.235,.298),Vector3(2.27,.028,.025),_accent,.005)
 
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
@@ -737,6 +739,8 @@ func _label(parent: Node3D,caption: String,at: Vector3,scale_px: float,tint: Col
 	sign.font_size=60
 	sign.pixel_size=scale_px
 	sign.outline_size=5
+	sign.double_sided=false
+	sign.no_depth_test=false
 	sign.text=caption
 	sign.modulate=tint
 	sign.rotation.y=PI
