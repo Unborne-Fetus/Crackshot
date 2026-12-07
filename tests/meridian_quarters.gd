@@ -70,10 +70,12 @@ func _check_bow_furnishing_footprints(hub:Node3D,rooms:Node3D) -> void:
 				floor_clear=floor_clear and not floor.is_empty() and String(floor.collider.name)=="FlightDeckBody"
 				for window:MeshInstance3D in windows:
 					var local:=window.to_local(corner)
-					var window_size:Vector3=(window.mesh as BoxMesh).size
-					if absf(local.z)<window_size.z*.5+.18:
+					# Use the constructed envelope, including the asymmetric miter.
+					var window_bounds:=window.get_aabb()
+					if local.z>window_bounds.position.z-.18 and local.z<window_bounds.end.z+.18:
 						var inward:float=signf(window.to_local(hub.to_global(Vector3(91,14,70))).x)
-						hull_clear=hull_clear and local.x*inward>window_size.x*.5+.22
+						var glass_face:float=window_bounds.end.x if inward>0.0 else -window_bounds.position.x
+						hull_clear=hull_clear and local.x*inward>glass_face+.22
 	check(checked.size()==4 and floor_clear,"all four moved bow furnishing footprints are over the actual FlightDeck collider")
 	check(hull_clear,"corners of the moved displays and pod clear the actual angled glazing")
 	check(feet==2,"both armory feet sit on deck beneath the preserved display rows")

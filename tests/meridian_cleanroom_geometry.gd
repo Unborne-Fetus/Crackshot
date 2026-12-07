@@ -273,13 +273,14 @@ func _run() -> void:
 			_check(absf(part.get_aabb().size.x-datum.x)<.002 and absf(part.get_aabb().size.y-datum.y)<.002,"nominal thickness and height agree with the constructed mesh")
 			var cross:=part.basis.x*.8
 			for altitude:float in [12.6,14.5,16.8]:
-				var point:=Vector3(part.position.x,altitude,part.position.z)
-				var contact:=cast(point-cross,point+cross)
-				_check(not contact.is_empty() and String(contact.collider.name).begins_with("HubGlazedWing" if part==wing else "PortalGlazingReturn"),"fitted pane retains physical obstruction")
-				var reverse:=cast(point+cross,point-cross)
-				_check(not reverse.is_empty() and reverse.get("collider")==contact.get("collider"),"fitted pane remains solid in both directions")
-				if not contact.is_empty() and not reverse.is_empty():
-					_check(absf((Vector3(reverse.position)-Vector3(contact.position)).length()-.24)<.002,"fitted glazing keeps original thickness")
+				for fraction:float in [-.35,0.0,.35]:
+					var point:=Vector3(part.position.x,altitude,part.position.z)+part.basis.z*datum.z*fraction
+					var contact:=cast(point-cross,point+cross)
+					_check(not contact.is_empty() and String(contact.collider.name).begins_with("HubGlazedWing" if part==wing else "PortalGlazingReturn"),"fitted pane retains physical obstruction")
+					var reverse:=cast(point+cross,point-cross)
+					_check(not reverse.is_empty() and reverse.get("collider")==contact.get("collider"),"fitted pane remains solid in both directions")
+					if not contact.is_empty() and not reverse.is_empty():
+						_check(absf((Vector3(reverse.position)-Vector3(contact.position)).length()-.24)<.002,"fitted glazing keeps original thickness")
 	var bow_sills:=arrival.find_children("HubLowerGlazingSill*","MeshInstance3D",false,false)
 	_check(bow_sills.size()==2,"both bow sill runs retained")
 	var return_sill:=arrival.get_node("PortalGlazingReturnSill") as MeshInstance3D

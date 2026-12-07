@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 652 (v0.652.0)
+
+- Check all four bow furnishing footprints against the constructed, asymmetric glazing envelope and extend the bidirectional glass collision probe to three positions along each pane at three heights.
+
 ## Field Test 651 (v0.651.0)
 
 - Preserve both wall mirrors on the fitted starboard glass by passing the nominal glazing envelope to the mounting system. Check the physical glass face and glazing dimensions without assuming a rectangular mesh.
