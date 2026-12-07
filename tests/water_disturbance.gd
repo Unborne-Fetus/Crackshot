@@ -134,6 +134,16 @@ func _run() -> void:
 	world.update_water_disturbance(1.0/60.0,slow_foot,false,true)
 	_check(wake._cursor==posmod(slow_cursor+1,6),"slow wet steps register at normal frame cadence")
 	var after_slow:int=wake._cursor
+	# Exit and re-enter the same wet patch before the original cooldown.
+	world.update_water_disturbance(.03,slow_foot+Vector3.UP*.35,false,true)
+	world.update_water_disturbance(.03,slow_foot,false,true)
+	_check(wake._cursor==after_slow and wake._entry_pending,"re-entry respects the original cooldown without losing contact")
+	world.update_water_disturbance(.35,slow_foot,false,true)
+	_check(wake._cursor==after_slow,"queued contact does not emit while stationary")
+	world.update_water_disturbance(.05,slow_foot+Vector3(.01,0,0),false,true)
+	_check(wake._cursor==posmod(after_slow+1,6) and not wake._entry_pending,"next moving sample emits the deferred entry once")
+	slow_foot+=Vector3(.01,0,0)
+	after_slow=wake._cursor
 	for i in 20:
 		world.update_water_disturbance(.05,slow_foot,false,true)
 	_check(wake._cursor==after_slow,"slow-step correction does not emit while stationary")

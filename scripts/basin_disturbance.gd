@@ -17,6 +17,7 @@ var _submitted_at := -1.0
 var _next_emit := 0.0
 var _previous := Vector3.INF
 var _wet := false
+var _entry_pending := false
 var _last_emit_at := Vector2.INF
 var _water: ShaderMaterial
 var _offshore: ShaderMaterial
@@ -41,9 +42,11 @@ func wake(world: Node3D, delta: float, feet: Vector3, riding: bool, active: bool
 	_previous = feet if active else Vector3.INF
 	if not active or not feet.is_finite() or not last.is_finite() or feet.distance_squared_to(last)>72.0:
 		_wet = false
+		_entry_pending = false
 		return
 	if feet.y>world.WATER_LEVEL+.12:
 		_wet = false
+		_entry_pending = false
 		return
 	# Gate genuine motion, not distance per frame: the original fixed
 	# threshold rejected slow steps more often at higher render rates.
@@ -54,11 +57,15 @@ func wake(world: Node3D, delta: float, feet: Vector3, riding: bool, active: bool
 	# allow much shallower water to disturb even when it cannot start swimming.
 	if not world.water_disturbance_contact_at(feet):
 		_wet = false
+		_entry_pending = false
 		return
 	var entered := not _wet
 	_wet = true
+	_entry_pending = _entry_pending or entered
 	var p := Vector2(feet.x,feet.z)
-	if _clock < _next_emit or (not entered and p.distance_squared_to(_last_emit_at)<(.65 if riding else .39)):
+	# A brief exit and re-entry can occur inside the wake cooldown. Keep
+	# that entry eligible until the next moving sample can actually emit.
+	if _clock < _next_emit or (not _entry_pending and p.distance_squared_to(_last_emit_at)<(.65 if riding else .39)):
 		return
 	var speed := Vector2(feet.x-last.x,feet.z-last.z).length()/maxf(delta,.001)
 	var impact := maxf(0.0,last.y-feet.y)/maxf(delta,.001) if entered else 0.0
@@ -68,6 +75,7 @@ func wake(world: Node3D, delta: float, feet: Vector3, riding: bool, active: bool
 	var slot := _cursor
 	_cursor = (_cursor+1)%COUNT
 	_last_emit_at = p
+	_entry_pending = false
 	_next_emit = _clock+(.33 if riding else .37)
 	_effect_slots[slot] = 0
 	_write_ring(slot,p,strength)
