@@ -2240,6 +2240,14 @@ func _height_sample(p: Vector2,key: Vector2i) -> float:
 	var ground := Tunnel.cut_sample(best,sample,h,strength) if strength>0.0 else h
 	return _surveyed_approach_grade(p,ground)
 
+# Arena rotates the authored station by PI. The Basin map also reverses
+# world Z. Resolve both conventions here, before any terrain is streamed.
+# Return port-lane-relative X and authored hub-local Z.
+static func _port_ramp_map_local(p:Vector2) -> Vector2:
+	var local:=p-HUB_MAP
+	var offset:Vector3=MeridianBase.NEW_HUB_OFFSET
+	return Vector2(-local.x-offset.x+91.0,local.y-offset.z)
+
 func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 	# Axiom's two neighboring grades used to blend together while they
 	# still overlapped. Share a shelf through the fork, then let the uphill
@@ -2277,12 +2285,14 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 	# Keep the terrain lattice below the final descending lane, then
 	# support the apron on a continuous shelf. The 8m vertex grid needs
 	# clearance beyond the 11m paved width and beyond both seam vertices.
-	if _site_heights.size()>HUB_SITE and absf(local.x+182.0)<42.0 and local.y>-144.0 and local.y<-32.0:
-		var lateral:=1.0-smoothstep(17.0,42.0,absf(local.x+182.0))
-		var lengthwise:=smoothstep(-144.0,-112.0,local.y)*(1.0-smoothstep(-48.0,-32.0,local.y))
+	var port:=_port_ramp_map_local(p)
+	if _site_heights.size()>HUB_SITE and absf(port.x)<42.0 and port.y>118.0 and port.y<230.0:
+		var lateral:=1.0-smoothstep(17.0,42.0,absf(port.x))
+		var z:=port.y
+		var lengthwise:=smoothstep(118.0,138.0,z)*(1.0-smoothstep(198.0,230.0,z))
 		var datum:=float(_site_heights[HUB_SITE])
-		var z:=86.0-local.y
-		var ramp_grade:=datum+34.0*(1.0-clampf((z-96.0)/70.0,0.0,1.0))
+		var rise:=11.0+MeridianBase.RIDGE_CLEARANCE_RISE
+		var ramp_grade:=datum+rise*(1.0-clampf((z-96.0)/70.0,0.0,1.0))
 		var shelf:=datum-.16
 		var clearance_grade:=ramp_grade-1.15
 		# Finish the cut before the apron rather than introducing an
@@ -3589,8 +3599,8 @@ func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i) -> boo
 	# The port ramp extends beyond the original station vegetation
 	# exclusion circle. Reserve a continuous lane and apron, including
 	# the maximum footprint of the sampled tree or rock.
-	var port:=q-HUB_MAP
-	if absf(port.x+182.0)<7.5+clearance and port.y>=-104.0-clearance and port.y<=-10.0+clearance:
+	var port:=_port_ramp_map_local(q)
+	if absf(port.x)<7.5+clearance and port.y>=96.0-clearance and port.y<=190.0+clearance:
 		return false
 	if (q.y<22.0 and absf(q.x)<29.0) or _fort_index_in_cell(q,key)>=0 \
 			or (_tunnel_bins.has(key) and _in_tunnel(q,clearance+9.0)):

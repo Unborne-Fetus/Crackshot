@@ -112,6 +112,8 @@ func _run() -> void:
 			var y:=lerpf(11.0,-hub.arrival_drop,clampf((z-96.0)/70.0,0.0,1.0))
 			var surface_at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
 			var map_at:Vector2=level.open_world._map(surface_at)
+			var mapped:Vector2=level.open_world._port_ramp_map_local(map_at)
+			_expect(mapped.distance_to(Vector2(x_offset,z))<.02,"grade coordinates match the rotated live station")
 			var terrain_y:float=level.open_world._rendered_height(map_at)
 			_expect(terrain_y<=surface_at.y+.02,"terrain stays below port pavement at "+str(z)+" lane="+str(x_offset)+" clearance="+str(surface_at.y-terrain_y))
 			_expect(not level.open_world._growth_clearance(map_at,9.5),"port landing reserves vegetation clearance")
