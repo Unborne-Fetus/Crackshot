@@ -160,6 +160,18 @@ func _run() -> void:
 		check(globe_frame.save_png(OUT+"04-earth-"+str(i)+".png")==OK,"capture both globe hemispheres")
 	print("PARTY OPTICS Earth tile witnesses: ",blue," blue; ",green," green")
 	check(blue>100 and green>100,"actual globe renders distinct ocean and continent colors")
+	earth.set_shader_parameter(&"surface_detail",0.0)
+	var plain_earth:=await capture()
+	earth.set_shader_parameter(&"surface_detail",1.0)
+	var detailed_earth:=await capture()
+	var changed_detail:=0
+	for y in range(0,detailed_earth.get_height(),2):
+		for x in range(0,detailed_earth.get_width(),2):
+			var a:=plain_earth.get_pixel(x,y)
+			var b:=detailed_earth.get_pixel(x,y)
+			changed_detail+=int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.055)
+	check(changed_detail>80,"close geography relief and cloud detail change actual rendered pixels")
+	check(detailed_earth.save_png(OUT+"04b-earth-surface-detail.png")==OK,"capture upgraded globe surface")
 	# Check the globe proxy with a 200m clip and a 1km viewing distance.
 	camera.far=200.0
 	camera.position=Vector3(0,0,1000)

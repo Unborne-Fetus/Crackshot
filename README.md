@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 492 (v0.492.0)
+
+- Enhance the existing unfolding Earth globe with original procedural mountain ridges, arid regions, coastal shelves, terrain texture, cloud wisps and surface roughness variation. Retain the original fold mesh and distant landmark shading; fade extra surface work out at distance. Add a real-rendered surface-detail comparison.
+
 ## Field Test 491 (v0.491.0)
 
 - Replace flat-looking dome trim with physically deep .54m steel framing around .18m glazing, continuous ring ribs and portal framing. Merge matching collision into the existing shell and retract all steel with its glazing. Add depth, collision and visibility regression witnesses.

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode shadows_disabled, cull_disabled, fog_disabled;
 uniform float palette_phase = 0.0;
+uniform float surface_detail : hint_range(0.0,1.0) = 1.0;
 uniform float ball_view_far = 0.0;
 // The landmark LOD is separate from the physical globe. A
 // shader-only landmark widens its angle after it would become subpixel.
@@ -92,11 +93,32 @@ void fragment() {
 	float ice=max(1.0-smoothstep(.06,.13,p.y),smoothstep(.89,.96,p.y));
 	vec3 earth=mix(vec3(.035,.19,.52),vec3(.15,.48,.16),land);
 	earth=mix(earth,vec3(.73,.85,.92),ice);
+	// Close views reveal geographic relief, coastal shelves and weather
+	// on the actual unfolding plates. Fade the extra work out at range
+	// so the distant landmark retains its original cheap silhouette.
+	float detail=surface_detail*(1.0-far_detail);
+	float terrain_relief=0.0;
+	if (detail>.001) {
+		vec3 q=vec3(cos(p.x*6.2831853)*sin(p.y*3.14159265),cos(p.y*3.14159265),sin(p.x*6.2831853)*sin(p.y*3.14159265));
+		float ridge=pow(1.0-abs(sin(dot(q,vec3(21.0,13.0,17.0))+sin(dot(q,vec3(7.0,-11.0,5.0)))*1.5)),4.0);
+		float grain=sin(dot(q,vec3(97.0,61.0,-83.0)))*sin(dot(q,vec3(-72.0,113.0,46.0)));
+		terrain_relief=land*(ridge*.72+grain*.12);
+		float arid=land*smoothstep(.35,.68,sin(q.x*12.0+q.z*7.0)*cos(q.y*9.0))*(1.0-ice);
+		vec3 detailed=mix(earth,vec3(.45,.35,.15),arid*.60);
+		detailed=mix(detailed,vec3(.52,.54,.45),land*ridge*.42*(1.0-ice));
+		float shelf=(1.0-smoothstep(.04,.55,abs(land-.50)))*(1.0-ice);
+		detailed=mix(detailed,vec3(.055,.39,.43),shelf*.43);
+		detailed*=1.0+grain*.12+terrain_relief*.18;
+		float wisps=sin(dot(q,vec3(28.0,13.0,19.0))+2.5*sin(dot(q,vec3(7.0,19.0,-9.0))))*.60+sin(dot(q,vec3(-37.0,11.0,26.0)))*.40;
+		float clouds=smoothstep(.48,.86,wisps)*.38;
+		detailed=mix(detailed,vec3(.80,.87,.94),clouds);
+		earth=mix(earth,detailed,detail);
+	}
 	vec3 silver=earth*mix(.70,1.30,shade);
 	ALBEDO=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
 	METALLIC=0.85;
-	ROUGHNESS=mix(0.68,0.17,tile);
-	vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10;
+	ROUGHNESS=clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90);
+	vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10*(1.0+terrain_relief*detail*.16);
 	// At landmark scale preserve the blue/green geographic contrast, not
 	// the metallic seams that would shimmer on a single screen pixel.
 	vec3 landmark_light=mix(vec3(.025,.23,.73),vec3(.14,.73,.14),land);
