@@ -1190,8 +1190,8 @@ func _arrival() -> void:
 		var midpoint_at_glass:=shoulder_start.lerp(shoulder_end,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5)
 		var glazing_basis:=Basis(Vector3.UP,atan2(glazing_axis.x,glazing_axis.z))
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
-		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		if edge<0.0:
+			_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 			_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
 		# Frame the nearly transparent pane along its exact diagonal datum.
 		# Decorative trim shares the glazing envelope, not a second collider.
@@ -1220,7 +1220,12 @@ func _arrival() -> void:
 				Vector3(.24,TRANSOM_TOP-TRANSOM_BOTTOM,return_axis.length()+.22),"glass",true,return_basis)
 			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
 		else:
-			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
+			# The full-height glazing shares the same miter as its two
+			# frame runs. No coplanar overlap or transparent internal end cap.
+			_bow_frame_span(n,"HubGlazedWing",pane_start,pane_end,
+				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,14.50,.24,6.70,true,"glass")
+			_bow_frame_span(n,"PortalGlazingReturn",pane_end,return_tip,
+				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,14.50,.24,6.70,true,"glass")
 			_bow_frame_span(n,"HubLowerGlazingSill",pane_start,pane_end,
 				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,11.37,.48,.73,true)
 			_bow_frame_span(n,"PortalGlazingReturnSill",pane_end,return_tip,
@@ -2067,7 +2072,7 @@ func _port_profile() -> void:
 func _bow_header_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool) -> void:
 	_bow_frame_span(parent,label_,start,end,start_miter,end_miter,cap_start,cap_end,17.63,.32,.22,false)
 
-func _bow_frame_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool,center_y:float,width:float,height:float,solid:bool) -> void:
+func _bow_frame_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool,center_y:float,width:float,height:float,solid:bool,finish:="frame") -> void:
 	var axis:=end-start
 	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
 	var midpoint:=(start+end)*.5
@@ -2083,12 +2088,12 @@ func _bow_frame_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start
 	_rim_span(surface,inverse*(start-midpoint)+Vector3.DOWN*height*.5,inverse*(end-midpoint)+Vector3.DOWN*height*.5,
 		inverse*start_miter*width*.5,inverse*end_miter*width*.5,height,cap_start,cap_end,body)
 	if body!=null:
-		body.get_child(0).set_meta(&"hub_polish_kind",&"wall")
+		body.get_child(0).set_meta(&"hub_polish_kind",&"window" if finish=="glass" else &"wall")
 	surface.generate_normals()
 	var mesh:=MeshInstance3D.new()
 	mesh.name=label_
 	mesh.mesh=surface.commit()
-	mesh.material_override=_authored_hull_finish(label_,"frame")
+	mesh.material_override=_authored_hull_finish(label_,finish)
 	parent.add_child(mesh,true)
 	mesh.position=at
 	mesh.basis=orientation
