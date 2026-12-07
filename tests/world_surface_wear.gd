@@ -109,15 +109,19 @@ func _run() -> void:
 		assert(base._materials[slot].get_shader_parameter(&"exposed_bare_metal")!=true)
 	var station:Node3D=base._new_hub
 	var ramp_rails:=0
+	var ramp_joins:=0
 	var engine_rims:=0
 	for piece:Node in station.find_children("*","MeshInstance3D",true,false):
 		if str(piece.name).begins_with("RoadGuard"):
-			assert(piece.material_override==rail,"each actual ramp rail uses wear-aware glossy finish")
-			ramp_rails+=1
+			assert(piece.material_override==rail,"each actual ramp rail and connecting section uses wear-aware glossy finish")
+			if str(piece.name).begins_with("RoadGuardJoin"):
+				ramp_joins+=1
+			else:
+				ramp_rails+=1
 		if str(piece.name).begins_with("ThrusterCore"):
 			assert(piece.material_override==rail,"each aft keel core uses wear-aware glossy finish")
 			engine_rims+=1
-	assert(ramp_rails==2 and engine_rims==8)
+	assert(ramp_rails==2 and ramp_joins==2 and engine_rims==8,"two ramp rails, two bow connections and eight engine rims retain their authored finish")
 	if DisplayServer.get_name()!="headless":
 		game.set_process(false)
 		var camera := Camera3D.new()
