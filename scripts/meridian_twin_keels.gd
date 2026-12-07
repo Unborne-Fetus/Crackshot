@@ -1866,15 +1866,19 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		for part:Node in bay.find_children("*","MeshInstance3D",true,false):
 			if not String(part.name).begins_with("PresentationPlinth"):
 				(part as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Match the cinema exhibit's fitted visitor-facing plaques.
+		var plaque:=_box(bay,"UtilityCaptionPlaque",Vector3(-1.345,.20,0),Vector3(.08,.28,1.50),"keel")
 		var caption:=Label3D.new()
 		caption.name="UtilityCaption"
 		caption.text=["FLASHLIGHT","BINOCULARS","FIELD RADIO"][i]
+		caption.double_sided=false
+		caption.no_depth_test=false
 		caption.font_size=36
 		caption.pixel_size=.007
 		caption.modulate=Color("#dce9e7")
 		caption.outline_size=2
 		bay.add_child(caption)
-		caption.position=Vector3(-1.38,.20,0)
+		caption.position=plaque.position+Vector3.LEFT*.051
 		caption.rotation.y=-PI*.5
 		# Each bay is only 1.52 metres wide. Keep all three captions
 		# within the plinth face even with a replacement font.
