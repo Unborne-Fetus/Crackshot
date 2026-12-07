@@ -493,6 +493,19 @@ func _run() -> void:
 		var a := TAU*float(i)/128.
 		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry is open when lift is docked")
+	# The marked searchlight beside the diagonal gallery return must
+	# clear the window at every head angle, not just its parked pose.
+	var search_origin:Vector3=n._party_beam_origins[9]
+	var shoulder:PackedVector3Array=n._bow_shoulder_profile(1.0)
+	var join:Vector3=shoulder[0].lerp(shoulder[1],n.BOW_GLAZING_NEAR_T+.06/37.0)
+	var glass_a:=Vector2(110.0,35.90)
+	var glass_b:=Vector2(join.x,join.z)
+	var search_plan:=Vector2(search_origin.x,search_origin.z)
+	var closest:=Geometry2D.get_closest_point_to_segment(search_plan,glass_a,glass_b)
+	var swept_radius:=sqrt(1.42*1.42+.625*.625)
+	_check(search_plan.distance_to(closest)>swept_radius+.28,"starboard searchlight clears diagonal glass through complete sweep")
+	_check(search_origin.x+1.25<=n.OUTER_X and search_origin.z-1.25> -87.0 and search_origin.z+1.25<78.0,"relocated mounting plinth stays on solid flat deck")
+	_check(n._party_beam_heads[9].position.is_equal_approx(search_origin),"searchlight head and beam share corrected origin")
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
 	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape

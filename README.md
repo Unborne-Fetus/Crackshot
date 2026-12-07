@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 534 (v0.534.0)
+
+- Move the starboard searchlight beside the widening gallery return clear of the diagonal glass. Preserve its swept housing, mount, and beam alignment, and test the full swept clearance and deck footprint.
+
 ## Field Test 533 (v0.533.0)
 
 - Separate the elevator floor finish from the stationary deck planes at both docking levels to avoid coplanar flickering. Keep physical support at the original datum and move the luminous floor trim with the finish. Add floor clearance and trim alignment regressions.

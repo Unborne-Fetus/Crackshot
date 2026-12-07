@@ -533,6 +533,11 @@ func _build_party_beams() -> void:
 		var count:=6 if x>0.0 else 5
 		for i in count:
 			var origin:=Vector3(signf(x)*113.0,DECK_Y+1.20,lerpf(-82.0,74.0,float(i)/float(count-1)))
+			# The starboard gallery return widens toward the bow here.
+			# Keep the entire swept optical housing and its fixed plinth
+			# outside the diagonal glass, yet inside the flat deck edge.
+			if x>0.0 and i==4:
+				origin.x=114.3
 			var beam:=_thruster_ring(n,"PartySkyBeam",origin+Vector3.UP*PARTY_BEAM_HEIGHT*.5,75.0,.85,PARTY_BEAM_HEIGHT,"thruster_glow",false)
 			var material:=ShaderMaterial.new()
 			material.shader=PARTY_BEAM_SHADER
