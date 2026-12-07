@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 694 (v0.694.0)
+
+- Play the original Meridian Daybreak cue on the title screen and its settings. Leave the title cue behind when deploying rather than layering it over play.
+- Fade the score in 0.55 seconds when it yields to play state or radio, with quicker transitions between gameplay moods. Keep natural track overlaps unhurried and leave more room for game sounds.
+- Level the 33 recomposed soundtrack cues without changing the arrangements. Correct the Web road-apron test to verify the existing beveled profile and collider; the road itself is unchanged.
+
 ## Field Test 693 (v0.693.0)
 
 - Keep distant Basin roads lit according to their authored slope when detail levels swap. Close-up surfaces, textures, curbs and physical geometry stay as they were.

@@ -140,15 +140,30 @@ func _run() -> void:
 	var surface := paving.commit().surface_get_arrays(0)
 	var colors: PackedColorArray = surface[Mesh.ARRAY_COLOR]
 	var coords: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+	var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
 	var center_vertices := 0
+	var lips := Vector2i.ZERO
+	var max_lift := 0.0
+	var min_lift := 0.0
 	for i in coords.size():
 		if colors[i].r>.5:
 			center_vertices+=1
 		else:
-			_check(absf(coords[i].x) > Roadway.HALF_WIDTH-Roadway.EDGE_LIP_WIDTH-.002
-				and absf(coords[i].x) <= Roadway.HALF_WIDTH+.002,"tapered tunnel lip stays within the asphalt shoulder")
+			_check(absf(coords[i].x)>Roadway.HALF_WIDTH-Roadway.EDGE_LIP_WIDTH-.002
+				and absf(coords[i].x)<=Roadway.HALF_WIDTH+.002,"tapered tunnel lip stays within the asphalt shoulder")
+			var crown_height := vertices[i].y-(Tunnels.deck(tunnel,-vertices[i].z)+Roadway.DRAW_BIAS)
+			max_lift = maxf(max_lift,crown_height)
+			min_lift = minf(min_lift,crown_height)
+			if coords[i].x<0.0: lips.x+=1
+			else: lips.y+=1
+	# The exposed end uses the actual authored taper, not a full-height cap.
+	var gain := maxf(Tunnels._edge_gain(tunnel,-Tunnels.DECK_EXTENSION),Tunnels._edge_gain(tunnel,-8.0))
+	# Four visible triangles and a two-triangle outside skirt on each side.
+	# Keep this exact mesh budget without changing the single collider.
 	_check(bare.groups[0].is_empty() and bare.groups[1].is_empty() and absf(under.x-Roadway.HALF_WIDTH*2.0)<.001
-		and center_vertices==6 and coords.size()==30,"real exposed approach retains only the common pavement collider and two shallow visual lips")
+		and center_vertices==6 and lips==Vector2i(18,18) and coords.size()==42
+		and absf(max_lift-Roadway.EDGE_LIP_HEIGHT*gain)<.002
+		and absf(min_lift-(-.012*gain))<.002,"real exposed approach retains exactly two shallow fitted lips and one pavement collider")
 	level.queue_free()
 	await process_frame
 	if failures==0:
