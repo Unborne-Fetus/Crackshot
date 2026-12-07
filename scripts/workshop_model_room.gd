@@ -175,6 +175,13 @@ func build() -> void:
 	central_heading.name="CentralHeaderCaption"
 	SignFit.fit(central_heading,Vector2(10.8,.64))
 	_box(Vector3(0,3.25,5.81),Vector3(11.2,.58,.08),directory_back,"MuseumExitWayfindingBack")
+	# Suspend both panels from the underside of the central roof.
+	# Keep the narrow supports above the text and away from the aisle.
+	for side:float in [-1.0,1.0]:
+		var header_top:=4.62+.80*.5
+		var exit_top:=3.25+.58*.5
+		_box(Vector3(side*5.24,(header_top+ROOF)*.5,-5.71),Vector3(.10,ROOF-header_top,.08),steel,"CentralHeaderHanger")
+		_box(Vector3(side*5.24,(exit_top+ROOF)*.5,5.81),Vector3(.10,ROOF-exit_top,.08),steel,"MuseumExitHanger")
 	_exit_wayfinding = _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
 	_exit_wayfinding.name="MuseumExitWayfinding"
 	_exit_wayfinding.rotate_y(PI)
