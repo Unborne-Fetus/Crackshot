@@ -240,7 +240,19 @@ func _run() -> void:
 		var header:=headers[i] as MeshInstance3D
 		var pane:=panes[i] as MeshInstance3D
 		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
-		_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"header spans complete pane")
+		_check(header.mesh.get_faces().size()==30,"bow header uses five faces, open only at shared miter")
+		_check(header.get_aabb().size.z>=(pane.mesh as BoxMesh).size.z-.001,"header spans complete pane")
+		var opposite_name:="PortPortalTransomHeader" if header.position.x<91.0 else "PortalReturnHeader"
+		var return_header:=arrival.get_node(opposite_name) as MeshInstance3D
+		_check(return_header.mesh.get_faces().size()==30,"return header uses five faces, open only at shared miter")
+		var shared_vertices:Dictionary={}
+		for corner_vertex:Vector3 in header.mesh.get_faces():
+			var shared_at:Vector3=header.transform*corner_vertex
+			for return_vertex:Vector3 in return_header.mesh.get_faces():
+				if shared_at.distance_to(return_header.transform*return_vertex)<.001:
+					shared_vertices[Vector3i((shared_at*1000.0).round())]=true
+		_check(shared_vertices.size()==4,"four identical miter vertices join the bow and return header")
+		_check(not arrival.has_node(opposite_name+"Body"),"header trim adds no duplicate collision")
 	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
 	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
 	for side:float in [-1.0,1.0]:

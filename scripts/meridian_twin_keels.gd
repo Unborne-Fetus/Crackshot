@@ -1194,12 +1194,21 @@ func _arrival() -> void:
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
 		# Frame the nearly transparent pane along its exact diagonal datum.
 		# Decorative trim shares the glazing envelope, not a second collider.
-		_box(n,"BowWindowHeader",Vector3(midpoint_at_glass.x,17.63,midpoint_at_glass.z),Vector3(.32,.22,glazing_length),"frame",false,glazing_basis)
+		var pane_start:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_NEAR_T)
 		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
 		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
 		var return_axis:=pillar-pane_end
 		var return_mid:=(pillar+pane_end)*.5
 		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+		# Both headers share the exact bisected corner section. The old
+		# rectangular return extended into the other header by 11cm,
+		# creating overlapping coplanar faces at the bend.
+		var header_corner:=_rim_corner(pane_start,pane_end,pillar)
+		_bow_header_span(n,"BowWindowHeader",pane_start,pane_end,
+			(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false)
+		var return_tip:=pillar+return_axis.normalized()*.11
+		_bow_header_span(n,"PortPortalTransomHeader" if edge<0.0 else "PortalReturnHeader",pane_end,return_tip,
+			header_corner,return_axis.normalized().cross(Vector3.UP),false,true)
 		# Preserve the quarters route beneath a framed upper connection.
 		if edge<0.0:
 			# Lower this isolated upper pane, not either neighboring wing.
@@ -1208,14 +1217,12 @@ func _arrival() -> void:
 			const TRANSOM_BOTTOM:=DECK_Y+3.30
 			_box(n,"PortPortalTransom",Vector3(return_mid.x,(TRANSOM_TOP+TRANSOM_BOTTOM)*.5,return_mid.z),
 				Vector3(.24,TRANSOM_TOP-TRANSOM_BOTTOM,return_axis.length()+.22),"glass",true,return_basis)
-			_box(n,"PortPortalTransomHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
 			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
 		else:
 			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
 			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
 			# Readable framing on the nearly clear glazing; these skins do not
 			# create additional collision or alter the shared glass material.
-			_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
 			for t:float in [.5,1.0]:
 				var post:=pane_end.lerp(pillar,t)
 				_box(n,"PortalReturnMullion",Vector3(post.x,BOW_FRAME_Y,post.z),Vector3(.32,BOW_FRAME_HEIGHT,.20),"frame",false,return_basis)
@@ -2052,6 +2059,24 @@ func _port_profile() -> void:
 			_box(n,frame_labels[segment],at+Vector3.UP*frame_y,frame_size,"frame",false,orientation)
 			if segment==2 and i%3==1:
 				_box(n,"TrainingWarmWindowStrip",at+Vector3(.23,16.88,0),Vector3(.12,.08,3.7),"light")
+
+func _bow_header_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool) -> void:
+	var axis:=end-start
+	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
+	var midpoint:=(start+end)*.5
+	var inverse:=orientation.inverse()
+	var surface:=_surface()
+	surface.set_smooth_group(-1)
+	_rim_span(surface,inverse*(start-midpoint)+Vector3.DOWN*.11,inverse*(end-midpoint)+Vector3.DOWN*.11,
+		inverse*start_miter*.16,inverse*end_miter*.16,.22,cap_start,cap_end)
+	surface.generate_normals()
+	var mesh:=MeshInstance3D.new()
+	mesh.name=label_
+	mesh.mesh=surface.commit()
+	mesh.material_override=_authored_hull_finish(label_,"frame")
+	parent.add_child(mesh,true)
+	mesh.position=Vector3(midpoint.x,17.63,midpoint.z)
+	mesh.basis=orientation
 
 func _port_glazing_section(parent:Node3D,label:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,center_y:float,width:float,height:float,finish:String,cap_start:bool,cap_end:bool) -> void:
 	var axis:=end-start
