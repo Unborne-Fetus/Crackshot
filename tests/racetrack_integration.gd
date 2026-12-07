@@ -38,7 +38,6 @@ func _run() -> void:
 	var carriage := hub.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var boarding := Vector3(-88.65,11.10,.50)
 	var lower := hub.to_global(boarding)
-	var upper := hub.to_global(boarding+Vector3.UP*14.)
 	rider.relocate_player(lower)
 	await settle(12)
 	game._sync_zone()
@@ -64,8 +63,13 @@ func _run() -> void:
 	Input.action_release(&"move_right")
 	Input.action_release(&"move_back")
 	Input.action_release(&"jump")
-	check(rider.active and carriage.to_local(rider.global_position).distance_to(local_start)<.25,
-		"open platform keeps the rider safely on their boarded side during movement and jump input")
+	var walked_offset:=carriage.to_local(rider.global_position)
+	var expected_step:float=hub.LIFT_WALK_SPEED*23.0/60.0/sqrt(2.0)
+	var moved:=walked_offset-local_start
+	check(rider.active and absf(moved.x-expected_step)<.16 and absf(moved.z-expected_step)<.16
+		and absf(walked_offset.y-.29)<.04 and absf(walked_offset.x)<=hub.LIFT_WALK_LIMIT.x
+		and absf(walked_offset.z)<=hub.LIFT_WALK_LIMIT.y,
+		"diagonal input walks inside the cabin while jump cannot lift the passenger off the floor")
 	# A description can be opened on a moving lift without stopping
 	# or teleporting the carriage. The original report sample stays intact.
 	game._playtest.set_enabled(true)
@@ -122,8 +126,10 @@ func _run() -> void:
 	game._pause(false)
 	await settle(60)
 	check(not rider.active and not base.racetrack_lift_in_transit(),"docking does not reactivate a paused rider")
-	check(rider.global_position.distance_to(upper)<.30 and is_equal_approx(rider.health,initial_health),
-		"the rider reaches the upper floor with no relocation to center or fall damage")
+	check(carriage.to_local(rider.global_position).distance_to(walked_offset)<.08
+		and absf(hub.to_local(rider.global_position).y-hub.TRACK_Y)<.12
+		and is_equal_approx(rider.health,initial_health),
+		"upper arrival preserves the new walking offset, floor datum and health")
 	game.play_button.pressed.emit()
 	game._apply_capture_state(1.0,true)
 	await settle(12)
@@ -163,18 +169,21 @@ func _run() -> void:
 	rider.relocate_player(upper_on_car+Vector3.UP*.04)
 	await settle(12)
 	game._sync_zone()
+	var descending_offset:=carriage.to_local(rider.global_position)
 	tap(game,KEY_X)
 	await settle(90)
 	Input.action_press(&"jump")
 	await settle(10)
 	Input.action_release(&"jump")
-	check(base.racetrack_lift_in_transit() and carriage.to_local(rider.global_position).distance_to(local_start)<.25,
-		"jumping during descent cannot eject the player from the lift")
+	check(base.racetrack_lift_in_transit() and carriage.to_local(rider.global_position).distance_to(descending_offset)<.12,
+		"jumping during descent cannot eject or move the passenger from their new boarding offset")
 	await settle(155)
 	game._sync_zone()
-	check(not base.racetrack_lift_in_transit() and rider.global_position.distance_to(lower)<.30
+	check(not base.racetrack_lift_in_transit() and carriage.to_local(rider.global_position).distance_to(descending_offset)<.12
+		and absf(hub.to_local(rider.global_position).y-hub.DECK_Y)<.12
+		and is_equal_approx(rider.health,initial_health)
 		and game.current_range==Arena.RangeId.ATRIUM and rider.is_on_floor(),
-		"X returns the rider safely to a grounded lower floor")
+		"X returns the rider safely to the lower floor with their new offset and health")
 	# Call an empty car from below, then put the actual controller behind the
 	# gate (e.g. after entering by another side). The stationary lower deck
 	# must not be used to push a capsule through the hull.
