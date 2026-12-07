@@ -1,4 +1,5 @@
 extends SceneTree
+const BodyRain := preload("res://tests/body_rain_regression.gd")
 const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 
 const Player := preload("res://scripts/player.gd")
@@ -162,6 +163,7 @@ func _run() -> void:
 	BodyVisibility.check_torso(player,check)
 	player._apply_look_angles(Vector2(0,-deg_to_rad(84)))
 	BodyVisibility.check_slide_pose(player._lower_suit,check)
+	BodyRain.check_finish(player._lower_suit,check)
 	await walk(player,Vector3(0,0.1,0))
 	var grit: AudioStreamWAV = player._step_audio.stream
 	check(grit==Sounds.sample(&"grit",(player._step_index-1)%4) and not strides.is_empty(),"walking over actual terrain plays a grit step and keeps gameplay step signal")
