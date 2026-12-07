@@ -56,6 +56,12 @@ def main():
         for filename, digest in digests.items():
             if hashlib.sha256((TARGET / filename).read_bytes()).hexdigest() != digest:
                 raise ValueError(f"Staged asset digest mismatch: {filename}")
+        rows = json.loads((args.bank / "composition-manifest.json").read_text(encoding="utf-8"))
+        witness = {"format": 1, "composer_sha256": hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
+                   "tracks": [{"title": row["title"], "seconds": row["render_seconds"],
+                               "sha256": digests[row["title"] + ".ogg"]} for row in rows]}
+        (TARGET / "recomposition_manifest.json").write_text(
+            json.dumps(witness, sort_keys=True, indent=2)+"\n", encoding="utf-8")
     print(f"ORIGINAL SCORE PASS: {len(digests)} complete, verified recomposed tracks" +
           (" (preview only)" if args.verify_only else " staged for Godot import"))
 

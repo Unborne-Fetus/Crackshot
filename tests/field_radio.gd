@@ -90,7 +90,42 @@ func _check_score_fade() -> void:
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
+func _check_recomposed_bank() -> void:
+	const WITNESS := "res://audio/frontier_score/recomposition_manifest.json"
+	if not FileAccess.file_exists(WITNESS):
+		check(OS.get_environment("CRACKSHOT_REQUIRE_RECOMPOSED_SCORE")!="1","export contains the recomposed score manifest")
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(WITNESS))
+	if not data is Dictionary:
+		check(false,"score manifest parses as a dictionary")
+		return
+	check(data.get("format")==1 and str(data.get("composer_sha256","")).length()==64,"score manifest identifies the authored source")
+	var rows: Array = data.get("tracks",[])
+	var expected := {}
+	for row: Dictionary in rows:
+		expected[str(row.get("title",""))] = row
+	check(rows.size()==33 and expected.size()==33,"all 33 recomposed source recordings are represented")
+	var matched := 0
+	for i in Score.manual_track_count():
+		var title := Score.manual_title(i)
+		if not expected.has(title):
+			check(false,"score manifest includes "+title)
+			continue
+		var stream := load("res://audio/frontier_score/%s.ogg"%title) as AudioStreamOggVorbis
+		var row: Dictionary = expected[title]
+		if stream==null:
+			check(false,"recomposed recording loads: "+title)
+			continue
+		check(str(row.get("sha256","")).length()==64,"staged recording has a source digest: "+title)
+		if absf(stream.get_length()-float(row.get("seconds",-1.0)))<.25:
+			matched+=1
+		else:
+			check(false,"recomposed recording duration matches manifest: "+title)
+	check(matched==Score.manual_track_count(),"all selectable cues match the recomposed durations")
+	print("CRACKSHOT ORIGINAL SCORE WITNESS: ",matched," selectable recordings match staged durations")
+
 func _run() -> void:
+	_check_recomposed_bank()
 	_check_score_shuffle()
 	_check_score_fade()
 	var game := Game.instantiate()

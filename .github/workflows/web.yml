@@ -393,7 +393,7 @@ jobs:
           godot --headless --path . --script res://tools/bake_web_index.gd
           godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.html && test -s build/web/index.js && test -s build/web/index.wasm && test -s build/web/index.pck
-          godot --headless --main-pack build/web/index.pck --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee /tmp/crackshot-exported-radio.log
+          CRACKSHOT_REQUIRE_RECOMPOSED_SCORE=1 godot --headless --main-pack build/web/index.pck --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee /tmp/crackshot-exported-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" /tmp/crackshot-exported-radio.log
           bash tools/check_forbidden_log.sh '\$GODOT_CONFIG' build/web/index.html
           python web/package_export.py build/web build/publish
