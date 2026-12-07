@@ -404,6 +404,8 @@ var _party_materials: Dictionary = {}
 
 func set_radio_lighting(enabled: bool,phase: float,blend:float=1.0,night:float=0.0,red:bool=false,red_mix:float=-1.0,beat:float=1.0) -> void:
 	var crossfade:=smoothstep(0.0,1.0,red_mix if red_mix>=0.0 else float(red))
+	if is_instance_valid(_quarters):
+		_quarters.set_show_light(enabled,phase,blend,night,crossfade,beat)
 	if enabled:
 		for i in _atrium_night_lights.size():
 			_atrium_night_lights[i].light_color=_atrium_day_colors[i].lerp(Color("#ffad62"),night).lerp(PartyPalette.tint(phase+float(i%6)/6.0,.74).lerp(Color("#ff2424"),crossfade),blend)
@@ -425,6 +427,8 @@ func set_radio_lighting(enabled: bool,phase: float,blend:float=1.0,night:float=0
 			var normal_emission:Color=amber if i==2 else (_party_materials[mat][1] if i==3 else normal)
 			mat.albedo_color=normal.lerp(tint,blend)
 			mat.emission=normal_emission.lerp(tint,blend)
+			var ordinary_gain:float=[lerpf(.72,.34,warm),lerpf(.72,.42,warm),.75*night,.75*night,lerpf(.56,.43,night)][i]
+			mat.emission_energy_multiplier=lerpf(ordinary_gain,maxf(ordinary_gain,.85),blend)*beat
 	elif not _party_materials.is_empty():
 		for i in _atrium_night_lights.size():
 			var lamp:=_atrium_night_lights[i]
@@ -435,6 +439,7 @@ func set_radio_lighting(enabled: bool,phase: float,blend:float=1.0,night:float=0
 			mat.albedo_color=_party_materials[mat][0]
 			mat.emission=_party_materials[mat][1]
 		_party_materials.clear()
+		set_atrium_night(night)
 
 func _canopy_point(angle: float, edge: Vector2) -> Vector3:
 	return Vector3(sin(angle)*(9.3+edge.x),edge.y,cos(angle)*(6.8+edge.x))

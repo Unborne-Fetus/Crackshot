@@ -2035,7 +2035,8 @@ func _update_cabin_light_finishes(party:float) -> void:
 	if _cabin_floor_strip!=null:
 		var ordinary := Color("#54a6a0").lerp(Color("#b78753"),night)
 		_cabin_floor_strip.set_shader_parameter(&"steel_tint",ordinary.lerp(_party_tint(_rainbow_phase+.17,.86),party))
-		_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(lerpf(CABIN_FLOOR_DAY_GAIN,CABIN_FLOOR_NIGHT_GAIN,night),1.0,party))
+		var beat:=lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*party)
+		_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(lerpf(CABIN_FLOOR_DAY_GAIN,CABIN_FLOOR_NIGHT_GAIN,night),1.0,party)*beat)
 	if _cabin_side_finish!=null:
 		var ordinary := Color("#acf4e7").lerp(Color("#ffce94"),night)
 		_cabin_side_finish.set_shader_parameter(&"steel_tint",ordinary.lerp(_party_tint(_rainbow_phase+.53,.86),party))

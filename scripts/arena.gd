@@ -585,6 +585,9 @@ func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=f
 				var normal_emission:=normal.lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)) if i==1 else normal
 				mat.albedo_color=normal.lerp(tint,blend)
 				mat.emission=normal_emission.lerp(tint,blend)
+				var warm:=smoothstep(0.0,1.0,_meridian_night)
+				var ordinary_gain:float=[lerpf(.54,.34,warm),lerpf(.13,.07,warm),lerpf(.92,.60,_meridian_night)][i]
+				mat.emission_energy_multiplier=lerpf(ordinary_gain,maxf(ordinary_gain,.85),blend)*beat
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
 			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night,_radio_lighting_red,_radio_red_mix,beat)
 	elif previous:

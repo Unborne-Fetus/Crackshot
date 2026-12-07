@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 498 (v0.498.0)
+
+- Extend the bounded show heartbeat to emissive route guides, windows, room lenses, atrium signals, canopy diffusers, quarters displays and the cabin floor strip. Restore ordinary day/night material gains after shows; add synchronized emissive pulse checks.
+
 ## Field Test 497 (v0.497.0)
 
 - Add animated Earth and motorcycle badges above Meridian on both Atlas and local minimap. Derive the badge from the active display payload, share drawing code, refresh the Atlas only while visible and active, and restore the ordinary station marker after the show. Add show-state checks.

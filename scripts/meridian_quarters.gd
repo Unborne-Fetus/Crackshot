@@ -140,7 +140,23 @@ func set_night_phase(amount: float) -> void:
 	_charge_lens.albedo_color = Color("#64e4db").lerp(Color("#ffbd7d"),warm)
 	_charge_lens.emission = Color("#64d9d5").lerp(Color("#ffad62"),warm)
 	_charge_lens.emission_energy_multiplier = lerpf(.58,.37,warm)
-	# White reward case lighting remains white throughout the cycle.
+	# White reward case lighting remains white throughout the ordinary cycle.
+	_display_light.albedo_color=Color("#f2f5f3")
+	_display_light.emission=Color("#edf4ff")
+	_display_light.emission_energy_multiplier=.85
+
+func set_show_light(enabled:bool,phase:float,blend:float,night:float,red_mix:float,beat:float) -> void:
+	if not _built:
+		return
+	set_night_phase(night)
+	if not enabled:
+		return
+	var palette:=preload("res://scripts/party_palette.gd")
+	var tint:=palette.tint(phase,.74).lerp(Color("#ff2424"),red_mix)
+	for mat:StandardMaterial3D in [_charge_lens,_display_light]:
+		mat.albedo_color=mat.albedo_color.lerp(tint,blend)
+		mat.emission=mat.emission.lerp(tint,blend)
+		mat.emission_energy_multiplier=lerpf(mat.emission_energy_multiplier,.85,blend)*beat
 
 func sync_rewards(rewards: Dictionary) -> void:
 	if not _built:

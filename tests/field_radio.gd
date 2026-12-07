@@ -410,6 +410,17 @@ func _run() -> void:
 		check(lamp.light_color.is_equal_approx(red),"interior fixture uses Kickstart red")
 	game.arena._sync_basin_sky()
 	check(game.arena.mats["mint"].emission.is_equal_approx(red),"night sync preserves Kickstart fixture color")
+	var base:Node3D=game.arena.open_world.base
+	var low:=INF
+	var high:=0.0
+	for i in 30:
+		game.arena.set_radio_environment(false,false,.05,true)
+		var energy:float=game.arena.mats["mint"].emission_energy_multiplier
+		low=minf(low,energy)
+		high=maxf(high,energy)
+		check(is_equal_approx(energy,base._quarters._display_light.emission_energy_multiplier),"route guide and quarters display share one brightness pulse")
+	check(high-low>.04 and low>.60,"emissive surfaces pulse continuously without going dark")
+	check(base._quarters._display_light.emission.is_equal_approx(red),"quarters display follows red show palette")
 	game._tick_bike_view(.1)
 	check(game.bike_view._headlamp.light_color.is_equal_approx(red) and game.bike_view._show_engine_mix==1.0,"Kickstart uses red headlamp and full engine mix")
 	game.arena.set_rain_overcast(1.0)
