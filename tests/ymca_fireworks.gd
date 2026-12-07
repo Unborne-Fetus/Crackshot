@@ -20,6 +20,13 @@ func _run() -> void:
 	var effects:Node3D=world.get_node("SettlementPartyBeacons")
 	check(effects.celebrations.size()==7 and effects.celebrations.size()==MatchSites.sites().size(),"one firework per friendly settlement")
 	check(effects.meridian_celebrations.size()==3,"three in-world Meridian launch points")
+	var lanterns:Array[Node]=world.base._new_hub.find_children("FestivalLantern*","Node3D",false,false)
+	check(lanterns.size()==3,"three permanent roof-mounted visual festival lanterns")
+	for i in lanterns.size():
+		var lantern:Node3D=lanterns[i]
+		var source:Node3D=lantern.get_node("CelebrationOrigin")
+		check(source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"celebration starts at the physical lantern ornament")
+		check(lantern.find_children("*","CollisionObject3D",true,false).is_empty(),"decorative lantern adds no collision")
 	var settlement:MeshInstance3D=effects.celebrations[0]
 	var ship:MeshInstance3D=effects.meridian_celebrations[0]
 	check(not settlement.visible and not ship.visible,"no fireworks on game load")

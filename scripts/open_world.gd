@@ -526,10 +526,11 @@ func initialize(yield_frames: bool=false) -> void:
 	var ship_launches:Array[Vector3]=[]
 	var hub:Node3D=base._new_hub
 	if is_instance_valid(hub):
-		# Launch along the open upper perimeter, away from the globe
-		# and the indoor arrival ceiling. These anchors have no gameplay.
-		for launch:Vector3 in [Vector3(-93,25,-57),Vector3(91,25,-57),Vector3(-82,25,56)]:
-			ship_launches.append(to_local(hub.to_global(launch)))
+		# Three fixed, roof-mounted festival lanterns give the rendered
+		# celebration a visible source. No gameplay or physical projectiles.
+		for foot:Vector3 in [Vector3(-93,hub.PORT_ROOF_Y,-57),Vector3(91,22.64,-57),Vector3(-82,hub.PORT_ROOF_Y,56)]:
+			var source:=_add_meridian_festival_lantern(hub,foot)
+			ship_launches.append(to_local(source.global_position))
 	_settlement_party_beacons.build(points,ship_launches)
 	initialized = true
 	var mode := int(windows_expansion_enabled())
@@ -540,6 +541,52 @@ func initialize(yield_frames: bool=false) -> void:
 			_far_canopy = candidate
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
+
+func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3) -> Node3D:
+	var lantern:=Node3D.new()
+	lantern.name="FestivalLantern"
+	hub.add_child(lantern,true)
+	lantern.position=foot
+	var brass:=StandardMaterial3D.new()
+	brass.albedo_color=Color("#b48555")
+	brass.metallic=.48
+	brass.roughness=.55
+	var glow:=StandardMaterial3D.new()
+	glow.albedo_color=Color("#ffdf9b")
+	glow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var plinth:=MeshInstance3D.new()
+	plinth.name="LanternPlinth"
+	var base_mesh:=BoxMesh.new()
+	base_mesh.size=Vector3(1.25,.22,1.25)
+	plinth.mesh=base_mesh
+	plinth.material_override=brass
+	lantern.add_child(plinth)
+	plinth.position.y=.11
+	var lantern_body:=MeshInstance3D.new()
+	lantern_body.name="LanternGem"
+	var gem:=PrismMesh.new()
+	gem.size=Vector3(.75,1.30,.75)
+	lantern_body.mesh=gem
+	lantern_body.material_override=glow
+	lantern_body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lantern.add_child(lantern_body)
+	lantern_body.position.y=.87
+	var wreath:=MeshInstance3D.new()
+	wreath.name="LanternWreath"
+	var ring:=TorusMesh.new()
+	ring.inner_radius=.48
+	ring.outer_radius=.56
+	ring.rings=24
+	ring.ring_segments=6
+	wreath.mesh=ring
+	wreath.material_override=brass
+	lantern.add_child(wreath)
+	wreath.position.y=1.42
+	var origin:=Node3D.new()
+	origin.name="CelebrationOrigin"
+	lantern.add_child(origin)
+	origin.position.y=1.65
+	return origin
 
 func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	if is_instance_valid(_settlement_party_beacons):
