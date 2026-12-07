@@ -654,7 +654,7 @@ func _layout_reward_notice() -> void:
 func _tick_reward_notice(delta: float) -> void:
 	if not is_instance_valid(_reward_notice):
 		return
-	var clear := playing and capture_confirmed and not dead and not atlas.visible and not atlas.travel_loading \
+	var clear: bool = playing and capture_confirmed and not dead and not atlas.visible and not atlas.travel_loading \
 		and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _bunk_modal_active() \
 		and not is_instance_valid(_surface_workshop) and not (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible)
 	if clear:
