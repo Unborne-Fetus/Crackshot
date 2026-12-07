@@ -1,4 +1,5 @@
 extends SceneTree
+const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
 const SelectorRegression := preload("res://tests/selector_traversal_regression.gd")
 const Map = preload("res://scripts/hud_minimap.gd")
@@ -154,6 +155,7 @@ func _run() -> void:
 		and game.navigation_hint.get_theme_font_size("font_size")>=34,"portrait navigation text scales with the logical canvas")
 	game._layout_navigation_for(Vector2(1152,648))
 	check(game.navigation_hint.get_theme_font_size("font_size")==14,"landscape restores compact guidance")
+	NavigationFit.check_layout(game,check)
 	game.player._set_motorcycle_active(true)
 	game.player.camera.global_basis = Basis.IDENTITY
 	game._update_atlas()

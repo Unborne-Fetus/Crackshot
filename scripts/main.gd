@@ -2527,15 +2527,19 @@ func _update_atlas() -> void:
 			var starter: Dictionary = _starter_route.sample(arena.open_world,waypoint_towers,player.global_position,forward)
 			destination = starter.get("title","")
 			hint = starter.get("hint","")
-	if navigation_hint.text!=hint:
-		navigation_hint.text = hint
-	navigation_hint.visible = not hint.is_empty()
-	if navigation_title.text!=destination:
-		navigation_title.text = destination
-	navigation_title.visible = not destination.is_empty()
+	_set_navigation_text(destination,hint)
 	if is_instance_valid(minimap):
 		minimap.visible = hud_clear \
 			and current_range in [ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR, ARENA.RangeId.ATRIUM]
+
+func _set_navigation_text(destination: String,hint: String) -> void:
+	var changed := navigation_title.text!=destination or navigation_hint.text!=hint
+	navigation_title.text = destination
+	navigation_hint.text = hint
+	navigation_title.visible = not destination.is_empty()
+	navigation_hint.visible = not hint.is_empty()
+	if changed:
+		_update_navigation_layout()
 
 func _update_navigation_layout() -> void:
 	_layout_navigation_for(get_viewport().get_visible_rect().size)
@@ -2544,10 +2548,21 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	# The logical canvas stays wide on portrait phones. Enlarge the
 	# labels rather than asking players to read four-pixel turn directions.
 	var scale := clampf(visible_size.x/440.0,1.0,3.0) if visible_size.y>visible_size.x else 1.0
-	navigation_title.add_theme_font_size_override("font_size",roundi(13.0*scale))
-	navigation_hint.add_theme_font_size_override("font_size",roundi(14.0*scale))
-	_dock(navigation_title,Vector2(.5,0),Vector2(-180,70)*scale,Vector2(360,20)*scale)
-	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89)*scale,Vector2(360,23)*scale)
+	var title_size := roundi(13.0*scale)
+	var hint_size := roundi(14.0*scale)
+	navigation_title.add_theme_font_size_override("font_size",title_size)
+	navigation_hint.add_theme_font_size_override("font_size",hint_size)
+	var title_font := navigation_title.get_theme_font("font")
+	var hint_font := navigation_hint.get_theme_font("font")
+	var wanted := maxf(360.0*scale,maxf(
+		title_font.get_string_size(navigation_title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x,
+		hint_font.get_string_size(navigation_hint.text,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x)+16.0)
+	var margin := minf(320.0,visible_size.x*.28) if visible_size.x>=visible_size.y else 32.0
+	var width := minf(wanted,maxf(1.0,visible_size.x-margin))
+	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
+		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
+	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,20*scale))
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,89*scale),Vector2(width,hint_height))
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
@@ -3345,8 +3360,6 @@ func _tick_surface_workshop() -> void:
 		minimap.hide()
 	boss_panel.hide()
 	if _surface_workshop.has_method(&"update_case"):
-		navigation_title.text = "SURFACE WORKSHOP / MODELS"
-		navigation_title.show()
 		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
 		_surface_workshop.carry_tick(player.camera.global_transform)
 		_surface_workshop.animate_previews(get_process_delta_time())
@@ -3358,19 +3371,15 @@ func _tick_surface_workshop() -> void:
 		if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
 			help += "   /   WALK BACK TO ATRIUM"
 		var carry_hint: String = _surface_workshop.carry_hint(player.global_position,player.camera.global_transform) if not touch_mode and not _binoculars_active else ""
-		navigation_hint.text = carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
-		navigation_hint.show()
+		_set_navigation_text("SURFACE WORKSHOP / MODELS",carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help)
 		return
-	navigation_title.text = "SURFACE WORKSHOP"
-	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
 	var actions := "OPTICS  /  RADIO  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  E: RADIO  /  M: BANKS  /  ESC: PAUSE"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
 		actions += "  /  WALK BACK TO ATRIUM"
-	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
-	navigation_hint.show()
+	_set_navigation_text("SURFACE WORKSHOP",actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions)
 
 func _exit_surface_workshop() -> void:
 	if not is_instance_valid(_surface_workshop):
@@ -4960,6 +4969,7 @@ func _build_ui() -> void:
 	navigation_hint.name = "NavigationPinHint"
 	navigation_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	navigation_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	navigation_hint.add_theme_constant_override("outline_size",5)
 	navigation_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
 	navigation_hint.hide()

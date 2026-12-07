@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 580 (v0.580.0)
+
+- Fit long navigation and workshop instructions to portrait and landscape HUD widths without dropping prompt text. Share layout regressions between the Windows HUD and widescreen checks.
+
 ## Field Test 579 (v0.579.0)
 
 - Select original, cached sliding friction sounds from the material beneath the player, with distinct acoustic families and a generic fallback. Keep movement and speed-dependent audio unchanged; verify actual floor contact, waveform distinctions, and cache bounds.

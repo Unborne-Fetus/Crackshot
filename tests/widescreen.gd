@@ -1,4 +1,5 @@
 extends SceneTree
+const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
 
 var failed := false
@@ -204,6 +205,7 @@ func _run() -> void:
 	await _resize(Vector2i(590,920))
 	_check_changelog_fit(game)
 	RewardRegression.check_notices(game,_check)
+	NavigationFit.check_layout(game,_check)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)
