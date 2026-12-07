@@ -149,7 +149,18 @@ func _check_utility_exhibit(game: Node3D) -> void:
 	for side: String in ["Left","Right"]:
 		for part: String in ["OpticsTube","OpticsObjectiveRim","OpticsFrontGlass","OpticsEyeCup","OpticsRearGlass","OpticsGrip"]:
 			var component:=museum.get_node(part+side) as MeshInstance3D
-			assert(component.mesh is CylinderMesh,"rounded optical component: "+part+side)
+			if part in ["OpticsObjectiveRim","OpticsEyeCup"]:
+				assert(component.mesh is ArrayMesh,"hollow optical housing: "+part+side)
+				var aperture := INF
+				for vertex:Vector3 in component.mesh.get_faces():
+					aperture=minf(aperture,Vector2(vertex.x,vertex.z).length())
+				var lens := museum.get_node(("OpticsFrontGlass" if part=="OpticsObjectiveRim" else "OpticsRearGlass")+side) as MeshInstance3D
+				var bounds := component.transform*component.get_aabb()
+				var lens_bounds := lens.transform*lens.get_aabb()
+				assert(aperture>.12 and aperture<.16 and lens_bounds.position.x>bounds.position.x and lens_bounds.end.x<bounds.end.x,
+					"an open housing holds its recessed lens")
+			else:
+				assert(component.mesh is CylinderMesh,"rounded optical component: "+part+side)
 	assert(museum.has_node("OpticsBridge") and museum.has_node("OpticsFocusDial"),
 		"both views retain the bridge and focus dial")
 	assert(held.scale.is_equal_approx(Vector3.ONE*.19) and is_equal_approx(held.rotation.y,-PI*.5),
@@ -184,9 +195,15 @@ func _check_utility_exhibit(game: Node3D) -> void:
 	for part: String in ["RadioBackPlate","RadioFaceFastener","RadioDisplayInset","RadioLevelBar",
 		   "RadioTunerTick","RadioAntennaBase","RadioAntennaTip","RadioHandleFoot"]:
 		assert(radio.has_node(part),"field radio display includes modeled detail: "+part)
+	for bay: Node in [flash,exhibit.get_node("OpticsExhibit"),radio]:
+		var plinth := bay.get_node("PresentationPlinth") as MeshInstance3D
+		var body := bay.get_node("PresentationPlinthBody") as StaticBody3D
+		var bodies := bay.find_children("*","StaticBody3D",true,false)
+		var shape := body.get_child(0) as CollisionShape3D
+		assert(bodies.size()==1 and bodies[0]==body and body.transform.is_equal_approx(plinth.transform)
+			and shape.shape is BoxShape3D and shape.shape.size.is_equal_approx((plinth.mesh as BoxMesh).size),
+			"only the matching display plinth is solid; instruments add no aisle collision")
 	for bay: Node in [flash,radio]:
-		assert(bay.find_children("*","StaticBody3D",true,false).is_empty(),
-			"the instruments add no collision to the existing furniture or gallery aisle")
 		var meshes := bay.find_children("*","MeshInstance3D",true,false)
 		assert(meshes.size()-1<=45,"instrument mesh budget excludes the single fitted caption plaque")
 		for child: MeshInstance3D in meshes:

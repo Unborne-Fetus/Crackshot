@@ -342,6 +342,9 @@ func _run() -> void:
 	_aim_at(game,pane_point)
 
 	# A wall/floor prop on the nearest ray must block contact, not be skipped.
+	# Locate it on the actual clear-pane ray instead of at the center mullion.
+	assert(game._polisher_contacts(0).size()==2,"the clear pane is reachable before adding the blocker")
+	var clean_eye: Vector3 = game.player.camera.global_position
 	var obstacle := StaticBody3D.new()
 	var blocker := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -349,9 +352,12 @@ func _run() -> void:
 	blocker.shape=box
 	obstacle.add_child(blocker)
 	root.add_child(obstacle)
-	obstacle.global_position=pane.to_global(Vector3(pane_surface-.52,12.66-pane.position.y,0.0))
+	obstacle.global_position=clean_eye.lerp(pane_point,.58)
 	await physics_frame
 	await physics_frame
+	var obstruction_ray := PhysicsRayQueryParameters3D.create(clean_eye,pane_point,1,[game.player.get_rid()])
+	var obstruction_hit: Dictionary = game.player.get_world_3d().direct_space_state.intersect_ray(obstruction_ray)
+	assert(obstruction_hit.get("collider")==obstacle,"the blocker is the nearest object on the pane ray")
 	assert(game._polisher_contacts(0).is_empty(),"an intervening prop blocks the cleaning ray")
 	obstacle.free()
 	await physics_frame

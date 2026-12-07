@@ -34,11 +34,22 @@ func _run() -> void:
 		web.add_child(holder)
 		web._landmark(holder,settlement_at,site_id)
 		var settlement:=holder.get_child(0) as Node3D
-		var unexpected:=0
-		for caption:Node in settlement.find_children("*","Label3D",true,false):
-			if (caption as Label3D).text!="DISPATCH RELAY":
-				unexpected+=1
-		expect(unexpected==0,"settlement %d has no decorative facade captions"%site_id)
+		# Relay labels are functional cabinet signage. Both faces carry
+		# the same deliberately wrapped text; nothing else may add captions.
+		var relay_faces: Array[float] = []
+		for node: Node in settlement.find_children("*","Label3D",true,false):
+			var caption := node as Label3D
+			var outward := signf(caption.position.z-30.0)
+			var cabinet_face := caption.text=="DISPATCH\nRELAY" and caption.get_parent()==settlement \
+				and is_equal_approx(caption.position.x,.90) and is_equal_approx(caption.position.y,.78) \
+				and is_equal_approx(absf(caption.position.z-30.0),.275) \
+				and caption.basis.z.dot(Vector3.BACK*outward)>.999 \
+				and caption.billboard==BaseMaterial3D.BILLBOARD_DISABLED and not caption.double_sided
+			expect(cabinet_face,"settlement %d has no decorative facade captions"%site_id)
+			if cabinet_face:
+				relay_faces.append(outward)
+		relay_faces.sort()
+		expect(relay_faces==[-1.0,1.0],"settlement %d keeps both physical relay cabinet faces"%site_id)
 		expect(settlement.has_meta(&"frontier_collider_count") and int(settlement.get_meta(&"frontier_collider_count"))>0,"settlement structure remains solid")
 		settlement_count+=1
 		holder.free()

@@ -416,7 +416,16 @@ func _run() -> void:
 		var plaque_bounds:=cinema_plaque.transform*cinema_plaque.get_aabb()
 		check(cinema_caption.basis.z.dot(Vector3.LEFT)>.999 and not cinema_caption.double_sided and not cinema_caption.no_depth_test,"cinema caption faces the visitor aisle only")
 		check(absf(cinema_caption.position.y-cinema_plaque.position.y)+cinema_extent.y*.5<=plaque_bounds.size.y*.5 and absf(cinema_caption.position.z-cinema_plaque.position.z)+cinema_extent.x*.5<=plaque_bounds.size.z*.5 and cinema_caption.position.x<plaque_bounds.position.x,"cinema caption fits the actual plaque face")
-		check(bay.find_children("*","StaticBody3D",true,false).is_empty(),"decorative cinema items add no independent aisle colliders")
+		# The fitted plinth is solid, but its collision must stay on the shelf.
+		var plinth_body:=bay.get_node_or_null("CinemaPlinthBody") as StaticBody3D
+		var bay_bodies:=bay.find_children("*","StaticBody3D",true,false)
+		check(plinth_body!=null and bay_bodies.size()==1 and bay_bodies[0]==plinth_body,
+			"only the fitted cinema plinth has collision; memorabilia are decorative")
+		if plinth_body!=null:
+			var plinth_shape:=plinth_body.get_child(0) as CollisionShape3D
+			check(plinth_body.transform.is_equal_approx(plinth.transform)
+				and plinth_shape.shape is BoxShape3D and plinth_shape.shape.size.is_equal_approx((plinth.mesh as BoxMesh).size),
+				"cinema plinth collider matches its visible, aisle-clear footprint")
 	var film_bay:=cinema_display.get_node("FilmReferencePlaque") as Node3D
 	var film_plate:=film_bay.get_node("FilmReferencePlate") as MeshInstance3D
 	var film_title:=film_bay.get_node("FilmReferenceTitle") as Label3D
@@ -488,10 +497,19 @@ func _run() -> void:
 		check(space.intersect_ray(entry_ray).is_empty(),"the old chunky jamb positions no longer obstruct the atrium floor")
 	for node in panes:
 		var pane:=node as MeshInstance3D
-		var cross:Vector3=pane.basis.x*1.5
-		var pane_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(pane.position-cross),hub.to_global(pane.position+cross),1,[game.player.get_rid()])
-		var pane_hit:=space.intersect_ray(pane_ray)
-		check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("HubGlazedWing"),"the moved glazing remains physically solid at its visible location")
+		# The central post is solid and sits in front of the glass; separately
+		# probe both full-height fields away from that intentional obstruction.
+		var center_ray:=PhysicsRayQueryParameters3D.create(pane.to_global(Vector3(-.7,-.5,0)),
+			pane.to_global(Vector3(.7,-.5,0)),1,[game.player.get_rid()])
+		var center_hit:=space.intersect_ray(center_ray)
+		check(not center_hit.is_empty() and String(center_hit.collider.name).begins_with("BowWindowMullion"),
+			"the glazing center post is physically solid")
+		for along:float in [-4.0,4.0]:
+			var pane_ray:=PhysicsRayQueryParameters3D.create(pane.to_global(Vector3(-.7,-.5,along)),
+				pane.to_global(Vector3(.7,-.5,along)),1,[game.player.get_rid()])
+			var pane_hit:=space.intersect_ray(pane_ray)
+			check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("HubGlazedWing"),
+				"each field of the moved glazing remains solid at its visible location")
 	await physics_frame
 	await physics_frame
 	for z: float in [-3.4,0.0,3.4]:
@@ -532,11 +550,18 @@ func _run() -> void:
 			check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("GalleryWalkCanopy"),"extended canopy covers the side walk")
 	var diagonal:=hub.get_node("CoveredMuseumAtriumWalk/OutboardDiagonalReturn") as MeshInstance3D
 	check(diagonal.material_override==hub._sheet_glass,"diagonal gap uses transparent glazing")
+	var shoulder:PackedVector3Array=hub._bow_shoulder_profile(1.0)
+	var join:Vector3=shoulder[0].lerp(shoulder[1],hub.BOW_GLAZING_NEAR_T+.06/37.0)
+	var roof_exclusions:Array[RID]=[game.player.get_rid()]
+	# An upright frame's sloped crown can overlap the upper skin in this
+	# view. Probe the steel roof itself without that known protruding trim.
+	var crown:=diagonal.get_parent().get_node("OutboardReturnCrownBody") as StaticBody3D
+	roof_exclusions.append(crown.get_rid())
 	for z:float in [43.0,48.0,52.5]:
-		var x:=lerpf(110.2,114.2,(z-35.8)/19.0)-.10
-		var roof_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,24,z)),hub.to_global(Vector3(x,17,z)),1,[game.player.get_rid()])
+		var x:=lerpf(110.0,join.x,(z-35.90)/(join.z-35.90))
+		var roof_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,24,z)),hub.to_global(Vector3(x,17,z)),1,roof_exclusions)
 		var taper_hit:=space.intersect_ray(roof_ray)
-		check(not taper_hit.is_empty() and String(taper_hit.collider.name).begins_with("GalleryWalkCanopy"),"tapered cover reaches diagonal pane")
+		check(not taper_hit.is_empty() and String(taper_hit.collider.name).begins_with("GalleryWalkCanopyReturn"),"tapered cover reaches diagonal pane")
 	var bow_frame_exclusions:Array[RID]=[game.player.get_rid()]
 	for family:String in ["BowWindowMullion","BowCornerMullion","PortalReturnMullion"]:
 		for body:StaticBody3D in arrival.find_children(family+"*","StaticBody3D",false,false):
@@ -584,7 +609,9 @@ func _run() -> void:
 				var glazing_join:=join_name.begins_with("OutboardDiagonalReturn") or join_name.begins_with("OutboardReturnSill") or join_name.begins_with("HubGlazedWing") or join_name.begins_with("HubLowerGlazingSill")
 				# Only the upper seam can be enclosed by the new roof fascia.
 				# At sill and standing height require the original glazing.
-				var sealed_roof_join:=y>17.60 and (join_name.begins_with("IntegratedBowOverhang") or join_name.begins_with("GalleryWalkCanopyReturn"))
+				var sealed_roof_join:=y>17.60 and (join_name.begins_with("IntegratedBowOverhang")
+					or join_name.begins_with("GalleryWalkCanopyReturn") or join_name.begins_with("OutboardReturnCrown")
+					or join_name.begins_with("BowWindowHeader") or join_name.begins_with("BowShoulder"))
 				check(not join_hit.is_empty() and (glazing_join or sealed_roof_join),
 					"no visible or solid seam between diagonal and bow glazing at %s m / %s m"%[z,y])
 	for support_body: Node in track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false):
