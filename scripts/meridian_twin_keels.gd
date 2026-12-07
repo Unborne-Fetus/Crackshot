@@ -2044,6 +2044,22 @@ func _port_profile() -> void:
 		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
 		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
 		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
+	# Complete the covered port promenade enclosure at the remaining
+	# supported inboard bays. Preserve the two previously fitted panes,
+	# the 16 m bridge/lift opening, and the arrival ramp.
+	var enclosure_bays:Array[Vector2]=[
+		Vector2(-88.0,-84.21),Vector2(-83.79,-72.21),
+		Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),
+		Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),
+		Vector2(8.0,11.79),Vector2(12.21,23.79),
+		Vector2(24.21,35.79),Vector2(36.21,47.79),
+		Vector2(48.21,59.79),Vector2(60.21,71.79),Vector2(72.21,77.0)]
+	for bay:Vector2 in enclosure_bays:
+		var center_z:float=(bay.x+bay.y)*.5
+		var pane_height:float=post_top-DECK_Y
+		_box(n,"PortEnclosureWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
+		_box(n,"PortEnclosureSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
+		_box(n,"PortEnclosureHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
