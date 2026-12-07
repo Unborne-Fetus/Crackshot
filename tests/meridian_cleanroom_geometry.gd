@@ -186,6 +186,27 @@ func _run() -> void:
 	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).get("collider")==dome_body,"closed dome covers the track")
 	_check(cast(Vector3(0,70,1),Vector3(0,25.12,1)).get("collider")==dome_body,"closed dome covers the infield")
 	_check(cast(Vector3(-70,28,0),Vector3(-60,28,0)).is_empty(),"dome retains the port entry opening")
+	for z:float in [-3.5,0.0,3.5]:
+		_check(cast(Vector3(-70,29,z),Vector3(-60,29,z)).is_empty(),"dome portal clears the lift landing width")
+	_check(cast(Vector3(-70,33.0,0),Vector3(-58,33.0,0)).is_empty(),"taller center of dome portal clears the entry")
+	var skin:=dome.material_override as ShaderMaterial
+	_check(is_equal_approx(float(skin.get_shader_parameter(&"outside_tint")),.38) and is_equal_approx(float(skin.get_shader_parameter(&"inside_tint")),.16),"outside and inside use distinct partial tint")
+	var dome_arrays:Array=dome.mesh.surface_get_arrays(0)
+	var vertices:PackedVector3Array=dome_arrays[Mesh.ARRAY_VERTEX]
+	var colors:PackedColorArray=dome_arrays[Mesh.ARRAY_COLOR]
+	var outer:=0
+	var inner:=0
+	var rims:=0
+	for c:Color in colors:
+		if c.g>.5:
+			rims+=1
+		elif c.r>.5:
+			outer+=1
+		else:
+			inner+=1
+	_check(outer>0 and inner==outer and rims>0 and vertices.size()==colors.size(),"dome is built from two equal skins with physical rim faces")
+	_check(is_equal_approx(float(skin.get_shader_parameter(&"thickness")),.18) and dome.mesh.get_aabb().size.x>128.3,"thickness is present in authored geometry and retraction shader")
+	_check(cast(Vector3(0,50,0),Vector3(0,26.5,0)).get("collider")==dome_body,"thick closed shell retains solid collision")
 	n._update_track_dome(.5)
 	await physics_frame
 	await physics_frame

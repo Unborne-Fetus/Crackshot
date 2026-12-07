@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 474 (v0.474.0)
+
+- Rework the racetrack dome into an 18 cm double-skin shell with framed exposed edges, lighter outside tint, subtle inside tint and a taller central entrance aligned with the existing lift approach. Both skins and their edges retract together; closed collision follows the authored geometry.
+
 ## Field Test 473 (v0.473.0)
 
 - Tap J to skip, double-tap to restart the current song, or hold to choose a track. Cancel deferred skips on modal transitions.

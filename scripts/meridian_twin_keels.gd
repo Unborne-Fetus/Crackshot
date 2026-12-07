@@ -9,6 +9,9 @@ const DECK_Y := 11.0
 const TRACK_Y := 25.0
 const TRACK_BARRIER_HEIGHT := 1.13
 const TRACK_DOME_HEIGHT := 22.0
+const TRACK_DOME_THICKNESS := .18
+const TRACK_DOME_OUTSIDE_TINT := .38
+const TRACK_DOME_INSIDE_TINT := .16
 const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshader")
 var _track_dome:MeshInstance3D
 var _track_dome_body:StaticBody3D
@@ -876,9 +879,44 @@ func _bridge() -> void:
 
 # A shallow elliptical glazed roof retracts towards the outside ring.
 # Keep the existing lift approach as an actual opening in the shell.
-func _dome_vertex(surface:SurfaceTool,azimuth:float,latitude:float) -> void:
+func _dome_vertex(surface:SurfaceTool,azimuth:float,latitude:float,outer:bool,trim:bool=false) -> void:
+	var thickness:=TRACK_DOME_THICKNESS if outer else 0.0
+	# The vertex tags preserve both skins and their edge caps when retracting.
+	surface.set_color(Color(1.0 if outer else 0.0,1.0 if trim else 0.0,0.0,1.0))
 	surface.set_uv(Vector2(azimuth/TAU,latitude/(PI*.5)))
-	surface.add_vertex(Vector3(cos(azimuth)*ROAD_OUTER*cos(latitude),TRACK_Y+TRACK_BARRIER_HEIGHT+TRACK_DOME_HEIGHT*sin(latitude),sin(azimuth)*ROAD_OUTER*cos(latitude)))
+	surface.add_vertex(Vector3(cos(azimuth)*(ROAD_OUTER+thickness)*cos(latitude),TRACK_Y+TRACK_BARRIER_HEIGHT+(TRACK_DOME_HEIGHT+thickness)*sin(latitude),sin(azimuth)*(ROAD_OUTER+thickness)*cos(latitude)))
+
+func _dome_patch(surface:SurfaceTool,a:float,b:float,lo:float,hi:float,outer:bool,top:bool) -> void:
+	if outer:
+		_dome_vertex(surface,a,lo,true)
+		_dome_vertex(surface,b,lo,true)
+		_dome_vertex(surface,b,hi,true)
+		if not top:
+			_dome_vertex(surface,a,lo,true)
+			_dome_vertex(surface,b,hi,true)
+			_dome_vertex(surface,a,hi,true)
+	else:
+		_dome_vertex(surface,a,lo,false)
+		_dome_vertex(surface,b,hi,false)
+		_dome_vertex(surface,b,lo,false)
+		if not top:
+			_dome_vertex(surface,a,lo,false)
+			_dome_vertex(surface,a,hi,false)
+			_dome_vertex(surface,b,hi,false)
+
+func _dome_edge(surface:SurfaceTool,a:float,lo:float,b:float,hi:float) -> void:
+	# Bridge the inner and outer panes at the exposed cut edge.
+	_dome_vertex(surface,a,lo,false,true)
+	_dome_vertex(surface,b,hi,false,true)
+	_dome_vertex(surface,b,hi,true,true)
+	_dome_vertex(surface,a,lo,false,true)
+	_dome_vertex(surface,b,hi,true,true)
+	_dome_vertex(surface,a,lo,true,true)
+
+func _dome_portal_gap(segment:int,band:int) -> bool:
+	# The existing lift landing is centered on negative X. Keep its full
+	# approach clear and give the portal a taller center and stepped shoulders.
+	return (segment>=62 and segment<=65 and band<2) or (segment>=63 and segment<=64 and band==2)
 
 func _build_track_dome(parent:Node3D) -> void:
 	var surface:=_surface()
@@ -886,17 +924,20 @@ func _build_track_dome(parent:Node3D) -> void:
 		var a:=TAU*float(i)/128.0
 		var b:=TAU*float(i+1)/128.0
 		for band in 12:
-			if i>=62 and i<=65 and band<2:
+			if _dome_portal_gap(i,band):
 				continue
 			var lo:=PI*.5*float(band)/12.0
 			var hi:=PI*.5*float(band+1)/12.0
-			_dome_vertex(surface,a,lo)
-			_dome_vertex(surface,b,lo)
-			_dome_vertex(surface,b,hi)
-			if band<11:
-				_dome_vertex(surface,a,lo)
-				_dome_vertex(surface,b,hi)
-				_dome_vertex(surface,a,hi)
+			_dome_patch(surface,a,b,lo,hi,true,band==11)
+			_dome_patch(surface,a,b,lo,hi,false,band==11)
+			if band==0 or _dome_portal_gap(i,band-1):
+				_dome_edge(surface,a,lo,b,lo)
+			if band<11 and _dome_portal_gap(i,band+1):
+				_dome_edge(surface,b,hi,a,hi)
+			if _dome_portal_gap(posmod(i-1,128),band):
+				_dome_edge(surface,a,hi,a,lo)
+			if _dome_portal_gap(posmod(i+1,128),band):
+				_dome_edge(surface,b,lo,b,hi)
 	_finish(parent,"RetractableTrackDome",surface,"glass",true)
 	_track_dome=parent.get_node("RetractableTrackDome") as MeshInstance3D
 	_track_dome_body=parent.get_node("RetractableTrackDomeBody") as StaticBody3D
@@ -905,6 +946,9 @@ func _build_track_dome(parent:Node3D) -> void:
 	skin.set_shader_parameter(&"radius",ROAD_OUTER)
 	skin.set_shader_parameter(&"height",TRACK_DOME_HEIGHT)
 	skin.set_shader_parameter(&"base_y",TRACK_Y+TRACK_BARRIER_HEIGHT)
+	skin.set_shader_parameter(&"thickness",TRACK_DOME_THICKNESS)
+	skin.set_shader_parameter(&"outside_tint",TRACK_DOME_OUTSIDE_TINT)
+	skin.set_shader_parameter(&"inside_tint",TRACK_DOME_INSIDE_TINT)
 	_track_dome.material_override=skin
 	_track_dome.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
