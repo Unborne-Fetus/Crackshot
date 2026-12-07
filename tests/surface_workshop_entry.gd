@@ -5,6 +5,7 @@ const Workshop := preload("res://scripts/surface_workshop.gd")
 const Game = preload("res://main.tscn")
 const Catalog = preload("res://scripts/surface_catalog.gd")
 const Save = preload("res://scripts/campaign_save.gd")
+const SignFit = preload("res://scripts/physical_sign_fit.gd")
 const State := "user://qa_surface_workshop_entry.cfg"
 
 func _initialize() -> void:
@@ -160,6 +161,21 @@ func _check_utility_exhibit(game: Node3D) -> void:
 			"camera and museum use identical authored mesh, material and local transforms")
 		assert(not camera.is_position_behind(twin.global_position),
 			"held specimen components remain in front of the inspection camera")
+	for bay_name: String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
+		var bay:=exhibit.get_node(bay_name) as Node3D
+		var plaque:=bay.get_node("UtilityCaptionPlaque") as MeshInstance3D
+		var label:=bay.get_node("UtilityCaption") as Label3D
+		var bounds:=plaque.transform*plaque.get_aabb()
+		var extent:=SignFit.dimensions(label)
+		assert(bounds.position.x>=-1.75 and bounds.end.x<=1.75 and absf(bay.position.z)+bounds.end.z<=2.8,
+			"utility caption plaque stays within shelf footprint")
+		assert(extent.x<=1.401 and extent.y<=.221 and not label.double_sided and not label.no_depth_test
+			and label.position.x<bounds.position.x and absf(label.position.y-plaque.position.y)+extent.y*.5<=bounds.size.y*.5
+			and absf(label.position.z-plaque.position.z)+extent.x*.5<=bounds.size.z*.5
+			and label.basis.z.dot(Vector3.LEFT)>.999,
+			"utility caption fits and faces the visitor on its physical plaque")
+		assert(plaque.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"caption plaque remains within cosmetic shadow budget")
 	var flash := exhibit.get_node("FlashlightExhibit")
 	var radio := exhibit.get_node("RadioExhibit")
 	for part: String in ["FlashlightCoolingFin","FlashlightOpticCore","FlashlightLensLip",
@@ -172,9 +188,9 @@ func _check_utility_exhibit(game: Node3D) -> void:
 		assert(bay.find_children("*","StaticBody3D",true,false).is_empty(),
 			"the instruments add no collision to the existing furniture or gallery aisle")
 		var meshes := bay.find_children("*","MeshInstance3D",true,false)
-		assert(meshes.size()<=45,"instruments maintain a bounded display mesh budget")
+		assert(meshes.size()-1<=45,"instrument mesh budget excludes the single fitted caption plaque")
 		for child: MeshInstance3D in meshes:
-			if child.name==&"PresentationPlinth":
+			if child.name in [&"PresentationPlinth",&"UtilityCaptionPlaque"]:
 				continue
 			var bb := child.transform*child.get_aabb()
 			assert(bb.position.x>=-1.325 and bb.end.x<=1.325 and bb.position.z>=-.76 and bb.end.z<=.76,
