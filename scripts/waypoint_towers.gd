@@ -2,6 +2,10 @@ extends Node3D
 ## Physical Basin beacons. Map records remain available without spawning all
 ## of the structures; only the small group near the player gets meshes.
 signal unlocked(id: StringName)
+signal commander_cleared(id: StringName)
+const TERMINAL_SITE:=Vector3(-21.9,0,19.85)
+const TERMINAL_SECONDS:=2.30
+const TERMINAL_SEGMENTS:=8
 const World := preload("res://scripts/open_world.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
 const CommandArena := preload("res://scripts/commander_arena.gd")
@@ -52,6 +56,10 @@ var _world: Node3D
 var _records: Array[Dictionary] = []
 var _items: Dictionary = {}
 var _unlocked: Dictionary = {}
+var _defeated_pending: Dictionary = {}
+var _terminals: Dictionary = {}
+var _hacking: StringName = &""
+var _hack_elapsed:=0.0
 var _live: Dictionary = {}
 var _roofs: Dictionary = {}
 var _cache: Dictionary = {}
@@ -111,7 +119,7 @@ func _register(index: int,floors: int,profile: int,infill: bool,placement_grid: 
 func records() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for row in _records:
-		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id),"frontier":row.get("frontier",false),"command_map":_world._map(_access_point(row))})
+		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id),"awaiting_terminal":_defeated_pending.has(row.id),"frontier":row.get("frontier",false),"command_map":_world._map(_access_point(row))})
 	return result
 
 func get_title(id: StringName) -> String:
@@ -144,17 +152,36 @@ func nearest_locked(at: Vector3,within: float=USE_RANGE) -> StringName:
 			id = row.id
 	return id
 
+func pending_ids() -> Array[StringName]:
+	var ids:Array[StringName]=[]
+	for row in _records:
+		if _defeated_pending.has(row.id):
+			ids.append(row.id)
+	return ids
+
+func set_pending(ids:Array) -> void:
+	_cancel_terminal()
+	_defeated_pending.clear()
+	for raw:Variant in ids:
+		if raw is String or raw is StringName:
+			var id:=StringName(raw)
+			if _items.has(id) and not _unlocked.has(id):
+				_defeated_pending[id]=true
+	for id:StringName in _live:
+		_refresh_light(id)
+
 func _claim_commander(id: StringName) -> void:
-	if not _items.has(id) or _unlocked.has(id):
+	if not _items.has(id) or _unlocked.has(id) or _defeated_pending.has(id):
 		return
-	_unlocked[id]=true
-	# The deck is part of the tower and survives fight cleanup.
+	_defeated_pending[id]=true
+	# Victory releases the arena even if the player leaves before using
+	# its terminal. Only the terminal writes the travel unlock.
 	var room := _roofs.get(id) as CommandArena
 	if is_instance_valid(room):
 		_world.finish_relay_rooftop.call_deferred(room.get_instance_id())
 	if _live.has(id):
 		_refresh_light(id)
-	unlocked.emit(id)
+	commander_cleared.emit(id)
 
 func _challenge_point(row: Dictionary) -> Vector3:
 	return _center(row)+Vector3(0,summit_height(row)+.09,ARENA_ORIGIN_Z+CommandArena.ENTRY.z)
@@ -176,8 +203,11 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 		best = distance
 		var summit := _challenge_point(row)
 		var below := at.y<summit.y-2.0
-		guide = {"target":apron if below else summit,"title":"TOWER BOSS / SUMMIT ARENA","rooftop":true,
-			"climb":below,"hoist":id==GHOSTLIGHT,"height":maxf(0.0,summit.y-at.y)}
+		var ready:=_defeated_pending.has(id)
+		var terminal:Vector3=(_roofs[id] as Node3D).to_global(TERMINAL_SITE+Vector3.BACK)
+		var target:=apron if below else (terminal if ready else summit)
+		guide = {"target":target,"title":"RELAY TERMINAL / SUMMIT" if ready else "TOWER BOSS / SUMMIT ARENA","rooftop":true,
+			"climb":below,"hoist":id==GHOSTLIGHT,"terminal":ready and not below,"height":maxf(0.0,summit.y-at.y)}
 	return guide
 
 func update_summit_encounter(at: Vector3, eligible: bool) -> void:
@@ -189,7 +219,7 @@ func update_summit_encounter(at: Vector3, eligible: bool) -> void:
 	if not eligible or _world.command_arena_active():
 		return
 	for id: StringName in _roofs:
-		if _unlocked.has(id):
+		if _unlocked.has(id) or _defeated_pending.has(id):
 			continue
 		var room := _roofs[id] as CommandArena
 		if not room.contains_feet(at) or room.to_local(at).z>ARENA_START_Z:
@@ -296,6 +326,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	_step_hoist(delta)
+	_tick_terminal(delta,player)
 	if not _roofs.is_empty():
 		# Player death releases the tower immediately. Respawn cleanup remains safe if already open.
 		if player.health<=0.0 and is_instance_valid(_world.active_relay_room()):
@@ -325,6 +356,9 @@ func update_view(at: Vector3,force: bool=false) -> void:
 			structure.queue_free()
 			_live.erase(id)
 			_roofs.erase(id)
+			_terminals.erase(id)
+			if _hacking==id:
+				_cancel_terminal()
 		if id==GHOSTLIGHT:
 			_sync_ghost_silhouette(row,distance)
 
@@ -397,7 +431,7 @@ func _shell_profile(y: float,half_x: float,back: float,front: float,bevel: float
 		Vector3(half_x-bevel,y,back),Vector3(-half_x+bevel,y,back),
 		Vector3(-half_x,y,back+bevel),Vector3(-half_x,y,front-bevel)]
 
-func _build_tower_shell(hub:Node3D,summit:float,floors:int,hostile:=false,collision:=true) -> void:
+func _build_tower_shell(hub:Node3D,summit:float,floors:int,ghost:=false,collision:=true) -> void:
 	# One chamfered, rising shell. Exact hull and exterior share vertices.
 	# The heavily flared upper shoulder visually supports the broad roof.
 	var base := _shell_profile(0.0,4.77,-8.40,8.18,.82)
@@ -411,11 +445,8 @@ func _build_tower_shell(hub:Node3D,summit:float,floors:int,hostile:=false,collis
 	metal.albedo_color = Color.WHITE
 	metal.metallic = .37
 	metal.roughness = .66
-	var facets := [Color("#34444e"),Color("#4a5960"),Color("#303e49"),Color("#465560"),
-		Color("#364752"),Color("#4a5960"),Color("#2b3740"),Color("#465560")]
-	if hostile:
-		facets=[Color("#3d2729"),Color("#593533"),Color("#32272a"),Color("#56332e"),
-			Color("#472624"),Color("#573532"),Color("#352527"),Color("#56332e")]
+	var facets := [Color("#3d2729"),Color("#593533"),Color("#32272a"),Color("#56332e"),
+		Color("#472624"),Color("#573532"),Color("#352527"),Color("#56332e")]
 	for n in range(ring.size()-1):
 		for face in 8:
 			var j := (face+1)%8
@@ -458,16 +489,16 @@ func _build_tower_shell(hub:Node3D,summit:float,floors:int,hostile:=false,collis
 			if floor%4==0:
 				warning.append(Transform3D(Basis.IDENTITY,Vector3(x,y+.35,8.30)))
 	_repeat_boxes(hub,"EmbossedSkinPanels",Vector3(.62,2.45,.13),Color("#24333e"),panels)
-	if not hostile:
-		_repeat_boxes(hub,"FlushServiceLamps",Vector3(.19,.13,.07),Color("#b7d5e6"),warning,.33)
+	if not ghost:
+		_repeat_boxes(hub,"FlushServiceLamps",Vector3(.19,.13,.07),HOSTILE_RUST,warning,.29)
 	for side: float in [-1.0,1.0]:
 		for x: float in [2.08,2.37]:
-			_part(hub,"VerticalConduit",Vector3(.10,summit-.81,.10),Vector3(side*x,(summit-.81)*.5,8.255),Color("#677786"))
+			_part(hub,"VerticalConduit",Vector3(.10,summit-.81,.10),Vector3(side*x,(summit-.81)*.5,8.255),Color("#80675d"))
 		# One flush accent follows the broad upper front shoulder.
 		var start := Vector3(side*4.05,summit*.74,8.25)
 		var end := Vector3(side*19.90,summit-.77,8.25)
 		var axis := (end-start).normalized()
-		_part(hub,"ShoulderAccent",Vector3(.24,start.distance_to(end),.075),(start+end)*.5,Color("#8da4ad"),false,.27,Basis(Quaternion(Vector3.UP,axis)))
+		_part(hub,"ShoulderAccent",Vector3(.24,start.distance_to(end),.075),(start+end)*.5,HOSTILE_RUST,false,.19,Basis(Quaternion(Vector3.UP,axis)))
 
 func _build_tower(row: Dictionary) -> void:
 	var hub := StaticBody3D.new()
@@ -500,19 +531,25 @@ func _build_tower(row: Dictionary) -> void:
 		_build_ghost_hoist(hub,summit)
 	else:
 		_build_relay_ladder(hub,summit)
+		_build_relay_crest_teeth(hub,summit)
 	var roof := CommandArena.new()
 	roof.name = "SummitArena"
 	roof.seals_during_fight = row.id==GHOSTLIGHT
+	roof.ghostlight_foundry = row.id==GHOSTLIGHT
 	roof.position = Vector3(0,summit,ARENA_ORIGIN_Z)
 	hub.add_child(roof)
 	roof.build(String(row.title).to_upper(),Commander.PROFILES[int(row.profile)][2],true)
 	_roofs[row.id] = roof
+	_build_terminal(roof,row.id)
 	# Terrain-lit rear lens and support frame are outside the clear crest.
 	var beacon_z := ARENA_ORIGIN_Z-31.80
 	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,beacon_z),paint,true)
 	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,beacon_z),TRACE_TINT,true)
 	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,beacon_z),AMBER,false,1.65)
-	_part(hub,"SummitSignBack",Vector3(5.40,.93,.09),Vector3(0,summit+1.82,beacon_z+.04),TRACE_TINT)
+	# The load-bearing spine projects .28 m toward the observation deck.
+	# Seat the plaque on that face, not across the middle of the spine.
+	var summit_sign_z := beacon_z+.332
+	_part(hub,"SummitSignBack",Vector3(5.40,.93,.10),Vector3(0,summit+1.82,summit_sign_z),TRACE_TINT)
 	if not hostile:
 		_part(hub,"ConsoleLamp",Vector3(1.31,.073,.43),Vector3(0,1.47,8.13),AMBER,false,.8,Basis(Vector3.RIGHT,-0.25))
 		_part(hub,"RelaySignBack",Vector3(3.40,.88,.09),Vector3(0,2.35,8.38),TRACE_TINT)
@@ -526,7 +563,7 @@ func _build_tower(row: Dictionary) -> void:
 		hub.add_child(sign)
 	var challenge := Label3D.new()
 	challenge.name = "SummitChallenge"
-	challenge.position = Vector3(0,summit+1.82,beacon_z+.11)
+	challenge.position = Vector3(0,summit+1.82,summit_sign_z+.066)
 	challenge.pixel_size = .014
 	challenge.font_size = 76
 	challenge.outline_size = 10
@@ -569,6 +606,16 @@ func _build_hostile_crown(parent:Node3D,summit:float) -> void:
 				Vector3(side*12.8,summit-4.6,station),HOSTILE_RUST,false,.18,lean)
 		_part(parent,"HostileCrownMark",Vector3(1.12,4.8,.26),
 			Vector3(side*24.7,summit+6.2,ARENA_ORIGIN_Z-28.2),HOSTILE_RED,false,.29,lean)
+
+func _build_relay_crest_teeth(hub:Node3D,summit:float) -> void:
+	# Shared Remnant architecture, but Ghostlight retains its unique wings
+	# and cage. Fins stay outside the top combat enclosure.
+	for side:float in [-1.0,1.0]:
+		var lean:=Basis(Vector3.FORWARD,-side*.22)
+		_part(hub,"RemnantCrestTooth",Vector3(2.05,6.1,1.76),Vector3(side*21.3,summit+2.18,ARENA_ORIGIN_Z-32.70),
+			HOSTILE_IRON,false,0,lean)
+		_part(hub,"RemnantOxideInset",Vector3(.92,4.2,.16),Vector3(side*21.68,summit+2.32,ARENA_ORIGIN_Z-31.77),
+			HOSTILE_RUST,false,.19,lean)
 
 func _build_ghost_hoist(hub:StaticBody3D,summit:float) -> void:
 	var car:=AnimatableBody3D.new()
@@ -721,13 +768,120 @@ func _release_hoist_passenger() -> void:
 		actor.set_lift_passenger(false)
 		_ghost_hoist.rider=null
 
+func _build_terminal(roof:Node3D,id:StringName) -> void:
+	var kiosk:=StaticBody3D.new()
+	kiosk.name="SummitLinkTerminal"
+	kiosk.position=TERMINAL_SITE
+	kiosk.collision_mask=0
+	roof.add_child(kiosk)
+	_part(kiosk,"AnchoredTerminalFoot",Vector3(1.62,.25,1.10),Vector3(0,.125,0),HOSTILE_IRON,true)
+	_part(kiosk,"SealedRelayCabinet",Vector3(1.29,1.15,.78),Vector3(0,.81,0),HOSTILE_IRON,true)
+	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST,false)
+	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.43,.040),Vector3(0,1.34,.475),TRACE_TINT,false)
+	_part(kiosk,"RelayHandContact",Vector3(.33,.11,.24),Vector3(.38,.89,.506),HOSTILE_RUST,false)
+	var lever:=_part(kiosk,"RelayHandshakeLever",Vector3(.14,.26,.16),Vector3(-.43,.96,.50),HOSTILE_IRON,false)
+	var status:=Label3D.new()
+	status.name="TerminalStatus"
+	status.position=Vector3(0,1.37,.506)
+	status.pixel_size=.0040
+	status.font_size=34
+	status.outline_size=5
+	kiosk.add_child(status)
+	var bars:Array[MeshInstance3D]=[]
+	for i in TERMINAL_SEGMENTS:
+		bars.append(_part(kiosk,"HandshakeCell",Vector3(.105,.047,.025),
+			Vector3((float(i)-3.5)*.131,1.205,.503),TRACE_TINT,false))
+	_terminals[id]={"site":kiosk,"status":status,"bars":bars,"lever":lever}
+
+func _terminal_near(at:Vector3) -> StringName:
+	for id:StringName in _terminals:
+		var kiosk:Node3D=_terminals[id].site
+		var p:=kiosk.to_local(at)
+		if absf(p.x)<1.42 and absf(p.y)<.44 and p.z>.51 and p.z<2.65:
+			return id
+	return &""
+
+func terminal_prompt(at:Vector3) -> String:
+	var id:=_terminal_near(at)
+	if id==&"":
+		return ""
+	if _hacking==id:
+		return "Linking relay  %d%%"%mini(99,roundi(_hack_elapsed/TERMINAL_SECONDS*100))
+	if _unlocked.has(id):
+		return "Relay online"
+	return "Hack relay terminal" if _defeated_pending.has(id) and not _world.command_arena_active() else "Terminal locked / defeat the commander"
+
+func start_terminal(player:CharacterBody3D) -> bool:
+	if not is_instance_valid(player) or not player.active or player.health<=0.0 or not player.is_on_floor() or player.motorcycle_active or _world.command_arena_active():
+		return false
+	var id:=_terminal_near(player.global_position)
+	if id==&"" or _unlocked.has(id) or not _defeated_pending.has(id):
+		return false
+	if _hacking==id:
+		return true
+	_hacking=id
+	_hack_elapsed=0.0
+	_refresh_terminal(id)
+	return true
+
+func _cancel_terminal() -> void:
+	var old:=_hacking
+	_hacking=&""
+	_hack_elapsed=0.0
+	if old!=&"":
+		_refresh_terminal(old)
+
+func _tick_terminal(delta:float,player:CharacterBody3D) -> void:
+	if _hacking==&"":
+		return
+	if not player.active or player.health<=0.0 or player.motorcycle_active or player.lift_passenger or _terminal_near(player.global_position)!=_hacking:
+		_cancel_terminal()
+		return
+	_hack_elapsed=minf(_hack_elapsed+delta,TERMINAL_SECONDS)
+	if _hack_elapsed<TERMINAL_SECONDS:
+		_refresh_terminal(_hacking)
+		return
+	var id:=_hacking
+	_hacking=&""
+	_hack_elapsed=0.0
+	_defeated_pending.erase(id)
+	_unlocked[id]=true
+	_refresh_light(id)
+	unlocked.emit(id)
+
+func _refresh_terminal(id:StringName) -> void:
+	if not _terminals.has(id):
+		return
+	var terminal:Dictionary=_terminals[id]
+	var linked:=_unlocked.has(id)
+	var running:=_hacking==id
+	var ready:=_defeated_pending.has(id)
+	var tint:=MINT if linked else (AMBER if ready else Color("#e26546"))
+	var status:Label3D=terminal.status
+	var next:="LINKED" if linked else ("VERIFYING LINK" if running else ("ACCESS GRANTED" if ready else "GUARD LOCK"))
+	if status.text!=next:
+		status.text=next
+		status.modulate=tint
+		SignFit.fit(status,Vector2(1.00,.17))
+	var amount:=1.0 if linked else (_hack_elapsed/TERMINAL_SECONDS if running else 0.0)
+	var lever:MeshInstance3D=terminal.lever
+	lever.rotation.x=-.64*smoothstep(0.0,.17,amount)*(1.0-smoothstep(.83,1.0,amount))
+	var bars:Array[MeshInstance3D]=terminal.bars
+	var filled:=floori(amount*TERMINAL_SEGMENTS+.0001)
+	for i in bars.size():
+		var paint:=tint if i<filled else Color("#354449")
+		var mesh:=_mesh(Vector3(.105,.047,.025),paint,.68 if i<filled else 0.0)
+		if bars[i].mesh!=mesh:
+			bars[i].mesh=mesh
+
 func _refresh_light(id: StringName) -> void:
 	var hub: StaticBody3D = _live[id]
 	var lit := _unlocked.has(id)
 	var challenge := hub.get_node("SummitChallenge") as Label3D
-	challenge.text = "RELAY ONLINE" if lit else "◆  SUMMIT ARENA"
+	challenge.text = "RELAY ONLINE" if lit else ("TERMINAL READY" if _defeated_pending.has(id) else "◆  SUMMIT ARENA")
 	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
-	var tint := MINT if lit else (HOSTILE_RED if id==GHOSTLIGHT else AMBER)
+	_refresh_terminal(id)
+	var tint := MINT if lit else HOSTILE_RED
 	var top := hub.get_node("BeaconLens") as MeshInstance3D
 	top.mesh = _mesh(Vector3(2.46,.69,1.28),tint,1.65)
 	if id==GHOSTLIGHT:

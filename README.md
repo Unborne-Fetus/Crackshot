@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 561 (v0.561.0)
+
+- Make title-screen reports upload to the paired inbox with one optional screenshot of the game window. Retry previously rejected title reports without losing their descriptions.
+- Include all fixes staged in 560. Keep Atrium mirrors accurate while still retracting held models near outdoor scenery, and enable the new promenade material in Compatibility.
+- Reveal the Atlas by exploring, with small starting halos around friendly settlements. Use physical trail cairns instead of roadside text, and give distant enemy forts a recognizable silhouette.
+- Require an animated relay terminal handshake after defeating a tower commander. Keep old unlocks, clear the Ghostlight summit sign, and give hostile relays and wards their own architectural details and markings.
+- Give bosses readable separate warnings, visible effects at impact, and a dodgeable response to predictable circling. Keep the original damage levels. Shorten idle gaps in small Basin skirmishes without changing group fights.
+- Move status text to Pause and raise the minimap. Tuck a Cinder Kestrel's wing at close obstacles, and apply the existing one-hit sidearm role to actively attacking non-boss wildlife without changing neutral wildlife health.
+
 ## Field Test 560 (v0.560.0)
 
 - Start new campaigns with a short VR movement and jump course, then walk out of the charging pod. Existing saves skip it.

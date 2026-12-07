@@ -1,0 +1,114 @@
+extends SceneTree
+const World:=preload("res://scripts/open_world.gd")
+const Towers:=preload("res://scripts/waypoint_towers.gd")
+const Player:=preload("res://scripts/player.gd")
+const Save:=preload("res://scripts/campaign_save.gd")
+var failures:=0
+var activated:Array[StringName]=[]
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(ok:bool,note:String) -> void:
+	if not ok:
+		failures+=1
+		printerr("CRACKSHOT RELAY TERMINAL FAIL: ",note)
+
+func _frames(count:int) -> void:
+	for _i in count:
+		await physics_frame
+
+func _run() -> void:
+	for action:StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"dash",&"crouch",&"sprint",&"run"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	var world:=World.new()
+	root.add_child(world)
+	var towers:=Towers.new()
+	root.add_child(towers)
+	towers.setup(world)
+	towers.unlocked.connect(func(id:StringName): activated.append(id))
+	var id:=Towers.GHOSTLIGHT
+	var row:Dictionary=towers._items[id]
+	var center:=towers._center(row)
+	towers.update_view(center,true)
+	var hub:Node3D=towers._live[id]
+	var roof:Node3D=towers._roofs[id]
+	var kiosk:=roof.get_node("SummitLinkTerminal") as StaticBody3D
+	var guide:=towers.nearest_command_guide(towers._access_point(row))
+	_check(guide.get("hoist",false),"all approach cues still lead to the real Ghostlight hoist")
+	var player:=Player.new()
+	root.add_child(player)
+	var front:=kiosk.to_global(Vector3(0,.05,1.34))
+	player.relocate_player(front)
+	await _frames(8)
+	_check(player.is_on_floor() and towers.terminal_prompt(front).begins_with("Terminal locked") and not towers.start_terminal(player),
+		"a grounded player cannot start hacking before defeating the guard")
+	_check(not towers.landing(id).is_finite(),"terminal interaction cannot fake or pre-unlock Atlas travel")
+	var deckwork:=roof.get_node_or_null("GhostlightFoundryDeckwork") as Node3D
+	_check(deckwork!=null and deckwork.get_child_count()>=50 and deckwork.find_children("*","CollisionObject3D",true,false).is_empty(),
+		"new forge rooftop uses fitted visible armor and floor markings but adds no traversal collision")
+	# Trigger, then kill the actual rooftop guard, not a mocked status flip.
+	player.relocate_player(towers._challenge_point(row))
+	towers.update_summit_encounter(player.global_position,true)
+	var boss:CharacterBody3D=world._commander
+	_check(is_instance_valid(boss),"entering the old threshold engages the real guard")
+	if is_instance_valid(boss):
+		boss._arena_stage=2
+		boss._arena_exposed=1.0
+		boss.take_damage(10000)
+	await _frames(5)
+	_check(not world.command_arena_active() and id in towers.pending_ids() and activated.is_empty(),"victory opens the arena but leaves the link offline")
+	towers.update_summit_encounter(towers._challenge_point(row),true)
+	_check(not world.command_arena_active(),"returning before hacking cannot respawn the defeated guard")
+	var saved:="user://relay-terminal-%d.save"%Time.get_ticks_usec()
+	_check(Save.write(saved,{"position":front,"waypoints":[&"basin_relay_23"],"relay_pending":towers.pending_ids()}),"post-victory pending link enters the ordinary checkpoint format")
+	var state:=Save.read(saved)
+	towers.set_unlocked(state.get("waypoints",[]))
+	towers.set_pending(state.get("relay_pending",[]))
+	_check(id in towers.pending_ids() and &"basin_relay_23" in towers.unlocked_ids() and towers.landing(&"basin_relay_23").is_finite(),
+		"reload restores pending hack while pre-existing travel unlock needs no re-hack")
+	towers.update_view(center,true)
+	hub=towers._live[id]
+	roof=towers._roofs[id]
+	kiosk=roof.get_node("SummitLinkTerminal") as StaticBody3D
+	front=kiosk.to_global(Vector3(0,.05,1.34))
+	player.relocate_player(front)
+	await _frames(8)
+	_check(towers.start_terminal(player),"post-fight action starts a timed visible terminal handshake")
+	await _frames(58)
+	var animated:Dictionary=towers._terminals[id]
+	var actuator:MeshInstance3D=animated.lever
+	var bars:Array[MeshInstance3D]=animated.bars
+	_check(towers.terminal_prompt(front).contains("%") and actuator.rotation.x<-.45 and bars[0].mesh!=bars[-1].mesh and activated.is_empty(),
+		"scan bar and lever animate before one-shot unlock")
+	player.relocate_player(kiosk.to_global(Vector3(0,.05,3.12)))
+	await _frames(8)
+	_check(towers._hacking==&"" and id in towers.pending_ids() and id not in towers.unlocked_ids(),
+		"walking away cancels only the handshake and safely preserves the defeated guard")
+	player.relocate_player(front)
+	await _frames(8)
+	_check(towers.start_terminal(player),"canceled handshake can be restarted")
+	await _frames(145)
+	_check(activated==[id] and id not in towers.pending_ids() and id in towers.unlocked_ids() and towers.landing(id).is_finite(),
+		"full physical handshake emits exactly one matching travel unlock")
+	_check(towers.terminal_prompt(front)=="Relay online" and not towers.start_terminal(player),"published online state is readable and cannot repeat rewards")
+	var sign:=hub.get_node("SummitChallenge") as Label3D
+	var spine:=hub.get_node("BeaconSpine") as MeshInstance3D
+	var backing:=hub.get_node("SummitSignBack") as MeshInstance3D
+	_check(sign.text=="RELAY ONLINE" and sign.position.z>backing.position.z+backing.get_aabb().end.z
+		and backing.position.z+backing.get_aabb().position.z>spine.position.z+spine.get_aabb().end.z,
+		"online letters and backing really project in front of the central post that covered them")
+	var standing:=center+Vector3(-.77,towers.summit_height(row)+1.64,sign.position.z+5.00)
+	for x:float in [-1.6,0,1.6]:
+		var face:=sign.to_global(Vector3(x,0,.01))
+		var ray:=PhysicsRayQueryParameters3D.create(standing,face,1,[player.get_rid()])
+		_check(world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"marked direction unobstructed across left, middle and right text")
+	towers.update_view(towers._access_point(towers._items[&"basin_relay_24"]),true)
+	var other:Node3D=towers._live[&"basin_relay_24"]
+	_check(other.has_node("RemnantCrestTooth") and other.has_node("RelayLadder") and other.get_node("BeaconLens").mesh.material.albedo_color==Towers.HOSTILE_RED,
+		"other locked towers read as hostile without changing their original climb")
+	Save.clear([saved])
+	if failures==0:
+		print("CRACKSHOT RELAY TERMINAL PASS: real boss gate, visible cancelable handshake, safe legacy progress, fitted summit architecture and sign")
+	quit(int(failures>0))

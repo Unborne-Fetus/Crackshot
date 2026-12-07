@@ -64,6 +64,11 @@ var _ghostlight_shield: Node3D
 var _ghostlight_leaves: Array[Node3D] = []
 var _ghostlight_open := 0.0
 var _events: Array[Dictionary] = []
+var _pattern_gap := 0.0
+var _impact_field: Node3D
+var _impact_left := 0.0
+const PATTERN_GAP := .27
+const IMPACT_LIFETIME := .22
 var _glow: StandardMaterial3D
 var _duel_target_locked := false
 var _arena_floor := INF
@@ -201,8 +206,14 @@ func _build_ghostlight_protection() -> void:
 		pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pane.scale=Vector3(1.0,1.0,.24)
 		wing.add_child(pane)
-		_box(wing,Vector3(.028,1.43,.025),Vector3(0,0,.135),edge)
-		_box(wing,Vector3(.33,.035,.025),Vector3(0,.51,.135),edge)
+		# The Remnant ward mark consists of three separated shard pairs.
+		# No intersecting strokes or cross silhouette at any phase.
+		var insignia:=_pivot(wing,"SplitShardInsignia",Vector3.ZERO)
+		for level:int in 3:
+			for side:float in [-1.,1.]:
+				var stroke:=_box(insignia,Vector3(.16,.029,.023),
+					Vector3(side*(.115+.027*float(level)),.38-float(level)*.30,.135),edge)
+				stroke.rotation.z=side*.52
 		_ghostlight_leaves.append(wing)
 	_sync_ghostlight_ward(0.0)
 	_ghostlight_shield.hide()
@@ -419,7 +430,7 @@ func _physics_process(delta: float) -> void:
 		cooldown = 10.0
 	super._physics_process(delta)
 	if not enabled or not active or not _valid_target() or (is_finite(_arena_floor) and _arena_center.is_finite() and not live_duel):
-		if not _events.is_empty() or _ward>0.0:
+		if not _events.is_empty() or _ward>0.0 or is_instance_valid(_impact_field):
 			_clear_patterns()
 		if is_instance_valid(_ghostlight_shield):
 			_ghostlight_shield.hide()
@@ -430,32 +441,130 @@ func _physics_process(delta: float) -> void:
 	_ward_visual.visible = _ward>0.0 or (is_finite(_arena_floor) and _arena_exposed<=0.0)
 	if _ward_visual.visible:
 		_ward_visual.rotate_y(delta*1.4)
-	for i in range(_events.size()-1,-1,-1):
-		var wave := _events[i]
-		wave.time = float(wave.time)-delta
-		# Even a light pattern pulses alongside the other hits in its volley.
-		# Give that pattern room without deleting or weakening its attacks.
-		if float(wave.time)<=0.30:
-			Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
-		var marker: Node3D = wave.marker
-		if float(wave.time)<=0.0:
-			_events.remove_at(i)
-			_apply_pattern(wave)
-			marker.queue_free()
-		elif String(wave.kind)=="ghostlight_lane":
-			# Slats brighten in the final beat; the visible footprint never
-			# changes size, so the safe edge stays where it was first drawn.
-			var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
-			((marker as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier=lerpf(.38,1.25,ratio*ratio)
-		elif String(wave.kind) not in ["line","drain"]:
-			var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
-			var size := float(wave.radius)*(0.86+0.14*sin((1.0-ratio)*PI))
-			marker.scale = Vector3(size,1,size)
+	_tick_pattern_queue(delta)
 	if is_finite(_arena_floor):
 		_tick_arena_cycle(delta)
 		_sync_ghostlight_ward(delta)
 	elif _events.is_empty():
 		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
+
+func _tick_pattern_queue(delta: float) -> void:
+	if is_instance_valid(_impact_field):
+		_impact_left -= delta
+		if _impact_left<=0.0:
+			_clear_impact_visual()
+		else:
+			var material := _impact_field.get_meta(&"pulse_material") as StandardMaterial3D
+			material.albedo_color.a = .78*clampf(_impact_left/IMPACT_LIFETIME,0.0,1.0)
+	_pattern_gap = maxf(0.0,_pattern_gap-delta)
+	if is_finite(_arena_floor):
+		for index in _events.size():
+			(_events[index].marker as Node3D).visible = index==0 and _pattern_gap<=0.0
+		if not _events.is_empty() and _pattern_gap<=0.0:
+			_tick_pattern_at(0,delta,true)
+	else:
+		for index in range(_events.size()-1,-1,-1):
+			_tick_pattern_at(index,delta,false)
+
+func _tick_pattern_at(index: int,delta: float,serial: bool) -> void:
+	var wave: Dictionary = _events[index]
+	var marker := wave.marker as MeshInstance3D
+	wave.time = float(wave.time)-delta
+	if float(wave.time)<=.30:
+		Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
+	if float(wave.time)<=0.0:
+		_events.remove_at(index)
+		# The exact impact shape is made visible before the damage callback.
+		if serial:
+			_show_pattern_impact(wave)
+			_pattern_gap = PATTERN_GAP
+		_apply_pattern(wave)
+		marker.hide()
+		marker.queue_free()
+	elif serial:
+		var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
+		if String(wave.kind) not in ["line","drain"]:
+			(marker.material_override as StandardMaterial3D).emission_energy_multiplier = lerpf(.55,1.75,ratio*ratio)
+	elif String(wave.kind) not in ["line","drain"]:
+		# Non-arena encounters retain their existing timing and marker animation.
+		var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
+		var size := float(wave.radius)*(.86+.14*sin((1.0-ratio)*PI))
+		marker.scale = Vector3(size,1,size)
+
+func _append_pattern(wave: Dictionary) -> void:
+	if is_finite(_arena_floor):
+		# Each queued beat receives its entire warning window after the previous
+		# impact fades. Hidden entries never tick or reserve ambient impacts.
+		var wait := maxf(float(wave.duration),.72) if _events.is_empty() else .72
+		wave.duration = wait
+		wave.time = wait
+		(wave.marker as Node3D).visible = _events.is_empty() and _pattern_gap<=0.0
+	_events.append(wave)
+
+func _promote_latest_pattern(wait: float) -> void:
+	var cue: Dictionary = _events.pop_back()
+	if not _events.is_empty():
+		(_events[0].marker as Node3D).hide()
+	_events.push_front(cue)
+	cue.duration = wait
+	cue.time = wait
+	(cue.marker as Node3D).visible = _pattern_gap<=0.0
+
+func _show_pattern_impact(wave: Dictionary) -> void:
+	_clear_impact_visual()
+	_impact_field = Node3D.new()
+	_impact_field.name = "CommanderImpactSource"
+	add_child(_impact_field)
+	_impact_left = IMPACT_LIFETIME
+	var mat := _mat(Color(.83,1.0,1.0,.78),3.8,0.0)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_impact_field.set_meta(&"pulse_material",mat)
+	var target: Vector3 = wave.target
+	var radius: float = wave.radius
+	var kind: String = wave.kind
+	if kind in ["line","drain"]:
+		var source: Vector3 = wave.start
+		var line := target-source
+		var visible_end := target+line.normalized()*1.2
+		var beam := _box(_impact_field,Vector3(radius*.9,radius*.9,source.distance_to(visible_end)),Vector3.ZERO,mat)
+		beam.top_level = true
+		beam.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),source.lerp(visible_end,.5))
+	elif kind=="ghostlight_lane":
+		var axis: Vector3 = wave.axis
+		var length: float = wave.half_length
+		var pulse := _box(_impact_field,Vector3(radius*2.0,.55,length*2.0),Vector3.ZERO,mat)
+		pulse.top_level = true
+		pulse.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,axis)),target+Vector3.UP*.34)
+	else:
+		var ring := _make_ring(_impact_field,maxf(.2,radius-.25),radius,Color.WHITE)
+		ring.material_override = mat
+		ring.top_level = true
+		ring.global_position = target+Vector3.UP*.32
+		if kind in ["ring","aftershock"]:
+			var inner_radius := 2.5 if kind=="ring" else 6.0
+			var inner := _make_ring(_impact_field,inner_radius,inner_radius+.18,Color.WHITE)
+			inner.material_override = mat
+			inner.top_level = true
+			inner.global_position = target+Vector3.UP*.25
+		for index in (12 if kind in ["ring","aftershock"] else 8):
+			var angle := TAU*float(index)/(12.0 if kind in ["ring","aftershock"] else 8.0)
+			var compass := Vector3(cos(angle),0,sin(angle))
+			var fraction := .80 if kind in ["ring","aftershock"] else (.44 if index%2==0 else .72)
+			var plume := _box(_impact_field,Vector3(.18,1.65,.18),Vector3.ZERO,mat)
+			plume.top_level = true
+			plume.global_position = target+compass*radius*fraction+Vector3.UP*.89
+		if kind not in ["ring","aftershock"]:
+			var core := _box(_impact_field,Vector3(.62,2.45,.62),Vector3.ZERO,mat)
+			core.top_level = true
+			core.global_position = target+Vector3.UP*1.29
+
+func _clear_impact_visual() -> void:
+	if is_instance_valid(_impact_field):
+		_impact_field.hide()
+		_impact_field.queue_free()
+	_impact_field = null
+	_impact_left = 0.0
 
 func _tick_arena_cycle(delta: float) -> void:
 	var feet: Vector3 = player.global_position
@@ -473,7 +582,7 @@ func _tick_arena_cycle(delta: float) -> void:
 	else:
 		_arena_turn_rate = 0.0
 	_arena_prev_motion = motion
-	_arena_drift = _arena_drift.lerp(motion.limit_length(13.0),blend)
+	_arena_drift = _arena_drift.lerp(motion.limit_length(15.5),blend)
 	_arena_last_feet = feet
 	if not _events.is_empty() or _arena_recovery>0.0:
 		return
@@ -574,7 +683,7 @@ func _shoot(destination: Vector3) -> void:
 	if is_finite(_arena_floor):
 		# The arena itself powers a committed ground pulse. Standing still
 		# behind a column will not nullify a ring directly under your feet.
-		# Keep five simultaneous warnings at most.
+		# Keep a bounded queue; show only the current beat.
 		if _events.size()>=ARENA_WAVE_LIMIT:
 			var replaced: Dictionary = _events.pop_back()
 			(replaced.marker as Node3D).queue_free()
@@ -591,9 +700,12 @@ func _shoot(destination: Vector3) -> void:
 			lead.x = clampf(lead.x,_arena_center.x-27.0,_arena_center.x+27.0)
 			lead.z = clampf(lead.z,_arena_center.z-30.0,_arena_center.z+30.0)
 			_queue_zone(lead,ARENA_INTERCEPT_TIME,4.2+float(_arena_stage)*.40,30.0+8.0*float(_arena_stage),"arena_intercept")
+			_promote_latest_pattern(ARENA_INTERCEPT_TIME)
 			commander_telegraph += " / BREAK YOUR ROUTE"
 		else:
-			_queue_zone(feet,.99 if _arena_stage==0 else .85,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
+			var pulse_wait := .99 if _arena_stage==0 else .85
+			_queue_zone(feet,pulse_wait,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
+			_promote_latest_pattern(pulse_wait)
 			commander_telegraph += " / MOVE OFF MARKER"
 
 func _queue_ghostlight_sweep(feet: Vector3) -> void:
@@ -627,7 +739,7 @@ func _queue_ghostlight_lane(center: Vector3, axis: Vector3, wait: float, half_wi
 	marker.top_level=true
 	add_child(marker)
 	marker.global_transform=Transform3D(Basis(Quaternion(Vector3.BACK,axis)),center+Vector3.UP*.086)
-	_events.append({"marker":marker,"time":wait,"duration":wait,"target":center,"axis":axis,
+	_append_pattern({"marker":marker,"time":wait,"duration":wait,"target":center,"axis":axis,
 		"half_length":half_length,"radius":half_width,"damage":damage,"kind":"ghostlight_lane"})
 
 func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
@@ -659,7 +771,7 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 	mark.top_level = true
 	mark.global_position = target+Vector3.UP*.075
 	mark.scale = Vector3(radius,1,radius)
-	_events.append({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
+	_append_pattern({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
 
 func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: float,kind: String="line") -> void:
 	var line := end-start
@@ -668,7 +780,7 @@ func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: f
 	var mark := _box(self,Vector3(.052,.052,line.length()+.88),Vector3.ZERO,_glow)
 	mark.top_level = true
 	mark.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),(start+end)*0.5)
-	_events.append({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind})
+	_append_pattern({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind})
 
 func _apply_pattern(wave: Dictionary) -> void:
 	if not _valid_target():
@@ -722,8 +834,11 @@ func _clear_patterns() -> void:
 	for item: Dictionary in _events:
 		var mark: Node3D = item.marker
 		if is_instance_valid(mark):
+			mark.hide()
 			mark.queue_free()
 	_events.clear()
+	_pattern_gap = 0.0
+	_clear_impact_visual()
 	_arena_volley_in_flight = false
 	commander_telegraph = ""
 	_ward = 0.0

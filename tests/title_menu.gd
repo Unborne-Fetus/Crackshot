@@ -1,5 +1,6 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
+const Reporter := preload("res://scripts/playtest_report.gd")
 
 var errors: int
 
@@ -57,7 +58,16 @@ func _run() -> void:
 	check(title.visible and title.buttons["TitleChangelog"].has_focus(),"Changelog returns to title focus")
 	var report: Button = title.buttons["TitlePlaytest"]
 	game._playtest_folder = "user://title-report-"+suffix
+	var headless := DisplayServer.get_name()=="headless"
+	check(game._title_report_screenshot.is_empty(),"opening the title alone doesn't capture a report image")
 	report.pressed.emit()
+	if not headless:
+		check(title.is_visible_in_tree() and not game._title_report_card.visible,"awaiting the exact completed title frame before showing the form")
+		await RenderingServer.frame_post_draw
+		await process_frame
+	var photo: PackedByteArray = game._title_report_screenshot
+	check(photo.is_empty()==headless and game._title_report_include_photo.disabled==headless,
+		"ready graphics produces a game screenshot; headless retains a text-only draft")
 	check(game._title_report_card.is_visible_in_tree() and not title.visible and not game.started
 		and game._title_report_note.has_focus(),"Report Issue opens the writer without starting a run")
 	game._submit_title_report(false)
@@ -72,17 +82,43 @@ func _run() -> void:
 		var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		check(payload is Dictionary and payload.version==game.version and payload.source=="title_screen"
 			and payload.important_notes[0].description==description and payload.timeline.size()==1
-			and not payload.timeline[0].has("position_m") and not payload.has("frame"),
+			and not payload.timeline[0].has("position_m") and payload.has("frame")==(not headless),
 			"export has the full typed description and build, not previous gameplay")
+		if not headless and payload.has("frame"):
+			var bytes := Marshalls.base64_to_raw(payload.frame.data)
+			var decoded := Image.new()
+			check(bytes==photo and bytes.size()<=Reporter.TITLE_MAX_JPEG_BYTES and decoded.load_jpg_from_buffer(bytes)==OK
+				and maxi(decoded.get_width(),decoded.get_height())<=Reporter.TITLE_MAX_EDGE,
+				"export includes exactly the bounded JPEG taken before the title form appeared")
 		DirAccess.remove_absolute(path)
+	if not headless:
+		game._title_report_include_photo.set_pressed_no_signal(false)
+		game._title_report_card.get_node("ExportTitleReport").pressed.emit()
+		var opted_out := DirAccess.get_files_at(game._playtest_folder)
+		check(opted_out.size()==1,"unchecked screenshot still exports the report")
+		if opted_out.size()==1:
+			var path: String = game._playtest_folder.path_join(opted_out[0])
+			var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			check(not payload.has("frame") and payload.important_notes[0].description==description,
+				"privacy checkbox excludes all image bytes but keeps the written report")
+			DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(game._playtest_folder)
 	var escape := InputEventKey.new()
 	escape.physical_keycode = KEY_ESCAPE
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
 	game._input(escape)
-	check(title.visible and report.has_focus() and game._title_report_note.text.is_empty(),
+	check(title.visible and report.has_focus() and game._title_report_note.text.is_empty() and game._title_report_screenshot.is_empty(),
 		"Escape cancels the draft and restores title focus")
+	var fixture := Image.create_empty(1300,730,false,Image.FORMAT_RGB8)
+	fixture.fill(Color("#bbaacc"))
+	var fixture_jpeg := Reporter.encode_title_screenshot(fixture)
+	var fixture_data := Reporter.title_report("0.561.0",description,fixture_jpeg)
+	var fixture_decoded := Image.new()
+	check(not fixture_jpeg.is_empty() and fixture_jpeg.size()<=Reporter.TITLE_MAX_JPEG_BYTES
+		and fixture_decoded.load_jpg_from_buffer(Marshalls.base64_to_raw(fixture_data.frame.data))==OK
+		and maxi(fixture_decoded.get_width(),fixture_decoded.get_height())==Reporter.TITLE_MAX_EDGE,
+		"the actual encoder writes bounded valid JPEG bytes and the local report uses its existing frame schema")
 	title.update_campaign(true,true)
 	check(play.text.begins_with("CONTINUE") and title.buttons["TitleClearSave"].visible,"existing campaign is represented as Continue with a separate clear action")
 	# Packaged Windows adds an updater row; include it in the worst-case

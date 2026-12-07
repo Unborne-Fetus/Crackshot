@@ -25,6 +25,9 @@ func _shoot_head(gun: Arsenal,boss: CharacterBody3D,role: int,damage: float,enha
 	gun._damage_ray(from,from.direction_to(aim),2.0,damage,1,Color.WHITE,-1.0,1.0,-1,{},role,enhanced,{},{})
 
 func _run() -> void:
+	for action:StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"crouch",&"sprint",&"run"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
 	var world := World.new()
 	root.add_child(world)
 	var towers := Towers.new()
@@ -125,10 +128,18 @@ func _run() -> void:
 		_check(elapsed>8.0 and p.health>0 and intercept_seen and opening_seen==[true,true,true] and breaks_seen[1] and breaks_seen[2],
 			"continuous oversized hits still require real volleys and dodge windows, elapsed %.2fs HP %.1f: %s"%[elapsed,p.health,id])
 		print("CRACKSHOT COMMANDER ARENA PRESSURE %s %.2fs HP %.1f"%[id,elapsed,p.health])
-		_check((not is_instance_valid(boss) or not boss.enabled) and towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),
-			"a clean follow-up ends only this challenge and unlocks its own waypoint: %s"%id)
+		_check((not is_instance_valid(boss) or not boss.enabled) and towers.pending_ids().has(id) and claimed.is_empty() and not towers.landing(id).is_finite(),
+			"a clean follow-up wins only this fight and arms its terminal, not fast travel: %s"%id)
 		await _step(2)
 		_check(not world.command_arena_active() and towers._roofs.has(id),"roof stays after boss defeat; no return teleport: %s"%id)
+		var completed:Node3D=towers._roofs[id]
+		p.relocate_player(completed.to_global(Towers.TERMINAL_SITE+Vector3(0,.055,1.4)))
+		p.set_physics_process(true)
+		await _step(6)
+		_check(towers.start_terminal(p),"each marked terminal accepts a grounded post-fight user")
+		await _step(142)
+		p.set_physics_process(false)
+		_check(towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),"only the completed handshake unlocks its matching waypoint")
 		await _step(2)
 		claimed.clear()
 	if failures==0:

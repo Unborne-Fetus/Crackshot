@@ -1,0 +1,131 @@
+extends SceneTree
+
+const Arena := preload("res://scripts/commander_arena.gd")
+const Boss := preload("res://scripts/commander.gd")
+var failures := 0
+
+class Runner extends CharacterBody3D:
+	var active := true
+	var health := 1000.0
+	var is_crouched := false
+	var commander: CharacterBody3D
+	var hits: Array[int] = []
+	var visible_sources: Array[bool] = []
+	func take_damage(amount: float) -> void:
+		health -= amount
+		hits.append(Engine.get_physics_frames())
+		visible_sources.append(is_instance_valid(commander._impact_field) and
+			commander._impact_field.visible and commander._impact_field.get_child_count()>0)
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool,note: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("COMMANDER SERIAL FAIL: ",note)
+
+func _runner(room: Arena) -> Runner:
+	var actor := Runner.new()
+	actor.name = "ControlledRunner"
+	var shell := CapsuleShape3D.new()
+	shell.height = 1.8
+	shell.radius = .33
+	var collider := CollisionShape3D.new()
+	collider.position.y = .9
+	collider.shape = shell
+	actor.add_child(collider)
+	actor.position = Vector3(0,.04,19)
+	room.add_child(actor)
+	actor.add_to_group(&"player")
+	return actor
+
+func _run() -> void:
+	var room := Arena.new()
+	root.add_child(room)
+	room.build("Controlled Ghostlight",Color.WHITE)
+	var actor := _runner(room)
+	var boss := Boss.new()
+	boss.configure_commander(Boss.GHOSTLIGHT_PROFILE)
+	boss.commander_title += " / RELAY GUARD"
+	boss.position = Arena.BOSS
+	room.add_child(boss)
+	boss.set_arena_combat(0,room.global_position)
+	boss.set_physics_process(false)
+	boss.active = true
+	boss.player = actor
+	actor.commander = boss
+	await physics_frame
+	# Two deliberately overlapping damage shapes used to be readable as a
+	# stack and could both hit in the same tick. Exercise their production tick.
+	var feet := actor.global_position
+	boss._queue_zone(feet,.75,3.7,22,"arena_pulse")
+	boss._queue_zone(feet,.75,3.7,22,"arena_pulse")
+	check(boss._events[0].marker.visible and not boss._events[1].marker.visible,
+		"only the current warning is visible when both would overlap")
+	var first_mark_frames := 0
+	var second_mark_frames := 0
+	var overlap_frames := 0
+	for i in 140:
+		await physics_frame
+		var showing := 0
+		for n in boss._events.size():
+			if boss._events[n].marker.visible:
+				showing+=1
+				if actor.hits.is_empty():
+					first_mark_frames+=1
+				else:
+					second_mark_frames+=1
+		if showing>1:
+			overlap_frames+=1
+		boss._tick_pattern_queue(1.0/60.0)
+	check(overlap_frames==0 and first_mark_frames>=42 and second_mark_frames>=40,"both beats have a full warning and never overlap")
+	check(actor.hits.size()==2,"standing in both clearly separated impacts still deals both hits")
+	if actor.hits.size()==2:
+		check(actor.hits[1]-actor.hits[0]>=56 and actor.visible_sources==[true,true],"hits are spaced, with live source geometry before the damage callback")
+	boss._clear_patterns()
+	await physics_frame
+	# Use a sustained orbit of normal sprint speed on the actual deck.
+	var radius := 19.0
+	var speed := 13.4
+	var rate := speed/radius
+	var angle := -0.35
+	var hits_before := actor.hits.size()
+	var fired := false
+	var saw_escape := false
+	for frame in 142:
+		await physics_frame
+		angle+=rate/60.0
+		actor.position=Vector3(sin(angle)*radius,.04,cos(angle)*radius)
+		if frame<75:
+			boss._arena_volley_wait=10.0
+			boss._tick_arena_cycle(1.0/60.0)
+		elif not fired:
+			boss._arena_driving_volley=true
+			boss._shoot(actor.global_position+Vector3.UP)
+			boss._arena_driving_volley=false
+			fired = true
+			check(not boss._events.is_empty() and boss._events[0].kind=="arena_intercept" and boss._events[0].marker.visible,
+				"the route intercept is the first committed tell, not a surprise after several layers")
+		else:
+			boss._tick_pattern_queue(1.0/60.0)
+	check(actor.hits.size()>hits_before and actor.visible_sources.back(),"an unchanged continuous sprint orbit enters the announced visible intercept")
+	boss._clear_patterns()
+	await physics_frame
+	boss._arena_driving_volley=true
+	boss._shoot(actor.global_position+Vector3.UP)
+	boss._arena_driving_volley=false
+	var danger: Dictionary=boss._events[0]
+	var away := (actor.position-(danger.target as Vector3)).normalized()
+	var escape_hp := actor.health
+	for frame in 60:
+		await physics_frame
+		actor.position += away*minf(.15,3.5/60.0)
+		boss._tick_pattern_queue(1.0/60.0)
+	saw_escape = actor.health==escape_hp
+	check(saw_escape,"stepping against the forecast avoids the committed impact")
+	boss._clear_patterns()
+	check(not is_instance_valid(boss._impact_field) and boss._events.is_empty(),"clear and defeat remove pending impacts")
+	if failures==0:
+		print("CRACKSHOT COMMANDER SERIAL IMPACTS PASS: separated full tells, synchronized source geometry, orbit intercept and free dodge")
+	quit(int(failures>0))

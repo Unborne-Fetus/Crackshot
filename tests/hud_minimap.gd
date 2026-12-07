@@ -82,6 +82,13 @@ func _run() -> void:
 	check(game.minimap.visible and game.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,"minimap appears in Meridian without blocking controls")
 	await process_frame
 	await process_frame
+	check(game.minimap.offset_top<30.0 and (game.touch_mode or game.minimap.anchor_right==1.0),
+		"minimap sits in the upper safe margin without an empty status row")
+	check(not game.hud.has_node("ScorePanel") and not game.score_label.is_visible_in_tree(),
+		"in-play upper corner no longer shows the status plaque")
+	var build_stamp := game.menu_card.get_node_or_null("PauseBuildStamp") as Label
+	check(game.score_label.get_parent()==game.menu_card and build_stamp!=null and build_stamp.text.contains(game.version),
+		"pause still shows field status and running version")
 	var world = game.arena.open_world
 	game.minimap._cache_station()
 	var station_lines:Array[PackedVector2Array]=game.minimap._station_lines

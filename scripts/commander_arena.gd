@@ -8,6 +8,7 @@ const RELAY_LOCK_HEIGHT := 15.0
 
 var _rooftop_lock: Node3D
 var seals_during_fight := false
+var ghostlight_foundry := false
 const ENTRY := Vector3(0,.10,27)
 const BOSS := Vector3(0,.11,-11)
 const EXIT_DISTANCE := 4.5
@@ -46,6 +47,8 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 		_slab("CoverBand",Vector3(width+.02,.10,2.42),at+Vector3.UP*2.75,glow_strip,false)
 	if rooftop:
 		_slab("WalkOnThreshold",Vector3(4.0,.024,.25),Vector3(0,.015,ENTRY.z-.8),glow_strip,false)
+		if ghostlight_foundry:
+			_skin_ghostlight_rooftop()
 		return
 	_slab("LiftThreshold",Vector3(7,.024,.32),ENTRY+Vector3(0,-.08,-2),glow_strip,false)
 	_label(title,Vector3(0,6.4,-31.87),tint,110,.014)
@@ -68,6 +71,38 @@ func contains_feet(at: Vector3) -> bool:
 
 # The one reported relay has an open summit. Raise a visible lock field
 # only during this fight, with a physical cap so extra jumps cannot bypass it.
+# Turn the reported plain roof into an open Remnant forge. All armor
+# plates stay on top of or inside their existing collider, so fighting
+# sightlines and attack volumes remain the same.
+func _skin_ghostlight_rooftop() -> void:
+	var areas:=Node3D.new()
+	areas.name="GhostlightFoundryDeckwork"
+	add_child(areas)
+	var dark:=_material(Color("#30272a"),0.0,.41)
+	var plate:=_material(Color("#56413c"),0.0,.38)
+	var oxide:=_material(Color("#924d31"),.13,.23)
+	var seam:=_material(Color("#774734"),.08,.17)
+	var deck:=get_node("Deck/DeckMesh") as MeshInstance3D
+	deck.material_override=dark
+	for i in COVER.size():
+		var base:Vector3=COVER[i]
+		var width:=4.90 if i<4 else 3.7
+		_slab("FoundryCoverCrown",Vector3(width-.07,.044,2.26),base+Vector3.UP*3.579,plate,false,areas)
+		for direction:float in [-1.0,1.0]:
+			_slab("FoundryCoverHeel",Vector3(width-.24,.48,.03),base+Vector3(0,.28,direction*1.20),plate,false,areas)
+			_slab("FoundryCoverBrow",Vector3(width-.19,.28,.03),base+Vector3(0,3.35,direction*1.20),oxide,false,areas)
+	for side:float in [-1.,1.]:
+		for z:float in [-28.,-15.,-2.,11.,24.]:
+			_slab("BoltInParapetSkin",Vector3(.065,1.52,10.75),Vector3(side*29.01,1.02,z),plate,false,areas)
+			_slab("OxideParapetInlay",Vector3(.070,.17,7.15),Vector3(side*28.979,1.39,z),oxide,false,areas)
+		for z:float in [-30.5,-17.5,-4.5,8.5,21.5]:
+			_slab("ArmoredFloorJoin",Vector3(14.0,.010,.082),Vector3(side*19.0,.006,z),seam,false,areas)
+	var marker:=_material(Color("#755445"),.12,.12)
+	for z:float in [-24.,-7.,10.,22.]:
+		for side:float in [-1.0,1.0]:
+			_slab("InlaidFoundryLanes",Vector3(.055,.009,3.15),Vector3(side*2.5,.008,z),marker,false,areas)
+			(areas.get_child(areas.get_child_count()-1) as Node3D).rotation.y=side*.76
+
 func set_rooftop_sealed(sealed: bool) -> void:
 	if not sealed:
 		if is_instance_valid(_rooftop_lock):

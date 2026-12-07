@@ -24,6 +24,7 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter(&"road_half_width",HALF_WIDTH)
 		_material.set_shader_parameter(&"beacon_period",PAINT_PERIOD)
 		_material.set_shader_parameter(&"pavement_character",1.0)
+		_material.set_shader_parameter(&"promenade_aggregate",1.0)
 		_material.set_shader_parameter(&"guide_strength",1.0)
 		_material.set_shader_parameter(&"shoulder_detail",.65)
 	return _material

@@ -10,6 +10,7 @@ const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
 const GLINTWEAVER := Species.FIRST + 2
+const CINDER_KESTREL := Species.FIRST + 10
 const WEAVER_WALK_OFFSETS := [0.0,.50,.22,.72,.40,.90]
 const WEAVER_RUN_OFFSETS := [0.0,.50,.52,.02,.04,.54]
 const PASSIVE := 2
@@ -89,6 +90,9 @@ var _ember_strike_pose := 0.0
 var _ember_motion_speed := 0.0
 var _weaver_run_mix := 0.0
 var _weaver_attack_pose := Vector3.ZERO
+var _kestrel_clearance_at := 0.0
+var _kestrel_flanks := Vector2.ZERO
+var _kestrel_fold := Vector2.ZERO
 var _glide := 0.0
 var _leg_chains: Array = []
 var _skeleton: Skeleton3D
@@ -228,6 +232,11 @@ func set_habitat_paused(value: bool) -> void:
 
 func aim_point() -> Vector3:
 	return global_position+Vector3.UP*(_height*.62)
+
+# Ambient creatures do not count as combatants until they actively
+# pursue or attack. Standard sidearm balance stays separate from hunting.
+func is_active_hostile() -> bool:
+	return enabled and _is_configured and not _habitat_paused and _temperament!=PASSIVE 		and behavior_state in [State.CHASE,State.WINDUP]
 
 func take_damage(amount: float) -> void:
 	if not enabled or not _is_configured or _habitat_paused or amount<=0.0:
@@ -379,6 +388,13 @@ func _physics_process(delta: float) -> void:
 				intent = Vector3.ZERO
 			else:
 				intent = intent.normalized()
+	if species==CINDER_KESTREL:
+		_kestrel_clearance_at -= delta
+		if _kestrel_clearance_at <= 0.0:
+			_kestrel_clearance_at = .17
+			_kestrel_flanks = _sample_kestrel_flanks()
+		if behavior_state in [State.ROAM,State.RETURN]:
+			intent = _kestrel_skirt_wall(intent)
 	if not intent.is_zero_approx():
 		intent = _safe_step(intent,delta)
 	else:
@@ -404,6 +420,36 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	var traveled := get_position_delta()
 	_update_rig(delta,Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta))
+
+func _sample_kestrel_flanks() -> Vector2:
+	# A wide bird can clear a center ray and still clip a wing into rock.
+	# Two short probes per 0.17 s, on this species only, above its hull.
+	var at := global_position + Vector3.UP*.72
+	var right := global_basis.x.normalized()
+	var physics := get_world_3d().direct_space_state
+	var omit: Array[RID] = [get_rid()]
+	if player is CollisionObject3D:
+		omit.append((player as CollisionObject3D).get_rid())
+	var blocking := Vector2.ZERO
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		var query := PhysicsRayQueryParameters3D.create(at,at+right*side*1.49,1|ROOF_GUARD_MASK,omit)
+		var hit := physics.intersect_ray(query)
+		if not hit.is_empty():
+			blocking[i] = 1.0-smoothstep(.35,1.49,at.distance_to(Vector3(hit.position)))
+	return blocking
+
+func _kestrel_skirt_wall(wanted: Vector3) -> Vector3:
+	if wanted.is_zero_approx():
+		return wanted
+	var toward_wall := _kestrel_flanks.y-_kestrel_flanks.x
+	var normal := global_basis.x.normalized()*signf(toward_wall)
+	var pressure := absf(toward_wall)*maxf(0.0,wanted.dot(normal))
+	# Bias toward the existing route's tangent only when there is room on
+	# the other side. The original slope/obstacle scan still validates it.
+	if pressure<.085 or minf(_kestrel_flanks.x,_kestrel_flanks.y)>.55:
+		return wanted
+	return (wanted-normal*pressure*.66).normalized()
 
 func _safe_step(wanted: Vector3,delta: float) -> Vector3:
 	if not is_on_floor():
@@ -632,6 +678,8 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 	_glide = lerpf(_glide,glide_target,1.0-exp(-4.0*delta))
 	var rate := (4.1+actual_speed*1.65)*lerpf(float(idle[0])*(1.58 if hover else 1.18),1.58 if hover else 1.18,_moving_mix)*float(motion[3])
 	var beat := _advance_wing_phase(delta,rate)
+	if species==CINDER_KESTREL:
+		_kestrel_fold = _kestrel_fold.lerp(_kestrel_flanks,1.0-exp(-9.0*delta))
 	_rig.position = Vector3(0,.16+(.18 if hover else .26)*_moving_mix+.07*sin(_phase*.68)*float(motion[5])+idle_pose.w,0)
 	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat)+idle_pose.x,idle_pose.y,.11*sin(_phase*.36)*_moving_mix*float(motion[4])+float(idle[2])*sin(_wing_secondary_phase)*(1.0-_moving_mix)+idle_pose.z)
 	for i in _limbs.size():
@@ -640,6 +688,15 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 		_limbs[i].rotation.z = side*(.14+sin(cadence)*lerpf(.62,.13,_glide))
 		_limbs[i].rotation.x = .17*cos(cadence)*float(motion[4])
 		_limbs[i].rotation.y = side*.06*sin(cadence*.5)*float(motion[4])
+		if species==CINDER_KESTREL:
+			# Fold the wing backward and damp its flap on the wall side;
+			# the opposite wing remains independently articulated.
+			var fold := _kestrel_fold[i]
+			_limbs[i].rotation.z *= 1.0-.78*fold
+			_limbs[i].rotation.y -= side*1.38*fold
+			_limbs[i].rotation.x -= .13*fold
+	if species==CINDER_KESTREL:
+		_rig.rotation.z += .19*(_kestrel_fold.y-_kestrel_fold.x)
 
 func _pose_leg(index: int,target: Vector3) -> void:
 	var chain: Array = _leg_chains[index]

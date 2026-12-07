@@ -105,6 +105,9 @@ var cooldown := 1.2
 var spawn_delay := 1.2
 var attack_damage := 12.0
 var attack_repeat_delay := 1.65
+var small_skirmish_pressure := false
+const SMALL_SKIRMISH_RADIUS := 55.0
+const SMALL_SKIRMISH_FOLLOWUP := .34
 var notice_radius := 90.0
 var attack_range := 46.0
 var pursuit_speed := 7.4
@@ -1386,7 +1389,7 @@ func _physics_process(delta: float) -> void:
 				_fire_lane = false
 				_first_shot = false
 				_shoot(destination)
-				cooldown = attack_repeat_delay
+				cooldown = _shot_recovery()
 			else:
 				# Hold a readable tell while another charge gets its shot;
 				# next frame rechecks range and physical muzzle visibility.
@@ -1680,6 +1683,22 @@ func _cancel_fire_tell() -> void:
 		Awareness.release_fire_lane(self,player)
 		_fire_lane = false
 	warning = 0.0
+
+# Faster follow-through in small, exposed woodland encounters only.
+# The first warning, later tell, per-hit damage and shared recovery do not change.
+func _shot_recovery() -> float:
+	if not small_skirmish_pressure or not _shared_fire or not is_instance_valid(player):
+		return attack_repeat_delay
+	var nearby := 1
+	for node in get_tree().get_nodes_in_group(&"arena_enemy"):
+		var peer := node as CharacterBody3D
+		if not is_instance_valid(peer) or peer==self or peer.get(&"active")!=true or peer.get(&"enabled")!=true:
+			continue
+		if peer.global_position.distance_squared_to(player.global_position)<=SMALL_SKIRMISH_RADIUS*SMALL_SKIRMISH_RADIUS:
+			nearby += 1
+			if nearby>2:
+				return attack_repeat_delay
+	return maxf(.9,attack_repeat_delay-SMALL_SKIRMISH_FOLLOWUP)
 
 func _shoot(destination: Vector3) -> void:
 	var start := cannon.global_position

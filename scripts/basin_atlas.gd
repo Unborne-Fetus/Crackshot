@@ -5,6 +5,8 @@ signal travel_requested(id: StringName)
 signal pin_changed
 const World = preload("res://scripts/open_world.gd")
 const RoadRoute = preload("res://scripts/atlas_route.gd")
+const Fog = preload("res://scripts/atlas_fog.gd")
+var _fog := Fog.new()
 const MAP_SIZE := 96
 const MAP_SAMPLE_BUDGET_US := 2600
 const INK := Color("#ece9fd")
@@ -83,7 +85,50 @@ func set_waypoints(points: Array) -> void:
 			_keyboard_selection = _waypoints.size()
 		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false)),"boss":summon,"pin_map":command_map if summon else position_on_map,
 			"friendly":bool(raw.get("friendly",false)),"description":str(raw.get("description",""))})
+	_seed_friendly_fog()
 	queue_redraw()
+
+
+func _seed_friendly_fog() -> void:
+	var places: Array[Vector2] = [_site_map(World.HUB_SITE)]
+	for i in World.POIS.size():
+		if World.POIS[i][2]=="village":
+			places.append(_site_map(i))
+	for waypoint: Dictionary in _waypoints:
+		if waypoint.friendly:
+			places.append(waypoint.map)
+	_fog.seed_known_places(places)
+
+func restore_exploration(record: Variant) -> void:
+	_fog.restore(record)
+	queue_redraw()
+
+func checkpoint_exploration() -> PackedByteArray:
+	return _fog.checkpoint()
+
+func note_exploration(world_position: Vector3) -> void:
+	if not world_position.is_finite():
+		return
+	var at := Vector2(world_position.x,World.NORTH-world_position.z)
+	if _map_bounds().has_point(at) and _fog.note_position(at) and visible:
+		queue_redraw()
+
+func _known_site(index: int) -> bool:
+	return index==World.HUB_SITE or World.POIS[index][2]=="village" or _fog.is_explored(_site_map(index))
+
+func _known_waypoint(waypoint: Dictionary) -> bool:
+	return waypoint.unlocked or waypoint.friendly or is_meridian_marker(waypoint) or _fog.is_explored(waypoint.map)
+
+func _step_visible_waypoint(direction: int) -> void:
+	var index := _keyboard_selection
+	if index<0 and direction<0:
+		index=0
+	for _i in _waypoints.size():
+		index=posmod(index+direction,_waypoints.size())
+		if _known_waypoint(_waypoints[index]):
+			_keyboard_selection=index
+			return
+	_keyboard_selection=-1
 
 
 func focus_unlocked_waypoint(id: StringName) -> void:
@@ -144,6 +189,8 @@ func _waypoint_at(position_in_overlay: Vector2) -> int:
 	var distance := radius*radius
 	var nearest := -1
 	for index in _waypoints.size():
+		if not _known_waypoint(_waypoints[index]):
+			continue
 		var d := position_in_overlay.distance_squared_to(_waypoint_screen(_waypoints[index],map))
 		if d<distance:
 			nearest = index
@@ -173,6 +220,8 @@ func _pointer_target(pointer: Vector2) -> Vector2i:
 		nearest_at = minf(nearest_at,pointer.distance_squared_to(_waypoint_screen(_waypoints[waypoint],map))-.01)
 	var site := -1
 	for i in World.POIS.size():
+		if not _known_site(i):
+			continue
 		var distance := pointer.distance_squared_to(_screen(_site_map(i),map))
 		if distance<nearest_at:
 			site = i
@@ -340,9 +389,9 @@ func handle_atlas_input(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo and not _waypoints.is_empty():
 		match event.physical_keycode:
 			KEY_LEFT,KEY_UP:
-				_keyboard_selection = _waypoints.size()-1 if _keyboard_selection<0 else posmod(_keyboard_selection-1,_waypoints.size())
+				_step_visible_waypoint(-1)
 			KEY_RIGHT,KEY_DOWN:
-				_keyboard_selection = posmod(_keyboard_selection+1,_waypoints.size())
+				_step_visible_waypoint(1)
 			KEY_ENTER,KEY_KP_ENTER:
 				if _keyboard_selection>=0:
 					if _waypoints[_keyboard_selection]["unlocked"]:
@@ -523,8 +572,12 @@ func _fit_text(font: Font, label: String, width: float, point_size: int) -> Stri
 func _label_obstacles(map: Rect2,player_at: Vector2,ui: float) -> Array[Rect2]:
 	var blocked: Array[Rect2] = []
 	for id in World.POIS.size():
+		if not _known_site(id):
+			continue
 		blocked.append(Rect2(_screen(_site_map(id),map)-Vector2.ONE*9.0*ui,Vector2.ONE*18.0*ui))
 	for point: Dictionary in _waypoints:
+		if not _known_waypoint(point):
+			continue
 		blocked.append(Rect2(_waypoint_screen(point,map)-Vector2.ONE*11.5*ui,Vector2.ONE*23.0*ui))
 	var player := player_at.clamp(_map_bounds().position,_map_bounds().end)
 	blocked.append(Rect2(_screen(player,map)-Vector2.ONE*11.0*ui,Vector2.ONE*22.0*ui))
@@ -547,6 +600,8 @@ func _site_labels(map: Rect2,player_at: Vector2,font: Font,ui: float) -> Array[D
 	var blocked := _label_obstacles(map,player_at,ui)
 	var sources: Array[int] = []
 	for index in World.POIS.size():
+		if not _known_site(index):
+			continue
 		var data: Array = World.POIS[index]
 		if index==World.HUB_SITE or data[2]=="village" or player_at.distance_squared_to(_site_map(index))<1300.0*1300.0:
 			sources.append(index)
@@ -608,10 +663,6 @@ func _draw() -> void:
 		_rebuild_routes(map)
 	for line: PackedVector2Array in _route_paths:
 		draw_polyline(line,Color("#d9d4b4ab"),1.4*ui,true)
-	_update_route_preview(player_at,map)
-	for line: PackedVector2Array in _route_preview:
-		draw_polyline(line,Color("#342147d8"),5.0*ui,true)
-		draw_polyline(line,PIN,2.25*ui,true)
 	for index: int in World.FORT_IDS:
 		var area := _screen_area(terrain.fort_bounds(index),map)
 		draw_rect(area,Color("#9b654a41"))
@@ -625,12 +676,22 @@ func _draw() -> void:
 		draw_dashed_line(entrance,exit,Color("#9de6e0"),2.0*ui,3.0*ui,true,true)
 		draw_circle(entrance,2.2*ui,AQUA,true,-1,true)
 		draw_circle(exit,2.2*ui,AQUA,true,-1,true)
+	# Hide unexplored terrain, roads, tunnels and fort outlines together.
+	# Keep deliberate navigation pins and their route on top for tracking.
+	draw_texture_rect_region(_fog.overlay(),map,_fog.texture_region(_map_bounds()))
+	draw_rect(map, AQUA.darkened(0.4), false, 1.5)
+	_update_route_preview(player_at,map)
+	for line: PackedVector2Array in _route_preview:
+		draw_polyline(line,Color("#342147d8"),5.0*ui,true)
+		draw_polyline(line,PIN,2.25*ui,true)
 	var nearest := ""
 	var nearest_distance := INF
 	if side/ui >= 420.0:
 		var region: String = World.REGION_NAMES[int(terrain.biome_at(player_at))]
 		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
 	for index in World.POIS.size():
+		if not _known_site(index):
+			continue
 		var data: Array = World.POIS[index]
 		var at := _site_map(index)
 		var center := _screen(at, map)
@@ -673,7 +734,7 @@ func _draw() -> void:
 		draw_string_outline(font,label.point,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color("#102128"))
 		draw_string(font,label.point,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
 	var fort: int = terrain.fort_index_at(player_at)
-	if fort>=0:
+	if fort>=0 and _known_site(fort):
 		nearest = String(World.POIS[fort][0]).capitalize()+" / Fortress"
 		nearest_distance = player_at.distance_to(_site_map(fort))
 	var at := _screen(player_at.clamp(_map_bounds().position,_map_bounds().end), map)
@@ -775,6 +836,8 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 	var hover := target.x
 	for index in _waypoints.size():
 		var point: Dictionary = _waypoints[index]
+		if not _known_waypoint(point):
+			continue
 		var center := _waypoint_screen(point,map)
 		var edge := TOWER_ONLINE if point["unlocked"] else (BOSS_INK if point.get("boss",false) else TOWER_LOCKED)
 		var active := index==hover
@@ -818,7 +881,7 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			draw_arc(center+Vector2(0,-0.8),2.6,PI,TAU,12,edge,1.05,true)
 			draw_rect(Rect2(center+Vector2(-3,-0.7),Vector2(6,4.6)),edge)
 	draw_set_transform(Vector2.ZERO)
-	if hover>=0 and hover<_waypoints.size():
+	if hover>=0 and hover<_waypoints.size() and _known_waypoint(_waypoints[hover]):
 		var chosen: Dictionary = _waypoints[hover]
 		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
 		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else ("CLIMB TO THE SUMMIT BOSS · SELECT TO PIN" if chosen.get("boss",false) else "DEFEAT COMMANDER · SELECT TO PIN")

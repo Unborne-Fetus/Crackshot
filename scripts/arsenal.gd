@@ -120,7 +120,7 @@ var _inspect_last_offset := Vector3.ZERO
 var _suit_last_offset := Vector3.ZERO
 var _mirror_last_offset := Vector3.ZERO
 var _scenery_last_offset := Vector3.ZERO
-var _scenery_view_scale := 1.0
+var held_scenery_clearance := true
 var _scenery_query := PhysicsRayQueryParameters3D.new()
 var _hip_draw_last_offset := Vector3.ZERO
 const HIP_DRAW_SECONDS := .38
@@ -767,7 +767,7 @@ func _process(delta: float) -> void:
 	_clear_held_gear_from_suit()
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
-	_clear_held_gear_from_scenery(delta)
+	_clear_held_gear_from_scenery()
 	_flush_shot_visuals()
 	_update_suit_links()
 	if _gridline_opalite!=null:
@@ -853,11 +853,11 @@ func _fit_held_at_mirror() -> void:
 
 # Keep the prop and both hands together when the real world occludes the
 # viewmodel. This adjusts draw transforms only, never the shot/aim origin.
-func _clear_held_gear_from_scenery(delta: float) -> void:
+func _clear_held_gear_from_scenery() -> void:
 	_scenery_last_offset = Vector3.ZERO
 	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
-	if not _view.visible or _viewmodel_rigs.size()<=rendered_slot or not is_instance_valid(_barrel_end):
-		_scenery_view_scale = 1.0
+	if not held_scenery_clearance or is_instance_valid(atrium_held_barrier) or not _view.visible \
+		or _viewmodel_rigs.size()<=rendered_slot or not is_instance_valid(_barrel_end):
 		return
 	var space := get_world_3d().direct_space_state
 	var eye := _camera.global_position
@@ -884,16 +884,14 @@ func _clear_held_gear_from_scenery(delta: float) -> void:
 		var contact := space.intersect_ray(_scenery_query)
 		if not contact.is_empty():
 			allowed=minf(allowed,clampf((eye.distance_to(contact.position)-.028)/reach,0.0,1.0))
-	# Never ease into an obstruction. Ease only the recovery after turning
-	# away, so a thin pillar cannot make the carry pose flash on and off.
-	_scenery_view_scale = minf(allowed,lerpf(_scenery_view_scale,1.0,1.0-exp(-maxf(0.0,delta)*22.0)))
-	if _scenery_view_scale<.17:
+	# No previous frame state can shrink the rig after leaving the object.
+	if allowed<.17:
 		_view.hide()
 		return
-	if _scenery_view_scale<.999:
-		_scenery_last_offset = _view.position*(_scenery_view_scale-1.0)
+	if allowed<.999:
+		_scenery_last_offset = _view.position*(allowed-1.0)
 		_view.position += _scenery_last_offset
-		_view.scale *= _scenery_view_scale
+		_view.scale *= allowed
 
 func _hip_view_pose() -> Vector3:
 	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
@@ -1784,7 +1782,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			# Any such pellet carries the whole contact impact so spread, pose
 			# and the narrow fitted hitboxes cannot turn a hit into a chip.
 			var contact := not cover_crossed and role==0 and distance <= SHOTGUN_CONTACT_LIM and _is_regular_enemy(collider)
-			if contact or (role==PISTOL_SLOT and not cover_crossed and _is_regular_enemy(collider)):
+			if contact or (role==PISTOL_SLOT and not cover_crossed and _allows_sidearm_body_finish(collider)):
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
@@ -1823,6 +1821,11 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 func _is_regular_enemy(collider: Node) -> bool:
 	return collider is CharacterBody3D and collider.is_in_group(&"arena_enemy") and "health" in collider \
 		and float(collider.get("health"))>0.0 and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
+
+func _allows_sidearm_body_finish(collider: Node) -> bool:
+	if _is_regular_enemy(collider):
+		return true
+	return collider is CharacterBody3D and "health" in collider and float(collider.get("health"))>0.0 		and not ("is_commander" in collider and bool(collider.get("is_commander"))) 		and collider.has_method(&"is_active_hostile") and bool(collider.call(&"is_active_hostile"))
 
 func _surface_report(shot: Dictionary, collider: Node, point: Vector3, breach: bool = false) -> void:
 	if not is_instance_valid(_camera) or _camera.global_position.distance_squared_to(point)>58.0*58.0:

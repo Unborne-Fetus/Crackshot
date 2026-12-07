@@ -65,10 +65,9 @@ func _run() -> void:
 	blocker.queue_free()
 	await physics_frame
 	await physics_frame
-	arsenal.tick_timers(.9)
-	for i in 20:
-		arsenal._process(.04)
-	check(arsenal._view.visible and arsenal._view.scale.x>.995,"removing the obstacle restores normal presentation")
+	arsenal._process(.016)
+	check(arsenal._view.visible and arsenal._view.scale.is_equal_approx(Vector3.ONE),
+		"first unobstructed frame restores normal presentation without a stale factor")
 	arsenal.queue_free()
 	actor.queue_free()
 	await process_frame

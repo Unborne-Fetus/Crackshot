@@ -4487,10 +4487,10 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	e.remnant_archetype = posmod(id+index,3 if commander else Guard.RemnantSculpt.FORM_COUNT)
 	e.max_health = (120.0 + 18.0 * (index % 3))
 	e.attack_damage = 8.0 + (index%5 if crowd else index)
-	# Make ordinary Basin encounters punish prolonged exposure a little more,
-	# without accelerating attacks or changing the Meridian approach, forts or bosses.
+	# Do not increase pressure in the Meridian approach, forts or bosses.
 	if not commander and not crowd and id!=30000:
 		e.attack_damage += 2.0
+		e.small_skirmish_pressure = true
 	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21
 	# Lone frontier patrols put steady pressure on exposed players; garrisons
 	# keep their individual cadence and use the shared recovery breaks.
@@ -4650,13 +4650,12 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
 	_flush_landscape(holder,land,"CorridorInfrastructure")
 
-# Two quiet, fixed roadside confirmations. This uses the actual old
-# relay road (not the relocated Windows fortress) and does not pin a
-# destination, close other roads, or create a collision obstacle.
+# The route reads through repeated split-rock forms rather than additional
+# writing. Place them outside the old road and across its gravel transition.
 func relay_road_wayfinding_points() -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	var path: PackedVector2Array = _road_courseways.get(Vector2i(HUB_SITE,GHOSTLIGHT_SITE),PackedVector2Array())
-	for station: float in [5515.0,5830.0]:
+	for station: float in [5515.0,5830.0,5968.0]:
 		for index in range(1,path.size()):
 			var a := path[index-1]
 			var b := path[index]
@@ -4670,6 +4669,13 @@ func relay_road_wayfinding_points() -> Array[Vector2]:
 				result.append(board_at)
 				result.append(heading)
 			break
+	if windows_expansion_enabled():
+		# The two footpath pairs grow smaller and farther apart so the
+		# marked trail reads as a suggestion rather than a fenced lane.
+		for point: Vector2 in [Vector2(-4.8,6035.0),Vector2(4.2,6072.0)]:
+			if _road_sign_clear(point) and not _in_tunnel(point,12.0):
+				result.append(point)
+				result.append(Vector2.DOWN)
 	return result
 
 func _build_relay_road_wayfinding(holder: Node3D, key: Vector2i, origin: Vector2) -> void:
@@ -4680,26 +4686,22 @@ func _build_relay_road_wayfinding(holder: Node3D, key: Vector2i, origin: Vector2
 			continue
 		var facing := points[i+1]
 		var board := Node3D.new()
-		board.name = "RelayRouteBoard%d"%i
+		board.name = "RelayTrailCairn%d"%i
 		holder.add_child(board)
 		board.position = Vector3(at.x-origin.x,_rendered_height(at),origin.y-at.y)
-		# +Z faces toward travelers coming from Meridian.
 		board.rotation.y = atan2(-facing.x,facing.y)
-		_building = board
-		_block(board,Vector3(.14,2.6,.14),Vector3(0,1.3,0),_wood,false)
-		_block(board,Vector3(2.85,.62,.11),Vector3(0,2.39,0),_wood,false)
-		_block(board,Vector3(2.69,.49,.02),Vector3(0,2.39,.063),_trim,false)
-		var legend := Label3D.new()
-		legend.name = "RelayRouteLegend"
-		legend.text = "↑  GHOSTLIGHT RELAY"
-		legend.position = Vector3(0,2.39,.078)
-		legend.pixel_size = .017
-		legend.font_size = 32
-		legend.outline_size = 2
-		legend.modulate = Color("#302831")
-		SignFit.fit(legend,Vector2(2.52,.38))
-		board.add_child(legend)
-		_flush_structure(board)
+		var finish := FrontierLand.new()
+		var size := 1.0 if i<6 else (.70 if i==6 else .56)
+		# A leaning pair forms a repeated notch in the skyline. The warm
+		# mineral inlay is material only: no lamps, collider or billboard.
+		finish.put(Vector3(-.36,.64,.1)*size,Vector3(.61,1.53,.57)*size,
+			Basis(Vector3.FORWARD,-.18),FrontierLand.OXIDE,false,false)
+		finish.put(Vector3(.37,.86,-.07)*size,Vector3(.68,1.93,.62)*size,
+			Basis(Vector3.FORWARD,.17),FrontierLand.OXIDE,false,false)
+		finish.part(Vector3(.17,.19,.35)*size,Vector3(1.37,.37,.85)*size,.22,FrontierLand.SLATE)
+		finish.part(Vector3(.42,1.29,.24)*size,Vector3(.40,.16,.05)*size,-.07,Color("#b8875f"))
+		_flush_landscape(board,finish,"RelayTrailStone")
+
 
 func _build_farlight_arrival(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	for i in FarlightArrival.APPROACHES.size():
@@ -4983,6 +4985,18 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 		cs.transform = Transform3D(data[0], data[1])
 		body.add_child(cs)
 
+func _hostile_fort_proxy(land: RefCounted,at: Vector3) -> void:
+	# Fort-only horizon shorthand: a compact heavy keep with high,
+	# outward-leaning red-black pylons. This is a batch within existing
+	# terrain proxy groups, not another distant marker or a point light.
+	land.part(at+Vector3(0,6.0,0),Vector3(24.0,12.0,13.0),.20,FrontierLand.SLATE)
+	land.part(at+Vector3(0,13.9,0),Vector3(11.3,5.2,10.8),.20,FrontierLand.STEEL)
+	for side: float in [-1.0,1.0]:
+		land.put(at+Vector3(side*8.7,10.0,0),Vector3(3.3,21.0,3.4),
+			Basis(Vector3.FORWARD,-side*.20),FrontierLand.SLATE,false,false)
+		land.put(at+Vector3(side*10.8,18.2,-.12),Vector3(1.6,4.0,1.65),
+			Basis(Vector3.FORWARD,-side*.20),FrontierLand.OXIDE,false,false)
+
 func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 	var coarse := _coarse_key(center)
 	for group: Vector2i in _proxy_nodes.keys():
@@ -5019,7 +5033,9 @@ func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 				var at := Vector3(offset.x,h,-offset.y)
 				var kind: int = data[2]
 				var id: int = data[1]
-				if kind==0:
+				if kind==0 and id in FORT_IDS:
+					_hostile_fort_proxy(land,at)
+				elif kind==0:
 					var is_hub := id==HUB_SITE
 					var d := 25.0 if is_hub else 10.0
 					var rise := 52.0 if is_hub else (17.0 if POIS[id][2]!="anomaly" else 23.0)

@@ -87,6 +87,7 @@ func _run() -> void:
 	var outline:=atlas.meridian_outline(Vector2(20,30),8.0)
 	expect(outline.size()==9 and outline[0]==outline[8] and is_equal_approx(outline[0].x,12.0),"shared twin-keel outline closes at expected map scale")
 	atlas.set_waypoints([online,locked])
+	atlas._fog.note_position(locked.map)
 	atlas.hide()
 	atlas.show()
 	var online_px := atlas._waypoint_screen(online,atlas._map_rect())
@@ -160,6 +161,8 @@ func _run() -> void:
 	expect(atlas._map_rect().size.x>atlas.size.x*.85 and atlas._ui_scale()>2.5,
 		"mobile width fills the logical portrait canvas instead of only half of it")
 	var colony: Vector2 = World.POIS[23][1]
+	atlas.note_exploration(terrain._world(colony,0.0))
+	atlas.note_exploration(terrain._world(terrain.site_map(19),0.0))
 	var nearby := {"id":&"nearby","title":"Farlight Relay","map":colony+Vector2(70,0),"unlocked":true}
 	atlas.set_waypoints([online,nearby])
 	var site_px := atlas._screen(colony,atlas._map_rect())

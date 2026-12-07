@@ -72,7 +72,8 @@ func _run() -> void:
 		boss._arena_exposed=1.0
 		boss.take_damage(100000.0)
 		await _ticks(4)
-	check(towers.unlocked_ids().has(Towers.GHOSTLIGHT) and not world.command_arena_active(),"defeating the guard leaves a persistent unlock and real exit")
+	check(towers.pending_ids().has(Towers.GHOSTLIGHT) and not towers.unlocked_ids().has(Towers.GHOSTLIGHT) and not world.command_arena_active(),
+		"defeating the guard leaves a persistent terminal opportunity and real exit")
 	actor.relocate_player(crest)
 	await _ticks(8)
 	check(towers.use_ghost_hoist(actor),"grounded player returns in the same cage")

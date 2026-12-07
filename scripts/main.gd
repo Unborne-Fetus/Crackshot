@@ -233,6 +233,9 @@ var _title_report_card: Panel
 var _title_report_note: TextEdit
 var _title_report_feedback: Label
 var _title_report_send: Button
+var _title_report_include_photo: CheckBox
+var _title_report_screenshot := PackedByteArray()
+var _title_report_capture_pending := false
 var _title_report_pairing := false
 var _playtest_card: Panel
 var _playtest_opt_in: CheckButton
@@ -390,6 +393,7 @@ func _ready() -> void:
 	add_child(waypoint_towers)
 	waypoint_towers.setup(arena.open_world)
 	waypoint_towers.unlocked.connect(_waypoint_unlocked)
+	waypoint_towers.commander_cleared.connect(_waypoint_guard_cleared)
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
@@ -1052,6 +1056,9 @@ func _input(event: InputEvent) -> void:
 				_prepare_relocation()
 				get_viewport().set_input_as_handled()
 				return
+			if current_range==ARENA.RangeId.WORLD and not arsenal.is_melee_active() and waypoint_towers.start_terminal(player):
+				get_viewport().set_input_as_handled()
+				return
 			if current_range==ARENA.RangeId.WORLD and not arsenal.is_melee_active() and waypoint_towers.use_ghost_hoist(player):
 				_prepare_relocation()
 				get_viewport().set_input_as_handled()
@@ -1654,6 +1661,9 @@ func _process(delta: float) -> void:
 			arena.open_world.set_rain_wetness(_basin_weather.ground_wetness)
 	var quarters := _crew_quarters()
 	arsenal.atrium_held_barrier = quarters._wall_mirrors if is_instance_valid(quarters) and current_range==ARENA.RangeId.ATRIUM else null
+	# The close-quarters mirror fit owns held-gear depth in the Atrium.
+	# Don't re-fit against the panel backing or surrounding room meshes.
+	arsenal.held_scenery_clearance = current_range!=ARENA.RangeId.ATRIUM
 	if is_instance_valid(quarters):
 		# A reload or forced relocation into the chamber must open the exit.
 		if _bunk_entry_phase<0 and _bunk_rest_elapsed<0.0 and not (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible) and playing and quarters.pod_contains_feet(player.global_position):
@@ -2225,6 +2235,10 @@ func _tick_lift_hint(delta: float) -> void:
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
+		prompt=waypoint_towers.terminal_prompt(player.global_position)
+		if prompt.begins_with("Hack"):
+			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
 		prompt=waypoint_towers.hoist_prompt(player.global_position)
 		if not prompt.is_empty() and not prompt.begins_with("Board"):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
@@ -2347,6 +2361,8 @@ func _update_atlas() -> void:
 					hint = "CLIMB LADDER / %.0f FT UP"%(float(guide.height)*3.28084) if distance<12.0 or player.is_ladder_climbing else "LADDER  /  "+ATLAS.relative_direction(horizontal,facing,distance)
 				elif distance<=3.0 and arena.open_world.command_lift_site(player.global_position)>=0:
 					hint = ("USE" if touch_mode else "X")+"  /  ENTER BOSS ARENA"
+				elif guide.get("terminal",false) and distance<=5.0:
+					hint = "APPROACH LINK TERMINAL"
 				elif distance<=5.0 and guide.get("rooftop",false):
 					hint = "WALK INTO SUMMIT ARENA"
 				else:
@@ -2413,6 +2429,13 @@ func _update_atlas_waypoints() -> void:
 	var points: Array = [{"id":MERIDIAN_WAYPOINT,"title":"MERIDIAN ATRIUM","map":arena.open_world._map(origin),"unlocked":true}]
 	points.append_array(waypoint_towers.records())
 	atlas.set_waypoints(points)
+
+func _waypoint_guard_cleared(_id:StringName) -> void:
+	_world_message = "GUARD DOWN / HACK SUMMIT TERMINAL"
+	_world_message_time = 6.0
+	_update_atlas_waypoints()
+	_update_score()
+	_save_campaign(false)
 
 func _waypoint_unlocked(id: StringName) -> void:
 	_world_message = "WAYPOINT UNLOCKED / "+waypoint_towers.get_title(id)
@@ -2495,6 +2518,9 @@ func _restore_campaign_world() -> void:
 	var unlocked: Variant = _campaign.get("waypoints",[])
 	if unlocked is Array:
 		waypoint_towers.set_unlocked(unlocked)
+	var ready_relays:Variant=_campaign.get("relay_pending",[])
+	if ready_relays is Array:
+		waypoint_towers.set_pending(ready_relays)
 	var removed_fauna: Variant = _campaign.get("wildlife_defeated",[])
 	if removed_fauna is Array:
 		wildlife.set_defeated(removed_fauna)
@@ -2654,6 +2680,7 @@ func _load_campaign_player() -> bool:
 	waypoint_towers.update_view(landing,true)
 	player.relocate_player(landing+Vector3.UP*0.06)
 	_last_saveable_spawn = landing
+	atlas.note_exploration(landing)
 	player.health = clampf(SAVE.number(_campaign.get("health",100.0),100.0),1.0,100.0)
 	player.shield_kills = clampi(int(SAVE.number(_campaign.get("shield_kills",0),0)),0,PLAYER.SHIELD_KILL_COST)
 	arsenal.super_charge = clampi(int(SAVE.number(_campaign.get("super_charge",0),0)),0,ARSENAL.SUPER_CHARGE_MAX)
@@ -2671,6 +2698,7 @@ func _tick_autosave(delta: float) -> void:
 		return
 	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit() or arena.open_world.command_arena_active():
 		return
+	atlas.note_exploration(player.global_position)
 	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
 	if not player.is_on_floor() or player.is_swimming or player.global_position.y<-4.0 or arsenal.is_melee_active():
 		return
@@ -2693,15 +2721,18 @@ func _save_campaign(manual: bool) -> bool:
 		return false
 	var world = arena.open_world
 	var checkpoint: Vector3 = _last_saveable_spawn if _last_saveable_spawn.is_finite() else world.spawn_at_base()
+	if is_instance_valid(atlas):
+		atlas.note_exploration(checkpoint)
 	var bosses: Dictionary = world._commander_hp.duplicate()
 	if not world.command_arena_active() and is_instance_valid(world._commander) and world._commander.enabled:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
+		"atlas_exploration":atlas.checkpoint_exploration() if is_instance_valid(atlas) else PackedByteArray(),
 		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
-		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
+		"waypoints":waypoint_towers.unlocked_ids(),"relay_pending":waypoint_towers.pending_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
 		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
 		"boss_health":bosses,"damage":world._fort_damage.duplicate(true)}
 	var changed := data!=_campaign
@@ -2765,7 +2796,7 @@ func _update_score() -> void:
 		else:
 			var relay_id: StringName = waypoint_towers.nearest_locked(player.global_position)
 			if relay_id!=&"" and command.is_empty():
-				status = "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
+				status = "RELAY READY / HACK SUMMIT TERMINAL" if relay_id in waypoint_towers.pending_ids() else "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
 		var controls := "M  /  ATLAS"
 		if not commander_rewards.is_empty():
 			controls += "   HOLD B / GEAR WHEEL" if not touch_mode else "   HOLD KIT / GEAR WHEEL"
@@ -3715,8 +3746,21 @@ func _close_options() -> void:
 	_show_menu_entry("TitleOptions",options_button)
 
 func _open_title_report() -> void:
-	if started or playing or not menu.visible:
+	if started or playing or not _title_screen.is_visible_in_tree() or _title_report_capture_pending:
 		return
+	_title_report_screenshot.clear()
+	if DisplayServer.get_name()!="headless":
+		# Wait for the live title to finish drawing before hiding it. No
+		# prior menu, report text, pairing form or desktop can be captured.
+		_title_report_capture_pending = true
+		await RenderingServer.frame_post_draw
+		_title_report_capture_pending = false
+		if started or playing or not _title_screen.is_visible_in_tree():
+			return
+		_title_report_screenshot = PLAYTEST_REPORT.capture_title_screenshot(get_viewport())
+	_title_report_include_photo.disabled = _title_report_screenshot.is_empty()
+	_title_report_include_photo.set_pressed_no_signal(not _title_report_screenshot.is_empty())
+	_title_report_include_photo.text = "Include title-screen screenshot" if not _title_report_screenshot.is_empty() else "No title-screen screenshot available"
 	_hide_menu_entry()
 	_show_title_report_editor()
 
@@ -3734,6 +3778,7 @@ func _refresh_title_report_pairing() -> void:
 func _close_title_report() -> void:
 	_title_report_card.hide()
 	_title_report_note.clear()
+	_title_report_screenshot.clear()
 	_show_menu_entry("TitlePlaytest",_playtest_button)
 
 func _submit_title_report(send: bool) -> void:
@@ -3746,17 +3791,22 @@ func _submit_title_report(send: bool) -> void:
 		_title_report_feedback.text = "Write a description first." if description.is_empty() else reason
 		_title_report_note.grab_focus()
 		return
+	var photo := _title_report_screenshot if _title_report_include_photo.button_pressed else PackedByteArray()
 	if send:
 		if not is_instance_valid(_playtest_stream):
 			return
-		reason = _playtest_stream.queue_title_report(description)
+		reason = _playtest_stream.queue_title_report(description,photo)
 		if not reason.is_empty():
 			_title_report_feedback.text = reason
 			return
 		_title_report_note.clear()
+		_title_report_screenshot.clear()
+		_title_report_include_photo.set_pressed_no_signal(false)
+		_title_report_include_photo.disabled = true
+		_title_report_include_photo.text = "Title screenshot attached to the queued report" if not photo.is_empty() else "No title-screen screenshot attached"
 		_title_report_feedback.text = "Queued for your inbox. You can check delivery in Inbox Settings."
 	else:
-		var exported := PLAYTEST_REPORT.export_title_report(version,description,_playtest_folder)
+		var exported := PLAYTEST_REPORT.export_title_report(version,description,_playtest_folder,photo)
 		if exported.is_empty():
 			_title_report_feedback.text = "Couldn't export the report. Your draft is still here."
 			return
@@ -3769,29 +3819,34 @@ func _build_title_report() -> void:
 	_title_report_card.name = "TitleReportCard"
 	_title_report_card.add_theme_stylebox_override("panel",_style(Color("#261c21"),Color("#a6785f"),16))
 	menu.add_child(_title_report_card)
-	_dock(_title_report_card,Vector2(.5,.5),Vector2(-250,-188),Vector2(500,376))
+	_dock(_title_report_card,Vector2(.5,.5),Vector2(-250,-204),Vector2(500,408))
 	_place(_label(_title_report_card,"REPORT ISSUE",32),Vector2(29,19),Vector2(442,43))
-	_place(_label(_title_report_card,"Only your description and build info are included.",14,AQUA),Vector2(29,65),Vector2(442,28))
+	_place(_label(_title_report_card,"Description, build info, and an optional game screenshot.",14,AQUA),Vector2(29,65),Vector2(442,28))
 	_title_report_note = TextEdit.new()
 	_title_report_note.name = "TitleReportDescription"
 	_title_report_note.placeholder_text = "What happened on the title screen?"
 	_title_report_note.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	_title_report_card.add_child(_title_report_note)
 	_place(_title_report_note,Vector2(29,101),Vector2(442,120))
+	_title_report_include_photo = CheckBox.new()
+	_title_report_include_photo.name = "IncludeTitleScreenshot"
+	_title_report_include_photo.add_theme_font_size_override("font_size",14)
+	_title_report_card.add_child(_title_report_include_photo)
+	_place(_title_report_include_photo,Vector2(29,224),Vector2(442,31))
 	_title_report_feedback = _label(_title_report_card,"",13,GOLD)
 	_title_report_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(_title_report_feedback,Vector2(29,231),Vector2(442,45))
-	var back := _menu_button(_title_report_card,"BACK",Vector2(29,280),Vector2(98,38),false)
+	_place(_title_report_feedback,Vector2(29,258),Vector2(442,45))
+	var back := _menu_button(_title_report_card,"BACK",Vector2(29,310),Vector2(98,38),false)
 	back.pressed.connect(_close_title_report)
-	var download := _menu_button(_title_report_card,"EXPORT REPORT",Vector2(137,280),Vector2(163,38),false)
+	var download := _menu_button(_title_report_card,"EXPORT REPORT",Vector2(137,310),Vector2(163,38),false)
 	download.name = "ExportTitleReport"
 	download.pressed.connect(_submit_title_report.bind(false))
-	_title_report_send = _menu_button(_title_report_card,"SEND REPORT",Vector2(310,280),Vector2(161,38),true)
+	_title_report_send = _menu_button(_title_report_card,"SEND REPORT",Vector2(310,310),Vector2(161,38),true)
 	_title_report_send.name = "SendTitleReport"
 	_title_report_send.visible = is_instance_valid(_playtest_stream)
 	_title_report_send.pressed.connect(_submit_title_report.bind(true))
 	if is_instance_valid(_playtest_stream):
-		var inbox := _menu_button(_title_report_card,"INBOX SETTINGS / QUEUE",Vector2(29,327),Vector2(442,34),false)
+		var inbox := _menu_button(_title_report_card,"INBOX SETTINGS / QUEUE",Vector2(29,357),Vector2(442,34),false)
 		inbox.pressed.connect(func():
 			_title_report_pairing = true
 			_title_report_card.hide()
@@ -4620,14 +4675,6 @@ func _build_ui() -> void:
 	_utility_light.shadow_enabled = false
 	player.camera.add_child(_utility_light)
 	_utility_light.hide()
-	var score := Panel.new()
-	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	score.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
-	hud.add_child(score)
-	score.name = "ScorePanel"
-	_dock(score, Vector2(1, 0), Vector2(-270, 19), Vector2(251, 48))
-	score_label = _label(score, "", 12, AQUA)
-	_place(score_label, Vector2(12, 5), Vector2(228, 38))
 
 	_frontier_dialogue = _label(hud,"",15,AQUA)
 	_frontier_dialogue.name = "FrontierDialogue"
@@ -4728,6 +4775,7 @@ func _build_ui() -> void:
 	utility_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	gear_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	_update_atlas_waypoints()
+	atlas.restore_exploration(_campaign.get("atlas_exploration"))
 	atlas.restore_pin(_campaign.get("atlas_pin",{}))
 	atlas.pin_changed.connect(func(): _save_campaign(false))
 	navigation_title = _label(hud,"",13,Color("#fa8fea"))
@@ -4754,9 +4802,9 @@ func _build_ui() -> void:
 	minimap.atlas = atlas
 	hud.add_child(minimap)
 	if touch_mode:
-		_dock(minimap,Vector2.ZERO,Vector2(16,74),Vector2(112,112))
+		_dock(minimap,Vector2.ZERO,Vector2(16,22),Vector2(112,112))
 	else:
-		_dock(minimap,Vector2(1,0),Vector2(-180,79),Vector2(160,160))
+		_dock(minimap,Vector2(1,0),Vector2(-180,19),Vector2(160,160))
 	minimap.hide()
 	# The model gallery renders above the gameplay HUD.
 	var marker_layer := CanvasLayer.new()
@@ -4860,11 +4908,18 @@ func _build_ui() -> void:
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -266), Vector2(500, 532))
 	var field_test := version.get_slice(".",1)
 	var build_label := "FIELD TEST %s    /    v%s" % [field_test,version] if field_test.is_valid_int() else "BUILD    /    %s" % version
-	_place(_label(card,build_label,15,AQUA), Vector2(29,26), Vector2(440,25))
+	var build_stamp := _label(card,build_label,15,AQUA)
+	build_stamp.name = "PauseBuildStamp"
+	_place(build_stamp, Vector2(29,26), Vector2(440,25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
-	_place(subhead, Vector2(29, 139), Vector2(440, 29))
+	_place(subhead, Vector2(29, 135), Vector2(440, 22))
+	# Detailed zone/score information no longer competes with the live map.
+	score_label = _label(card, "", 10, MUTED)
+	score_label.name = "PausedFieldStatus"
+	score_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(score_label, Vector2(29, 158), Vector2(440, 31))
 	play_button = _menu_button(card, "ENTER", Vector2(29, 190), Vector2(442, 52), true)
 	play_button.name = "PlayRangeButton"
 	play_button.pressed.connect(_start)
@@ -4885,8 +4940,8 @@ func _build_ui() -> void:
 		add_child(updates)
 		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
-		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_dock(update_notice,Vector2(1,0),Vector2(-350,18),Vector2(332,28))
+		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_dock(update_notice,Vector2(.5,1),Vector2(-200,-209),Vector2(400,28))
 		update_notice.hide()
 		updates.update_staged.connect(func(_version: String):
 			if playing:
