@@ -689,13 +689,17 @@ func _clear_reward_notices() -> void:
 func _layout_reward_notice() -> void:
 	if not is_instance_valid(_reward_notice):
 		return
-	# Keep the announcement out of the side map lanes on narrow windows.
-	var width := minf(clampf(hud.size.x-360.0,190.0,350.0),maxf(1.0,hud.size.x-24.0))
-	var top := 87.0
+	_layout_reward_notice_for(hud.size)
+
+func _layout_reward_notice_for(viewport_size: Vector2) -> void:
+	# Keep enough logical width for the emblem and text, then fit the entire toast.
+	var width := clampf(viewport_size.x-360.0,190.0,350.0)
+	var margin := minf(8.0,viewport_size.y*.05)
+	var top := minf(87.0,viewport_size.y*.6)
 	for hint: Label in [navigation_title,navigation_hint]:
 		if is_instance_valid(hint) and hint.visible:
-			top = maxf(top,hint.get_rect().end.y+8.0)
-	var key: Array = [width,top,_reward_notice_title.text,_reward_notice_detail.text]
+			top = maxf(top,hint.offset_top+hint.size.y*hint.scale.y+margin)
+	var key: Array = [viewport_size,width,top,_reward_notice_title.text,_reward_notice_detail.text]
 	if key==_reward_notice_layout_key:
 		_update_reward_notice_progress()
 		return
@@ -706,6 +710,10 @@ func _layout_reward_notice() -> void:
 	var title_height := maxf(23.0,title_font.get_multiline_string_size(_reward_notice_title.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,13).y+4.0)
 	var detail_height := maxf(19.0,detail_font.get_multiline_string_size(_reward_notice_detail.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,10).y+4.0)
 	var height := title_height+detail_height+11.0
+	var factor := clampf(minf((viewport_size.x-minf(24.0,viewport_size.x*.12))/width,
+		(viewport_size.y-top-margin)/height),.001,1.0)
+	_reward_notice.pivot_offset = Vector2(width*.5,0)
+	_reward_notice.scale = Vector2.ONE*factor
 	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
 	_place(_reward_notice_emblem,Vector2(13,6),Vector2(24,18))
 	_place(_reward_notice_mark,Vector2(7,24),Vector2(36,height-33))
@@ -2695,6 +2703,18 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	# Place the next line after the actual bottom, with a small visual gap.
 	var hint_top := ceilf(maxf(70*scale+title_height,navigation_title.offset_bottom))+2.0
 	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,hint_top),Vector2(width,ceilf(hint_height)))
+	# Compress the whole vertical stack, not the text rectangles, so wrapped
+	# lines remain intact and a compact window still has room for notices.
+	var bottom := navigation_hint.offset_bottom
+	var factor := clampf(visible_size.y*.6/maxf(1.0,bottom),.001,1.0)
+	for line: Label in [navigation_title,navigation_hint]:
+		line.pivot_offset = Vector2(line.size.x*.5,0)
+		line.scale = Vector2.ONE*factor
+		var new_top := line.offset_top*factor
+		var height := line.size.y
+		line.offset_top = new_top
+		line.offset_bottom = new_top+height
+	_layout_reward_notice()
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):

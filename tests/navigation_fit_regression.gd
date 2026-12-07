@@ -89,6 +89,27 @@ static func check_layout(game: Node,check: Callable) -> void:
 			long_title,HORIZONTAL_ALIGNMENT_CENTER,title_width,title.get_theme_font_size("font_size")).y,
 			"destination has enough height for every line")
 		check.call(label.offset_top>=title.offset_bottom,"wrapped title does not overlap directions")
+	var prior_title_visible: bool = game.navigation_title.visible
+	var prior_hint_visible: bool = game.navigation_hint.visible
+	game.navigation_title.show()
+	game.navigation_hint.show()
+	for viewport_size: Vector2 in [Vector2(640,160),Vector2(200,80),Vector2(120,60),Vector2(1152,648)]:
+		game._layout_navigation_for(viewport_size)
+		game._layout_reward_notice_for(viewport_size)
+		var title: Label = game.navigation_title
+		var hint: Label = game.navigation_hint
+		var toast: Panel = game._reward_notice
+		var title_bottom := title.offset_top+title.size.y*title.scale.y
+		var hint_bottom := hint.offset_top+hint.size.y*hint.scale.y
+		check.call(title.offset_top>=0.0 and title_bottom<=hint.offset_top+.1 and hint_bottom<=viewport_size.y*.6+.1,
+			"compact navigation stack retains all lines without overlap")
+		check.call(toast.offset_top>=hint_bottom and toast.offset_top+toast.size.y*toast.scale.y<=viewport_size.y+.1
+			and toast.size.x*toast.scale.x<=viewport_size.x+.1,"reward toast fits below compact directions")
+		if viewport_size==Vector2(1152,648):
+			check.call(title.scale.is_equal_approx(Vector2.ONE) and hint.scale.is_equal_approx(Vector2.ONE)
+				and toast.scale.is_equal_approx(Vector2.ONE),"navigation and reward desktop scales restore")
+	game.navigation_title.visible = prior_title_visible
+	game.navigation_hint.visible = prior_hint_visible
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
 
