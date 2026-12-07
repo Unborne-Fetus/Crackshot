@@ -39,7 +39,9 @@ vec3 stone_tint(vec2 q, vec2 seed) {
 	float curl=cloud(at*5.1+vec2(low*3.5,-low*2.8));
 	float band=at.x*5.83+at.y*4.40 + (low-.5)*2.18 + (curl-.5)*1.30;
 	float edge=abs(fract(band)-.50);
-	float aa=clamp(fwidth(band)*.62,.012,.16);
+	float footprint=max(length(fwidth(at)),.0001);
+	float aa=clamp(footprint*9.0,.012,.16);
+	float grain_detail=1.0-smoothstep(.035,.15,footprint);
 	float intact = smoothstep(.19,.65,cloud(at*vec2(5.1,1.5)+vec2(-low*2.2,low)));
 	float halo = (1.0-smoothstep(.082,.34,edge))*.63*intact;
 	float thread = (1.0-smoothstep(.016,.092+aa,edge))*.69*intact;
@@ -48,7 +50,7 @@ vec3 stone_tint(vec2 q, vec2 seed) {
 		* smoothstep(.44,.73,cloud(at*vec2(4.1,3.5))) * .31;
 	vec3 vein_mix = mix(vec3(.014,.005,.027),vec3(.065,.017,.109),low*.56+curl*.38);
 	vein_mix = mix(vein_mix,vec3(.232,.081,.342),halo);
-	return mix(vein_mix,vec3(.387,.218,.565),max(thread,wisp));
+	return mix(vec3(.091,.032,.143),mix(vein_mix,vec3(.387,.218,.565),max(thread,wisp)),grain_detail);
 }
 
 void fragment() {
@@ -71,7 +73,8 @@ void fragment() {
 			field += stone_tint(part_metres.xy,vec2(8.11,4.18))*weights.z;
 		}
 		ALBEDO = field*finish_value;
-		ROUGHNESS = polish_roughness + .015*(cloud(part_metres.xz*61.0)-.5);
+		float rough_detail=1.0-smoothstep(.004,.017,length(fwidth(part_metres.xz)));
+		ROUGHNESS = polish_roughness + .015*(cloud(part_metres.xz*61.0)-.5)*rough_detail;
 		METALLIC = .045;
 		SPECULAR = .72; // broad actual grazing reflection, no emission
 	} else {
@@ -79,7 +82,7 @@ void fragment() {
 		// quiet directional grain is moved with the assembly, never aged by
 		// the stationary hub's polisher state.
 		vec2 u = part_metres.zy;
-		float close_detail = 1.0-smoothstep(.013,.054,length(fwidth(u)));
+		float close_detail = 1.0-smoothstep(.18,.85,length(fwidth(u*vec2(31.0,326.0))));
 		float grind = (cloud(u*vec2(31.0,326.0))-.5)*close_detail;
 		float bloom = cloud(part_metres.xz*11.1+vec2(1.39,5.11))-.5;
 		vec3 gold_copper = vec3(.724,.390,.231);

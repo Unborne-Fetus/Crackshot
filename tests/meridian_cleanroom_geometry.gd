@@ -401,6 +401,23 @@ func _run() -> void:
 			var outward_hit:=cast(seam+Vector3.BACK*.32,seam-Vector3.BACK*.32)
 			var section:String="PortBridgeNeckWall" if x<0.0 else ("MuseumBridgeNeckGlass" if x>0.0 else "ContinuousTurquoiseGlazing")
 			_check(not inward_hit.is_empty() and not outward_hit.is_empty() and String(inward_hit.collider.name).begins_with(section) and String(outward_hit.collider.name).begins_with(section),"bridge lower seam is solid in both directions: "+str(seam))
+	# The new roof frame is physically fitted to the glazing supports and
+	# does not introduce invisible geometry or obstruct the walking lane.
+	var ties:=bridge.find_children("BridgeRoofTie*","MeshInstance3D",false,false)
+	var ribs:=bridge.find_children("BridgeCeilingRib*","MeshInstance3D",false,false)
+	_check(ties.size()==2 and ribs.size()==13,"two continuous ties and thirteen transverse ribs")
+	var rib_end:=0.0
+	for tie:MeshInstance3D in ties:
+		var size:Vector3=(tie.mesh as BoxMesh).size
+		rib_end=absf(tie.position.z)-size.z*.5
+		_check(absf(rib_end-4.05)<.001 and absf(size.x-131.8)<.001,"roof tie fits the full main glazed span")
+	for rib:MeshInstance3D in ribs:
+		var size:Vector3=(rib.mesh as BoxMesh).size
+		_check(absf(size.z*.5-rib_end)<.001 and absf(rib.position.y+size.y*.5-(n.DECK_Y+4.98))<.001,"rib ends meet both roof ties")
+		var hit:=cast(rib.position-Vector3.UP*.45,rib.position+Vector3.UP*.05)
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with("BridgeCeilingRib") and absf(hit.position.y-(rib.position.y-size.y*.5))<.002,"visible roof rib has matching solid underside")
+	_check(bridge.find_children("BridgeRoofTie*","StaticBody3D",false,false).size()==2 and bridge.find_children("BridgeCeilingRib*","StaticBody3D",false,false).size()==13,"every roof frame member has its own matching collision")
+	_check(cast(Vector3(-64,14.5,0),Vector3(64,14.5,0)).is_empty(),"full bridge retains more than 3.5m walking clearance")
 	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
 	_check(cast(Vector3(-66.55,15.5,3.40),Vector3(-66.55,18.5,3.40)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckRoofBody"),"marked port return no longer sees daylight through the roof joint")
 	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")

@@ -67,14 +67,12 @@ void vertex() {
 	far_detail=smoothstep(550.0*detail_scale,1500.0*detail_scale,distance_to_center);
 }
 // Stylized geographic silhouettes in equirectangular UV coordinates.
-// The same coast perturbation applies to every ellipse. Compare squared
-// distances first, then take one square root for the nearest shore.
 float continent_distance_squared(vec2 p,vec2 center,vec2 radii,float tilt) {
 	vec2 q=p-center;
 	q.x=fract(q.x+0.5)-0.5;
 	q=mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)))*q;
-	vec2 normalized_q=q/radii;
-	return dot(normalized_q,normalized_q);
+	vec2 scaled=q/radii;
+	return dot(scaled,scaled);
 }
 void fragment() {
 	vec2 globe_uv=UV;
@@ -89,20 +87,25 @@ void fragment() {
 	}
 	// The coastline perturbation is identical for all seven silhouettes.
 	float coast=.085*sin(p.x*127.0+p.y*43.0)+.066*sin(p.y*89.0-p.x*59.0);
-	float shore=continent_distance_squared(p,vec2(.21,.31),vec2(.11,.16),-.48);
-	shore=min(shore,continent_distance_squared(p,vec2(.30,.64),vec2(.067,.19),.30));
-	shore=min(shore,continent_distance_squared(p,vec2(.51,.33),vec2(.07,.09),-.2));
-	shore=min(shore,continent_distance_squared(p,vec2(.54,.52),vec2(.08,.17),-.12));
-	shore=min(shore,continent_distance_squared(p,vec2(.69,.32),vec2(.19,.14),.12));
-	shore=min(shore,continent_distance_squared(p,vec2(.82,.71),vec2(.075,.075),-.24));
-	shore=min(shore,continent_distance_squared(p,vec2(.34,.16),vec2(.045,.07),.15));
-	shore=sqrt(max(shore,0.0))+coast;
+	float shore_squared=continent_distance_squared(p,vec2(.21,.31),vec2(.11,.16),-.48);
+	shore_squared=min(shore_squared,continent_distance_squared(p,vec2(.30,.64),vec2(.067,.19),.30));
+	shore_squared=min(shore_squared,continent_distance_squared(p,vec2(.51,.33),vec2(.07,.09),-.2));
+	shore_squared=min(shore_squared,continent_distance_squared(p,vec2(.54,.52),vec2(.08,.17),-.12));
+	shore_squared=min(shore_squared,continent_distance_squared(p,vec2(.69,.32),vec2(.19,.14),.12));
+	shore_squared=min(shore_squared,continent_distance_squared(p,vec2(.82,.71),vec2(.075,.075),-.24));
+	shore_squared=min(shore_squared,continent_distance_squared(p,vec2(.34,.16),vec2(.045,.07),.15));
+	// The common coast offset commutes with the minimum; only the nearest
+	// silhouette needs a square root, including on the distant landmark.
+	float shore=sqrt(shore_squared)+coast;
 	// A single wide transition supplies both routes instead of a color
 	// cutoff at the coast. The original land centers remain saturated.
 	float land=1.0-smoothstep(.68,1.30,shore);
 	float ice=max(1.0-smoothstep(.06,.13,p.y),smoothstep(.89,.96,p.y));
-	vec3 earth=mix(vec3(.035,.19,.52),vec3(.15,.48,.16),land);
-	earth=mix(earth,vec3(.73,.85,.92),ice);
+	vec3 earth=vec3(0.0);
+	if (far_detail<1.0) {
+		earth=mix(vec3(.035,.19,.52),vec3(.15,.48,.16),land);
+		earth=mix(earth,vec3(.73,.85,.92),ice);
+	}
 	// Close views reveal geographic relief, coastal shelves and weather
 	// on the actual unfolding plates. Fade the extra work out at range
 	// so the distant landmark retains its original cheap silhouette.
@@ -111,8 +114,8 @@ void fragment() {
 	if (detail>.001) {
 		float longitude=p.x*6.2831853;
 		float latitude=p.y*3.14159265;
-		float latitude_sin=sin(latitude);
-		vec3 q=vec3(cos(longitude)*latitude_sin,cos(latitude),sin(longitude)*latitude_sin);
+		float sin_latitude=sin(latitude);
+		vec3 q=vec3(cos(longitude)*sin_latitude,cos(latitude),sin(longitude)*sin_latitude);
 		float ridge_base=1.0-abs(sin(dot(q,vec3(21.0,13.0,17.0))+sin(dot(q,vec3(7.0,-11.0,5.0)))*1.5));
 		float ridge_squared=ridge_base*ridge_base;
 		float ridge=ridge_squared*ridge_squared;
@@ -139,7 +142,6 @@ void fragment() {
 	float sphere_facing=max(0.0,dot(normalize(sphere_radius_view),normalize(VIEW)));
 	float globe_face=smoothstep(.02,.56,sphere_facing);
 	vec3 limb_glow=mix(vec3(.028,.10,.21),vec3(.065,.23,.36),globe_face);
-	vec3 surface_tone=mix(limb_glow,earth,mix(.34,1.0,globe_face));
 	landmark_light=mix(limb_glow,landmark_light,mix(.38,1.0,globe_face));
 	float sphere_shade=mix(.48,1.45,smoothstep(0.0,.82,sphere_facing));
 	if (far_detail>=1.0) {
@@ -150,6 +152,7 @@ void fragment() {
 		SPECULAR=0.0;
 		EMISSION=landmark_light*sphere_shade*plate_light;
 	} else {
+		vec3 surface_tone=mix(limb_glow,earth,mix(.34,1.0,globe_face));
 		vec2 tiles=globe_uv*(folding_tiles?vec2(80.0,40.0):vec2(48.0,24.0));
 		vec2 edge=abs(fract(tiles)-0.5);
 		float tile=1.0-smoothstep(0.455,0.49,max(edge.x,edge.y));

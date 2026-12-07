@@ -39,16 +39,17 @@ void fragment() {
 	float width = mix(.065,.217,mottle);
 	float vein = (1.0-smoothstep(width,width+.059+aa*.4,abs(fract(line)-.5)))
 		*(1.0-smoothstep(.21,1.0,aa));
-	float quiet = smoothstep(.14,.86,mottle);
+	float mottle_detail=1.0-smoothstep(.22,.95,length(fwidth(uv*vec2(5.8,22.0))));
+	float quiet = mix(.50,smoothstep(.14,.86,mottle),mottle_detail);
 	vec3 plum = vec3(.040,.009,.018);
 	vec3 burgundy = vec3(.097,.023,.027);
 	vec3 russet = vec3(.212,.065,.052);
 	vec3 heart = mix(burgundy,russet,quiet*.83);
 	heart = mix(heart,plum,vein*.72);
 	float pore = grain_cloud(uv*vec2(54.0,650.0));
-	float detail = 1.0-smoothstep(.0012,.010,length(fwidth(uv)));
+	float detail = 1.0-smoothstep(.18,.80,length(fwidth(uv*vec2(54.0,650.0))));
 	float sheen = pow(1.0-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0),2.6);
-	ALBEDO=heart*finish_value*(.94+.13*pore*detail)+vec3(.021,.006,.008)*sheen;
+	ALBEDO=heart*finish_value*(1.005+.13*(pore-.5)*detail)+vec3(.021,.006,.008)*sheen;
 	ROUGHNESS=.48+.09*vein+.035*(pore-.5)*detail-.039*sheen;
 	METALLIC=0.0;
 	SPECULAR=.36;

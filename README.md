@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 568 (v0.568.0)
+
+- Fit a continuous load-bearing roof frame along the Meridian skybridge: two longitudinal ties and thirteen ribs follow the existing window supports and maintain the full pedestrian passage. Check the fitted seams and physical collision.
+- Carry forward the concurrent distant motorcycle and glazing material filtering adjustments and decorative globe shader optimization.
+
+## Field Test 567 (v0.567.0)
+
+- Distribute eight distinct mountain summits and six bounded lakes across the Windows outer frontier. Keep the original Basin layout and use the shared terrain survey for the in-game miniature and title globe.
+
 ## Field Test 566 (v0.566.0)
 
 - Recompose all 33 original Western score cues with written melodies, diatonic harmony, varied acoustic accompaniment and a reproducible sampled-instrument renderer. Verify the complete score during Windows and web packaging, restore the omitted ambient cue without changing saved jukebox IDs, and retain outgoing audio across interrupted crossfades. The separate manual jukebox addition and existing audio routing remain intact.

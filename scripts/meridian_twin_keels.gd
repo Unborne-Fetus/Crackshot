@@ -1208,6 +1208,15 @@ func _bridge() -> void:
 				var y:=DECK_Y+.29 if i%2==0 else DECK_Y+4.95
 				var yy:=DECK_Y+4.95 if i%2==0 else DECK_Y+.29
 				_beam(n,"Diagonal",Vector3(x,y,z),Vector3(xx,yy,z),.20,"warm")
+	# Turn the glazed passage into a continuous structural frame. Each
+	# transverse rib terminates at the inner face of the two roof ties;
+	# the ties are seated into the existing mullions and roof soffit.
+	# Keep the end necks, roof walking plane and central aisle untouched.
+	for side:float in [-1.0,1.0]:
+		_box(n,"BridgeRoofTie",Vector3(0,DECK_Y+4.82,side*4.22),Vector3(131.8,.32,.34),"frame",true)
+	for i in range(1,14):
+		var x:float=-66.0+float(i)*9.42857
+		_box(n,"BridgeCeilingRib",Vector3(x,DECK_Y+4.82,0),Vector3(.27,.32,8.10),"frame",true)
 
 # A shallow elliptical glazed roof retracts towards the outside ring.
 # Keep the existing lift approach as an actual opening in the shell.
@@ -2244,7 +2253,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			mesh.material_override=game[&"ramp"]
 		elif label_=="BridgeDeck" and game.has(&"deck"):
 			mesh.material_override=game[&"deck"]
-		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
+		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("BridgeRoofTie") or label_.begins_with("BridgeCeilingRib") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
 		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
