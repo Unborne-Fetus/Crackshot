@@ -1518,7 +1518,10 @@ func _set_radio_status_text(status: String) -> bool:
 	return true
 
 func _layout_radio_status() -> void:
-	var width := 254.0
+	_layout_radio_status_for(get_viewport().get_visible_rect().size)
+
+func _layout_radio_status_for(visible_size: Vector2) -> void:
+	var width := minf(254.0,maxf(1.0,visible_size.x-40.0))
 	var font := radio_status_label.get_theme_font("font")
 	var point_size := radio_status_label.get_theme_font_size("font_size")
 	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
@@ -2228,6 +2231,22 @@ func _build_pod_rest_ui() -> void:
 	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-97.5,-75),Vector2(195,45))
 	_bunk_cancel.pressed.connect(_end_bunk_rest.bind(true))
 	_bunk_cancel.hide()
+	get_viewport().size_changed.connect(_update_pod_rest_layout)
+	_update_pod_rest_layout()
+
+func _update_pod_rest_layout() -> void:
+	_layout_pod_rest_for(get_viewport().get_visible_rect().size)
+
+func _layout_pod_rest_for(visible_size: Vector2) -> void:
+	_fit_centered_card(_bunk_rest_choice,visible_size)
+	if not is_instance_valid(_bunk_cancel):
+		return
+	const EXTENT := Vector2(195,45)
+	var factor := clampf(minf(visible_size.x*.92/EXTENT.x,visible_size.y*.50/EXTENT.y),.001,1.0)
+	var margin := minf(30.0,visible_size.y*.08)
+	_bunk_cancel.pivot_offset = EXTENT*.5
+	_bunk_cancel.scale = Vector2.ONE*factor
+	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-EXTENT.x*.5,-margin-EXTENT.y*.5*(1.0+factor)),EXTENT)
 
 func _begin_bunk_rest() -> void:
 	if not _can_use_crew_bunk():
@@ -5043,6 +5062,7 @@ func _build_ui() -> void:
 	radio_status_label.name = "FieldRadioStatus"
 	radio_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	get_viewport().size_changed.connect(_layout_radio_status)
 	_layout_radio_status()
 	_update_utility_label()
 	special = _label(bottom, "SUPER  0%", 11, AQUA)

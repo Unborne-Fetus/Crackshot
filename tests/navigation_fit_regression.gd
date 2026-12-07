@@ -26,6 +26,25 @@ static func check_modal_fit(game: Node,check: Callable) -> void:
 		if is_instance_valid(panel) and panel.size.x<=1152*.92 and panel.size.y<=648*.92:
 			check.call(panel.scale.is_equal_approx(Vector2.ONE),str(panel.name)+": desktop size restores")
 	game._update_graphics_layout()
+	if not is_instance_valid(game._bunk_rest_choice):
+		game._build_pod_rest_ui()
+	var pod: Panel = game._bunk_rest_choice
+	var cancel: Button = game._bunk_cancel
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480),Vector2(640,160),Vector2(120,60)]:
+		game._layout_pod_rest_for(viewport_size)
+		var extent := pod.size*pod.scale
+		check.call(extent.x<=viewport_size.x*.92+.1 and extent.y<=viewport_size.y*.92+.1,
+			"rest selection fits the viewport")
+		check.call(pod.pivot_offset.is_equal_approx(pod.size*.5),"rest selection remains centered")
+		var cancel_extent := cancel.size*cancel.scale
+		var bottom := viewport_size.y+cancel.offset_top+cancel.pivot_offset.y+cancel_extent.y*.5
+		check.call(cancel_extent.x<=viewport_size.x*.92+.1 and bottom<=viewport_size.y
+			and bottom-cancel_extent.y>=0.0,"cancel rest stays within the viewport")
+		check.call(is_equal_approx(cancel.scale.x,cancel.scale.y),"cancel preserves its aspect ratio")
+	game._layout_pod_rest_for(Vector2(1152,648))
+	check.call(pod.scale.is_equal_approx(Vector2.ONE) and cancel.scale.is_equal_approx(Vector2.ONE)
+		and is_equal_approx(cancel.offset_bottom,-30.0),"rest controls return to desktop geometry")
+	game._update_pod_rest_layout()
 
 static func check_layout(game: Node,check: Callable) -> void:
 	check_modal_fit(game,check)
@@ -60,19 +79,22 @@ static func check_layout(game: Node,check: Callable) -> void:
 
 	var radio: Label = game.radio_status_label
 	var previous: String = radio.text
-	for sample: String in ["","RADIO OFF","J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  A VERY LONG FIELD RADIO TRACK TITLE"]:
-		radio.text=sample
-		game._layout_radio_status()
-		var width: float = radio.offset_right-radio.offset_left
-		var height: float = radio.offset_bottom-radio.offset_top
-		var font := radio.get_theme_font("font")
-		var point_size := radio.get_theme_font_size("font_size")
-		check.call(radio.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART and radio.text==sample,
-			"radio readout preserves the full title and instructions")
-		check.call(height>=font.get_multiline_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y,
-			"radio readout allocates room for wrapped text")
-		check.call(is_equal_approx(radio.offset_bottom,-92.0) and is_equal_approx(width,254.0),
-			"radio readout grows upward without overlapping the bottom panel")
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480)]:
+		for sample: String in ["","RADIO OFF","J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  A VERY LONG FIELD RADIO TRACK TITLE"]:
+			radio.text=sample
+			game._layout_radio_status_for(viewport_size)
+			var width: float = radio.offset_right-radio.offset_left
+			var height: float = radio.offset_bottom-radio.offset_top
+			var font := radio.get_theme_font("font")
+			var point_size := radio.get_theme_font_size("font_size")
+			check.call(radio.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART and radio.text==sample,
+				"radio readout preserves the full title and instructions")
+			check.call(height>=font.get_multiline_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y,
+				"radio readout allocates room for wrapped text")
+			check.call(is_equal_approx(radio.offset_bottom,-92.0) and is_equal_approx(width,minf(254.0,viewport_size.x-40.0)),
+				"radio readout grows upward within the viewport")
+	game._layout_radio_status_for(Vector2(1152,648))
+	check.call(is_equal_approx(radio.offset_right-radio.offset_left,254.0),"desktop radio width restores")
 	var previous_visibility: bool = radio.visible
 	game._set_radio_status_text("RADIO STATUS A")
 	check.call(not game._set_radio_status_text("RADIO STATUS A"),
