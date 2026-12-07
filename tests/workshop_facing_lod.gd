@@ -10,7 +10,15 @@ func _fill(room: Room, at: Vector3, look: Vector3 = Vector3.ZERO) -> void:
 		var previous := room._payloads.keys()
 		room.update_case(at,look)
 		assert(room._payloads.size()<=Room.MAX_VISIBLE)
-		assert(room._payloads.keys().filter(func(id: int) -> bool: return not id in previous).size()<=1)
+		var added := room._payloads.keys().filter(func(id: int) -> bool: return not id in previous)
+		assert(added.size()<=Room.IMMEDIATE_LOAD_BUDGET,"respect immediate-load budget")
+		if added.size()>1:
+			var local := room.to_local(at)
+			for id: int in added:
+				var base: Vector3 = room._positions[id]
+				var delta := Vector2(base.x-local.x,base.z-local.z)
+				var shell := (delta.abs()-room._display_half_widths[id]).max(Vector2.ZERO).length()
+				assert(shell<Room.IMMEDIATE_SHELL,"only immediate neighbors may load in batches")
 
 func _run() -> void:
 	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,400.0) and Room.MAX_VISIBLE==40 and is_equal_approx(Room.CAMERA_FAR,1000.0),"requested 400 m detail range, 40-model cap and 1000 m camera")

@@ -490,6 +490,9 @@ func _run() -> void:
 	_key(KEY_ESCAPE,false)
 	assert(is_instance_valid(room) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
+	assert(not is_instance_valid(game._surface_workshop) and room.is_queued_for_deletion(),"leave clears the active room immediately")
+	# queue_free runs at the end of the frame, not at the process_frame signal.
+	await process_frame
 	await process_frame
 	assert(not is_instance_valid(room) and game.menu_card.visible)
 	assert(not game.playing and not game.started and not FileAccess.file_exists(State))
