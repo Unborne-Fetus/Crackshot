@@ -83,6 +83,7 @@ func _run() -> void:
 			"lowering the view connects sleeve %s to the visible chest"%side)
 	_check(mesh.skin.get_bind_count()==skel.get_bone_count() and skel.get_bone_count()>24
 		and body._supplement.size()>0,"the same skin includes weapon, climb and utility hand poses")
+	_check_sarape_sweep(player,guns)
 	var active_parts:=0
 	for record: Dictionary in body._supplement:
 		var control: MeshInstance3D = record.node
@@ -197,3 +198,92 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT FIRST PERSON BODY PASS: visible skinned body, animated joints and hands, real gait, crouch and clean transitions")
 	quit(int(failures>0))
+
+
+func _check_sarape_sweep(player: Node3D, guns: Node3D) -> void:
+	var body: Node3D = player._lower_suit
+	var cloth: MeshInstance3D = body._reflection_drape
+	_check(is_instance_valid(cloth) and body._marshal_arms.size()==4,
+		"sarape sweep uses the actual imported garment and arm parts")
+	if not is_instance_valid(cloth) or body._marshal_arms.size()!=4:
+		return
+	var old_pitch: float = player._pitch
+	var old_active: bool = guns.active
+	guns.active = true
+	for mode: String in ["standing","crouch","climb","aim"]:
+		player.is_crouched = mode=="crouch"
+		player.is_wall_climbing = mode=="climb"
+		guns.aiming = mode=="aim"
+		for degrees: float in [-86.0,-60.0,-30.0,0.0,30.0,45.0,60.0,75.0,86.0]:
+			player._apply_look_angles(Vector2(0,player._pitch+deg_to_rad(degrees)))
+			player._process(.08)
+			for frame in 10:
+				guns._process(.016)
+			var cloth_visible := cloth.is_visible_in_tree()
+			_check(cloth_visible==(mode!="climb"),
+				"the sarape stays visible outside the authored climb concealment")
+			for side in 2:
+				var upper: MeshInstance3D = body._marshal_arms[side*2]
+				var lower: MeshInstance3D = body._marshal_arms[side*2+1]
+				var sleeve: MeshInstance3D = guns._continuous_sleeves[side]
+				var label := "%s, %d degrees, arm %d"%[mode,degrees,side]
+				_check(upper.visible==sleeve.visible and lower.visible==sleeve.visible,
+					"arm segment visibility follows the authored hand: "+label)
+				if not upper.visible:
+					continue
+				var points: PackedVector3Array = sleeve.endpoints()
+				_check(upper.to_global(Vector3.UP).distance_to(lower.global_position)<.002
+					and lower.to_global(Vector3.UP).distance_to(player.camera.to_global(points[-1]))<.002,
+					"elbow and wrist contacts remain connected: "+label)
+				# Below this view angle the arm can pass through the
+				# off-screen torso. Check the actual cloth once it enters view.
+				if cloth_visible and degrees>=45.0:
+					_check(not _cloth_crosses_arm(cloth,upper) and not _cloth_crosses_arm(cloth,lower),
+						"arm no longer crosses the sarape outside the shoulder seam: "+label)
+	player.is_wall_climbing = false
+	player.is_crouched = false
+	guns.aiming = false
+	guns.active = old_active
+	player._apply_look_angles(Vector2(0,player._pitch-old_pitch))
+	player._process(.08)
+	guns._process(.04)
+
+func _face_bounds(a: Vector3,b: Vector3,c: Vector3) -> AABB:
+	return AABB(a,Vector3.ZERO).expand(b).expand(c).grow(.00001)
+
+func _cloth_crosses_arm(cloth: MeshInstance3D, arm: MeshInstance3D) -> bool:
+	var local := cloth.global_transform.affine_inverse()*arm.global_transform
+	var arm_faces := arm.mesh.get_faces()
+	var arm_bounds := local*arm.mesh.get_aabb()
+	var cloth_faces := cloth.mesh.get_faces()
+	var nearby := PackedInt32Array()
+	var boxes: Array[AABB] = []
+	for i in range(0,cloth_faces.size(),3):
+		var bounds := _face_bounds(cloth_faces[i],cloth_faces[i+1],cloth_faces[i+2])
+		if arm_bounds.intersects(bounds):
+			nearby.append(i)
+			boxes.append(bounds)
+	for i in range(0,arm_faces.size(),3):
+		# Y=0 is the attachment at the torso/elbow. Ignore contact
+		# limited to the first quarter, not clipping down the plate.
+		if maxf(maxf(arm_faces[i].y,arm_faces[i+1].y),arm_faces[i+2].y)<=.25:
+			continue
+		var a := local*arm_faces[i]
+		var b := local*arm_faces[i+1]
+		var c := local*arm_faces[i+2]
+		var bounds := _face_bounds(a,b,c)
+		for j in nearby.size():
+			if not bounds.intersects(boxes[j]):
+				continue
+			var k := nearby[j]
+			var u := cloth_faces[k]
+			var v := cloth_faces[k+1]
+			var w := cloth_faces[k+2]
+			if Geometry3D.segment_intersects_triangle(a,b,u,v,w)!=null \
+				or Geometry3D.segment_intersects_triangle(b,c,u,v,w)!=null \
+				or Geometry3D.segment_intersects_triangle(c,a,u,v,w)!=null \
+				or Geometry3D.segment_intersects_triangle(u,v,a,b,c)!=null \
+				or Geometry3D.segment_intersects_triangle(v,w,a,b,c)!=null \
+				or Geometry3D.segment_intersects_triangle(w,u,a,b,c)!=null:
+				return true
+	return false

@@ -270,6 +270,7 @@ jobs:
               suites=(
                 'motorcycle_rider_anchor|CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS'
                 'body_rain_release|CRACKSHOT BODY RAIN RELEASE PASS'
+                'held_rain_finish|CRACKSHOT HELD RAIN PASS'
                 'field_binoculars|CRACKSHOT BINOCULARS PASS'
                 'meridian_cleanroom_geometry|TWIN KEELS PASS'
                 'ranges|CRACKSHOT RANGES PASS'

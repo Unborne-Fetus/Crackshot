@@ -55,6 +55,38 @@ func _run() -> void:
 	for i in 12:
 		arsenal._process(.016)
 	check(arsenal._view.visible and not arsenal._grab_glove.visible,"hands clear and armed view returns when climbing ends")
+
+	# Sample the actual first-person handoff on both sides of wall contact,
+	# not just the cycle with the carried rig already hidden.
+	for i in 45:
+		arsenal._process(.016)
+	var held_y: float = arsenal._view.position.y
+	var idle_wrist := Quaternion.IDENTITY
+	player.is_wall_climbing = true
+	arsenal._process(.016)
+	check(arsenal._view.visible and arsenal._view.position.y<held_y-.01,
+		"the held rig starts lowering on the very first wall-climb frame")
+	for hand: Node3D in [arsenal._grab_glove,arsenal._melee_palm]:
+		check(hand.visible and hand.quaternion.angle_to(idle_wrist) < .19,
+			"both wrists ease in from the lowered pose instead of snapping to full reach")
+	for i in 7:
+		arsenal._process(.016)
+	check(not arsenal._view.visible and arsenal._grab_glove.visible and arsenal._melee_palm.visible,
+		"the carried rig is fully stowed once both wall hands take over")
+	player.is_wall_climbing = false
+	arsenal._process(.016)
+	check(arsenal._view.visible and arsenal._view.position.y<held_y-.30,
+		"wall release reveals the held rig below its ready position, not instantly at aim")
+	for i in 5:
+		arsenal._process(.016)
+	for hand: Node3D in [arsenal._grab_glove,arsenal._melee_palm]:
+		check(hand.visible and hand.quaternion.angle_to(idle_wrist) < .19,
+			"both wrists ease back out before disappearing")
+	for i in 39:
+		arsenal._process(.016)
+	check(arsenal._view.visible and not arsenal._grab_glove.visible and not arsenal._melee_palm.visible
+		and is_equal_approx(arsenal._view.position.y,held_y),
+		"both climb hands disappear and the held rig settles back to its original pose")
 	if failures==0:
 		print("CRACKSHOT PLAYER FEEL PASS: directional combat feedback, clear health, two visible climb cycles, weapon restoration")
 	game.queue_free()

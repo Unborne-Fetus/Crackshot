@@ -351,15 +351,15 @@ func sync_performance_sources() -> void:
 
 func held_gear_clearance(camera: Camera3D, samples: PackedVector3Array) -> Vector3:
 	# When looking down, screen-down rotates into the actor's chest.
-	# Keep the held assembly ahead of the padded chest/belt envelope.
-	var glance := smoothstep(.55,.82,camera.global_basis.z.y)
+	# Keep the complete grip ahead of the sarape's folded leading edge.
+	var glance := smoothstep(.27,.68,camera.global_basis.z.y)
 	if not _body_active or glance<=0.0:
 		return Vector3.ZERO
 	var chest_world := global_transform*_chest_pose
 	var chest_local := chest_world.affine_inverse()
 	var displacement := 0.0
 	for sample: Vector3 in samples:
-		displacement = maxf(displacement,(chest_local*sample).z+.19)
+		displacement = maxf(displacement,(chest_local*sample).z+.35)
 	return -chest_world.basis.z*(displacement*glance)
 
 func set_arm_performance(index: int, camera: Camera3D, points: PackedVector3Array) -> void:
@@ -395,8 +395,23 @@ func set_arm_performance(index: int, camera: Camera3D, points: PackedVector3Arra
 		var lower := _marshal_arms[index*2+1]
 		if is_instance_valid(upper) and is_instance_valid(lower):
 			var elbow := curve[2].lerp(curve[3], .5)
+			var shoulder := curve[0]
+			var drape_guard := smoothstep(.19,.50,camera.global_basis.z.y) if _body_active else 0.0
+			if drape_guard > 0.0 and is_instance_valid(_reflection_drape):
+				var side := -1.0 if index==0 else 1.0
+				var proximal := chest_inverse*shoulder
+				var mid := chest_inverse*elbow
+				# The intermediate sweep does not steer an imported rigid
+				# plate. Seat its shoulder at the garment's outer edge
+				# and let the elbow clear it before turning to the wrist.
+				var seam_guard := drape_guard*smoothstep(-.36,-.18,proximal.z)
+				proximal.x += side*maxf(0.0,.296-proximal.x*side)*seam_guard
+				mid.x += side*maxf(0.0,.366-mid.x*side)*seam_guard
+				mid.z = lerpf(mid.z,minf(mid.z,-.32),seam_guard)
+				shoulder = _chest_pose*proximal
+				elbow = _chest_pose*mid
 			var facing := into.basis*Vector3.FORWARD
-			Contacts.fit_part(upper, curve[0], elbow, facing)
+			Contacts.fit_part(upper, shoulder, elbow, facing)
 			Contacts.fit_part(lower, elbow, curve[5], facing)
 			for id in _arms[index]:
 				_put(id,FOLDED)

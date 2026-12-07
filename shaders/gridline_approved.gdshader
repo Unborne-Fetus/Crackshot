@@ -24,6 +24,8 @@ void vertex() {
 	model_pos=VERTEX;
 	model_normal=NORMAL;
 }
+instance uniform float held_rain_amount : hint_range(0.0, 1.0) = 0.0;
+
 void fragment() {
 	vec3 col=finish_color.rgb;
 	ROUGHNESS=.48;
@@ -79,4 +81,8 @@ void fragment() {
 		EMISSION=col*.12+sheen*(.06+.11*edge)+vec3(.050,.066,.073)*edge_line;
 	}
 	ALBEDO=col;
+	if (finish_kind < 3) {
+		ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS, .23), held_rain_amount*.78);
+		SPECULAR = mix(.5, .66, held_rain_amount*.75);
+	}
 }

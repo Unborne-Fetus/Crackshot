@@ -26,7 +26,10 @@ void vertex() {
 	surface_point = VERTEX;
 }
 
+instance uniform float held_rain_amount : hint_range(0.0, 1.0) = 0.0;
+
 void fragment() {
+	SPECULAR = .5;
 	vec3 p = surface_point;
 	float grain = noise(p * vec3(1700.0, 1150.0, 65.0));
 	float broad = noise(p * 78.0);
@@ -62,4 +65,6 @@ void fragment() {
 		METALLIC = .92;
 		ROUGHNESS = .22 + grain*.11;
 	}
+	ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS, .23), held_rain_amount*.78);
+	SPECULAR = mix(SPECULAR, max(SPECULAR, .66), held_rain_amount*.75);
 }

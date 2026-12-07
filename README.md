@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 714 (v0.714.0)
+
+- Give held gear a cosmetic wet sheen alongside the player suit.
+- Smooth the visual handoff into and out of wall climbing.
+- Route the shoulders and forearms around the sarape when looking steeply down.
+
 ## Field Test 713 (v0.713.0)
 
 - Add a sealed festival sculpture with a visible fireworks origin on Meridian; keep the existing sky show timing.

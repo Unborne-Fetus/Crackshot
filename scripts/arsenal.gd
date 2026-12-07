@@ -714,6 +714,12 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
 		return
 	_view.scale = Vector3.ONE
+	var climbing := _climb_active() and active and not input_suspended and not is_melee_active() and _breach_hand_time<=0.0
+	var ladder := climbing and ("is_ladder_climbing" in _actor) and bool(_actor.get(&"is_ladder_climbing"))
+	# An explicit relay summit step-off releases both the weapon and hands together.
+	if ladder and _actor.has_method(&"is_relay_ladder_exiting") and bool(_actor.call(&"is_relay_ladder_exiting")):
+		climbing = false
+	_climb_blend = move_toward(_climb_blend,1.0 if climbing else 0.0,delta*(12.0 if climbing else 9.0))
 	var melee_lower := sin(PI*_breach_hand_time/BREACH_PUNCH_DURATION)*0.60
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
@@ -807,7 +813,7 @@ func _process(delta: float) -> void:
 	_view.basis = _view.basis*inspection.basis
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
-	_apply_climb_hands(delta)
+	_apply_climb_hands(delta,climbing,ladder)
 	_view.visible = _weapon_visible()
 	_update_hip_presentation(delta)
 	_clear_held_gear_from_suit()
@@ -1049,21 +1055,14 @@ func _climb_active() -> bool:
 		or (("is_ladder_climbing" in _actor) and _actor.get(&"is_ladder_climbing"))
 		or (("is_mantling" in _actor) and _actor.get(&"is_mantling")))
 
-func _apply_climb_hands(delta: float) -> void:
+func _apply_climb_hands(delta: float, climbing: bool, ladder: bool) -> void:
 	if not is_instance_valid(_grab_glove) or not is_instance_valid(_melee_palm):
 		return
-	var climbing := _climb_active() and active and not input_suspended and not is_melee_active() and _breach_hand_time<=0.0
-	var ladder := climbing and ("is_ladder_climbing" in _actor) and bool(_actor.get(&"is_ladder_climbing"))
 	var relay: Marker3D
 	if ladder and _actor.has_method(&"relay_ladder_for_pose"):
-		relay = _actor.call(&"relay_ladder_for_pose") as Marker3D
 		# Missing contact geometry falls back to the ordinary hand cycle.
-		# Only an explicit summit step-off starts the hands' release.
-		if _actor.has_method(&"is_relay_ladder_exiting") and bool(_actor.call(&"is_relay_ladder_exiting")):
-			climbing = false
+		relay = _actor.call(&"relay_ladder_for_pose") as Marker3D
 	var axis := float(_actor.get(&"ladder_climb_axis")) if ladder and "ladder_climb_axis" in _actor else 1.0
-	_climb_blend = move_toward(_climb_blend,1.0 if climbing else 0.0,delta*(12.0 if climbing else 9.0))
-	_view.visible = _climb_blend<.92
 	if _climb_blend<=0.0 or is_melee_active() or _breach_hand_time>0.0:
 		_mantle_pose = 0.0
 		_ladder_rest_blend = 0.0
@@ -1097,14 +1096,15 @@ func _apply_climb_hands(delta: float) -> void:
 	if _mantle_pose>0.0:
 		left = CLIMB_POSE.pull_up(-1.0,_mantle_pose,left)
 		right = CLIMB_POSE.pull_up(1.0,_mantle_pose,right)
-	_grab_glove.position = Vector3(-.36,-.82,-.41).lerp(left.at,smoothstep(0.0,1.0,_climb_blend))
-	_melee_palm.position = Vector3(.36,-.82,-.41).lerp(right.at,smoothstep(0.0,1.0,_climb_blend))
-	_grab_glove.rotation = left.rot
-	_melee_palm.rotation = right.rot
+	var grip := smoothstep(0.0,1.0,_climb_blend)
+	_grab_glove.position = Vector3(-.36,-.82,-.41).lerp(left.at,grip)
+	_melee_palm.position = Vector3(.36,-.82,-.41).lerp(right.at,grip)
+	_grab_glove.quaternion = Quaternion.IDENTITY.slerp(Quaternion.from_euler(left.rot),grip)
+	_melee_palm.quaternion = Quaternion.IDENTITY.slerp(Quaternion.from_euler(right.rot),grip)
 	for i in _grab_fingers.size():
-		_grab_fingers[i].rotation.x = float(left.curl)*(.85+.05*i)
+		_grab_fingers[i].rotation.x = float(left.curl)*grip*(.85+.05*i)
 	for i in _palm_fingers.size():
-		_palm_fingers[i].rotation.x = float(right.curl)*(.85+.05*i)
+		_palm_fingers[i].rotation.x = float(right.curl)*grip*(.85+.05*i)
 	_grab_glove.visible = bool(left.get("visible",true))
 	_melee_palm.visible = bool(right.get("visible",true))
 	_glove.hide()
