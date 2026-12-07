@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 703 (v0.703.0)
+
+- Update the packaged museum walkthrough to verify a continuous inner guard and preserve the sealed outer elevator entrance ends; carry forward the unpublished 701–702 repair.
+
 ## Field Test 702 (v0.702.0)
 
 - Correct the regression test's duplicate local variable; carry forward the unpublished Field Test 701 inner racetrack guard repair.
