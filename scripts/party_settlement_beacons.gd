@@ -5,6 +5,8 @@ const PALETTE := preload("res://scripts/party_palette.gd")
 const HEIGHT := 3480.0
 const CELEBRATION := preload("res://assets/party_celebration.gdshader")
 const FLIGHT_END := .23
+# Match the production shader's zero-alpha tail exactly.
+const BURST_VISIBLE_END := .9769
 const CYCLE_SECONDS := 5.5
 const SETTLEMENT_BURST_HEIGHT := 610.0
 const MERIDIAN_BURST_HEIGHT := 240.0
@@ -115,7 +117,11 @@ func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase
 		var rise:=1.0-(1.0-climb)*(1.0-climb)
 		var mat:=display.material_override as ShaderMaterial
 		if motion_changed:
-			display.position=launches[i]+Vector3.UP*(8.0+height*lerpf(.87,1.13,float(posmod(i+volley*2,5))*.25)*rise)
+			var position_now:=launches[i]+Vector3.UP*(8.0+height*lerpf(.87,1.13,float(posmod(i+volley*2,5))*.25)*rise)
+			# Most of a volley is a stationary billboard. Avoid dirtying its
+			# scene transform once the ascent has settled.
+			if display.position!=position_now:
+				display.position=position_now
 			mat.set_shader_parameter(&"progress",flight)
 		var volley_changed:=volleys[i]!=volley
 		if volley_changed:
@@ -128,8 +134,11 @@ func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase
 			mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14+beat_offset+float(pattern)*.09,.75))
 		if gain_changed:
 			mat.set_shader_parameter(&"gain",gain)
-		if not _active:
-			display.show()
+		# The shader already discards this tail. Removing its draw call
+		# preserves the next volley and all visible phases.
+		var visible_now:=flight<BURST_VISIBLE_END
+		if display.visible!=visible_now:
+			display.visible=visible_now
 
 func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 	var gain:=smoothstep(0.0,1.0,strength)

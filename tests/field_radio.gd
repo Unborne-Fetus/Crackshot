@@ -648,6 +648,17 @@ func _run() -> void:
 	for i in remote.beams.size():
 		check(remote.beams[i].visible and remote.spots[i].visible and (remote.beams[i].position-remote.beams[i].basis.y*1740.0).distance_to(remote.origins[i])<.01,"settlement spotlights remain anchored and active")
 	check(remote.celebrations.size()==2 and remote.celebrations[0].visible,"each settlement displays a decorative starburst")
+	remote.sweep=remote.CYCLE_SECONDS*.70
+	remote.tick(.2,1.0,.001,1700.0)
+	var settled:Vector3=remote.celebrations[0].position
+	remote.tick(.2,1.0,.1,1700.0)
+	check(remote.celebrations[0].visible and remote.celebrations[0].position==settled,"stationary burst retains its settled transform")
+	remote.sweep=remote.CYCLE_SECONDS*.98
+	remote.tick(.2,1.0,.001,1700.0)
+	check(not remote.celebrations[0].visible and remote.celebrations[1].visible,"only the shader's transparent tail skips its draw")
+	remote.tick(.2,1.0,.1,1700.0)
+	remote.tick(.2,1.0,.1,1700.0)
+	check(remote.celebrations[0].visible and remote.celebrations[0].position.y<settled.y,"next volley becomes visible and ascends again")
 	remote.tick(.2,0.0,.1,1700.0)
 	check(not remote.celebrations[0].visible,"settlement celebrations stop with the song")
 	for beam in remote.beams:
