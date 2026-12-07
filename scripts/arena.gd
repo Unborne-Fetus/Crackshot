@@ -11,6 +11,7 @@ const SURFACE_BOOK = preload("res://scripts/surface_catalog.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
 const BASIN_PLANET_DETAIL = preload("res://art/basin_planet_detail.png")
 const BASIN_CLOUD_PROJECTION = preload("res://art/basin_cloud_projection.png")
+const BASIN_CLOUD_DETAIL_PROJECTION = preload("res://art/basin_cloud_detail.png")
 const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
 
 const ROOF_UNDERSIDE := 12.8
@@ -1165,6 +1166,7 @@ func _lighting() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = BASIN_SKY_SHADER
 	material.set_shader_parameter(&"cloud_projection",BASIN_CLOUD_PROJECTION)
+	material.set_shader_parameter(&"cloud_detail_projection",BASIN_CLOUD_DETAIL_PROJECTION)
 	material.set_shader_parameter(&"planet_detail",BASIN_PLANET_DETAIL)
 	material.set_shader_parameter(&"planetary_motion",1.0 if sky_cycle_enabled else 0.0)
 	_basin_sky = Sky.new()

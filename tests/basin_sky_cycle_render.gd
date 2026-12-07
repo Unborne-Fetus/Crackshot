@@ -80,6 +80,14 @@ func _run() -> void:
 
 	var morning := await _capture("01-dawn",0.265,0.22)
 	var noon := await _capture("02-midday",0.52,0.22)
+	var coarse_atlas: Texture2D = _sky_material.get_shader_parameter(&"cloud_projection")
+	var fine_atlas: Texture2D = _sky_material.get_shader_parameter(&"cloud_detail_projection")
+	_expect(coarse_atlas!=null and fine_atlas!=null and fine_atlas.get_size()==coarse_atlas.get_size()*2.0,
+		"fine optical atlas has twice the spatial resolution on both axes")
+	if fine_atlas!=null:
+		var packet := fine_atlas.get_image()
+		_expect(packet!=null and packet.has_mipmaps(),"fine cloud detail is mipmapped")
+		print("BASIN CLOUD ATLAS: ",fine_atlas.get_size()," / base ",coarse_atlas.get_size())
 	# Same real sky, phase and camera. Isolate the nested cloud texture
 	# without changing weather, celestial positions or the horizon.
 	camera.fov=28.0

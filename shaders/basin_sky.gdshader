@@ -3,6 +3,8 @@ shader_type sky;
 // Packed scalar optical fields: bank mass, billow fringe, edge erosion,
 // and an independent cirrus layer. No color-space conversion.
 uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
+// Independent, twice-resolution detail packet: bank rim, relief, erosion.
+uniform sampler2D cloud_detail_projection : filter_linear_mipmap, repeat_enable;
 uniform float cloud_detail_strength : hint_range(0.0,1.0) = 1.0;
 uniform sampler2D planet_detail : filter_linear_mipmap, repeat_disable;
 uniform float planet_detail_strength : hint_range(0.0,1.0) = 1.0;
@@ -455,8 +457,9 @@ void sky() {
 	vec2 toward = sun_vector.xz - d.xz;
 	vec2 light_step = toward / max(0.22, length(toward)) * 0.23;
 	vec4 upwind = cloud_packet(lower_uv - bank_drift + light_step);
-	// Reuse the scalar atlas for nested billows at binocular scale. The
-	// extra lookup is limited to visible clouds and omitted in IBL passes;
+	// Sample a dedicated fine atlas for nested billows at binocular scale.
+	// This replaces the prior fine lookup, with no additional reads, and
+	// remains limited to visible clouds and omitted in IBL passes;
 	// no march, geometry, noise texture, or extra radiance update is needed.
 	float tuft = density_sample.b;
 	float micro_relief = 0.0;
@@ -467,12 +470,12 @@ void sky() {
 		vec2 detail_dy = dFdy(detail_uv);
 		// Filter the new detail using its atlas footprint rather than
 		// amplifying unresolved grain when the field of view widens.
-		vec2 atlas_size = vec2(textureSize(cloud_projection,0));
+		vec2 atlas_size = vec2(textureSize(cloud_detail_projection,0));
 		float footprint = max(length(detail_dx*atlas_size),length(detail_dy*atlas_size));
-		float resolved = cloud_detail_strength*(1.0-smoothstep(1.25,5.0,footprint));
+		float resolved = cloud_detail_strength*(1.0-smoothstep(1.5,6.0,footprint));
 		float cloud_mask = fade*smoothstep(.36,.48,broad_mass);
 		if (d.y > 0.065 && cloud_mask*resolved>.001) {
-			vec4 detail = textureGrad(cloud_projection, detail_uv, detail_dx, detail_dy);
+			vec4 detail = textureGrad(cloud_detail_projection, detail_uv, detail_dx, detail_dy);
 			tuft = mix(tuft, detail.b, 0.66*resolved);
 			// The same lookup also contains independent billow and erosion
 			// channels: shade nested interiors as well as feathered edges.
