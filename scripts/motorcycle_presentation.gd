@@ -113,6 +113,7 @@ var _dismount_remaining := 0.0
 var _audio := true
 var _speed := 0.0
 var _rpm := 0.0
+var _show_engine_mix := 0.0
 var _impact_dip := 0.0
 var _back_angle := 0.0
 var _front_angle := 0.0
@@ -226,10 +227,11 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 		var load_mix := clampf(_speed*.72+load*.37,0.0,1.0)
 		_rpm=lerpf(_rpm,load_mix,1.0-exp(-5.8*delta))
 		var duck := .48*_impact_dip
-		_idle.pitch_scale=.91+_rpm*.54
-		_drive.pitch_scale=.82+_rpm*.74
-		_idle.volume_db=lerpf(-14.5,-25.0,_rpm)-duck*16.0
-		_drive.volume_db=lerpf(-51.0,-15.0,_rpm)-duck*12.0
+		var mix:=_show_engine_mix
+		_idle.pitch_scale=(.91+_rpm*.54)*lerpf(1.0,.82,mix)
+		_drive.pitch_scale=(.82+_rpm*.74)*lerpf(1.0,.86,mix)
+		_idle.volume_db=lerpf(-14.5,-25.0,_rpm)-duck*16.0+mix*4.0
+		_drive.volume_db=lerpf(-51.0,-15.0,_rpm)-duck*12.0+mix*6.0
 
 func tick_dismount_visual(delta: float,enabled: bool) -> void:
 	# A brief art-only transition; it never delays the on-foot controller.
@@ -685,10 +687,14 @@ func _build_headlight() -> void:
 	_headlamp.hide()
 	_fork.add_child(_headlamp)
 
-func set_party_headlight(phase:float,strength:float) -> void:
+func set_show_engine_mix(strength:float) -> void:
+	_show_engine_mix=clampf(strength,0.0,1.0)
+
+func set_party_headlight(phase:float,strength:float,red:bool=false) -> void:
 	if is_instance_valid(_headlamp):
 		var palette:=preload("res://scripts/party_palette.gd")
-		_headlamp.light_color=Color("#fff0ce").lerp(palette.tint(phase,.85),smoothstep(0.0,1.0,strength))
+		var tint:=Color("#ff2424") if red else palette.tint(phase,.85)
+		_headlamp.light_color=Color("#fff0ce").lerp(tint,smoothstep(0.0,1.0,strength))
 
 func _set_headlight(on: bool) -> void:
 	if is_instance_valid(_headlamp) and _headlamp.visible != on:

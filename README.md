@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 487 (v0.487.0)
+
+- Kickstart clears rain and stale overcast, tints the motorcycle headlamp red, and blends in a deeper, louder engine mix with +4 dB idle / +6 dB drive headroom adjustment. Normal and YMCA mixes restore when switching shows.
+- Increase smoked dome exterior opacity from .58 to .66 and interior opacity from .16 to .22, retaining separate translucent faces. Add regression checks for the show-specific state and tint.
+
 ## Field Test 486 (v0.486.0)
 
 - Give Meridian's panoramic museum articulated steel roof crossbeams, knee braces, longitudinal stringers, integrated ceiling diffusers and service rails. Keep the original gallery envelope and aisle clear.

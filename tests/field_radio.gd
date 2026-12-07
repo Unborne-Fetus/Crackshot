@@ -410,6 +410,12 @@ func _run() -> void:
 		check(lamp.light_color.is_equal_approx(red),"interior fixture uses Kickstart red")
 	game.arena._sync_basin_sky()
 	check(game.arena.mats["mint"].emission.is_equal_approx(red),"night sync preserves Kickstart fixture color")
+	game._tick_bike_view(.1)
+	check(game.bike_view._headlamp.light_color.is_equal_approx(red) and game.bike_view._show_engine_mix==1.0,"Kickstart uses red headlamp and full engine mix")
+	game.arena.set_rain_overcast(1.0)
+	weather.tick(.1,Vector3.ZERO,370.0,true,true,false)
+	weather.tick(.1,Vector3.ZERO,370.0,true,true,false,radio.rainbow_requested() or radio.kickstart_show_requested())
+	check(not weather.visible and weather.intensity==0.0 and not rain_voice.playing,"Kickstart suppresses natural and active rain")
 	check(game.SLOT_LABELS[2]=="BLONDIE'S GUN" and game.arsenal.WEAPONS[2].name=="Blondie's Gun","sidearm name agrees in HUD, wheel and catalogue")
 	var hub: Node3D=game.arena.open_world.base._new_hub
 	var ymca_index := -1
@@ -438,6 +444,8 @@ func _run() -> void:
 	check(first_party_color!=game.bike_view._headlamp.light_color,"headlamp follows rainbow phase")
 	game.bike_view.set_party_headlight(.75,0.0)
 	check(game.bike_view._headlamp.light_color.is_equal_approx(Color("#fff0ce")),"headlamp restores ordinary warm light")
+	game.bike_view.set_show_engine_mix(0.0)
+	check(game.bike_view._show_engine_mix==0.0,"normal engine mix returns after show")
 	check(hub._rainbow_perimeter.size()==16 and hub._rainbow_lenses.size()>16,"both full hull perimeters and architectural lamps participate")
 	check(game.arena._radio_party and not game.arena._radio_storm,"party drives night clock and suppresses storm")
 	check(is_zero_approx(game.arena._basin_overcast_target),"party clears stale outdoor overcast even indoors")

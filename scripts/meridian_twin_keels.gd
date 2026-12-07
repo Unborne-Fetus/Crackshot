@@ -10,8 +10,8 @@ const TRACK_Y := 25.0
 const TRACK_BARRIER_HEIGHT := 1.13
 const TRACK_DOME_HEIGHT := 22.0
 const TRACK_DOME_THICKNESS := .18
-const TRACK_DOME_OUTSIDE_TINT := .58
-const TRACK_DOME_INSIDE_TINT := .16
+const TRACK_DOME_OUTSIDE_TINT := .66
+const TRACK_DOME_INSIDE_TINT := .22
 const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshader")
 var _track_dome:MeshInstance3D
 var _track_dome_body:StaticBody3D

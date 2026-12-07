@@ -1607,11 +1607,11 @@ func _process(delta: float) -> void:
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
 		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
-		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active,party_song)
+		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active,party_song or kickstart_song)
 		var body: Node3D = player.first_person_rig()
 		if playing and capture_confirmed and not editing and not _bunk_modal_active() and is_instance_valid(body):
 			body.update_rain_finish(delta,_basin_weather.intensity if outdoors else 0.0)
-		if party_song and not editing and not _sidearm_time_stop.active:
+		if (party_song or kickstart_song) and not editing and not _sidearm_time_stop.active:
 			# A song selected indoors must also clear the previous outdoor
 			# overcast state before the observer reaches a window or exit.
 			arena.set_rain_overcast(0.0)
@@ -2195,7 +2195,8 @@ func _tick_lift_hint(delta: float) -> void:
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
 		return
-	bike_view.set_party_headlight(arena._radio_party_phase,arena._radio_party_strength)
+	bike_view.set_party_headlight(arena._radio_party_phase,arena._radio_lighting_strength,arena._radio_lighting_red)
+	bike_view.set_show_engine_mix(arena._radio_lighting_strength if arena._radio_lighting_red else 0.0)
 	var mounted: bool=player.motorcycle_active
 	var audible:=playing and capture_confirmed and not dead
 	if _bike_visual_active!=mounted:

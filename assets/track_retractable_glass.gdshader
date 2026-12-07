@@ -4,8 +4,8 @@ uniform float radius = 64.0;
 uniform float height = 22.0;
 uniform float base_y = 26.13;
 uniform float thickness = 0.18;
-uniform float outside_tint : hint_range(0.0,1.0) = 0.58;
-uniform float inside_tint : hint_range(0.0,1.0) = 0.16;
+uniform float outside_tint : hint_range(0.0,1.0) = 0.66;
+uniform float inside_tint : hint_range(0.0,1.0) = 0.22;
 uniform float opening : hint_range(0.0,1.0) = 0.0;
 void vertex() {
 	float a=UV.x*6.28318530718;
