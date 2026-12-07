@@ -861,6 +861,28 @@ func _map_route_vertex(uv: Vector2, elevations: PackedFloat32Array, low: float, 
 	var clamped := uv.clamp(Vector2.ZERO,Vector2.ONE)
 	return Vector3((clamped.x-.5)*MODEL_SPAN,_map_height_at(clamped,elevations,_survey_samples,low,span)+MAP_ROUTE_CLEARANCE,(clamped.y-.5)*MODEL_SPAN)
 
+# Each shared bend uses one bounded miter on both adjoining strips.
+# Keep the survey centerline, sample spacing and indexed mesh budget intact.
+func _map_route_join(route: PackedVector2Array,index: int,bounds: Rect2) -> Vector2:
+	var at := _map_uv(route[index],bounds)
+	var incoming := Vector2.ZERO
+	var outgoing := Vector2.ZERO
+	for j in range(index-1,-1,-1):
+		if route[index].distance_squared_to(route[j])>=.01:
+			incoming=(at-_map_uv(route[j],bounds)).normalized().orthogonal()
+			break
+	for j in range(index+1,route.size()):
+		if route[index].distance_squared_to(route[j])>=.01:
+			outgoing=(_map_uv(route[j],bounds)-at).normalized().orthogonal()
+			break
+	var side := incoming if incoming!=Vector2.ZERO else outgoing
+	if incoming!=Vector2.ZERO and outgoing!=Vector2.ZERO:
+		var combined := incoming+outgoing
+		if combined.length_squared()>.0001:
+			var miter := combined.normalized()
+			side=miter/maxf(.60,miter.dot(incoming))
+	return side*MAP_ROUTE_WIDTH*.5/MODEL_SPAN
+
 func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float,span: float) -> void:
 	# Use the same authored/rounded courseways as the paved world. Width
 	# is exaggerated like a printed map so routes are readable at 1:3400.
@@ -888,11 +910,14 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 			across = across.normalized().orthogonal()*MAP_ROUTE_WIDTH*.5/MODEL_SPAN
 			var steps := ceili(a.distance_to(b)/route_step)
 			var budget := mini(steps,route_limit-emitted)
+			var start_join := _map_route_join(route,i-1,bounds)
+			var end_join := _map_route_join(route,i,bounds)
 			for n in budget+1:
 				var uv := _map_uv(a.lerp(b,float(n)/steps),bounds)
+				var bank := start_join if n==0 else (end_join if n==steps else across)
 				surface.set_normal(Vector3.UP)
-				surface.add_vertex(_map_route_vertex(uv+across,elevations,low,span))
-				surface.add_vertex(_map_route_vertex(uv-across,elevations,low,span))
+				surface.add_vertex(_map_route_vertex(uv+bank,elevations,low,span))
+				surface.add_vertex(_map_route_vertex(uv-bank,elevations,low,span))
 			for n in budget:
 				var l := vertex_count+n*2
 				for index: int in [l,l+2,l+3,l,l+3,l+1]:
