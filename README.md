@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 591 (v0.591.0)
+
+- Fit both Glasshorn crystal prongs and both secondary horns to the actual muzzle mesh, embedding their capped roots while retaining the original ornament tips and geometry budget. Extend the mandatory fauna roster regression to check all four physical facial seats.
+
 ## Field Test 590 (v0.590.0)
 
 - Preserve ladder hand presentation at steep downward camera angles using horizontal facing checks. Verify planted hand continuity and away-facing culling.

@@ -79,9 +79,9 @@ func _run() -> void:
 						inward=inward or absf(point.x)<absf(seat.x)-.005
 						outward=outward or absf(point.x)>absf(seat.x)+.005
 				_check(attached and inward and outward,"eye crosses the actual face surface rather than floating: "+actor.species_name)
-		if i in [2,3,5,6,8,9,10,11,13,18]:
+		if i in [1,2,3,5,6,8,9,10,11,13,18]:
 			var facial_roots: PackedVector3Array = body.get_meta(&"facial_roots",PackedVector3Array())
-			var expected_roots := 1 if i==3 else (3 if i==13 else 2)
+			var expected_roots := 4 if i==1 else (1 if i==3 else (3 if i==13 else 2))
 			var facial_triangles: PackedVector3Array = actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
 			_check(facial_roots.size()==expected_roots*2,"all facial appendages have fitted roots: "+actor.species_name)
 			for k in range(0,facial_roots.size(),2):

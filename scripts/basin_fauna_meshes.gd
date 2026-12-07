@@ -209,6 +209,7 @@ static func _glasshorn() -> Dictionary:
 	var muzzle_face := _finish(face_surface)
 	body.append_from(muzzle_face,0,Transform3D.IDENTITY)
 	var glasshorn_eye_seats := PackedVector3Array()
+	var glasshorn_roots: Array[Vector3] = []
 	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.45,-1.058),Vector3(0,.43,-1.25),Vector3(0,.466,-1.365)],
 		[.24,.235,.159,.047],[.075,.102,.065,.022],jade,throat,8,.049,32)
 	# A few overlapping armor saddles and an exposed flank. Electric-glass
@@ -235,7 +236,11 @@ static func _glasshorn() -> Dictionary:
 		var celadon := Color("#80b19b")
 		var pale_glass := Color("#d5e8c6")
 		var stained := Color("#668a82")
-		_loft(body,[Vector3(side*.16,.72,-1.01),Vector3(side*.248,.826,-1.123),
+		# Anchor the two glass prongs inside the actual faceted muzzle
+		# rather than relying on a hand-estimated starting coordinate.
+		var prong_root := _fitted_ornament_root(muzzle_face,Vector3(0,.63,-.92),
+			Vector3(side*.248,.826,-1.123),.095,glasshorn_roots)
+		_loft(body,[prong_root,Vector3(side*.248,.826,-1.123),
 			Vector3(side*.326,.954+rise*.44,-1.259),Vector3(side*.378,1.099+rise*.76,-1.343),
 			Vector3(side*.39,1.22+rise,-1.415)],
 			[.137,.108,.076,.049,.007],[.112,.086,.080,.053,.008],
@@ -246,7 +251,9 @@ static func _glasshorn() -> Dictionary:
 			Color("#bbdfb6"),Color("#789f90"),6,.031,41)
 
 	for side: float in [-1.0,1.0]:
-		_loft(body,[Vector3(side*.32,.77,-.74),Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
+		var horn_root := _fitted_ornament_root(muzzle_face,Vector3(0,.78,-.62),
+			Vector3(side*.46,.76,-.85),.10,glasshorn_roots)
+		_loft(body,[horn_root,Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
 			[.15,.11,.013],[.19,.105,.017],horn,slate,9,.13,69)
 		glasshorn_eye_seats.append(_fitted_eye(lum,muzzle_face,Vector3(0,.735,-.942),side,.42,1.1,Color("#baddb0"),throat,1))
 		var nostril := Vector3(side*.206,.603,-1.219)
@@ -277,7 +284,9 @@ static func _glasshorn() -> Dictionary:
 	var eye_art := _finish(lum)
 	eye_art.set_meta(&"eye_seats",glasshorn_eye_seats)
 	eye_art.set_meta(&"eye_head_faces",muzzle_face.get_faces())
-	return {"body":_finish(body),"light":eye_art,"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
+	var glasshorn_body := _finish(body)
+	glasshorn_body.set_meta(&"facial_roots",PackedVector3Array(glasshorn_roots))
+	return {"body":glasshorn_body,"light":eye_art,"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
 
 static func _lumawing() -> Dictionary:
 	var body := _surface()
