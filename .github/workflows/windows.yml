@@ -198,6 +198,7 @@ jobs:
           case "$SOURCE_LANE" in
             core)
               suites=(
+                'motorcycle_dismount|CRACKSHOT MOTORCYCLE DISMOUNT PASS'
                 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS'
                 'fortress_road_edge_relief|FORTRESS ROAD EDGE:'
                 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS'
