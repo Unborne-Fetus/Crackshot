@@ -1787,6 +1787,8 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 				var plate:=_box(bay,"FilmReferencePlate",Vector3(0,.53,0),Vector3(.12,.74,1.05),"wood")
 				var title:=Label3D.new()
 				title.name="FilmReferenceTitle"
+				title.double_sided=false
+				title.no_depth_test=false
 				title.text="NO COUNTRY\nFOR OLD MEN"
 				title.font_size=28
 				title.pixel_size=.008
@@ -1812,6 +1814,8 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		_box(bay,"CinemaCaptionPlaque",Vector3(-1.345,.20,0),Vector3(.08,.28,1.50),"keel")
 		var caption:=Label3D.new()
 		caption.name="CinemaCaption"
+		caption.double_sided=false
+		caption.no_depth_test=false
 		caption.text=["WESTERN GOLD","FILM TRIBUTE","COWBOY HAT"][i]
 		caption.font_size=32
 		caption.pixel_size=.007

@@ -376,8 +376,18 @@ func _run() -> void:
 		var cinema_caption:=bay.get_node("CinemaCaption") as Label3D
 		var cinema_extent:=SignFit.dimensions(cinema_caption)
 		check(cinema_extent.x<=1.401 and cinema_extent.y<=.221,"cinema caption stays inside its allocated display area")
-		check(cinema_caption.basis.z.dot(Vector3.LEFT)>.999,"cinema caption faces the visitor aisle")
+		var cinema_plaque:=bay.get_node("CinemaCaptionPlaque") as MeshInstance3D
+		var plaque_bounds:=cinema_plaque.transform*cinema_plaque.get_aabb()
+		check(cinema_caption.basis.z.dot(Vector3.LEFT)>.999 and not cinema_caption.double_sided and not cinema_caption.no_depth_test,"cinema caption faces the visitor aisle only")
+		check(absf(cinema_caption.position.y-cinema_plaque.position.y)+cinema_extent.y*.5<=plaque_bounds.size.y*.5 and absf(cinema_caption.position.z-cinema_plaque.position.z)+cinema_extent.x*.5<=plaque_bounds.size.z*.5 and cinema_caption.position.x<plaque_bounds.position.x,"cinema caption fits the actual plaque face")
 		check(bay.find_children("*","StaticBody3D",true,false).is_empty(),"decorative cinema items add no independent aisle colliders")
+	var film_bay:=cinema_display.get_node("FilmReferencePlaque") as Node3D
+	var film_plate:=film_bay.get_node("FilmReferencePlate") as MeshInstance3D
+	var film_title:=film_bay.get_node("FilmReferenceTitle") as Label3D
+	var film_extent:=SignFit.dimensions(film_title)
+	var film_bounds:=film_plate.transform*film_plate.get_aabb()
+	check(not film_title.double_sided and not film_title.no_depth_test and film_title.basis.z.dot(Vector3.LEFT)>.999,"film title cannot bleed through its backing")
+	check(film_extent.x<=film_bounds.size.z and film_extent.y<=film_bounds.size.y and film_title.position.x<film_bounds.position.x,"film title fits the actual reference plate")
 	check(cinema_display.get_node("GoldMemorabilia").find_children("GoldIngot*","MeshInstance3D",false,false).size()==6,"gold arrangement retains six decorative ingots")
 	for part:String in ["HatBrim","HatCrown","HatBand"]:
 		check(cinema_display.get_node("CowboyHatMemorabilia").has_node(part),"hat retains its authored detail: "+part)
