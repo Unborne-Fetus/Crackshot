@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 604 (v0.604.0)
+
+- Distinguish all eleven unlock notices with individual geometric emblems, identifiers and accent colors. Verify the card layout and identity in shared presentation regressions.
+
 ## Field Test 603 (v0.603.0)
 
 - Let rain collect in shallow terrain hollows and drain off open slopes. Reuse the terrain mesh so the puddles add no collision or separate draws.

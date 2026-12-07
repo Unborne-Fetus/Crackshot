@@ -225,6 +225,7 @@ func _run() -> void:
 	_check(game.grenade_charge >= 0.999, "grenade icon is fully colored when ready")
 	await _resize(Vector2i(590,920))
 	_check_changelog_fit(game)
+	# Exercise distinct unlock emblems through the shared presentation suite.
 	RewardRegression.check_notices(game,_check)
 	await _resize(Vector2i(1152,648))
 	RewardRegression.check_notices(game,_check)

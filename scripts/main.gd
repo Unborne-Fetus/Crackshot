@@ -157,6 +157,8 @@ var _reward_notice: Panel
 var _reward_notice_title: Label
 var _reward_notice_detail: Label
 var _reward_notice_mark: Label
+var _reward_notice_emblem: Control
+const RewardNoticeEmblem := preload("res://scripts/reward_notice_emblem.gd")
 var _reward_notice_progress: ColorRect
 var _reward_notice_time := 0.0
 var _reward_notice_layout_key: Array = []
@@ -670,6 +672,7 @@ func _advance_reward_notice() -> void:
 	var appearance: Array = REWARD_NOTICE_MARKS[next.id]
 	var accent: Color = appearance[1]
 	_reward_notice_mark.text = appearance[0]
+	_reward_notice_emblem.set_identity(next.id,accent)
 	_reward_notice_mark.add_theme_color_override("font_color",accent)
 	_reward_notice_title.add_theme_color_override("font_color",accent)
 	_reward_notice.add_theme_stylebox_override("panel",_style(Color("#0b1a25e8"),accent,8))
@@ -704,7 +707,8 @@ func _layout_reward_notice() -> void:
 	var detail_height := maxf(19.0,detail_font.get_multiline_string_size(_reward_notice_detail.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,10).y+4.0)
 	var height := title_height+detail_height+11.0
 	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
-	_place(_reward_notice_mark,Vector2(7,5),Vector2(36,height-14))
+	_place(_reward_notice_emblem,Vector2(13,6),Vector2(24,18))
+	_place(_reward_notice_mark,Vector2(7,24),Vector2(36,height-33))
 	_place(_reward_notice_title,Vector2(48,3),Vector2(text_width,title_height))
 	_place(_reward_notice_detail,Vector2(48,3+title_height),Vector2(text_width,detail_height))
 	_update_reward_notice_progress()
@@ -4963,6 +4967,10 @@ func _build_ui() -> void:
 	hud.add_child(_reward_notice)
 	_reward_notice_title = _label(_reward_notice,"",13,GOLD)
 	_reward_notice_detail = _label(_reward_notice,"",10,PAPER)
+	_reward_notice_emblem = RewardNoticeEmblem.new()
+	_reward_notice_emblem.name = "UnlockEmblem"
+	_reward_notice_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_notice.add_child(_reward_notice_emblem)
 	_reward_notice_mark = _label(_reward_notice,"",15,GOLD)
 	_reward_notice_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_reward_notice_mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
