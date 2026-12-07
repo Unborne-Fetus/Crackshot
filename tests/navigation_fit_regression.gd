@@ -96,3 +96,17 @@ static func check_layout(game: Node,check: Callable) -> void:
 			"report editor fits narrow and short viewports")
 		check.call(editor.pivot_offset.is_equal_approx(editor.size*.5),"report editor scales about its center")
 	game._update_playtest_marker_layout()
+
+	var feedback: Label = game._playtest_marker_hint
+	var old_feedback: String = feedback.text
+	feedback.text="NO ACTIVE PLAYTEST RECORDING"
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480)]:
+		game._layout_playtest_hint_for(viewport_size)
+		var width := feedback.offset_right-feedback.offset_left
+		var height := feedback.offset_bottom-feedback.offset_top
+		check.call(width<=viewport_size.x-32.0 and height>=feedback.get_theme_font("font").get_multiline_string_size(
+			feedback.text,HORIZONTAL_ALIGNMENT_CENTER,width,feedback.get_theme_font_size("font_size")).y,
+			"status feedback fits and wraps on narrow screens")
+		check.call(is_equal_approx(feedback.offset_top,115.0),"status feedback preserves its anchor")
+	feedback.text=old_feedback
+	game._update_playtest_hint_layout()
