@@ -1463,7 +1463,7 @@ func _track_entry_throat(segment: int) -> bool:
 	var b:=a+TAU/128.0
 	return absf(sin(a)*ROAD_OUTER)<5.0 and absf(sin(b)*ROAD_OUTER)<5.0 and cos(a)<0.0
 
-func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int) -> void:
+func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int,open_ends:=true) -> void:
 	# Preserve the original barrier line and add a real road/infield-side shell.
 	var rise:=Vector3.UP*TRACK_BARRIER_HEIGHT
 	var c:=a-da*TRACK_BARRIER_THICKNESS
@@ -1472,9 +1472,9 @@ func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vect
 	_quad(back,c,c+rise,d+rise,d)
 	_quad(front,a+rise,b+rise,d+rise,c+rise)
 	_quad(front,a,c,d,b)
-	if _track_entry_throat(segment-1):
+	if open_ends and _track_entry_throat(segment-1):
 		_quad(front,a,a+rise,c+rise,c)
-	if _track_entry_throat(segment+1):
+	if open_ends and _track_entry_throat(segment+1):
 		_quad(front,b,d,d+rise,b+rise)
 
 func _racetrack() -> void:
@@ -1521,11 +1521,12 @@ func _racetrack() -> void:
 		# datum between ring and infield; match existing segment endpoints.
 		_tri(underside,lower_a,Vector3.UP*(TRACK_Y-6.2),lower_b)
 		_quad(inner_riser,ia,ca,cb,ib)
-		# Omit both sets of barriers at the single port entry throat.
+		# The port lift enters the outer lane; keep only that approach open.
+		# The marked inner gap opposite the lift is not an entry to the track.
 		var at_entry_throat := _track_entry_throat(i)
 		if not at_entry_throat:
 			_track_guard(outer_rail,outer_inside,oa,ob,da,db,i)
-			_track_guard(inner_rail,inner_inside,ia,ib,da,db,i)
+		_track_guard(inner_rail,inner_inside,ia,ib,da,db,i,false)
 		if i%4==0:
 			var mid:=a+TAU/256.
 			var norm:=Vector3(cos(mid),0,sin(mid))

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 701 (v0.701.0)
+
+- Close the inner racetrack guard gap opposite the Meridian elevator while preserving the outer entrance, with two-way collision and a complete visible rail.
+
 ## Field Test 700 (v0.700.0)
 
 - Keep the first-person view clear when a nearby understory leaf bends back along the line of sight. Preserve roots, collision, distant foliage, and detached views.

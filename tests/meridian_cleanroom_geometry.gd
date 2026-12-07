@@ -950,7 +950,17 @@ func _run() -> void:
 		var b:Vector3=radial*47.5+elevation
 		var guard:=track.get_node("InsideTrackBarrierBody")
 		_check(cast(a,b).get("collider")==guard and cast(b,a).get("collider")==guard,"raised inner guard is solid from both sides")
-	_check(cast(Vector3(-66,25.85,0),Vector3(-47,25.85,0)).is_empty(),"port access throat remains open above the road")
+	# Report 290d5749: the player was at local x=-51.24, looking toward
+	# the inner guard opposite the port elevator, not toward the lift.
+	for z:float in [-2.0,-1.6,0.0,1.6,2.0]:
+		_check(cast(Vector3(-66,25.85,z),Vector3(-51,25.85,z)).is_empty(),"port elevator approach remains open to the race lane")
+		var lane:=Vector3(-51,25.85,z)
+		var infield:=Vector3(-47,25.85,z)
+		var inner:=track.get_node("InsideTrackBarrierBody")
+		_check(cast(lane,infield).get("collider")==inner and cast(infield,lane).get("collider")==inner,"marked inner guard opening is closed from both sides")
+	var continuous_inner:=track.get_node("InsideTrackBarrier") as MeshInstance3D
+	var continuous_reverse:=track.get_node("InsideTrackBarrierReverse") as MeshInstance3D
+	_check(continuous_inner.mesh.get_faces().size()==128*18 and continuous_reverse.mesh.get_faces().size()==128*6,"inner guard has every segment with cap, base and reverse skin; no internal end faces")
 	var landing:=n.get_node("PortGlassLift/UpperLanding") as MeshInstance3D
 	var landing_body:=n.get_node("PortGlassLift/UpperLandingBody") as StaticBody3D
 	var landing_rail:=n.get_node("PortGlassLift/UpperLandingRail") as MeshInstance3D
