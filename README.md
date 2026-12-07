@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 508 (v0.508.0)
+
+- Rotate the assembled Kickstart display around its stationary cradle, preserve its established 640 m size, and return to the original hatch orientation during stowing. Stabilize distant chopper materials by physical camera range, and add paused, stowed and magnified render checks.
+
 ## Field Test 507 (v0.507.0)
 
 - Make the performance globe's geographic detail transition aware of its world-space radius. At landmark range, fade tile albedo, metallic reflections and roughness as well as emission to suppress moving seam shimmer. Add actual-render checks at 2 km and 44 km.

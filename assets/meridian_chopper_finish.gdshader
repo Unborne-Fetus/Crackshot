@@ -11,7 +11,8 @@ void vertex() {
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	float anchor_depth = -(VIEW_MATRIX * vec4(anchor_world, 1.0)).z;
 	float farthest = anchor_depth + proxy_extent;
-	distant_finish = smoothstep(1800.0,6500.0,anchor_depth);
+	float anchor_range = length((VIEW_MATRIX * vec4(anchor_world,1.0)).xyz);
+	distant_finish = smoothstep(1800.0,6500.0,anchor_range);
 	if (view_far > 0.0 && anchor_depth > 0.0 && farthest > view_far * 0.96) {
 		v.xyz *= view_far * 0.96 / farthest;
 	}
@@ -20,7 +21,7 @@ void vertex() {
 void fragment() {
 	ALBEDO = paint.rgb;
 	// Reduce tiny specular flicker and keep the silhouette legible at distance.
-	METALLIC = mix(metal,0.12,distant_finish);
-	ROUGHNESS = mix(rough,0.72,distant_finish);
+	METALLIC = mix(metal,0.0,distant_finish);
+	ROUGHNESS = mix(rough,0.85,distant_finish);
 	EMISSION = paint.rgb * mix(0.30,0.65,distant_finish);
 }

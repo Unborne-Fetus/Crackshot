@@ -493,6 +493,31 @@ func _run() -> void:
 	print("PARTY OPTICS distant exhaust difference: ",exhaust_delta)
 	check(exhaust_delta>.025,"exhaust shares the motorcycle distant proxy instead of clipping away")
 	check(remote_exhaust.save_png(OUT+"10c-distant-chopper-exhaust.png")==OK,"capture distant exhaust")
+	# Exercise a magnified perspective view, as used by the field optics.
+	# Changing only the far plane must not break the assembled silhouette.
+	chopper.smoke.hide()
+	camera.fov=8.0
+	chopper.hide()
+	var zoom_background:=await capture()
+	chopper.show()
+	var zoom_low:=await capture()
+	camera.far=2400.0
+	chopper.set_party_view_distance(camera.far)
+	var zoom_high:=await capture()
+	var zoom_pixels:=0
+	var zoom_change:=0.0
+	var zoom_samples:=0
+	for py in range(0,zoom_low.get_height(),2):
+		for px in range(0,zoom_low.get_width(),2):
+			var low_color:=zoom_low.get_pixel(px,py)
+			var high_color:=zoom_high.get_pixel(px,py)
+			zoom_pixels+=int(low_color.get_luminance()-zoom_background.get_pixel(px,py).get_luminance()>.035)
+			zoom_change+=absf(low_color.r-high_color.r)+absf(low_color.g-high_color.g)+absf(low_color.b-high_color.b)
+			zoom_samples+=1
+	check(zoom_pixels>1000,"magnified distant chopper retains a substantial visible silhouette")
+	check(zoom_change/float(maxi(1,zoom_samples))<.015,"magnified distant display is stable when camera far plane changes")
+	check(zoom_low.save_png(OUT+"10d-distant-chopper-magnified.png")==OK,"capture magnified far display")
+	camera.fov=65.0
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	# Isolate both authored pane windings against a bright background.
 	# The actual vertex tags, geometry helper and shader are used here.

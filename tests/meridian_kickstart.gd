@@ -74,11 +74,14 @@ func _run() -> void:
 	var wheel_b:Transform3D=prop.panels[6].transform
 	var steady:Transform3D=tip.transform
 	var jitter:Transform3D=prop.model.transform
+	var heading:float=prop.display_yaw
+	var mount_before:Transform3D=prop.mount.transform
 	var plume:Vector3=prop.smoke_centers[0]
 	hub.set_underside_rainbow(false,.073,true)
 	check(not prop.panels[1].transform.is_equal_approx(wheel_a) and not prop.panels[6].transform.is_equal_approx(wheel_b),"both wheels rotate about their own axles")
 	check(fposmod(wheel_phase-prop.wheel_roll,TAU)<PI and not is_equal_approx(wheel_phase,prop.wheel_roll),"wheel roll follows forward-facing +X orientation")
-	check(not prop.model.transform.is_equal_approx(jitter) and tip.transform.is_equal_approx(steady),"only the assembled chopper vibrates")
+	check(not prop.model.transform.is_equal_approx(jitter) and tip.transform.is_equal_approx(steady) and prop.mount.transform.is_equal_approx(mount_before),"the assembled chopper turns and rocks on a stationary pedestal")
+	check(absf(wrapf(prop.display_yaw-heading,-PI,PI)-.073*prop.DISPLAY_TURN_RATE)<.0001,"whole display rotates continuously at the authored rate")
 	check((prop.model.transform*prop.CRADLE).length()<.0001,"vibration preserves exact stationary cradle contact")
 	check(prop.panels[0].extra_cull_margin>=50000.0 and float(prop.looks[0].get_shader_parameter(&"proxy_extent"))>640.0,"enlarged far proxy uses the actual model envelope")
 	check(prop.smoke.visible and not prop.smoke_centers[0].is_equal_approx(plume),"exhaust advects in a real batch from the pipes")
@@ -107,7 +110,9 @@ func _run() -> void:
 		high=maxf(high,hub._party_spots[0].light_energy)
 	check(high-low>.5 and low>=8.5 and high<=10.01,"gentle heartbeat varies light energy without blackouts")
 	var held:Transform3D=prop.panels[1].transform
+	var held_display:Transform3D=prop.model.transform
 	hub.set_underside_rainbow(false,0.0,true)
+	check(prop.model.transform.is_equal_approx(held_display),"pause freezes the whole display rotation")
 	check(prop.panels[1].transform.is_equal_approx(held),"zero-delta game/menu pause freezes wheel presentation")
 	for i in 86:
 		hub.set_underside_rainbow(true,.1,false)
@@ -118,6 +123,7 @@ func _run() -> void:
 	for i in 100:
 		hub.set_underside_rainbow(true,.1,false)
 	check(not prop.visible and not prop.smoke.visible and hub._party_ball.visible and hub._party_ball_unfold>=1.0,"YMCA still raises the original globe after the chopper stows")
+	check(is_zero_approx(prop.display_yaw) and prop.model.basis.is_equal_approx(Basis.IDENTITY),"stowed chopper returns to the hatch orientation")
 	check(hub._authored_lamp_phases.size()==hub._authored_lamps.size() and hub._authored_lamp_energies.size()==hub._authored_lamps.size(),"all authored stationary lamps have cached phase and baseline")
 	for i in hub._authored_lamps.size():
 		var lamp:OmniLight3D=hub._authored_lamps[i]

@@ -10,6 +10,7 @@ const SHOW_CULL_MARGIN := 50000.0
 const PANEL_COUNT := 32
 const PER_PIPE := 9
 const PUFF_LIFE := 1.85
+const DISPLAY_TURN_RATE := .17
 const PIPES := [Vector3(-2.38,1.56,.32),Vector3(-2.38,1.66,.44)]
 const AXLES := [Vector3(-2.03,1.61,0.0),Vector3(2.61,1.62,0.0)]
 # The authored lower rails rest on the existing mast collar; the wheels
@@ -31,6 +32,7 @@ var packed_top:=0.0
 var packed_radius:=0.0
 var idle_clock:=0.0
 var wheel_roll := 0.0
+var display_yaw := 0.0
 var show_locked:=false
 var _last_assembly:=-1.0
 var _last_clip:=-1.0
@@ -145,6 +147,7 @@ func tick(assembly:float,delta:float) -> void:
 	var locked:=assembly>=.9999
 	if locked:
 		idle_clock+=delta
+		display_yaw=wrapf(display_yaw+delta*DISPLAY_TURN_RATE,-PI,PI)
 		wheel_roll=fposmod(wheel_roll-delta*lerpf(0.0,4.6,smoothstep(0.0,.85,idle_clock)),TAU)
 	elif show_locked:
 		idle_clock=0.0
@@ -153,11 +156,15 @@ func tick(assembly:float,delta:float) -> void:
 		_pose(assembly)
 	_last_assembly=assembly
 	show_locked=locked
-	# Rock around the exact cradle contact point. No translational gap
-	# can appear at the mast, even on a 640 m display.
+	# Rotate and rock around the exact cradle contact point. Fade the
+	# heading back to its packed orientation before entering the hatch.
+	# The mast and mount remain stationary.
+	if assembly<=.4:
+		display_yaw=0.0
 	var n:=sin(idle_clock*TAU*7.2)
 	var rocking:=Vector3(n*.0012,0.0,sin(idle_clock*TAU*7.2+.65)*.0010) if locked else Vector3.ZERO
-	var pose:=Basis.from_euler(rocking)
+	var turn_gain:=smoothstep(.4,.9999,assembly)
+	var pose:=Basis(Vector3.UP,display_yaw*turn_gain)*Basis.from_euler(rocking)
 	model.transform=Transform3D(pose,-(pose*CRADLE))
 	mount.visible=locked
 	_sync_proxy_anchor()
