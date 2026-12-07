@@ -44,6 +44,9 @@ const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
 const LIFT_BOTTOM := Vector3(-88,DECK_Y,0)
 const LIFT_TOP := Vector3(-88,TRACK_Y,0)
 const LIFT_FLOOR_SIZE := Vector3(7.15,.48,7.7)
+# Keep a distinct render surface above the stationary deck at both docks.
+# Collision and passenger support stay on the original landing datum.
+const LIFT_FINISH_CLEARANCE := .035
 const LIFT_TRAVEL_SECONDS := 3.8
 const LIFT_DOOR_SECONDS := .20
 const LIFT_DOOR_HEIGHT := 3.10
@@ -1709,10 +1712,10 @@ func _lift_tower() -> void:
 	bs.size=LIFT_FLOOR_SIZE
 	s.shape=bs
 	_lift.add_child(s)
-	_box(_lift,"LiftCarFloor",Vector3.ZERO,bs.size,"floor")
+	_box(_lift,"LiftCarFloor",Vector3.UP*(LIFT_FINISH_CLEARANCE*.5),bs.size+Vector3.UP*LIFT_FINISH_CLEARANCE,"floor")
 	for side:float in [-1.,1.]:
 		var suffix:="Left" if side<0.0 else "Right"
-		_box(_lift,"FloorGlow"+suffix,Vector3(side*3.22,.250,0),Vector3(.125,.016,7.28),"light")
+		_box(_lift,"FloorGlow"+suffix,Vector3(side*3.22,.250+LIFT_FINISH_CLEARANCE,0),Vector3(.125,.016,7.28),"light")
 	_box(_lift,"CarLantern",Vector3(-2.9,.92,0),Vector3(.15,1.5,5.9),"light")
 	# The moving car is a fully enclosed cabin, not a bare platform.
 	# Attach all its shapes to the existing animatable body.

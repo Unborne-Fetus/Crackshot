@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 533 (v0.533.0)
+
+- Separate the elevator floor finish from the stationary deck planes at both docking levels to avoid coplanar flickering. Keep physical support at the original datum and move the luminous floor trim with the finish. Add floor clearance and trim alignment regressions.
+
 ## Field Test 532 (v0.532.0)
 
 - Mount a small black-and-white television outside the Meridian charging pod. The western reel loops silently and pauses when the player moves away. The pod remains fully accessible.

@@ -494,6 +494,15 @@ func _run() -> void:
 		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry is open when lift is docked")
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
+	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
+	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape
+	var visual_top:=cabin_floor_mesh.position.y+cabin_floor_mesh.get_aabb().end.y
+	var physical_top:=cabin_floor_shape.size.y*.5
+	_check(cabin_floor_shape.size==n.LIFT_FLOOR_SIZE and absf(cabin.position.y+physical_top-n.DECK_Y)<.001,"lower docking collision remains at the original deck datum")
+	_check(visual_top-physical_top>=.030 and visual_top-physical_top<.050,"cabin floor render surface is separated from both stationary deck planes without moving collision")
+	for suffix:String in ["Left","Right"]:
+		var glow:=cabin.get_node("FloorGlow"+suffix) as MeshInstance3D
+		_check(glow.position.y+glow.get_aabb().position.y>visual_top and glow.position.y+glow.get_aabb().position.y-visual_top<.005,"luminous cabin trim remains just above the new visible floor")
 	_check(cabin.get_node_or_null("CabinRoofShape")!=null and cabin.get_node_or_null("CabinRearShape")!=null,"elevator has solid moving roof and rear wall")
 	for side:String in ["Left","Right"]:
 		_check(cabin.get_node("CabinSide"+side+"Shape").shape is BoxShape3D,"moving cabin has solid glass sides")
