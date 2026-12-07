@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 499 (v0.499.0)
+
+- Cache stationary fixture phases and base energies, avoid unchanged material/visibility writes, and avoid paused beam transform updates. Preserve the live palette and pulse. Add cached-phase/pause regressions and explicitly gate Windows on the HUD minimap suite.
+
 ## Field Test 498 (v0.498.0)
 
 - Extend the bounded show heartbeat to emissive route guides, windows, room lenses, atrium signals, canopy diffusers, quarters displays and the cabin floor strip. Restore ordinary day/night material gains after shows; add synchronized emissive pulse checks.

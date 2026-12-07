@@ -56,6 +56,8 @@ var _colors: Dictionary[String,StandardMaterial3D] = {}
 var arrival_drop := 0.0
 var _light: DirectionalLight3D
 var _authored_lamps: Array[OmniLight3D] = []
+var _authored_lamp_phases:=PackedFloat32Array()
+var _authored_lamp_energies:=PackedFloat32Array()
 var _floor_guide: StandardMaterial3D
 var _mesh_pool: Dictionary[Vector3,BoxMesh] = {}
 var _shape_pool: Dictionary[Vector3,BoxShape3D] = {}
@@ -1518,6 +1520,9 @@ func _glow(parent: Node3D,at: Vector3,reach: float,intensity: float) -> void:
 	lamp.position=at
 	lamp.set_meta(&"day_energy",intensity)
 	_authored_lamps.append(lamp)
+	var fixture:=to_local(lamp.global_position)
+	_authored_lamp_phases.append(atan2(fixture.z,fixture.x)/TAU)
+	_authored_lamp_energies.append(intensity)
 
 ## The game can align the new bow approach with its preexisting Basin road
 ## without moving the outdoor world or baking world coordinates into this scene.
@@ -1946,8 +1951,10 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	var beat:=lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*blend)
 	for i in _party_far_trim.size():
 		var accent:=_party_far_trim[i]
-		accent.visible=blend>0.0
-		if accent.visible:
+		var shown:=blend>0.0
+		if accent.visible!=shown:
+			accent.visible=shown
+		if shown:
 			var mat:=accent.material_override as ShaderMaterial
 			mat.set_shader_parameter(&"show_gain",blend*beat)
 			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
@@ -1988,17 +1995,30 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			var tint:=_party_tint(hue,.86)
 			var lens:=_rainbow_lens_materials[i]
 			var normal:StandardMaterial3D=_colors["light"]
-			lens.albedo_color=normal.albedo_color.lerp(tint,blend)
-			lens.emission=normal.emission.lerp(tint,blend)
-			lens.emission_energy_multiplier=lerpf(0.0 if perimeter else normal.emission_energy_multiplier,1.65,blend)*beat
+			var albedo:=normal.albedo_color.lerp(tint,blend)
 			if perimeter:
-				lens.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA if blend<1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-				lens.albedo_color.a=blend
-		for lamp in _authored_lamps:
-			var p:=to_local(lamp.global_position)
-			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),_last_cabin_night).lerp(_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74),blend)
-			var day:float=lamp.get_meta(&"day_energy",1.0)
-			lamp.light_energy=lerpf(day,day*.73,_last_cabin_night)*beat
+				albedo.a=blend
+				var mode:=BaseMaterial3D.TRANSPARENCY_ALPHA if blend<1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+				if lens.transparency!=mode:
+					lens.transparency=mode
+			if not lens.albedo_color.is_equal_approx(albedo):
+				lens.albedo_color=albedo
+			var emission:=normal.emission.lerp(tint,blend)
+			if not lens.emission.is_equal_approx(emission):
+				lens.emission=emission
+			var gain:=lerpf(0.0 if perimeter else normal.emission_energy_multiplier,1.65,blend)*beat
+			if not is_equal_approx(lens.emission_energy_multiplier,gain):
+				lens.emission_energy_multiplier=gain
+		var ordinary_lamp:=Color("#d9e9ed").lerp(Color("#ffb16b"),_last_cabin_night)
+		for i in _authored_lamps.size():
+			var lamp:=_authored_lamps[i]
+			var tint:=ordinary_lamp.lerp(_party_tint(_rainbow_phase+_authored_lamp_phases[i],.74),blend)
+			if not lamp.light_color.is_equal_approx(tint):
+				lamp.light_color=tint
+			var day:=_authored_lamp_energies[i]
+			var gain:=lerpf(day,day*.73,_last_cabin_night)*beat
+			if not is_equal_approx(lamp.light_energy,gain):
+				lamp.light_energy=gain
 		_update_cabin_light_finishes(blend)
 		for i in _party_spots.size():
 			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
@@ -2008,7 +2028,8 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			var material:=_party_beams[i].material_override as ShaderMaterial
 			material.set_shader_parameter(&"beam_tint",tint)
 			material.set_shader_parameter(&"party_gain",blend*beat)
-			_update_party_beam_pose(i)
+			if dt>0.0:
+				_update_party_beam_pose(i)
 	elif _rainbow_active:
 		_rainbow_active=false
 		_kickstart_red=false

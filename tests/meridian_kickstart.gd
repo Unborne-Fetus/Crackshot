@@ -118,6 +118,16 @@ func _run() -> void:
 	for i in 100:
 		hub.set_underside_rainbow(true,.1,false)
 	check(not prop.visible and not prop.smoke.visible and hub._party_ball.visible and hub._party_ball_unfold>=1.0,"YMCA still raises the original globe after the chopper stows")
+	check(hub._authored_lamp_phases.size()==hub._authored_lamps.size() and hub._authored_lamp_energies.size()==hub._authored_lamps.size(),"all authored stationary lamps have cached phase and baseline")
+	for i in hub._authored_lamps.size():
+		var lamp:OmniLight3D=hub._authored_lamps[i]
+		var local:Vector3=hub.to_local(lamp.global_position)
+		check(absf(hub._authored_lamp_phases[i]-atan2(local.z,local.x)/TAU)<.0001,"cached lamp phase agrees with actual placement")
+	var lens:StandardMaterial3D=hub._rainbow_lens_materials[0]
+	var held_color:=lens.albedo_color
+	var held_beam:Transform3D=hub._party_beams[0].transform
+	hub.set_underside_rainbow(true,0.0,false)
+	check(lens.albedo_color.is_equal_approx(held_color) and hub._party_beams[0].transform.is_equal_approx(held_beam),"paused show preserves palette and beam pose")
 	hub.queue_free()
 	radio.queue_free()
 	await process_frame
