@@ -9,6 +9,7 @@ static func check_notices(game: Node, check: Callable) -> void:
 	game._clear_reward_notices()
 	var details := {}
 	var marks := {}
+	var emblems := {}
 	for i in game.WORLD.COMMANDER_REWARDS.size():
 		var id: StringName = game.WORLD.COMMANDER_REWARDS[i]
 		var title: String = game.WORLD.REWARD_NAMES[i]
@@ -21,6 +22,17 @@ static func check_notices(game: Node, check: Callable) -> void:
 		var mark: String = game._reward_notice_mark.text
 		check.call(not mark.is_empty() and not marks.has(mark),"each reward has its own visible identifier")
 		marks[mark] = true
+		var emblem: Control = game._reward_notice_emblem
+		var pattern: Array = emblem.PATTERNS.get(id,[])
+		var signature := str(pattern)
+		check.call(emblem.identity==id and pattern.size()>=3 and not emblems.has(signature),
+			"every unlock has its own visible geometric emblem")
+		emblems[signature]=true
+		check.call(Rect2(Vector2.ZERO,game._reward_notice.size).encloses(emblem.get_rect())
+			and not emblem.get_rect().intersects(game._reward_notice_mark.get_rect()),
+			"unlock emblem stays inside its card and separate from the identifier")
+		check.call(emblem.accent==game._reward_notice_title.get_theme_color("font_color"),
+			"emblem uses the current unlock accent")
 		var accent: Color = game._reward_notice_title.get_theme_color("font_color")
 		check.call(accent==game._reward_notice_mark.get_theme_color("font_color") and accent==game._reward_notice_progress.color,
 			"all accents agree for the current reward")
