@@ -1626,17 +1626,66 @@ func _port_glazing_frame(parent:Node3D,label:String,midpoint:Vector3,span:float,
 	_box(parent,label+"Brow",midpoint+Vector3.UP*brow_y,Vector3(.63,PORT_GLAZING_BROW_TOP-PORT_GLAZING_BROW_BOTTOM,span),"frame",true,orientation)
 	_box(parent,label+"Sill",midpoint+Vector3.UP*sill_y,Vector3(.71,PORT_GLAZING_SILL_TOP-PORT_GLAZING_SILL_BOTTOM,span),"frame",true,orientation)
 
+# The race ring is a 128-sided polygon, not a mathematically smooth
+# circle. Use its exact vertices and linear chords for the landing joint.
+static func _upper_track_edge_x(z:float) -> float:
+	var dz:=absf(z)
+	var step:=TAU/128.0
+	var z1:=ROAD_OUTER*sin(step)
+	var z2:=ROAD_OUTER*sin(step*2.0)
+	var x1:=-ROAD_OUTER*cos(step)
+	var x2:=-ROAD_OUTER*cos(step*2.0)
+	if dz<=z1:
+		return lerpf(-ROAD_OUTER,x1,dz/z1)
+	return lerpf(x1,x2,(dz-z1)/(z2-z1))
+
+func _upper_landing(parent:Node3D) -> void:
+	const START_X:float=-85.12
+	const HALF_WIDTH:float=4.15
+	var z1:=ROAD_OUTER*sin(TAU/128.0)
+	var sections:Array[float]=[-HALF_WIDTH,-z1,0.0,z1,HALF_WIDTH]
+	var deck:=_surface()
+	deck.set_smooth_group(-1)
+	var drop:=Vector3.DOWN*.86
+	var perimeter:Array[Vector3]=[Vector3(START_X,TRACK_Y,-HALF_WIDTH)]
+	for z:float in sections:
+		perimeter.append(Vector3(_upper_track_edge_x(z),TRACK_Y,z))
+	perimeter.append(Vector3(START_X,TRACK_Y,HALF_WIDTH))
+	for i in range(sections.size()-1):
+		var p:=Vector3(START_X,TRACK_Y,sections[i])
+		var q:=Vector3(_upper_track_edge_x(sections[i]),TRACK_Y,sections[i])
+		var r:=Vector3(_upper_track_edge_x(sections[i+1]),TRACK_Y,sections[i+1])
+		var s:=Vector3(START_X,TRACK_Y,sections[i+1])
+		_quad(deck,p,q,r,s)
+		_quad(deck,p+drop,s+drop,r+drop,q+drop)
+	for i in perimeter.size():
+		var p:=perimeter[i]
+		var q:=perimeter[(i+1)%perimeter.size()]
+		_quad(deck,p,p+drop,q+drop,q)
+	_finish(parent,"UpperLanding",deck,"frame",true)
+	# Match the adjacent outer guard's height and clip each rail end to
+	# the very same chord, instead of projecting onto the racetrack.
+	var rail:=_surface()
+	rail.set_smooth_group(-1)
+	var body:=_body(parent,"UpperLandingRailBody")
+	for side:float in [-1.0,1.0]:
+		var z:=side*5.4*.766
+		var low:=Vector3(_upper_track_edge_x(z-.155),TRACK_Y,z-.155)
+		var high:=Vector3(_upper_track_edge_x(z+.155),TRACK_Y,z+.155)
+		var end:Vector3=(low+high)*.5
+		_rim_span(rail,Vector3(START_X,TRACK_Y,z),end,Vector3.BACK*.155,(high-low)*.5,TRACK_BARRIER_HEIGHT,true,true,body)
+	_finish(parent,"UpperLandingRail",rail,"frame")
+
 func _lift_tower() -> void:
 	var n:=_parent("PortGlassLift")
 	_box(n,"LiftCrown",Vector3(-86.5,32.78,0),Vector3(13,1.10,11.5),"panel",true)
-	_box(n,"UpperLanding",Vector3(-74.32,TRACK_Y-.43,0),Vector3(21.6,.86,8.3),"frame",true)
+	_upper_landing(n)
 	for i in 4:
 		var x:float=-86.5+(-5.8 if i%2==0 else 5.8)
 		var z:float=-5.4 if i<2 else 5.4
 		_box(n,"LiftTowerPost",Vector3(x,22,z),Vector3(.43,22,.43),"frame",true)
 	for z: float in [-5.4,5.4]:
 		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,.20),"glass",true)
-		_box(n,"UpperLandingRail",Vector3(-74.32,TRACK_Y+.56,z*.766),Vector3(21.6,1.12,.31),"frame",true)
 	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.7),"glass",true)
 	for y:float in [14.7,19.7,24.7,29.7]:
 		for z:float in [-5.43,5.43]:

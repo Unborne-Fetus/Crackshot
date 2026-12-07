@@ -438,6 +438,23 @@ func _run() -> void:
 		var guard:=track.get_node("InsideTrackBarrierBody")
 		_check(cast(a,b).get("collider")==guard and cast(b,a).get("collider")==guard,"raised inner guard is solid from both sides")
 	_check(cast(Vector3(-66,25.85,0),Vector3(-47,25.85,0)).is_empty(),"port access throat remains open above the road")
+	var landing:=n.get_node("PortGlassLift/UpperLanding") as MeshInstance3D
+	var landing_body:=n.get_node("PortGlassLift/UpperLandingBody") as StaticBody3D
+	var landing_rail:=n.get_node("PortGlassLift/UpperLandingRail") as MeshInstance3D
+	var rail_body:=n.get_node("PortGlassLift/UpperLandingRailBody") as StaticBody3D
+	_check(absf(landing.get_aabb().end.y-n.TRACK_Y)<.001 and absf(landing.get_aabb().size.y-.86)<.001,"landing retains the exact floor height and slab thickness")
+	for point:Vector3 in landing.mesh.get_faces():
+		_check(point.x<=n._upper_track_edge_x(point.z)+.001,"landing never extends onto ring surface")
+	# Sample the chord on both sides of the seam, away from the guard.
+	for z:float in [-2.9,-1.5,0.0,1.5,2.9]:
+		var edge:float=n._upper_track_edge_x(z)
+		for offset:float in [-.05,.05]:
+			var hit:=cast(Vector3(edge+offset,25.1,z),Vector3(edge+offset,24.9,z))
+			var expected:Node=landing_body if offset<0.0 else track.get_node("ContinuousRingRoadBody")
+			_check(hit.get("collider")==expected and absf((hit.get("position",Vector3.ZERO) as Vector3).y-25.0)<.001,"landing and racetrack meet on same datum without coplanar overlap")
+	_check(absf(landing_rail.get_aabb().end.y-(n.TRACK_Y+n.TRACK_BARRIER_HEIGHT))<.001 and rail_body.get_child_count()==2,"both landing rails match the outer guard height and have matching solids")
+	for point:Vector3 in landing_rail.mesh.get_faces():
+		_check(point.x<=n._upper_track_edge_x(point.z)+.001,"landing rail stops at circular guard instead of piercing it")
 	for title:String in ["OutsideTrackBarrier","InsideTrackBarrier"]:
 		var guard_front_mesh:=track.get_node(title) as MeshInstance3D
 		var reverse:=track.get_node(title+"Reverse") as MeshInstance3D

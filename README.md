@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 530 (v0.530.0)
+
+- Fit the upper elevator landing floor and both guardrails to the exact polygonal racetrack edge. Remove coplanar floor overlap and rail protrusions, preserve the approach and thickness, and match guard heights. Add seam and collision regression probes.
+
 ## Field Test 529 (v0.529.0)
 
 - Update the Workshop survey's Meridian miniature to reflect the current twin-keel design, connected skybridge, port lift and raised circular racetrack. Preserve the surveyed map location, music show anchor and single instanced draw batch; test both map borders and the new silhouette.
