@@ -1632,7 +1632,8 @@ func _museum() -> void:
 		else:
 			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,-23.06),Vector3(.22,10.12,118.12),"glass",true)
 			_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
-		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel")
+		# The structural crown protrudes beyond the glazing and below the roof.
+		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel",true)
 		for z: int in range(-80,38,10):
 			if face_x==72.0 and z==0:
 				continue
@@ -1688,7 +1689,7 @@ func _museum() -> void:
 		var suffix:="Outboard" if side>0.0 else "Inboard"
 		_finish(link,suffix+"DiagonalReturn",return_wall,"glass",true)
 		_beam(link,suffix+"ReturnSill",wall_a+Vector3.UP*.28,wall_b+Vector3.UP*.28,.56,"rim",true)
-		_beam(link,suffix+"ReturnCrown",wall_d,wall_c,.30,"panel")
+		_beam(link,suffix+"ReturnCrown",wall_d,wall_c,.30,"panel",true)
 		# Three thin vertical architectural profiles reveal the glass
 		# silhouette without tinting the panoramic view or narrowing the aisle.
 		for t:float in [.08,.50,.92]:
@@ -1714,14 +1715,14 @@ func _museum() -> void:
 		_box(n,"FittedExhibitShelf",Vector3(MUSEUM_EXHIBIT_X,12.38,z),Vector3(3.5,.18,7.4),"frame",true)
 		for offset:float in [-2.6,2.6]:
 			_box(n,"ExhibitShelfSupport",Vector3(MUSEUM_EXHIBIT_X+1.0,11.64,z+offset),Vector3(.35,1.30,.35),"frame",true)
-		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim")
+		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim",true)
 		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light")
 		_glow(n,Vector3(100,18.3,z),14,1.1)
 
 	for z:float in [-61.0,-36.0,-10.0,15.0]:
 		_box(n,"ExhibitLaneBezel",Vector3(96.15,11.022,z),Vector3(.105,.010,13.0),"frame")
 	for z:float in [-76.,24.]:
-		_box(n,"GalleryLightHousing",Vector3(81.0,21.74,z),Vector3(9.1,.18,.47),"rim")
+		_box(n,"GalleryLightHousing",Vector3(81.0,21.74,z),Vector3(9.1,.18,.47),"rim",true)
 		_box(n,"MuseumPendantWarmth",Vector3(81.0,21.63,z),Vector3(8.9,.12,.33),"light")
 
 	# Express the building's load path instead of leaving the gallery
