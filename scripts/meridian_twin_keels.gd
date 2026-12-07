@@ -1879,6 +1879,8 @@ var dummies: Array[CharacterBody3D] = []
 var _dummy_source: Script
 var _lift_rider: CharacterBody3D
 var _lift_offset := Vector3.ZERO
+const LIFT_WALK_SPEED:=3.2
+const LIFT_WALK_LIMIT:=Vector2(2.5,3.0)
 
 # Display the original Meridian finish palette on the seven fitted shelves.
 # These are small decorative specimens, not new interactables.
@@ -2118,11 +2120,13 @@ func start_lift_for_player(actor: CharacterBody3D) -> bool:
 	_lift_rider=actor
 	# Center the feet on the car and keep the capsule clear of the closing gates.
 	var cabin_point:=_lift.to_local(actor.global_position)
-	cabin_point.x=clampf(cabin_point.x,-2.5,2.5)
-	cabin_point.z=clampf(cabin_point.z,-3.0,3.0)
+	cabin_point.x=clampf(cabin_point.x,-LIFT_WALK_LIMIT.x,LIFT_WALK_LIMIT.x)
+	cabin_point.z=clampf(cabin_point.z,-LIFT_WALK_LIMIT.y,LIFT_WALK_LIMIT.y)
 	cabin_point.y=.29
 	actor.global_position=_lift.to_global(cabin_point)
 	_lift_offset=cabin_point
+	if actor.has_method(&"set_lift_passenger"):
+		actor.call(&"set_lift_passenger",true)
 	call_lift(not _at_top)
 	return true
 
@@ -2164,22 +2168,32 @@ func _physics_process(dt:float) -> void:
 		return
 	_lift_elapsed=elapsed
 	_lift.position=next
-	_pin_lift_rider()
+	_pin_lift_rider(dt)
 	if _lift_elapsed>=LIFT_TRAVEL_SECONDS:
 		_lift_door_phase=LiftDoorPhase.OPENING
 		_lift_door_elapsed=0.0
 		_set_cabin_door_solid(false)
 
-func _pin_lift_rider() -> void:
+func _pin_lift_rider(dt:float=0.0) -> void:
 	if is_instance_valid(_lift_rider):
+		if _lift_rider.has_method(&"lift_walk_wish"):
+			if not bool(_lift_rider.get(&"lift_passenger")):
+				_lift_rider=null
+				return
+			# Walk in the cabin plane only. Keep the entire capsule inside
+			# the rear, sides and closing front leaves, even at the corners.
+			var world_wish:Vector3=_lift_rider.call(&"lift_walk_wish")
+			var wish:=_lift.global_basis.inverse()*world_wish
+			_lift_offset.x=clampf(_lift_offset.x+wish.x*LIFT_WALK_SPEED*dt,-LIFT_WALK_LIMIT.x,LIFT_WALK_LIMIT.x)
+			_lift_offset.z=clampf(_lift_offset.z+wish.z*LIFT_WALK_SPEED*dt,-LIFT_WALK_LIMIT.y,LIFT_WALK_LIMIT.y)
 		# Use the same physics sample for the platform and its passenger.
-		_lift_rider.global_position=to_global(_lift.position+_lift_offset)
+		_lift_rider.global_position=_lift.to_global(_lift_offset)
 		_lift_rider.velocity=Vector3.ZERO
 		if _lift_rider.has_method(&"_reset_view_samples"):
 			_lift_rider.call(&"_reset_view_samples")
 
 func _tick_lift_doors(dt:float) -> void:
-	_pin_lift_rider()
+	_pin_lift_rider(dt)
 	_lift_door_elapsed=minf(_lift_door_elapsed+dt,LIFT_DOOR_SECONDS)
 	var progress:=smoothstep(0.0,LIFT_DOOR_SECONDS,_lift_door_elapsed)
 	var closing:=_lift_door_phase==LiftDoorPhase.CLOSING
@@ -2195,6 +2209,8 @@ func _tick_lift_doors(dt:float) -> void:
 	_in_transit=false
 	_set_upper_gate(not _at_top)
 	_set_lower_gate(_at_top)
+	if is_instance_valid(_lift_rider) and _lift_rider.has_method(&"set_lift_passenger"):
+		_lift_rider.call(&"set_lift_passenger",false)
 	_lift_rider=null
 	_lift_caller=null
 	lift_arrived.emit(_at_top)

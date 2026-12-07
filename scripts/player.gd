@@ -111,6 +111,7 @@ const WEB_LOOK_FRAME_LIMIT := 0.24
 @export var camera_motion := true
 
 var _report_pose_frozen := false
+var lift_passenger := false
 var active := true:
 	set(value):
 		if active and not value:
@@ -629,6 +630,32 @@ func _reset_view_samples() -> void:
 	_camera_current_position = _camera_previous_position
 	_render_view()
 
+# The elevator owns the cabin-relative feet pose while travelling.
+# Retain normal mouse look and directional-input handling, but do not
+# run the ordinary world-space locomotion controller against its floor.
+func set_lift_passenger(value:bool) -> void:
+	lift_passenger=value
+	velocity=Vector3.ZERO
+	if value:
+		clear_stance_input()
+		_end_dash(true)
+		_end_mantle()
+		_leave_relay_ladder()
+		is_wall_climbing=false
+		is_sliding=false
+		is_sprinting=false
+		_jump_buffer=0.0
+		_set_low(false)
+		movement_state="READY"
+
+func lift_walk_wish() -> Vector3:
+	if not active or not lift_passenger:
+		return Vector3.ZERO
+	var axes:=_walking_input()
+	var wish:=global_basis.x*axes.x+global_basis.z*axes.y
+	wish.y=0.0
+	return wish.limit_length()
+
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
@@ -636,6 +663,8 @@ func _physics_process(delta: float) -> void:
 	_tick_health_regen(delta)
 	shield_remaining = maxf(0.0, shield_remaining - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
+	if lift_passenger:
+		return
 	if _finisher_locked:
 		_climb_contact_progress = 1.0
 		if _dash_button_held():
@@ -1702,6 +1731,7 @@ func _tick_health_regen(delta: float) -> void:
 	health_changed.emit(health)
 
 func reset_player(at: Vector3) -> void:
+	lift_passenger=false
 	_motorcycle_nitrous = 1.0
 	_motorcycle_nitrous_active = false
 	_motorcycle_nitrous_spent = false
@@ -1765,6 +1795,7 @@ func reset_player(at: Vector3) -> void:
 	health_changed.emit(health)
 
 func relocate_player(at: Vector3) -> void:
+	lift_passenger=false
 	_leave_relay_ladder()
 	_ladder_regrab = 0.0
 	clear_stance_input()

@@ -536,6 +536,37 @@ func _run() -> void:
 	await physics_frame
 	_trace(Vector3(-88,11,0),Vector3(-70,11,0),18,"lift exits onto port deck")
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry reopens upon return")
+	# Exercise the real player controller during a second trip.
+	var walker:=preload("res://scripts/player.gd").new()
+	root.add_child(walker)
+	walker.global_position=cabin.to_global(Vector3(0,.26,0))
+	for i in 12:
+		await physics_frame
+	_check(walker.is_on_floor(),"real passenger settles onto the cabin floor")
+	_check(n.start_lift_for_player(walker) and walker.lift_passenger,"riding hands the position to the cabin-local controller")
+	Input.action_press(&"move_right")
+	for i in 90:
+		await physics_frame
+	Input.action_release(&"move_right")
+	var right:=cabin.to_local(walker.global_position)
+	_check(absf(right.x-n.LIFT_WALK_LIMIT.x)<.05 and absf(right.y-.29)<.02,"held lateral movement stops inside cabin wall")
+	Input.action_press(&"move_forward")
+	for i in 72:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	var forward:=cabin.to_local(walker.global_position)
+	_check(absf(forward.x-right.x)<.02 and forward.z<right.z-1.5 and forward.z>=-n.LIFT_WALK_LIMIT.y-.02,"forward input walks independently while cabin rises")
+	walker.directional_input_suspended=true
+	Input.action_press(&"move_back")
+	for i in 12:
+		await physics_frame
+	Input.action_release(&"move_back")
+	_check(cabin.to_local(walker.global_position).is_equal_approx(forward),"modal input cannot move passenger")
+	walker.directional_input_suspended=false
+	if n.in_transit():
+		await n.lift_arrived
+	_check(not walker.lift_passenger and absf(walker.global_position.y-25.29+.24)<.12,"arrival returns ordinary locomotion on upper floor")
+	walker.free()
 	_check(n.find_child("*Stealth*",true,false)==null,"no stealth room or labels")
 	for check: Array in [[&"ArrivalCheckpoint",&"hub"],[&"PortLanding",&"port_deck"],
 		[&"TrackAccess",&"track"],[&"TrainingTutorial",&"tutorial"],

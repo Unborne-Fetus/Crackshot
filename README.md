@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 531 (v0.531.0)
+
+- Allow bounded, camera-relative walking inside the travelling Skyway elevator, preserving normal look input and returning ordinary locomotion at arrival. Keep the passenger clear of cabin walls and doors, suspend directional movement for modal UI, and test the real player controller during a lift trip.
+
 ## Field Test 530 (v0.530.0)
 
 - Fit the upper elevator landing floor and both guardrails to the exact polygonal racetrack edge. Remove coplanar floor overlap and rail protrusions, preserve the approach and thickness, and match guard heights. Add seam and collision regression probes.
