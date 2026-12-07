@@ -1372,7 +1372,10 @@ func _course() -> void:
 	_solid("Slide gate roof", Vector3(3.4, 0.39, 1.27), Vector3(6.55, SLIDE_UNDERSIDE + 0.195, 1.20), "dark",Vector3.ZERO,true,.045)
 	_trim(Vector3(3.41, 0.043, 1.29), Vector3(6.55, 1.504, 1.20), "slip")
 	_hazard(Vector3(6.55, 1.32, 1.849), 3.15, 0.19)
-	_label("LOW CLEARANCE", Vector3(6.55, 1.61, 1.87), "#f2dcc4", 24, 0.0065)
+	# Fit a separate caption plaque above the existing striped roof face.
+	# Its bottom meets the roof top; the original opening is unchanged.
+	_trim(Vector3(3.30,.36,.09),Vector3(6.55,SLIDE_UNDERSIDE+.39+.18,1.835),"dark")
+	_label("LOW CLEARANCE", Vector3(6.55,SLIDE_UNDERSIDE+.39+.18,1.892), "#f2dcc4", 24, 0.0065,Vector2(3.10,.26))
 	_cover(Vector3(3.2, 1.07, 1.37), Vector3(4.3, 0.535, -7.7), "orange")
 	_cover(Vector3(1.75, 1.43, 2), Vector3(10.5, 0.715, -12.4), "mint")
 	_cover(Vector3(3.0, 1.35, 1.35), Vector3(-4.7, 0.675, -14.5), "mint")
@@ -1387,7 +1390,7 @@ func _course() -> void:
 		_solid("Breach frame", Vector3(0.31, 2.35, 0.26), Vector3(x, 1.175, -5.6), "slate")
 		_trim(Vector3(0.10, 1.95, 0.07), Vector3(x, 1.18, -5.442), "orange")
 	_blocking_dressing("Breach header", Vector3(3.33, 0.25, 0.33), Vector3(12.9, 2.35, -5.60), "dark")
-	_label("BREACH", Vector3(12.9, 2.37, -5.42), "#ffdbc0", 25, 0.0065)
+	_label("BREACH", Vector3(12.9, 2.35, -5.42), "#ffdbc0", 25, 0.0065,Vector2(3.13,.18))
 
 func _landmarks() -> void:
 	# Exposed roof truss, side pipe runs and material transitions make the hall read as a structure.
