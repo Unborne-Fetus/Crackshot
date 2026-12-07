@@ -20,6 +20,35 @@ func _run() -> void:
 	gallery.free()
 	var spray := Spray.new()
 	root.add_child(spray)
+	var bottle_mesh:=spray.get_node("CleaningSprayBottle") as MeshInstance3D
+	var moving_mesh:=spray.get_node("SprayTrigger/TriggerLever") as MeshInstance3D
+	var body_points:=bottle_mesh.mesh.get_faces()
+	var lever_points:=moving_mesh.mesh.get_faces()
+	var pivot:=Spray.TRIGGER_PIVOT
+	# Inspect the baked vertices rather than relying on individual source
+	# nodes that no longer exist after material batching.
+	var support_vertices:=0
+	var outlet_vertices:=0
+	var collar_vertices:=0
+	for point:Vector3 in body_points:
+		if absf(point.x)>.018 and absf(point.y-pivot.y)<.016 and absf(point.z-pivot.z)<.015:
+			support_vertices+=1
+		if point.y<-.025 and absf(point.z-Spray.NOZZLE.z)<.019:
+			outlet_vertices+=1
+		if absf(point.y-.084)<.020 and absf(point.z-.045)<.034:
+			collar_vertices+=1
+	ok=ok and support_vertices>12 and outlet_vertices>12 and collar_vertices>12
+	for angle:float in [0.0,Spray.TRIGGER_MAX_ANGLE*.5,Spray.TRIGGER_MAX_ANGLE]:
+		spray._trigger.rotation.x=angle
+		var pin_left:=false
+		var pin_right:=false
+		for vertex:Vector3 in lever_points:
+			var at:=spray._trigger.transform*vertex
+			if Vector2(at.y-pivot.y,at.z-pivot.z).length()<.012:
+				pin_left=pin_left or at.x<-.021
+				pin_right=pin_right or at.x>.021
+		ok=ok and pin_left and pin_right and spray._trigger.position.is_equal_approx(pivot)
+	ok=ok and bottle_mesh.mesh.get_surface_count()==4 and moving_mesh.mesh.get_surface_count()==1
 	var mist: MultiMesh = spray._mist.multimesh
 	var mat := mist.mesh.material as StandardMaterial3D
 	ok = ok and mist.instance_count==Spray.DROPLETS and mat.albedo_texture==Spray.mist_texture()

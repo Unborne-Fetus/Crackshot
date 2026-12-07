@@ -5,6 +5,8 @@ var _mist: MultiMeshInstance3D
 var _trigger: Node3D
 const DROPLETS := 64
 const NOZZLE := Vector3(0,-.045,-.075)
+const TRIGGER_PIVOT := Vector3(0,.058,.085)
+const TRIGGER_MAX_ANGLE := .22
 static var _mist_texture: ImageTexture
 
 static func mist_texture() -> ImageTexture:
@@ -27,7 +29,16 @@ func _ready() -> void:
 	_box(_body_batches,Vector3(.115,.17,.095),.035,shell,Vector3(0,.19,.045))
 	_drum(_body_batches,.040,.054,.035,trim,Vector3(0,.097,.045),20)
 	_box(_body_batches,Vector3(.082,.062,.145),.015,trim,Vector3(0,.051,-.004))
+	# Fit the reservoir, collar, head, outlet and hinge together with
+	# deliberate solid insertion. The mist outlet remains unchanged.
+	_box(_body_batches,Vector3(.064,.038,.065),.008,trim,Vector3(0,.084,.045))
+	_box(_body_batches,Vector3(.052,.032,.052),.006,trim,Vector3(0,.031,-.068))
 	_box(_body_batches,Vector3(.042,.047,.055),.009,dark,Vector3(0,.008,-.075))
+	_box(_body_batches,Vector3(.036,.024,.036),.005,dark,Vector3(0,-.023,-.075))
+	# Fixed hinge support extends from the pump head to the moving pivot.
+	_box(_body_batches,Vector3(.050,.031,.054),.005,trim,Vector3(0,.058,.066))
+	for side:float in [-1.0,1.0]:
+		_box(_body_batches,Vector3(.010,.029,.028),.003,dark,TRIGGER_PIVOT+Vector3(side*.021,0,0))
 	_box(_body_batches,Vector3(.073,.074,.007),.006,trim,Vector3(0,.19,-.004))
 	var label_ink := _paint(Color("#4b8586"),.63,.0)
 	for row in 3:
@@ -37,8 +48,16 @@ func _ready() -> void:
 	_bake(self,"CleaningSprayBottle",_body_batches)
 	_trigger = Node3D.new()
 	_trigger.name = "SprayTrigger"
-	_trigger.position = Vector3(0,.058,.085)
+	_trigger.position = TRIGGER_PIVOT
 	add_child(_trigger)
+	# The lever has a round hinge pin through the fixed support cheeks.
+	var pin:=CylinderMesh.new()
+	pin.top_radius=.011
+	pin.bottom_radius=.011
+	pin.height=.046
+	pin.radial_segments=16
+	pin.rings=0
+	_add(_head_batches,pin,dark,Vector3.ZERO,Vector3(0,0,PI*.5))
 	_box(_head_batches,Vector3(.033,.069,.022),.008,dark,Vector3(0,.031,0))
 	_bake(_trigger,"TriggerLever",_head_batches)
 	_mist = MultiMeshInstance3D.new()
@@ -76,7 +95,7 @@ func _update_mist(seconds: float, strength: float, distance: float) -> void:
 	var amount := clampf(strength,0.0,1.0)
 	var count := roundi(DROPLETS*amount)
 	_mist.multimesh.visible_instance_count=count
-	_trigger.rotation.x=.22*amount*pow(.5+.5*sin(seconds*15.0),2.0)
+	_trigger.rotation.x=TRIGGER_MAX_ANGLE*amount*pow(.5+.5*sin(seconds*15.0),2.0)
 	# Hidden instances need no transform or color writes. Newly visible
 	# instances are initialized by the same loop before this frame renders.
 	for i in count:

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 548 (v0.548.0)
+
+- Connect the cleaning spray reservoir, neck collar, pump head, nozzle outlet and animated trigger with fitted inserts, support cheeks and a moving hinge pin. Keep the existing material batches, grip, mist origin and contact behavior. Add baked geometry and trigger-pivot regression checks.
+
 ## Field Test 547 (v0.547.0)
 
 - Add an original tabletop Apollo–Soyuz docking tribute to the Meridian jukebox, with distinct command, service, orbital and descent modules, docking adapter, solar wings, display stand and plaque. Batch the decorative geometry into four material surfaces without changing collision or radio interaction.
