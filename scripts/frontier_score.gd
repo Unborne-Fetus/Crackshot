@@ -29,6 +29,45 @@ const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenad
 const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 const BLEND := 4.0
 const LEVEL_DB := -4.0 # Leave headroom for equal-power crossfades.
+# Integrated loudness (BS.1770, FFmpeg audit 47760332862). Original
+# masters remain untouched. Attenuate loud cues; never boost quiet ones.
+const TARGET_LUFS := -19.0
+const TRACK_LUFS := {
+	"a_lantern_for_ghostlight": -16.36,
+	"a_letter_from_abajo": -17.10,
+	"a_match_in_the_canyon": -16.76,
+	"a_spur_in_the_dark": -18.61,
+	"bell_at_san_lucero": -16.49,
+	"boots_on_the_boardwalk": -17.81,
+	"copper_mile": -17.51,
+	"coyote_at_the_switchback": -16.03,
+	"crossing_the_alkali": -17.47,
+	"ferrymans_waltz": -15.54,
+	"headlamp_serenade": -14.95,
+	"home_by_the_north_star": -14.79,
+	"iron_horse_overdrive": -18.88,
+	"judgment_at_shale_pass": -16.18,
+	"last_light_at_breakbeam": -17.55,
+	"meridian_daybreak": -15.23,
+	"noonday_stage": -17.65,
+	"one_empty_saddle": -15.25,
+	"prairie_post_at_midnight": -17.01,
+	"red_dust_reckoning": -17.09,
+	"seven_miles_of_sun": -16.32,
+	"spurs_in_the_rain": -17.04,
+	"sunday_at_the_dry_well": -16.72,
+	"switchback_express": -17.06,
+	"the_fiddlers_fare": -16.28,
+	"the_hanging_valley": -17.78,
+	"the_long_way_to_meridian": -17.82,
+	"the_mesquite_dance": -16.49,
+	"the_salt_wire": -17.46,
+	"the_widows_lantern": -17.29,
+	"three_coins_for_the_ferry": -15.76,
+	"under_the_water_tower": -19.08,
+	"wire_over_arroyo": -18.49,
+}
+var track_trim_db := [0.0, 0.0]
 var voices: Array[AudioStreamPlayer] = []
 var gains := [0.0, 0.0]
 var active := -1
@@ -67,6 +106,9 @@ static func manual_title(index: int) -> String:
 		return RIDING[index]
 	return SPECIAL[Mood.FIGHT]
 
+static func track_attenuation(title: String) -> float:
+	return minf(0.0,TARGET_LUFS-float(TRACK_LUFS.get(title,TARGET_LUFS)))
+
 func direct(enabled: bool, mood: Mood, title: String = "") -> void:
 	audible = enabled
 	desired = mood
@@ -91,7 +133,7 @@ func _process(delta: float) -> void:
 	for i in voices.size():
 		var target := 1.0 if audible and i == active else 0.0
 		gains[i] = move_toward(gains[i], target, delta/BLEND)
-		var level := LEVEL_DB + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
+		var level := maxf(LEVEL_DB-80.0, LEVEL_DB + float(track_trim_db[i]) + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5))))
 		# Stable gain requires no repeated mixer update. Release only a fully
 		# silent, non-target voice; retain both resources throughout crossfades.
 		if not is_equal_approx(voices[i].volume_db,level):
@@ -145,6 +187,7 @@ func _start(mood: Mood) -> void:
 		active = 1-active
 	current = mood
 	active_manual_title = requested_title
+	track_trim_db[active] = track_attenuation(title)
 	voices[active].stream = stream
 	voices[active].volume_db = -80
 	voices[active].play()

@@ -55,7 +55,8 @@ func _check_score_fade() -> void:
 	check(score.active>=0,"score begins in an active voice")
 	if score.active>=0:
 		var voice := score.active
-		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==&"Music","automatic foreground score reaches the revised gain with crossfade headroom")
+		var title := score.voices[voice].stream.resource_path.get_file().get_basename()
+		check(is_equal_approx(score.voices[voice].volume_db,Score.LEVEL_DB+Score.track_attenuation(title)) and score.voices[voice].bus==&"Music","automatic foreground score reaches its measured gain with crossfade headroom")
 		score.direct(false,Score.Mood.ROAM)
 		score._process(Score.BLEND*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
@@ -90,6 +91,35 @@ func _check_score_fade() -> void:
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
+func _check_score_normalization() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	var lowest := INF
+	var highest := -INF
+	for index in Score.manual_track_count():
+		var title := Score.manual_title(index)
+		check(Score.TRACK_LUFS.has(title),"every selectable original score has an audited loudness")
+		var trim := Score.track_attenuation(title)
+		check(trim<=0.0 and trim>=-4.5,"normalization never boosts a master and stays within the measured correction")
+		var adjusted := float(Score.TRACK_LUFS.get(title,Score.TARGET_LUFS))+trim
+		lowest=minf(lowest,adjusted)
+		highest=maxf(highest,adjusted)
+	check(highest-lowest<.10,"normalized selectable tracks remain within one tenth LU")
+	check(is_zero_approx(Score.track_attenuation("unmeasured_test")),"an unmeasured cue retains existing headroom")
+	score.direct(true,Score.Mood.ROAM,"home_by_the_north_star")
+	score._process(Score.BLEND)
+	var first := score.active
+	var first_trim: float = score.track_trim_db[first]
+	check(is_equal_approx(first_trim,-4.21),"loudest measured cue receives the expected attenuation")
+	score.direct(true,Score.Mood.ROAM,"under_the_water_tower")
+	score._process(Score.BLEND*.5)
+	var second := score.active
+	check(second!=first and is_equal_approx(score.track_trim_db[first],first_trim) and is_zero_approx(score.track_trim_db[second]),"overlapping tracks retain independent normalization")
+	var half_db := linear_to_db(sin(PI*.25))
+	check(is_equal_approx(score.voices[first].volume_db,Score.LEVEL_DB+first_trim+half_db) and is_equal_approx(score.voices[second].volume_db,Score.LEVEL_DB+half_db),"both voices retain equal-power fade coefficients")
+	score.free()
+
 func _check_interrupted_score_fade() -> void:
 	var score := Score.new()
 	root.add_child(score)
@@ -115,6 +145,7 @@ func _check_interrupted_score_fade() -> void:
 func _run() -> void:
 	_check_score_shuffle()
 	_check_score_fade()
+	_check_score_normalization()
 	_check_interrupted_score_fade()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
