@@ -278,7 +278,8 @@ func _finish_hall_frame() -> void:
 	for side: int in [-1,1]:
 		_box(Vector3(side*4.05,1.55,28.75),Vector3(.17,3.1,.39),rib,"ReturnPortalPost"+str(side))
 	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader")
-	_exit_wayfinding = _cloth_label("MERIDIAN / PAUSE TO LEAVE WORKSHOP",Vector3(0.,2.60,28.51),Color("#e9b978"),.012,20.)
+	_box(Vector3(0.,3.41,28.53),Vector3(8.10,.74,.10),directory_back,"MuseumExitWayfindingBack")
+	_exit_wayfinding = _cloth_label("MERIDIAN / PAUSE TO LEAVE WORKSHOP",Vector3(0.,3.41,28.463),Color("#e9b978"),.012,20.)
 	_exit_wayfinding.name="MuseumExitWayfinding"
 	_exit_wayfinding.rotate_y(PI)
 	_exit_wayfinding_area=Vector2(7.75,.65)

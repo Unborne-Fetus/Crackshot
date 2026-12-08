@@ -30,6 +30,7 @@ func _run() -> void:
 		var extent: Vector2 = Upper.SignFit.dimensions(label)
 		_check(extent.x<=area.x+.001 and extent.y<=area.y+.001,"ladder direction sign fits: "+label_name)
 	_check(is_equal_approx(Upper.HEIGHT,Room.ROOF+.30) and is_equal_approx(Upper.CEILING-Upper.HEIGHT,6.3) and is_equal_approx(Room.ROOF,6.3),"both floors have matching 6.3 m extra headroom")
+	_check_lens_seats(room)
 	var marker := room.get_node("CentralInfrastructureLadder") as Marker3D
 	var far_marker := room.get_node("InfrastructureLadder") as Marker3D
 	_check(marker.position.z<10.0 and far_marker.position.z>marker.position.z+20.0,
@@ -106,6 +107,39 @@ func _run() -> void:
 	if _errors==0:
 		print("CRACKSHOT WORKSHOP INFRASTRUCTURE FLOOR PASS")
 	quit(int(_errors>0))
+
+func _check_lens_seats(room: Node3D) -> void:
+	var roof := room.get_node("InfrastructureRoof") as MeshInstance3D
+	var fixtures := room.find_children("InfrastructureFixture*", "MeshInstance3D", false, false)
+	var row := room.get_node_or_null("UpperCeilingLensSeats") as MeshInstance3D
+	_check(row != null and fixtures.size() >= 3, "upper ceiling lenses have a physical mounting row")
+	if row == null:
+		return
+	_check(row.mesh.get_surface_count() == 1, "all lens seats share one rendered surface")
+	_check(room.find_children("UpperCeilingLensSeat*","CollisionObject3D",false,false).is_empty(), "mounts do not add collision")
+	var roof_bounds := roof.transform * roof.get_aabb()
+	var vertices: PackedVector3Array = row.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = row.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	var paired := 0
+	var total := 0
+	for node: Node in fixtures:
+		var lens := node as MeshInstance3D
+		var bounds := lens.transform * lens.get_aabb()
+		var seat := AABB()
+		var count := 0
+		for index in indices:
+			var point := row.transform * vertices[index]
+			if absf(point.z-bounds.get_center().z) > .12:
+				continue
+			seat = seat.expand(point) if count > 0 else AABB(point,Vector3.ZERO)
+			count += 1
+		if count == 36 and seat.intersects(bounds) and seat.intersects(roof_bounds) \
+				and seat.position.y > bounds.position.y and seat.position.x <= bounds.position.x \
+				and seat.end.x >= bounds.end.x:
+			paired += 1
+		total += count
+	_check(paired == fixtures.size() and total == indices.size(), "every lens has one fully indexed box seated against the actual roof")
+	print("WORKSHOP CEILING LENS SEATS: %d mounted fixtures" % paired)
 
 func _return_from_upper_deck() -> void:
 	var game = Game.instantiate()

@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 721 (v0.721.0)
+
+- Mount the Materials Workshop return caption on a real backing above the portal without reducing headroom or changing either return instruction.
+- Skip irrelevant waypoint foundation checks while placing plants in outer Windows terrain. The exclusion circles, placements, and collision are unchanged.
+- Keep distant trees visible while a wider view loads, and remove stale silhouettes when nearby terrain takes over.
+- Fit all 24 upper Workshop light strips to the ceiling without changing their lighting or player clearance.
+
 ## Field Test 720 (v0.720.0)
 
 - Count available fortress places directly during map loading instead of constructing temporary positions for every floor. The roster and placements are unchanged.

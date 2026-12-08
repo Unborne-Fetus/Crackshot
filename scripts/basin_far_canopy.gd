@@ -97,6 +97,7 @@ func _hide(group:Dictionary)->void:
 		old.hide()
 		old.queue_free()
 	group.draw=null
+	group.drawn={}
 
 func drop(key:Vector2i)->void:
 	queue.erase(key)
@@ -116,7 +117,7 @@ func set_view(world:Node, at:Vector2, allow:bool)->void:
 
 func sync_group(world:Node,key:Vector2i,host:Node3D,owned:Dictionary)->void:
 	if table==null: return
-	var group:Dictionary=groups.get_or_add(key,{"host":host,"draw":null,"picked":{}})
+	var group:Dictionary=groups.get_or_add(key,{"host":host,"draw":null,"picked":{},"drawn":{}})
 	group.owned=owned
 	_plan(world,key)
 
@@ -132,10 +133,17 @@ func _plan(world:Node,key:Vector2i)->void:
 				picked[cell]=int(group.owned[cell][0])
 	if picked==group.picked: return
 	group.picked=picked
-	_hide(group)
+	# Filling an expanded view never revokes unchanged trees which are
+	# already visible. If a previously drawn cell was removed or has
+	# different seating geometry, hide immediately to avoid a duplicate
+	# near/far owner or a floating old tree.
+	for old: Vector2i in group.drawn:
+		if picked.get(old,-1)!=group.drawn[old]:
+			_hide(group)
+			break
 	queue.erase(key)
 	if packet.get("key")==key: packet.clear()
-	if not picked.is_empty(): queue.append(key)
+	if not picked.is_empty() and picked!=group.drawn: queue.append(key)
 
 func step(world:Node)->void:
 	if not enabled or table==null: return
@@ -170,9 +178,11 @@ func step(world:Node)->void:
 	var host:Node3D=group.host
 	if is_instance_valid(host):
 		var draw:=_assemble(packet.buckets)
-		# Replacing a stale draw never leaves a second live tree owner.
+		# Finalize in one scene tick; never show both batches together.
+		_hide(group)
 		host.add_child(draw)
 		group.draw=draw
+		group.drawn=group.picked
 	packet.clear()
 
 func _quad(p:Vector3, off:Vector2, q:Vector2)->int:

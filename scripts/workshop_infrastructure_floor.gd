@@ -65,9 +65,16 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 	room.add_child(approach)
 	# Space the light banks across the extended exhibit hall.
 	var light_count := maxi(3,ceili(depth/8.0))
+	# One decorative mesh keeps the mounting row to one additional draw.
+	var seats := SurfaceTool.new()
+	seats.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seat_box := BoxMesh.new()
+	seat_box.size = Vector3(span*.72+.10,.15,.20)
 	for i in light_count:
 		var z := lerpf(start_z+2.,end_z-2.,float(i)/float(light_count-1))
-		room._box(Vector3(0,CEILING-.18,z),Vector3(span*.72,.10,.15),lamp,"InfrastructureFixture")
+		# Recess the backing into both surfaces without lowering the lens.
+		seats.append_from(seat_box,0,Transform3D(Basis.IDENTITY,Vector3(0,CEILING-.065,z)))
+		room._box(Vector3(0,CEILING-.18,z),Vector3(span*.72,.10,.15),lamp,"InfrastructureFixture%d" % i)
 		var omni := OmniLight3D.new()
 		omni.name = "InfrastructureLight%d" % roundi(z*10.)
 		omni.position = Vector3(0,CEILING-.44,z)
@@ -75,6 +82,12 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 		omni.light_energy = .96
 		omni.omni_range = 10.
 		room.add_child(omni)
+	var mounting_row := MeshInstance3D.new()
+	mounting_row.name = "UpperCeilingLensSeats"
+	mounting_row.mesh = seats.commit()
+	mounting_row.material_override = steel
+	mounting_row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	room.add_child(mounting_row)
 
 static func _ladder(room: Node3D, label: String, lip: float, steel: Material, rungs: Array[Vector3]) -> void:
 	var marker := Marker3D.new()

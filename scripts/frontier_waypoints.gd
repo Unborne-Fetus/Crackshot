@@ -18,8 +18,35 @@ const SITES := [
 	{"id":&"frontier_relay_cinderwatch","title":"Cinderwatch Tower","position":Vector2(-9640,10500),"floors":26,"profile":1},
 ]
 
-static func clears_foundation(at: Vector2) -> bool:
+# Outer Windows scenery checks this for hundreds of cover samples per
+# streamed tile. Register only bins that intersect an exclusion AABB;
+# keep the collision-free radius itself exactly circular.
+const FOUNDATION_RADIUS := 27.0
+const FOUNDATION_CELL := 128.0
+static var _foundation_bins: Dictionary[Vector2i, PackedVector2Array] = _index_foundations()
+
+static func _foundation_cell(at: Vector2) -> Vector2i:
+	return Vector2i((at/FOUNDATION_CELL).floor())
+
+static func _index_foundations() -> Dictionary[Vector2i, PackedVector2Array]:
+	var bins: Dictionary[Vector2i, PackedVector2Array] = {}
+	var pad := Vector2.ONE*FOUNDATION_RADIUS
 	for site: Dictionary in SITES:
-		if at.distance_squared_to(site.position) < 27.0 * 27.0:
-			return false
+		var center: Vector2 = site.position
+		var lo := _foundation_cell(center-pad)
+		var hi := _foundation_cell(center+pad)
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key := Vector2i(x,y)
+				var candidates: PackedVector2Array = bins.get_or_add(key,PackedVector2Array())
+				candidates.append(center)
+				bins[key] = candidates
+	return bins
+
+static func clears_foundation(at: Vector2) -> bool:
+	var key := _foundation_cell(at)
+	if _foundation_bins.has(key):
+		for center: Vector2 in _foundation_bins[key]:
+			if at.distance_squared_to(center)<FOUNDATION_RADIUS*FOUNDATION_RADIUS:
+				return false
 	return true

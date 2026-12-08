@@ -21,6 +21,27 @@ func _press(code: Key) -> void:
 	input.pressed = false
 	root.push_input(input)
 
+func _fitted_exit_sign(room: Workshop) -> bool:
+	var header := room.get_node("ReturnPortalHeader") as MeshInstance3D
+	var backing := room.get_node_or_null("MuseumExitWayfindingBack") as MeshInstance3D
+	var label := room.get_node("MuseumExitWayfinding") as Label3D
+	var size := SignFit.dimensions(label)
+	var lintel: AABB = header.transform * header.get_aabb()
+	print("WORKSHOP EXIT caption y=%.3f..%.3f; lintel y=%.3f..%.3f" % [
+		label.position.y-size.y*.5,label.position.y+size.y*.5,lintel.position.y,lintel.end.y])
+	if backing==null:
+		printerr("WORKSHOP EXIT FAIL: return instructions have no physical backing")
+		return false
+	var plate: AABB = backing.transform * backing.get_aabb()
+	var safe := Rect2(Vector2(plate.position.x+.02,plate.position.y+.02),Vector2(plate.size.x-.04,plate.size.y-.04))
+	var glyphs := Rect2(Vector2(label.position.x,label.position.y)-size*.5,size)
+	var front := (label.position-backing.position).dot(label.basis.z)
+	if not (safe.encloses(glyphs) and plate.intersects(lintel) and plate.position.y>=lintel.position.y
+		and front>plate.size.z*.5 and not label.no_depth_test and not label.double_sided):
+		printerr("WORKSHOP EXIT FAIL: return caption or backing does not fit the door lintel")
+		return false
+	return true
+
 func _run() -> void:
 	assert(Save.clear([State,State+".rewards"]))
 	var game: Node3D = Game.instantiate()
@@ -53,6 +74,9 @@ func _run() -> void:
 	game._tick_surface_workshop()
 	assert(game._workshop_optics_model.visible and not game.arsenal._view.visible)
 	var room: Workshop = game._surface_workshop
+	if not _fitted_exit_sign(room):
+		quit(1)
+		return
 	var bounds := room.get_world_3d().direct_space_state
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.6
@@ -123,6 +147,10 @@ func _run() -> void:
 	assert(game._workshop_directory_open() and not game.atlas.visible and not pad._gameplay)
 	game._workshop_bank_choices[0].pressed.emit()
 	assert(game.player.global_position.distance_to(room.entry_position())<.02 and not game._workshop_directory_open())
+	room.open_museum_return()
+	if not _fitted_exit_sign(room) or room._exit_wayfinding.text!="ATRIUM / WALK BACK THROUGH ENTRANCE":
+		quit(1)
+		return
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
