@@ -1,5 +1,6 @@
 extends Node3D
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const LiftAudio := preload("res://scripts/field_audio.gd")
 const ExhibitOptics := preload("res://scripts/field_binoculars.gd")
 const WAYFINDING_SAFE_AREA := Vector2(8.65,1.24)
 ## New architecture authored from the three-view reference. No old Meridian
@@ -3040,6 +3041,8 @@ func _tick_lift_doors(dt:float) -> void:
 		_lift_rider.call(&"set_lift_passenger",false)
 	_lift_rider=null
 	_lift_caller=null
+	# The sound means the doors are clear, never merely that the car moved.
+	LiftAudio.spatial(_lift,&"lift_arrived",_lift.to_global(Vector3.UP*1.15),-17.0,13.0)
 	lift_arrived.emit(_at_top)
 
 func in_transit() -> bool:

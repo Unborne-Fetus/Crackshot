@@ -2,6 +2,7 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
 const Store := preload("res://scripts/campaign_save.gd")
+const Sounds := preload("res://scripts/field_audio.gd")
 var misses := 0
 
 func _initialize() -> void:
@@ -36,6 +37,12 @@ func _run() -> void:
 	var hub: Node3D = base._new_hub
 	var rider: CharacterBody3D = game.player
 	var carriage := hub.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
+	var audio_ticks: Array[bool] = []
+	Sounds.allow_headless_preview=true
+	hub.lift_arrived.connect(func(top: bool) -> void:
+		var cue := carriage.get_node_or_null(^"lift_arrived") as AudioStreamPlayer3D
+		if is_instance_valid(cue) and cue.bus==&"SFX" and not cue.stream.data.is_empty() and is_equal_approx(cue.max_distance,13.0):
+			audio_ticks.append(top))
 	var boarding := Vector3(-88.65,11.10,.50)
 	var lower := hub.to_global(boarding)
 	rider.relocate_player(lower)
@@ -51,6 +58,7 @@ func _run() -> void:
 	await settle(55)
 	check(base.racetrack_lift_in_transit() and rider.global_position.y>lower.y+.6,
 		"X physically carries the player up")
+	check(audio_ticks.is_empty(),"lift does not chime during closed transit")
 	game._touch_map_button()
 	check(not game.atlas.visible,"touch Map cannot start travel in a moving lift")
 	check(game.arsenal.active and game.arsenal.inspect_weapon(),
@@ -130,6 +138,7 @@ func _run() -> void:
 		and absf(hub.to_local(rider.global_position).y-hub.TRACK_Y)<.12
 		and is_equal_approx(rider.health,initial_health),
 		"upper arrival preserves the new walking offset, floor datum and health")
+	check(audio_ticks==[true],"upper doors-open arrival plays one local SFX cue")
 	game.play_button.pressed.emit()
 	game._apply_capture_state(1.0,true)
 	await settle(12)
@@ -190,6 +199,7 @@ func _run() -> void:
 		and is_equal_approx(rider.health,initial_health)
 		and game.current_range==Arena.RangeId.ATRIUM and rider.is_on_floor(),
 		"X returns the rider safely to the lower floor with their new offset and health")
+	check(audio_ticks==[true,false],"lower doors-open arrival plays one local SFX cue")
 	# Call an empty car from below, then put the actual controller behind the
 	# gate (e.g. after entering by another side). The stationary lower deck
 	# must not be used to push a capsule through the hull.
@@ -200,6 +210,7 @@ func _run() -> void:
 	await settle(5)
 	tap(game,KEY_X)
 	await settle(55)
+	var before_hold_audio:=audio_ticks.size()
 	rider.relocate_player(lower)
 	await settle(185)
 	var held_car_y := carriage.global_position.y
@@ -213,6 +224,7 @@ func _run() -> void:
 	await settle(20)
 	check(is_equal_approx(held_car_y,carriage.global_position.y) and not hub._lower_warning.visible,
 		"lift waits while the sweep remains occupied and leaves the escape gate open")
+	check(audio_ticks.size()==before_hold_audio,"obstructed lift does not signal a clear arrival")
 	rider.rotation.y = hub.global_rotation.y
 	Input.action_press(&"move_right")
 	for i in 100:
@@ -224,6 +236,7 @@ func _run() -> void:
 	check(hub.to_local(rider.global_position).x>-81.8 and not base.racetrack_lift_in_transit()
 		and absf(carriage.global_position.y-lower.y+.34)<.15,
 		"player can walk out and the lift returns to the atrium automatically")
+	check(audio_ticks.size()==before_hold_audio+1 and not audio_ticks[-1],"clearing the bay plays a cue only after the delayed doors reopen")
 	# Exercise the current carrier's actual arrival zone with an already
 	# mounted controller. Reposition without simulating a long Basin ride.
 	var ramp_at:=hub.to_global(Vector3(91.0,hub.DECK_Y+.10,96.5))
@@ -241,6 +254,7 @@ func _run() -> void:
 		"entering the arrival ramp starts the existing motorcycle dismount transition")
 	game._sync_zone()
 	check(not rider.motorcycle_active,"the same ramp zone does not remount the rider")
+	Sounds.allow_headless_preview=false
 	game.free()
 	Store.clear([file,file+".rewards"])
 	if misses==0:

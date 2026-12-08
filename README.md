@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 720 (v0.720.0)
+
+- Count available fortress places directly during map loading instead of constructing temporary positions for every floor. The roster and placements are unchanged.
+- Play a quiet local Skyway chime when the doors finish opening, not while the lift is moving or blocked.
+- Seat the Workshop staging instructions on a fitted plaque instead of floating them over the table.
+- Replace triangular color seams on 17 rock formations with continuous mineral layers, without changing the rock geometry.
+
 ## Field Test 719 (v0.719.0)
 
 - Reuse collision for the most recent terrain tiles when returning across a streaming boundary. Footing and terrain are unchanged.

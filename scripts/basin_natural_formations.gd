@@ -90,41 +90,58 @@ static func mesh(kind: int) -> ArrayMesh:
 					levels=[0.,.19,.37,.70,.90,1.]
 			var sides:=5 if form==1 else 7
 			var rings: Array[PackedVector3Array]=[]
+			var pigments: Array[PackedColorArray]=[]
 			for k in levels.size():
 				var t: float=levels[k]
 				var center:=root+Vector3.UP*h*t+outward*h*lean*t*t
 				var points:=PackedVector3Array()
+				var tones := PackedColorArray()
 				for n in sides:
 					var a:=TAU*float(n)/sides+angle+.08*sin(float(k)*1.7)
 					var width:=r*widths[k]*rng.randf_range(.86,1.13)
-					points.append(center+Vector3(cos(a)*width,0,sin(a)*width))
+					var point := center+Vector3(cos(a)*width,0,sin(a)*width)
+					points.append(point)
+					tones.append(_strata_color(color,point-root,t,r,angle))
 				rings.append(points)
+				pigments.append(tones)
 			for k in rings.size()-1:
 				var lo:=rings[k]
 				var hi:=rings[k+1]
-				var tint:=color.darkened(.24).lerp(color.lightened(.13),float(k+1)/rings.size())
-				if k%3==1:
-					tint=tint.darkened(.12)
+				var low_color := pigments[k]
+				var high_color := pigments[k+1]
 				for n in sides:
 					var nxt:=(n+1)%sides
-					_tri(s,lo[n],hi[n],lo[nxt],tint)
-					_tri(s,lo[nxt],hi[n],hi[nxt],tint.lightened(.035))
+					_tri(s,[lo[n],hi[n],lo[nxt]],[low_color[n],high_color[n],low_color[nxt]])
+					_tri(s,[lo[nxt],hi[n],hi[nxt]],[low_color[nxt],high_color[n],high_color[nxt]])
 			var top:=rings[-1]
 			var center_top:=Vector3.ZERO
 			for v in top:
 				center_top+=v
 			center_top/=float(sides)
+			var cap_color := _strata_color(color,center_top-root,1.,r,angle)
 			for n in sides:
-				_tri(s,top[n],center_top,top[(n+1)%sides],color.lightened(.16))
+				var nxt := (n+1)%sides
+				_tri(s,[top[n],center_top,top[nxt]],[pigments[-1][n],cap_color,pigments[-1][nxt]])
 	s.generate_normals()
 	var result:=s.commit()
 	_cache[kind]=result
 	return result
 
-static func _tri(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,color: Color) -> void:
-	for point: Vector3 in [a,b,c]:
-		s.set_color(color)
-		s.add_vertex(point)
+# Sample the same pigment on both sides of every shared mesh edge.
+# An oblique mineral seam and a softer weathering gradient avoid the
+# former triangle-shaped highlights without changing the rock geometry.
+static func _strata_color(base: Color,q: Vector3,t: float,radius: float,angle: float) -> Color:
+	var az := Vector2(q.x,q.z)/maxf(radius,.01)
+	var band := t+az.x*.18-az.y*.11+.052*sin(az.y*2.6+angle)
+	var seam := 1.-smoothstep(.035,.155,absf(band-(.47+.058*sin(angle))))
+	var leach := smoothstep(.2,.88,t)*(.33+.43*smoothstep(-.8,.8,az.x+az.y*.44))
+	var grain := .5+.5*sin(az.x*5.1+az.y*4.7+t*4.0+angle)
+	return base.lerp(Color("#443e51"),seam*.47).lerp(base.lightened(.22),leach).lerp(base.darkened(.15),grain*.20)
+
+static func _tri(s: SurfaceTool,points: Array,tones: Array) -> void:
+	for i in 3:
+		s.set_color(tones[i])
+		s.add_vertex(points[i])
 
 static func display_mesh(kind: int) -> ArrayMesh:
 	var original:=mesh(kind)

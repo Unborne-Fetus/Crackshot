@@ -24,10 +24,15 @@ func build(room: Node3D, steel: Material, shell: Material, border: Material) -> 
 	room._box(STATION+Vector3.UP*.43,Vector3(2.75,.86,2.75),steel,"SpecimenStagingTable",true)
 	room._box(STATION+Vector3.UP*.865,Vector3(2.72,.03,2.72),shell,"SpecimenStageInset")
 	room._box(STATION+Vector3(0,.71,-1.38),Vector3(2.60,.042,.034),border,"SpecimenStageStripe")
-	var plaque: Label3D = room._cloth_label("MODEL STAGING / V TO PICK UP OR SET DOWN",STATION+Vector3(0,1.11,-1.38),
+	# Seat the instructions on the front fascia, below the stripe and
+	# away from the tabletop's specimen handoff area.
+	var plaque_center := STATION+Vector3(0,.49,-1.386)
+	room._box(plaque_center,Vector3(2.66,.34,.036),shell,"SpecimenStageCaptionPlaque")
+	var caption: Label3D = room._cloth_label("MODEL STAGING / V TO PICK UP OR SET DOWN",plaque_center+Vector3.FORWARD*.030,
 		Color("#9fdfeb"),.006,12.0)
-	plaque.rotation.y = PI
-	SignFit.fit(plaque,Vector2(2.60,.26))
+	caption.name = "SpecimenStageCaption"
+	caption.rotation.y = PI
+	SignFit.fit(caption,Vector2(2.60,.26))
 
 func _eligible(room: Node3D,id: int) -> bool:
 	return id>=0 and id<room._factory.catalog.size()

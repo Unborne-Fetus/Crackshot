@@ -1291,7 +1291,6 @@ func _index_fort_garrison(i: int) -> void:
 	var rows := []
 	var sum_weights := 0.0
 	var count := 0
-	var zero_ground := func(_map_position: Vector2) -> float: return 0.0
 	for y in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
 			var key := Vector2i(x,y)
@@ -1300,12 +1299,12 @@ func _index_fort_garrison(i: int) -> void:
 			var area := new_area.intersection(Rect2(origin,span))
 			if area.size.x<14.0 or area.size.y<14.0:
 				continue
-			var sockets := FortDistrict.garrison_sockets(origin,span,center,i,zero_ground)
-			if sockets.is_empty():
+			var capacity := FortDistrict.garrison_capacity(origin,span,center,i)
+			if capacity==0:
 				continue
 			var weight := area.get_area()
 			sum_weights += weight
-			rows.append({"key":key,"capacity":sockets.size(),"weight":weight,"remaining_weight":0.0})
+			rows.append({"key":key,"capacity":capacity,"weight":weight,"remaining_weight":0.0})
 	if sum_weights<=0.0:
 		_fort_counts[i] = 0
 		return

@@ -11,7 +11,7 @@ const LENGTH := {
 	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29,
 	&"tell": .42, &"hostile": .32, &"hit_metal": .32, &"hit_grit": .23,
 	&"hit_stone": .24, &"hit_panel": .27, &"hit_body": .17, &"menu": .13,
-	&"dummy_power_down": .35, &"remnant_power_down": .42,
+	&"dummy_power_down": .35, &"remnant_power_down": .42, &"lift_arrived": .30,
 }
 # Ordered so the first local shots, common footfalls, and impacts are
 # already cached by deployment, without building the bank on one frame.
@@ -20,7 +20,7 @@ const WARM_CUES: Array[StringName] = [
 	&"hit_stone",&"hit_metal",&"hit_grit",&"hit_panel",&"hit_body",&"tell",&"hostile",
 	&"land",&"equip",&"reload",&"seat",&"shell_seat",&"close_action",&"pump",
 	&"critical",&"wound",&"blade",&"swing",&"blast",&"charge",&"overheat",&"minigun",
-	&"rocket",&"rung",&"wall_grip",&"dummy_power_down",&"remnant_power_down",
+	&"rocket",&"rung",&"wall_grip",&"dummy_power_down",&"remnant_power_down",&"lift_arrived",
 ]
 static var _clips: Dictionary = {}
 
@@ -272,6 +272,8 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out += (lower-slow)*.39*when(t,.046,.023,.095)
 				out += (air*.59+snap*.12)*when(t,.023,.035,.093)
 				out += air*.18*when(t,.167,.019,.041)
+			&"lift_arrived":
+				out = .31*chime(t,.015,523.25,.065)+.22*chime(t,.115,659.25,.076)
 			&"tell":
 				out = (sweep(t,282.0,637.0)+sweep(t,414.0,960.0)*.38)*when(t,.0,.054,.22)*.30
 				out *= .71+.29*sin(TAU*(10.0+44.0*t)*t)

@@ -176,16 +176,9 @@ static func skyline_boxes(tile_origin: Vector2,tile_extent: Vector2,site_center:
 		out.append(Vector4(at.x,_deck_height(lot,ground),at.y,float(lot.stories)*STORY))
 	return out
 
-static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,
-		site_index: int,ground: Callable) -> Array[Vector3]:
-	var area := build_bounds(tile_origin,tile_extent,site_center)
-	var result: Array[Vector3] = []
-	if area.size.x<16.0 or area.size.y<16.0:
-		return result
+static func _garrison_street(area: Rect2,site_center: Vector2) -> Array[Vector2]:
 	var mid := area.get_center()
-	var indoor: Array[Vector3] = []
-	var upper: Array[Vector3] = []
-	var deck_pools: Array[Array] = []
+	var result: Array[Vector2] = []
 	# Combat from both sides of each service alley. Avoid all rectangle lots
 	# and the gate/relay blocking objects by holding near the through lanes.
 	for n in 10:
@@ -197,12 +190,36 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 			if a.distance_squared_to(site_center)<25.0 or a.distance_squared_to(site_center+Vector2(0,-30.0))<11.0:
 				continue
 			var crowded := false
-			for item: Vector3 in result:
-				if Vector2(item.x,item.z).distance_squared_to(a)<2.5:
+			for item: Vector2 in result:
+				if item.distance_squared_to(a)<2.5:
 					crowded = true
 					break
 			if not crowded:
-				result.append(Vector3(a.x,float(ground.call(a)),a.y))
+				result.append(a)
+	return result
+
+static func garrison_capacity(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,site_index: int) -> int:
+	var area := build_bounds(tile_origin,tile_extent,site_center)
+	if area.size.x<16.0 or area.size.y<16.0:
+		return 0
+	var capacity := _garrison_street(area,site_center).size()
+	# Each deterministic building floor contributes ten slots. Neither
+	# rotation nor interleaving changes how many are available to plan.
+	for lot: Dictionary in _lots(area,site_center,_plan(tile_origin,site_index)):
+		capacity += 10*maxi(0,int(lot.stories))
+	return capacity
+
+static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,
+		site_index: int,ground: Callable) -> Array[Vector3]:
+	var area := build_bounds(tile_origin,tile_extent,site_center)
+	var result: Array[Vector3] = []
+	if area.size.x<16.0 or area.size.y<16.0:
+		return result
+	var indoor: Array[Vector3] = []
+	var upper: Array[Vector3] = []
+	var deck_pools: Array[Array] = []
+	for spot: Vector2 in _garrison_street(area,site_center):
+		result.append(Vector3(spot.x,float(ground.call(spot)),spot.y))
 	for lot: Dictionary in _lots(area,site_center,_plan(tile_origin,site_index)):
 		var at: Vector2 = lot.at
 		var h := _deck_height(lot,ground)

@@ -2,6 +2,7 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const Room := preload("res://scripts/workshop_model_room.gd")
 const Carry := preload("res://scripts/workshop_specimen_carry.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const Fauna := preload("res://scripts/basin_fauna_actor.gd")
 
 func _initialize() -> void:
@@ -87,6 +88,35 @@ func _run() -> void:
 	var deck_hit:=room.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(Vector3(-4.4,.6,4.5)),room.to_global(Vector3(-4.4,-.6,4.5)),1))
 	if deck_hit.is_empty() or absf(room.to_local(deck_hit.position).y)>.015:
 		printerr("CRACKSHOT WORKSHOP SPECIMEN CARRY FAIL: deck collision does not match authored datum: ",deck_hit)
+		quit(1)
+		return
+	# The live staging instructions belong to the front of the table, not
+	# over the specimen handoff space. Check the rendered fascia geometry.
+	var table := room.get_node("SpecimenStagingTable") as MeshInstance3D
+	var stripe := room.get_node("SpecimenStageStripe") as MeshInstance3D
+	var face := room.get_node_or_null("SpecimenStageCaptionPlaque") as MeshInstance3D
+	var caption:Label3D
+	for label:Label3D in room.find_children("*","Label3D",false,false):
+		if label.text=="MODEL STAGING / V TO PICK UP OR SET DOWN":
+			caption=label
+			break
+	var table_bounds := table.transform*table.get_aabb()
+	var stripe_bounds := stripe.transform*stripe.get_aabb()
+	var valid_mount := false
+	if face!=null and caption!=null:
+		var backing := face.transform*face.get_aabb()
+		var extent := SignFit.dimensions(caption)
+		var center := Vector2(caption.position.x,caption.position.y)
+		var copy := Rect2(center-extent*.5,extent)
+		var safe := Rect2(Vector2(backing.position.x,backing.position.y)+Vector2.ONE*.018,
+			Vector2(backing.size.x,backing.size.y)-Vector2.ONE*.036)
+		valid_mount=safe.encloses(copy) and backing.end.z>table_bounds.position.z and \
+			backing.position.z<table_bounds.position.z and backing.end.y<stripe_bounds.position.y and \
+			caption.position.z<backing.position.z and caption.basis.z.dot(Vector3.FORWARD)>.999 and \
+			caption.font_size==40 and is_equal_approx(caption.visibility_range_end,12.0) and not caption.no_depth_test
+	if not valid_mount:
+		printerr("CRACKSHOT WORKSHOP SPECIMEN CARRY FAIL: staging label floats or misses its physical backing: caption=",caption.position if caption!=null else Vector3.INF,
+			" tabletop=",table_bounds.end.y)
 		quit(1)
 		return
 	# Confirm every newer plant preview derives from its live factory, not
