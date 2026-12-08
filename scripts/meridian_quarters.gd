@@ -230,8 +230,8 @@ func _build_jukebox() -> void:
 	_build_apollo_soyuz(cabinet)
 
 func _build_apollo_soyuz(cabinet: Node3D) -> void:
-	# The two docked spacecraft stay on their horizontal X axis. The stand
-	# is display furniture only; the original cabinet remains the only solid.
+	# Keep the two craft on their horizontal axis and make the tabletop
+	# display solid without changing the cabinet or its interaction point.
 	var exhibit := Node3D.new()
 	exhibit.name = "ApolloSoyuzDisplay"
 	exhibit.position = Vector3(0,1.68,.018)
@@ -257,6 +257,27 @@ func _build_apollo_soyuz(cabinet: Node3D) -> void:
 	var plaque := _label(exhibit,"APOLLO–SOYUZ",Vector3(0,.020,-.282),.0008,WARM)
 	plaque.double_sided=false
 	SignFit.fit(plaque,Vector2(.47,.030))
+	var contact := StaticBody3D.new()
+	contact.name="ApolloSoyuzDisplayContact"
+	contact.collision_mask=0
+	exhibit.add_child(contact)
+	# Exact authored pedestal and cradle bounds, plus one tightly bounded
+	# capsule-free tabletop display volume. Nothing protrudes into the aisle.
+	for spec: Array in [
+		[Vector3(0,.019,0),Vector3(.90,.038,.53)],
+		[Vector3(0,.041,0),Vector3(.86,.012,.49)],
+		[Vector3(0,.057,0),Vector3(.83,.028,.46)],
+		[Vector3(-.23,.108,0),Vector3(.11,.076,.15)],
+		[Vector3(.24,.125,0),Vector3(.11,.110,.15)],
+		[Vector3(0,.020,-.272),Vector3(.50,.038,.014)],
+		[Vector3(0,.142+bounds.size.y*ratio*.5,0),bounds.size*ratio],
+	]:
+		var box := BoxShape3D.new()
+		box.size=spec[1]
+		var shape := CollisionShape3D.new()
+		shape.shape=box
+		shape.position=spec[0]
+		contact.add_child(shape)
 
 func _add_soyuz_orbital_shell(miniature:Node3D) -> void:
 	# Positions are the supplied scene's unscaled docking axis, in metres

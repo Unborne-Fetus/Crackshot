@@ -1962,8 +1962,8 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 			_mount_cinema_prop_display(bay)
 
 func _mount_cinema_prop_display(bay:Node3D) -> void:
-	# Attach after the shelf’s existing fitted collider is built. Only the
-	# visual exhibit is imported; it is never a held item or collision shape.
+	# The imported art stays visual only. A separate generic museum volume
+	# fills its reserved shelf space without using the imported mesh.
 	var exhibit := Node3D.new()
 	exhibit.name="SalkovFilmPropDisplay"
 	exhibit.process_mode=Node.PROCESS_MODE_DISABLED
@@ -1989,6 +1989,7 @@ func _mount_cinema_prop_display(bay:Node3D) -> void:
 	var center := bounds.get_center()
 	exhibit.scale=Vector3.ONE*fit
 	exhibit.position=Vector3(-.36,.166,.46)-Vector3(center.x,bounds.position.y,center.z)*fit
+	_gallery_display_box(bay,"CinemaDisplayProtection",Vector3(-.36,.656,.46),Vector3(.40,.98,.50))
 	var credit_plate := _box(bay,"SalkovFilmPropCreditPlate",Vector3(-.72,.226,.46),Vector3(.066,.132,.51),"wood")
 	var credit := Label3D.new()
 	credit.name="SalkovFilmPropCredit"
@@ -2889,7 +2890,18 @@ const LIFT_WALK_SPEED:=3.2
 const LIFT_WALK_LIMIT:=Vector2(2.5,3.0)
 
 # Display the original Meridian finish palette on the seven fitted shelves.
-# These are small decorative specimens, not new interactables.
+# The specimens block contact but do not add any interactions.
+func _gallery_display_box(parent: Node3D,label: String,at: Vector3,size: Vector3) -> void:
+	var body := _body(parent,label)
+	body.position=at
+	var collider := CollisionShape3D.new()
+	if not _shape_pool.has(size):
+		var box := BoxShape3D.new()
+		box.size=size
+		_shape_pool[size]=box
+	collider.shape=_shape_pool[size]
+	body.add_child(collider)
+
 const LEGACY_FINISH_PAIRS := [
 	[&"atrium_mahogany",&"atrium_resin"],
 	[&"atrium_celadon",&"atrium_palladium"],
@@ -2930,9 +2942,11 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 			# large opaque blocks. Keep the original finish and footprint.
 			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.05,0),Vector3(2.85,.10,2.8),"frame")
 			base_plate.material_override=game.get(&"trim",base_plate.material_override)
+			_gallery_display_box(base_plate,"SampleSupportContact",Vector3.ZERO,(base_plate.mesh as BoxMesh).size)
 			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.19,0),Vector3(2.48,.18,2.42),"warm")
 			sample.material_override=material
 			sample.set_meta(&"legacy_finish",key)
+			_gallery_display_box(sample,"FinishSampleContact",Vector3.ZERO,(sample.mesh as BoxMesh).size)
 			# The support extends .19 m beyond the tile at its visitor-facing
 			# edge. Label this existing surface rather than raising a new sign.
 			var caption:=Label3D.new()

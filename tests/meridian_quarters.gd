@@ -222,8 +222,18 @@ func _run() -> void:
 			var adapter_bounds:=exhibit.global_transform.affine_inverse()*adapter.global_transform*adapter.get_aabb()
 			var soyuz_bounds:=exhibit.global_transform.affine_inverse()*soyuz.global_transform*soyuz.get_aabb()
 			check(absf(adapter_bounds.end.x-soyuz_bounds.position.x)<.013,"the supplied craft meets the adapter without a visible gap "+str([adapter_bounds,soyuz_bounds]))
+		var contact := exhibit.get_node_or_null("ApolloSoyuzDisplayContact") as StaticBody3D
 		check(exhibit.has_node("PedestalFoot") and exhibit.has_node("ApolloCradle") and exhibit.has_node("SoyuzCradle")
-			and exhibit.find_children("*","CollisionObject3D",true,false).is_empty(),"pedestal and miniature do not change cabinet interaction or collision")
+			and contact!=null and contact.get_child_count()==7,"pedestal, mount and miniature are fixed display solids")
+		var space := exhibit.get_world_3d().direct_space_state
+		var mini_top := PhysicsRayQueryParameters3D.create(
+			exhibit.to_global(bounds.get_center()+Vector3.UP*.30),exhibit.to_global(bounds.get_center()),1)
+		var pedestal_lip := PhysicsRayQueryParameters3D.create(
+			exhibit.to_global(Vector3(.42,.019,-.37)),exhibit.to_global(Vector3(.42,.019,-.22)),1)
+		check(contact!=null and space.intersect_ray(mini_top).get("collider")==contact,
+			"the actual tabletop miniature contact blocks a downward ray")
+		check(contact!=null and space.intersect_ray(pedestal_lip).get("collider")==contact,
+			"the pedestal lip blocks a ray independently from the cabinet envelope")
 		check(rooms.can_use_jukebox(rooms.to_global(Q.JUKEBOX_SITE+Vector3(0,0,-1.1))),"front of the jukebox remains accessible")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")

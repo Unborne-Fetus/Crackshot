@@ -656,28 +656,31 @@ func _build_reward_shell(mount: Node3D,index: int) -> Node3D:
 			_hull(body,Vector3(side*.104,.072,-.197),Vector3(.027,.056,.303),silver)
 			for vent: int in 4:
 				_hull(body,Vector3(side*.119,.072,-.130-.044*vent),Vector3(.005,.027,.020),cyan,Vector3(.4,0,0))
-		# An oversized sci-fi carry loop and a visible chain of neutral
-		# power cells. These are separate scenery, not viable feed parts.
+		# Oversized sci-fi carry loop. The separate animated trim below
+		# is a closed decorative band, not connected to the rotor.
 		var carry := _pivot(body,Vector3(0,.103,-.19),"WardenCarryLoop")
 		_hull(carry,Vector3(-.054,.031,0),Vector3(.028,.074,.046),graphite,Vector3(0,0,-.18))
 		_hull(carry,Vector3(.054,.031,0),Vector3(.028,.074,.046),graphite,Vector3(0,0,.18))
 		_hull(carry,Vector3(0,.071,0),Vector3(.115,.027,.052),silver)
 		_hull(carry,Vector3(0,.068,-.001),Vector3(.082,.029,.055),_gasket)
-		# Same draw and shared shader for both rows of the holographic
-		# loop. Its path is entirely outside the moving rotor.
-		var cell_geo := BoxMesh.new()
-		cell_geo.size = Vector3(.010,.023,.024)
+		# Silhouette reads as linked plates at first-person distance. The
+		# graphite tabs and cyan insets are one colored mesh, not extra draws.
+		var trim := StandardMaterial3D.new()
+		trim.vertex_color_use_as_albedo = true
+		trim.roughness = .46
+		trim.metallic = .25
 		var loop := MultiMesh.new()
 		loop.transform_format = MultiMesh.TRANSFORM_3D
-		loop.mesh = cell_geo
-		loop.instance_count = 9
+		loop.mesh = _warden_decorative_link()
+		loop.instance_count = 12
 		var cells := MultiMeshInstance3D.new()
 		cells.name = "WardenHolographicPowerChain"
 		cells.multimesh = loop
-		cells.custom_aabb = AABB(Vector3(-.163,-.032,-.324),Vector3(.016,.122,.252))
-		cells.material_override = cyan
+		cells.custom_aabb = AABB(Vector3(-.167,-.036,-.331),Vector3(.024,.130,.266))
+		cells.material_override = trim
 		cells.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(cells)
+		cells.set_meta(&"decorative_arc",_warden_decorative_arc())
 		_pose_warden_power_chain(cells,0.0)
 		fixture.position = Vector3(0,.043,-.505)
 		for n: int in 3:
@@ -705,13 +708,74 @@ func update_reward_shell(rig: Dictionary,enabled: bool,spin: float=0.0) -> void:
 			var cells := mount.get_node("WardenMotorHousing/WardenHolographicPowerChain") as MultiMeshInstance3D
 			_pose_warden_power_chain(cells,spin)
 
+func _warden_decorative_link() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Dark centered bridges overlap adjacent plates, while exposed corners
+	# and the inset color keep every repeating plate legible.
+	_warden_trim_tile(surface,.001,.008,.005,.024,.003,Color("#25343e"))
+	_warden_trim_tile(surface,-.006,.003,.012,.014,.004,Color("#526570"))
+	_warden_trim_tile(surface,-.008,-.0058,.007,.009,.003,Color("#45cdd9"))
+	return surface.commit()
+
+func _warden_trim_tile(surface: SurfaceTool,near_x: float,far_x: float,
+	half_y: float,half_z: float,clip: float,tint: Color) -> void:
+	var contour := PackedVector2Array([
+		Vector2(-half_y,-half_z+clip),Vector2(-half_y+clip,-half_z),
+		Vector2(half_y-clip,-half_z),Vector2(half_y,-half_z+clip),
+		Vector2(half_y,half_z-clip),Vector2(half_y-clip,half_z),
+		Vector2(-half_y+clip,half_z),Vector2(-half_y,half_z-clip)])
+	for i in contour.size():
+		var a := contour[i]
+		var b := contour[(i+1)%contour.size()]
+		var near_a := Vector3(near_x,a.x,a.y)
+		var near_b := Vector3(near_x,b.x,b.y)
+		var far_a := Vector3(far_x,a.x,a.y)
+		var far_b := Vector3(far_x,b.x,b.y)
+		var edge := b-a
+		var side := Vector3(0,edge.y,-edge.x).normalized()
+		for point: Vector3 in [Vector3(near_x,0,0),near_a,near_b]:
+			surface.set_normal(Vector3.LEFT)
+			surface.set_color(tint)
+			surface.add_vertex(point)
+		for point: Vector3 in [Vector3(far_x,0,0),far_b,far_a]:
+			surface.set_normal(Vector3.RIGHT)
+			surface.set_color(tint)
+			surface.add_vertex(point)
+		for point: Vector3 in [near_a,far_a,near_b,near_b,far_a,far_b]:
+			surface.set_normal(side)
+			surface.set_color(tint)
+			surface.add_vertex(point)
+
+func _warden_decorative_path(t: float) -> Vector3:
+	return Vector3(-.155,.029+cos(t)*.042,-.198+sin(t)*.109)
+
+func _warden_decorative_arc() -> PackedFloat32Array:
+	const STEPS := 96
+	var samples := PackedFloat32Array([0.0])
+	var last := _warden_decorative_path(0.0)
+	var distance := 0.0
+	for i in range(1,STEPS+1):
+		var next := _warden_decorative_path(TAU*float(i)/STEPS)
+		distance += last.distance_to(next)
+		samples.append(distance)
+		last = next
+	return samples
+
 func _pose_warden_power_chain(cells: MultiMeshInstance3D,spin: float) -> void:
 	var loop := cells.multimesh
-	var phase := fposmod(spin*.63,TAU)
+	var samples := cells.get_meta(&"decorative_arc") as PackedFloat32Array
+	var steps := samples.size()-1
+	var phase := fposmod(spin*.63/TAU,1.0)
 	for cell in loop.instance_count:
-		var t := phase+TAU*float(cell)/loop.instance_count
-		var at := Vector3(-.155,.029+cos(t)*.042,-.198+sin(t)*.109)
-		loop.set_instance_transform(cell,Transform3D(Basis(Vector3.RIGHT,-t),at))
+		# Trace equal distance rather than equal angle, so the same plate
+		# size and spacing stay visible all the way through each curve.
+		var distance := fposmod(phase+float(cell)/loop.instance_count,1.0)*samples[steps]
+		var high := clampi(samples.bsearch(distance),1,steps)
+		var t := TAU*(float(high-1)+inverse_lerp(samples[high-1],samples[high],distance))/steps
+		var at := _warden_decorative_path(t)
+		var direction := atan2(.042*sin(t),.109*cos(t))
+		loop.set_instance_transform(cell,Transform3D(Basis(Vector3.RIGHT,direction),at))
 		if cell==0:
 			cells.set_meta(&"animated_first_cell",at)
 

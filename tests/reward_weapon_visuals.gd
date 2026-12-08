@@ -69,8 +69,8 @@ func _check_ribbon_readability(arsenal: Node, camera: Camera3D, rig: Dictionary,
 				open_centers += 1
 		reach.append(open_centers)
 	print("WARDEN COSMETIC RIBBON VIEW: hip/sight/three inspect poses, open of 72 each ",reach)
-	assert(reach[0]>=48 and reach[1]>=48,
-		"decorative energy ribbon is readable during ordinary first-person hip and sight poses")
+	assert(reach[0]>=48 and reach[1]>=48 and reach[2]>=48 and reach[3]>=48 and reach[4]>=48,
+		"decorative belt is readable at hip, in the sight pose, and through inspection")
 	view.transform = hold
 	art.scale = held_scale
 	artist.update_reward_shell(rig,true,0.0)
@@ -102,7 +102,19 @@ func _run() -> void:
 		if slot==1:
 			var carry := mount.get_node("WardenMotorHousing/WardenCarryLoop") as Node3D
 			assert(carry.is_visible_in_tree() and carry.get_child_count()==4 and carry.position.y>.10)
-			assert(cells!=null and cells.is_visible_in_tree() and cells.multimesh.instance_count==9)
+			assert(cells!=null and cells.is_visible_in_tree() and cells.multimesh.instance_count==12)
+			var link := cells.multimesh.mesh as ArrayMesh
+			assert(link!=null and link.get_surface_count()==1)
+			var colors: PackedColorArray = link.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+			var accent := 0
+			var backing := 0
+			for tint in colors:
+				if tint.g>.65 and tint.b>.65:
+					accent += 1
+				elif tint.g<.42 and tint.b<.48:
+					backing += 1
+			assert(accent>0 and backing>accent)
+			assert((cells.material_override as StandardMaterial3D).vertex_color_use_as_albedo)
 			_check_ribbon_readability(arsenal,actor.camera,rig,cells)
 			origin = cells.get_meta(&"animated_first_cell")
 		arsenal._model_artist.update_reward_shell(rig,true,PI*.5)

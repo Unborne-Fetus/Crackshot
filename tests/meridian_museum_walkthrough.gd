@@ -392,6 +392,9 @@ func _run() -> void:
 	check(partial_group.get_child_count()==3,"partial refresh creates no duplicates")
 	hub._restore_finish_exhibits(materials)
 	check(partial_group.get_child_count()==6 and partial_group.get_node("FinishSample0").get_instance_id()==retained_id,"full refresh restores the missing specimen without replacing its neighbor")
+	# The just-restored shelf must be registered in the physics world, too.
+	await physics_frame
+	await physics_frame
 	var restored := hall.find_children("MeridianFinishExhibit*","Node3D",false,false)
 	check(restored.size()==7,"each fitted shelf carries a legacy finish exhibition")
 	var finish_keys: Dictionary = {}
@@ -406,13 +409,28 @@ func _run() -> void:
 				aligned=true
 				shelf_bounds=shelf.transform*shelf.mesh.get_aabb()
 		check(aligned,"material exhibits move together with their shelf")
-		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
+		check(exhibit.find_children("*","CollisionShape3D",true,false).size()==4,
+			"the two samples and two supports each have a collision shape")
+		var center_gap := PhysicsRayQueryParameters3D.create(
+			exhibit.to_global(Vector3(0,.12,-1.7)),exhibit.to_global(Vector3(0,.12,1.7)),1,[player.get_rid()])
+		check(fixture_space.intersect_ray(center_gap).is_empty(),"the middle gap between the two trays stays open")
 		for j in 2:
 			var caption:=exhibit.get_node("FinishCaption%d"%j) as Label3D
 			var support:=exhibit.get_node("SampleSupport%d"%j) as MeshInstance3D
 			var tile:=exhibit.get_node("FinishSample%d"%j) as MeshInstance3D
 			var support_bounds:=support.transform*support.get_aabb()
 			var tile_bounds:=tile.transform*tile.get_aabb()
+			var tile_trace := PhysicsRayQueryParameters3D.create(
+				exhibit.to_global(tile.position+Vector3.UP*.28),exhibit.to_global(tile.position),1,[player.get_rid()])
+			var support_trace := PhysicsRayQueryParameters3D.create(
+				exhibit.to_global(support.position+Vector3.FORWARD*1.65),
+				exhibit.to_global(support.position+Vector3.FORWARD*1.30),1,[player.get_rid()])
+			var tile_contact := tile.get_node_or_null("FinishSampleContact") as StaticBody3D
+			var support_contact := support.get_node_or_null("SampleSupportContact") as StaticBody3D
+			check(tile_contact!=null and fixture_space.intersect_ray(tile_trace).get("collider")==tile_contact,
+				"the live top face of each finish tile blocks a ray")
+			check(support_contact!=null and fixture_space.intersect_ray(support_trace).get("collider")==support_contact,
+				"the live visitor-facing lip of each sample support blocks a ray")
 			var extent:=SignFit.dimensions(caption)
 			var key:StringName=tile.get_meta(&"legacy_finish")
 			check(caption.text==String(key).trim_prefix("atrium_").replace("_"," ").to_upper(),"caption identifies the actual legacy finish")
@@ -536,9 +554,19 @@ func _run() -> void:
 		# The fitted plinth is solid, but its collision must stay on the shelf.
 		var plinth_body:=bay.get_node_or_null("CinemaPlinthBody") as StaticBody3D
 		var bay_bodies:=bay.find_children("*","StaticBody3D",true,false)
-		check(plinth_body!=null and bay_bodies.size()==2 and bay_bodies.has(plinth_body)
-			and bay_bodies.has(bay.get_node_or_null("FittedSpecimenContact")),
-			"only the fitted plinth and actual static memorabilia surfaces have collision")
+		var protection := bay.get_node_or_null("CinemaDisplayProtection") as StaticBody3D
+		var is_film := bay_name=="FilmReferencePlaque"
+		check(plinth_body!=null and bay_bodies.size()==(3 if is_film else 2) and bay_bodies.has(plinth_body)
+			and bay_bodies.has(bay.get_node_or_null("FittedSpecimenContact"))
+			and (bay_bodies.has(protection) if is_film else protection==null),
+			"cinema collision is limited to plinths, fitted props and the separate film shelf protection")
+		if protection!=null:
+			var fixture := protection.get_child(0) as CollisionShape3D
+			var extent := (fixture.shape as BoxShape3D).size*.5
+			var volume := cinema_display.transform*bay.transform*protection.transform*AABB(-extent,extent*2.0)
+			check(volume.position.x>=cinema_bounds.position.x and volume.end.x<=cinema_bounds.end.x
+				and volume.position.z>=cinema_bounds.position.z and volume.end.z<=cinema_bounds.end.z,
+				"film display protection never protrudes out of the shelf into the aisle")
 		if plinth_body!=null:
 			var plinth_shape:=plinth_body.get_child(0) as CollisionShape3D
 			check(plinth_body.transform.is_equal_approx(plinth.transform)
@@ -568,6 +596,11 @@ func _run() -> void:
 			and prop_display.find_children("*","CollisionObject3D",true,false).is_empty()
 			and prop_display.find_children("*","AnimationPlayer",true,false).is_empty(),
 			"the imported exhibit has no interaction, collision or playback")
+		var shield := film_bay.get_node_or_null("CinemaDisplayProtection") as StaticBody3D
+		var shield_ray := PhysicsRayQueryParameters3D.create(
+			film_bay.to_global(Vector3(-1.0,.5,.46)),film_bay.to_global(Vector3(-.25,.5,.46)),1,[player.get_rid()])
+		check(shield!=null and fixture_space.intersect_ray(shield_ray).get("collider")==shield,
+			"only the separate generic shelf protection stops contact in the allocated film vignette")
 		check(prop_credit.text=="SALKOV / CC BY 4.0" and prop_credit.basis.z.dot(Vector3.LEFT)>.999
 			and SignFit.dimensions(prop_credit).x<=.481 and SignFit.dimensions(prop_credit).y<=.105,
 			"the original creator’s attribution fits and faces the visitor")
