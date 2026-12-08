@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 734 (v0.734.0)
+
+- Let the Rust Dredger tilt its shell with the terrain so the front edge no longer digs into slopes as it walks or charges. Foot placement and movement stay the same.
+
 ## Field Test 733 (v0.733.0)
 
 - Give the four Port wayfinding plates collision that matches their visible steel. Labels and pedestrian routes stay in place.

@@ -129,6 +129,7 @@ var _kestrel_flanks := Vector2.ZERO
 var _kestrel_fold := Vector2.ZERO
 var _kestrel_strike_pose := Vector3.ZERO
 var _dredger_run_mix := 0.0
+var _dredger_shell_up := Vector3.UP
 var _glide := 0.0
 var _leg_chains: Array = []
 var _skeleton: Skeleton3D
@@ -836,13 +837,18 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix+float(idle[1])*sin(idle_wave*.67)*rest_mix+idle_pose.x
 	_rig.rotation.y = idle_pose.y
 	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)*float(motion[4])+float(idle[2])*sin(idle_wave*.53)*rest_mix+idle_pose.z
-	if dredger:
-		# Keep the broad shell crouched in a charging gait, with a slower
-		# side-to-side transfer in its ordinary heavy crawl.
-		_rig.position.y -= .076*_dredger_run_mix*_moving_mix
-		_rig.rotation.x -= .14*_dredger_run_mix*_moving_mix
-		_rig.rotation.z += sway*lerpf(.064,-.028,_dredger_run_mix)
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
+	if dredger:
+		# Bank the broad shell with the terrain before solving the original
+		# leg targets. Filtering in world space avoids a jump when turning.
+		var ground_normal := get_floor_normal() if is_on_floor() else Vector3.UP
+		_dredger_shell_up = _dredger_shell_up.slerp(ground_normal,1.0-exp(-12.0*delta)).normalized()
+		_rig.position.y -= .076*_dredger_run_mix*_moving_mix
+		# Preserve the charging crouch without driving the low front lip
+		# through level ground when the authored pitch and heave combine.
+		_rig.rotation.x -= .045*_dredger_run_mix*_moving_mix
+		_rig.rotation.z += sway*lerpf(.064,-.028,_dredger_run_mix)
+		_rig.basis = Basis(Quaternion(Vector3.UP,global_basis.inverse()*_dredger_shell_up))*_rig.basis
 	var undo_body := _rig.transform.affine_inverse()
 	for i in _leg_chains.size():
 		var chain: Array = _leg_chains[i]

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Fauna := preload("res://scripts/basin_fauna_actor.gd")
+const Terrain := preload("res://scripts/open_world.gd")
 var failures := 0
 
 class Fixture extends CharacterBody3D:
@@ -94,6 +95,116 @@ func _run() -> void:
 		slow_peak = maxi(slow_peak,slow)
 		fast_peak = maxi(fast_peak,fast)
 	_check(slow_peak==2 and fast_peak==3,"walk and charge use different foot support schedules")
+	ground.free()
+	target.free()
+	dredger.free()
+	await _check_dredger_habitats()
 	if failures==0:
 		print("CRACKSHOT FAUNA ACTION PASS: real Kestrel tell/hit/settle and Rust Dredger roam/chase with distinct footwork")
 	quit(1 if failures else 0)
+
+func _depth(a: CharacterBody3D,p:Vector3) -> float:
+	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.2,p-Vector3.UP*2,1)
+	q.exclude=[a.get_rid()]
+	var hit:=a.get_world_3d().direct_space_state.intersect_ray(q)
+	return p.y-Vector3(hit.position).y if hit.has("position") else INF
+
+func _check_dredger_habitats() -> void:
+	var world:=Terrain.new()
+	world.defer_initialization=true
+	root.add_child(world)
+	world.initialize()
+	world.set_process(false)
+	world.set_physics_process(false)
+	# Two locations selected by the production wildlife spawn planner.
+	for row in [[Vector2i(19,1),Vector2(-2594.923,162.796)],[Vector2i(29,1),Vector2(-1281.448,230.948)]]:
+		await _route(world,row[0],row[1])
+	world.queue_free()
+
+func _route(world:Node3D,key:Vector2i,p:Vector2) -> void:
+	world._ensure_chunk(key)
+	world._set_collision(key,true)
+	var at:Vector3=world._world(p,world._rendered_height(p))
+	var target:=Fixture.new()
+	var hit:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(.75,1.8,.75)
+	hit.position.y=.9
+	hit.shape=shape
+	target.add_child(hit)
+	root.add_child(target)
+	target.position=at+Vector3(100,0,100)
+	var a:=Fauna.new()
+	a.configure(Fauna.RUST_DREDGER,at+Vector3.UP*.18,target)
+	root.add_child(a)
+	a._roam_at=999.
+	var body:=a._rig.get_node("Body") as MeshInstance3D
+	var points:PackedVector3Array=body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var broad:=PackedVector3Array()
+	for anchor:Vector3 in [Vector3(.62,.16,-1.11),Vector3(-.62,.16,-1.11),Vector3(.62,.16,1.11),Vector3(-.62,.16,1.11),Vector3(1.,.18,0.),Vector3(-1.,.18,0.)]:
+		var best:=Vector3.INF
+		for pt in points:
+			if pt.distance_squared_to(anchor)<best.distance_squared_to(anchor):
+				best=pt
+		broad.append(best)
+	# Actual actor physics: rest, uphill roam, reverse, chase, settle.
+	for m:int in 5:
+		var dir: Vector3 = [Vector3.ZERO,Vector3.RIGHT,Vector3(-1,0,.5),Vector3.RIGHT,Vector3.ZERO][m]
+		var goal:=at+dir*12.
+		goal.y=world._rendered_height(world._map(goal))
+		a._roam_target=goal
+		a._provoked=16. if m==3 else 0.
+		target.position=Vector3(goal.x,goal.y+.01,goal.z) if m==3 else at+Vector3(100,0,100)
+		if m==4:
+			a._roam_target=a.position
+		var worst_shell:=INF
+		var first_contact:=INF
+		var worst_float:=-INF
+		var num_ground:=0
+		var modes:Dictionary={}
+		var normals:Dictionary={}
+		var speed:=0.0
+		var last:=a._rig.basis.get_rotation_quaternion()
+		var turn:=0.0
+		for i in 100:
+			await physics_frame
+			var pose:=a._rig.basis.get_rotation_quaternion()
+			turn=maxf(turn,last.angle_to(pose))
+			last=pose
+			if not a.is_on_floor() or i%2!=0:
+				continue
+			num_ground+=1
+			var shell:=INF
+			for q in broad:
+				shell=minf(shell,_depth(a,body.global_transform*q))
+			if m==0 and i<20:
+				first_contact=minf(first_contact,shell)
+			else:
+				worst_shell=minf(worst_shell,shell)
+			var leg_min:=INF
+			for j in a._leg_chains.size():
+				var c:Array=a._leg_chains[j]
+				var tip:=a._skeleton.get_bone_global_pose(j*2+1)*(Vector3(c[2])-Vector3(c[1]))
+				leg_min=minf(leg_min,_depth(a,a._rig.global_transform*tip))
+			if is_finite(leg_min):worst_float=maxf(worst_float,leg_min)
+			modes[a.behavior_state]=true
+			normals[a.get_floor_normal().snapped(Vector3.ONE*.01)]=true
+			speed=maxf(speed,Vector2(a.get_real_velocity().x,a.get_real_velocity().z).length())
+		_check(num_ground>=40 and is_finite(worst_shell) and worst_shell>-.055,
+			"native habitat shell stays out of the ground at %s phase %d: %.3fm"%[key,m,worst_shell])
+		if m==0:
+			_check(is_finite(first_contact) and first_contact>-.10,"initial slope contact blends without a large dip")
+		_check(is_finite(worst_float) and worst_float<.15 and turn<.19,
+			"pose retains planted toes and continuous movement at %s phase %d"%[key,m])
+		if m==0:
+			_check(speed<.01 and modes.has(Fauna.State.ROAM),"habitat rest remains stationary")
+		elif m in [1,2]:
+			_check(speed>1.65 and speed<2.15 and normals.size()>=2,"habitual walk crosses real changes in grade")
+		elif m==3:
+			_check(speed>3.0 and modes.has(Fauna.State.CHASE),"native test exercises a real pursuit")
+		else:
+			_check(Vector2(a.get_real_velocity().x,a.get_real_velocity().z).length()<.08,
+				"removing a pursuit target still settles to a stop")
+	a.queue_free()
+	target.queue_free()
+	await physics_frame
