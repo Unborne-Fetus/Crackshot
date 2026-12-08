@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 751 (v0.751.0)
+
+- Restore outdoor Basin ambience when continuing after leaving the title screen idle.
+
 ## Field Test 750 (v0.750.0)
 
 - Stream terrain tiles with less repeated coordinate and color work, preserving the same heights, colors, normals, and collision.

@@ -51,6 +51,29 @@ func _check_basin_wind(clip: AudioStreamWAV) -> void:
 	check(peak<.13 and seam<.025,"wind peak and first/last sample step stay bounded")
 	print("BASIN WIND: six windows, quietest %.4f, strongest %.4f, peak %.4f, seam %.5f" % [quietest,strongest,peak,seam])
 
+func _check_idle_title_deployment() -> void:
+	var fresh := Ambience.new()
+	root.add_child(fresh)
+	var basin := Ambience.Zone.BASIN
+	# Simulate waiting on the title until both background preparations
+	# finish. Then use actual SceneTree ticks, not direct calls which
+	# would conceal a lost process wake-up.
+	for _i in 170:
+		fresh._process(DELTA)
+	check(not fresh.is_processing() and fresh._score.stream!=null
+		and fresh._bakes.is_empty() and not fresh._clips.has(basin),
+		"long title wait leaves an idle mixer with uncached Basin wind")
+	await process_frame
+	fresh.set_scene(basin,true)
+	await process_frame
+	check(fresh.is_processing() and fresh._basin_clip_frames==1
+		and not fresh._clips.has(basin),"cold Basin keeps processing through its first handoff frame")
+	await process_frame
+	check(fresh._clips.get(basin)==Ambience.BASIN_WIND
+		and fresh._audible_scene==basin and fresh._lanes[0].voice.playing,
+		"first deployment from the idle title actually plays the packaged outdoor bed")
+	fresh.queue_free()
+
 func _run() -> void:
 	check(Ambience.SCORE_VOLUME_DB==-6.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.22),"quieter weather and stronger manual score have separate gain controls")
 	var bed := Ambience.new()
@@ -203,6 +226,7 @@ func _run() -> void:
 	for frame in 38:
 		bed._process(DELTA)
 	check(not bed.is_processing() and bed._bakes.is_empty(),"idle paused playback stops processing after its preparations finish")
+	await _check_idle_title_deployment()
 	if failures==0:
 		print("CRACKSHOT AMBIENCE WARMUP PASS: silent title warmup, exact cached loops, bounded preparation and responsive crossfade")
 	# Let the dummy audio driver release its playback references before
