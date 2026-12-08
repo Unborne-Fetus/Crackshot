@@ -2906,7 +2906,10 @@ func lift_landing(where: Vector3) -> int:
 
 func prompt(world_pos: Vector3) -> String:
 	var level:=lift_landing(world_pos)
-	if level<0:
+	# Dock volumes own the boarding/call prompts. During a ride the HUD
+	# still reports carriage status to its actual passenger between decks.
+	var viewing_as_rider:=_in_transit and is_instance_valid(_lift_rider) and _lift_rider.global_position.is_equal_approx(world_pos)
+	if level<0 and not viewing_as_rider:
 		return ""
 	if _in_transit:
 		if _lift_blocked:

@@ -19,6 +19,12 @@ func check(ok: bool, topic: String) -> void:
 		failures += 1
 		printerr("MINIMAP FAIL: ",topic)
 
+func _station_line_distance(lines:PackedVector2Array,point:Vector2) -> float:
+	var distance:=INF
+	for i in range(0,lines.size(),2):
+		distance=minf(distance,Geometry2D.get_closest_point_to_segment(point,lines[i],lines[i+1]).distance_to(point))
+	return distance
+
 func _verify_bore_overlay(minimap: Control,world: Node3D) -> void:
 	var verified := 0
 	for bore: Dictionary in world._tunnels:
@@ -112,12 +118,27 @@ func _run() -> void:
 	var station_lines:Array[PackedVector2Array]=game.minimap._station_lines
 	check(station_lines.size()==7,"minimap maps both hulls, bridge, both arrivals and two track rings")
 	if station_lines.size()==7:
-		check(station_lines[0].size()==16 and station_lines[1].size()==16,"actual eight-sided hull footprints")
+		check(station_lines[0].size()==20 and station_lines[1].size()==20,"eight-sided hull outlines preserve both split passage edges")
 		check(station_lines[2].size()==4 and station_lines[3].size()==4,"two-sided bridge and approach")
 		check(station_lines[4].size()==6,"port slope and apron have two sides and an end")
-		check(station_lines[5].size()==256 and station_lines[6].size()==256,"both track boundaries match all 128 authored edges")
+		check(station_lines[5].size()==256 and station_lines[6].size()==252,"inner track rail stays closed and outer rail omits two open access chords")
 		var hub:Node3D=world.base._new_hub
 		var origin:Vector2=world._map(hub.global_position)
+		var passages: Array[Array] = [
+			[0,Vector3(-91,12,96),Vector3.BACK,5.8,"port ramp"],
+			[1,Vector3(91,12,96),Vector3.BACK,5.8,"starboard ramp"],
+			[0,Vector3(-66,12,0),Vector3.RIGHT,4.3,"port skybridge"],
+			[1,Vector3(66,12,0),Vector3.RIGHT,4.3,"starboard skybridge"],
+			[6,Vector3(-64,25.65,0),Vector3.RIGHT,3.0,"lift-to-track entry"],
+		]
+		for entry in passages:
+			var at:Vector3=entry[1]
+			var axis:Vector3=entry[2]
+			var query:=PhysicsRayQueryParameters3D.create(hub.to_global(at-axis*.65),hub.to_global(at+axis*.65),1,[game.player.get_rid()])
+			check(hub.get_world_3d().direct_space_state.intersect_ray(query).is_empty(),String(entry[4])+" is a physical passage")
+			var at_map:Vector2=world._map(hub.to_global(at))
+			check(_station_line_distance(station_lines[entry[0]],at_map)>float(entry[3]),
+				String(entry[4])+" is not drawn closed on the minimap")
 		var bridge_outline:PackedVector2Array=station_lines[2]
 		for i in range(0,bridge_outline.size(),2):
 			var side:float=-1.0 if i==0 else 1.0

@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 719 (v0.719.0)
+
+- Reuse collision for the most recent terrain tiles when returning across a streaming boundary. Footing and terrain are unchanged.
+- Keep the Skyway elevator's status visible for its rider between docks, without granting another call.
+- Draw the five open Meridian entrances accurately on the minimap.
+- Add a shorter Windows road to Ghostlight Stoop's south gate. The fortress, starter relay, original route, and unlocks stay in place.
+
 ## Field Test 718 (v0.718.0)
 
 - Give five flying Basin wildlife species shaped wing membranes and more distinct pigments.

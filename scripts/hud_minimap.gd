@@ -193,13 +193,24 @@ func _cache_station() -> void:
 		return
 	_station_transform=hub.global_transform
 	_station_lines.clear()
-	for side:float in [-1.0,1.0]:
+	# Use the real guarded perimeter, not the closed floor polygon:
+	# otherwise the map puts a wall across each ramp and bridge entrance.
+	for keel_name:String in ["PortKeel","StarboardKeel"]:
 		var keel:=PackedVector2Array()
-		for i in Hub._keel_footprint.size():
-			var a:Vector2=Hub._keel_footprint[i]
-			var b:Vector2=Hub._keel_footprint[(i+1)%Hub._keel_footprint.size()]
-			keel.append(terrain._map(hub.to_global(Vector3(side*a.x,0,a.y))))
-			keel.append(terrain._map(hub.to_global(Vector3(side*b.x,0,b.y))))
+		var rim:=hub.get_node_or_null(keel_name+"/RecessedDeckRimBody") as StaticBody3D
+		if rim!=null:
+			for child:Node in rim.get_children():
+				var section:=child as CollisionShape3D
+				if section==null:
+					continue
+				var solid:=section.shape as ConvexPolygonShape3D
+				if solid==null or solid.points.size()!=8:
+					continue
+				# Each authored prism gives the two bottom edge pairs first.
+				# Centering those pairs preserves both cut faces and miters.
+				var points:=solid.points
+				keel.append(terrain._map(section.to_global((points[0]+points[1])*.5)))
+				keel.append(terrain._map(section.to_global((points[2]+points[3])*.5)))
 		_station_lines.append(keel)
 	var bridge:=PackedVector2Array()
 	# Use the complete glazed corridor, including its unequal necks.
@@ -239,6 +250,8 @@ func _cache_station() -> void:
 	for r:float in [Hub.ROAD_INNER,Hub.ROAD_OUTER]:
 		var ring:=PackedVector2Array()
 		for i in 128:
+			if r==Hub.ROAD_OUTER and hub._track_entry_throat(i):
+				continue
 			for j in [i,i+1]:
 				var a:=TAU*float(j)/128.0
 				ring.append(terrain._map(hub.to_global(Vector3(cos(a)*r,0,sin(a)*r))))

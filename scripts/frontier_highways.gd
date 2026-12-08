@@ -225,6 +225,37 @@ static func _splice(rows: Array[Dictionary],hit: Dictionary,limit: int,nodes: Di
 	rows.insert(limit,_row(key,old.y,[tee]+after,-1,trunk.end_fort))
 	return key
 
+# Surveyed Windows-only connection from the legacy Burnt Veil–Twin
+# Vessels lane onto the south approach of modern Ghostlight Stoop.
+static func _ghostlight_gate_link(world: Node,ports: Dictionary,nodes: Dictionary,pads: Dictionary,
+		port_levels: Dictionary,rows: Array[Dictionary]) -> Dictionary:
+	const FROM := Vector2i(31,34)
+	const SURVEYED_TEE := Vector2(-107.8855,6998.771)
+	var legacy: PackedVector2Array = world._road_courseways.get(FROM,PackedVector2Array())
+	var distance := INF
+	var tee := Vector2.ZERO
+	var cut := -1
+	for i in range(1,legacy.size()):
+		var spot := Geometry2D.get_closest_point_to_segment(SURVEYED_TEE,legacy[i-1],legacy[i])
+		if spot.distance_squared_to(SURVEYED_TEE)<distance:
+			distance = spot.distance_squared_to(SURVEYED_TEE)
+			tee = spot
+			cut = i
+	if cut<1 or distance>25.0:
+		return {}
+	var throat := _port(world,16,world.HUB_MAP,ports,nodes,pads,port_levels,rows)
+	var tee_id := START_JUNCTION_ID+nodes.size()
+	nodes[tee_id] = tee
+	pads[tee_id] = tee
+	# At the merge, use the existing lane's cut, not a new raw-ground datum.
+	var tee_level: float = world._rendered_height(tee)
+	port_levels[tee] = tee_level
+	var head: Vector2 = nodes[throat]
+	var grade_margin := tee.distance_to(head)*.065
+	port_levels[head] = clampf(float(port_levels[head]),tee_level-grade_margin,tee_level+grade_margin)
+	rows.append(_row(tee_id,throat,[tee,head]))
+	return {"edge":FROM,"cut":cut,"point":tee,"node":tee_id}
+
 static func layout(world: Node) -> Dictionary:
 	var rows: Array[Dictionary] = []
 	var nodes := {}
@@ -326,4 +357,5 @@ static func layout(world: Node) -> Dictionary:
 		course.append(destination)
 		rows.append(_row(tee_id,end_id,_path_with_clearance(world,course,[],protected)))
 		stops[e[0]] = end_id
-	return {"rows":rows,"nodes":nodes,"pads":pads,"stops":stops,"port_levels":port_levels}
+	var legacy_split := _ghostlight_gate_link(world,ports,nodes,pads,port_levels,rows)
+	return {"rows":rows,"nodes":nodes,"pads":pads,"stops":stops,"port_levels":port_levels,"legacy_split":legacy_split}

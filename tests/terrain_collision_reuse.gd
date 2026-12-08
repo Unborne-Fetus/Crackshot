@@ -1,0 +1,99 @@
+extends SceneTree
+
+const WORLD := preload("res://scripts/open_world.gd")
+const MARKED := Vector3(-819.6,5.09,-5608.67)
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(yes: bool, label: String) -> void:
+	if not yes:
+		failures += 1
+		printerr("TERRAIN COLLISION REUSE FAIL: ",label)
+
+func _fitted(body: StaticBody3D) -> ConcavePolygonShape3D:
+	return (body.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+
+func _ray(world: Node3D, at: Vector3) -> Dictionary:
+	return world.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(at+Vector3.UP*.6,at-Vector3.UP*.6,1))
+
+func _run() -> void:
+	var world := WORLD.new()
+	world.expansion_mode = int("--standard" not in OS.get_cmdline_user_args())
+	root.add_child(world)
+	world.update_view(MARKED,false,true)
+	var center: Vector2i = world._cell(world._map(MARKED))
+	var witness := center+Vector2i(-WORLD.SHOT_RADIUS,0)
+	world._ensure_chunk(witness)
+	world._set_collision(witness,true)
+	var holder: Node3D = world.chunks[witness]
+	var terrain := holder.get_node("Terrain") as MeshInstance3D
+	var before: StaticBody3D = world.colliders[witness]
+	var stable := _fitted(before)
+	var old_rid := before.get_rid()
+	await physics_frame
+	var map: Vector2 = world._origin(witness)+Vector2(63.25,59.75)
+	var at: Vector3 = world._world(map,world._rendered_height(map))
+	var old_hit := _ray(world,at)
+	check(old_hit.get("collider",null)==before,"archived crossing fixture hits the real active terrain surface")
+
+	world.update_view(MARKED+Vector3(128.0,0,0),false,true)
+	check(world.chunks.get(witness)==holder and not world.colliders.has(witness) and before.collision_layer==0,
+		"one-cell crossing keeps visible terrain but synchronously removes its distant solid")
+	await process_frame
+	await physics_frame
+	check(_ray(world,at).get("rid",RID())!=old_rid,"disabled terrain is no longer ray-active")
+	world.update_view(MARKED,false,true)
+	for i in 25:
+		if world.colliders.has(witness):
+			break
+		await process_frame
+		await physics_frame
+		world.update_view(MARKED,false)
+	var resumed := world.colliders.get(witness) as StaticBody3D
+	check(resumed!=null,"returning across the same boundary streams terrain collision back")
+	if resumed==null:
+		quit(1)
+		return
+	check(_fitted(resumed)==stable and _fitted(resumed).get_faces()==stable.get_faces()
+		and terrain==holder.get_node("Terrain"),"returning tile reuses the exact fitted resource and every face")
+	await process_frame
+	await physics_frame
+	var new_hit := _ray(world,at)
+	check(new_hit.get("collider",null)==resumed and old_hit.has("position") and new_hit.has("position")
+		and Vector3(old_hit.get("position",Vector3.ZERO)).distance_to(Vector3(new_hit.get("position",Vector3.ONE)))<.0001,
+		"the restored collider returns the identical surface height")
+
+	var budget_total := 0
+	var cold := PackedInt32Array()
+	var warm := PackedInt32Array()
+	for i in 16:
+		var start := Time.get_ticks_usec()
+		var sample := terrain.mesh.create_trimesh_shape()
+		cold.append(Time.get_ticks_usec()-start)
+		check(sample!=null,"cold reference is the normal terrain shape")
+		world._set_collision(witness,false)
+		start=Time.get_ticks_usec()
+		world._set_collision(witness,true)
+		warm.append(Time.get_ticks_usec()-start)
+		check(_fitted(world.colliders[witness])==stable,"all 16 repeated activations avoid a new shape")
+	cold.sort()
+	warm.sort()
+	check("_dormant_terrain" in world,"the warmed resource belongs to a bounded dormant pool")
+	if "_dormant_terrain" in world:
+		var pool: Dictionary = world.get("_dormant_terrain")
+		world._set_collision(witness,false)
+		check(pool.has(witness),"dormant pool records the previously loaded tile")
+		world._forget_chunk(witness)
+		check(not pool.has(witness),"fully unloading a fine tile invalidates its dormant resource")
+		for key: Vector2i in world.colliders.keys().slice(0,13):
+			world._set_collision(key,false)
+			budget_total+=1
+		check(budget_total>9 and pool.size()==9,"only the latest nine dormant tiles survive a larger release batch")
+	print("TERRAIN COLLISION REUSE tile samples: raw shape median %d us; warm full activation median %d us; %d release candidates" % [
+		cold[8],warm[8],budget_total])
+	if failures==0:
+		print("CRACKSHOT TERRAIN COLLISION REUSE PASS")
+	quit(0 if failures==0 else 1)

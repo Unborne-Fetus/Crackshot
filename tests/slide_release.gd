@@ -44,11 +44,19 @@ func _check() -> void:
 	_expect("Toggle crouch supports the entry burst without waiting for the latch", p.is_sliding and _planar_speed(p) > PLAYER.CROUCH_SPEED)
 	p._tick_slide_audio()
 	_expect("Sliding has a dedicated loop rather than footsteps", p._slide_audio.stream is AudioStreamWAV and p._slide_audio.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and p._slide_audio.volume_db>-30.0)
+	# Control audio ticks explicitly while the real physics release occurs.
+	p.set_process(false)
+	var slide_gain: float = p._slide_audio.volume_db
 	Input.action_release(&"crouch")
 	await _wait(2)
 	_expect("Releasing the slide key ends slide immediately but leaves toggle crouch latched", not p.is_sliding and p.is_crouched)
-	p._tick_slide_audio()
-	_expect("Ending the slide silences the dedicated voice", p._slide_audio.volume_db==-60.0 and not p._slide_audio.playing)
+	p._tick_slide_audio(1.0/60.0)
+	_expect("An ordinary release starts fading the still-audible slide voice",
+		p._slide_audio.playing and p._slide_audio.volume_db<slide_gain and p._slide_audio.volume_db>-60.0)
+	p._tick_slide_audio(.12)
+	_expect("The slide voice is silent by the end of its short release",
+		not p._slide_audio.playing and is_equal_approx(p._slide_audio.volume_db,-60.0))
+	p.set_process(true)
 	await _wait(40)
 	_expect("After releasing slide, a still-held movement key returns to ordinary crouch pace", absf(_planar_speed(p) - PLAYER.CROUCH_SPEED) < 0.05)
 
@@ -73,7 +81,12 @@ func _check() -> void:
 	Input.action_press(&"crouch")
 	await _wait(6)
 	_expect("After standing and sprinting, a fresh press re-arms the slide", p.is_sliding)
+	p._tick_slide_audio(1.0/60.0)
+	_expect("A fresh slide is audible before opening a modal",p._slide_audio.playing)
 	p.directional_input_suspended = true
+	p._tick_slide_audio(1.0/60.0)
+	_expect("Opening a directional modal still silences slide audio immediately",
+		not p._slide_audio.playing and is_equal_approx(p._slide_audio.volume_db,-60.0))
 	await _wait(36)
 	_expect("Opening a directional modal brakes instead of carrying a slide across the world", not p.is_sliding and _planar_speed(p) < 0.05)
 	p.directional_input_suspended = false

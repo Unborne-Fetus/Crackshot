@@ -300,6 +300,12 @@ const MERIDIAN_PARTY_VIEW_METERS := 12000.0
 var _settlement_party_beacons: Node3D
 var _party_ship_show := false
 var colliders: Dictionary = {}
+# Keep only one recently deactivated shot-ring edge. Fine terrain is
+# immutable while its chunk is resident, so returning does not need to
+# rebuild its triangle collision. Nine 16x16 tiles hold 162 KiB of faces
+# plus bounded physics-backed data; active bodies are not in this cache.
+const DORMANT_TERRAIN_TILE_LIMIT := 9
+var _dormant_terrain: Dictionary[Vector2i, ConcavePolygonShape3D] = {}
 var _terrain_samples: Dictionary = {}
 var _flora_collision: Dictionary = {}
 # Only dormant shapes count toward this cache; active bodies still own their
@@ -370,6 +376,7 @@ var _road_grades: Dictionary = {}
 var _road_courseways: Dictionary = {}
 var _frontier_highway_pads: Dictionary = {}
 var _frontier_highway_stops: Dictionary = {}
+var _frontier_legacy_split: Dictionary = {}
 var _frontier_highway_road_ids: Dictionary = {}
 var _frontier_highway_node_count := 0
 var _grading_highways := false
@@ -1083,6 +1090,7 @@ func _index_landscape(yield_frames: bool=false) -> void:
 func _index_frontier_highways(yield_frames: bool=false) -> void:
 	var layout := Highways.layout(self)
 	_frontier_highway_stops = layout.stops
+	_frontier_legacy_split = layout.legacy_split
 	_frontier_highway_node_count = Highways.START_JUNCTION_ID+layout.nodes.size()
 	var routes: Array[Dictionary] = []
 	var slice := Time.get_ticks_msec()
@@ -1179,7 +1187,21 @@ func road_network_inputs() -> Dictionary:
 				key.x = _frontier_highway_node_count+edge.x
 			if call(&"site_map",edge.y).distance_squared_to(POIS[edge.y][1])>1.0:
 				key.y = _frontier_highway_node_count+edge.y
-		roads[key] = _road_courseways[edge]
+		var line: PackedVector2Array = _road_courseways[edge]
+		if edge==_frontier_legacy_split.get("edge",Vector2i(-1,-1)):
+			# This only joins the Atlas topology. The original lane stays
+			# at its actual mesh and grade; do not recut it at the tee.
+			var cut: int = _frontier_legacy_split.cut
+			var split: Vector2 = _frontier_legacy_split.point
+			var node: int = _frontier_legacy_split.node
+			var before := line.slice(0,cut)
+			before.append(split)
+			var after := PackedVector2Array([split])
+			after.append_array(line.slice(cut))
+			roads[Vector2i(key.x,node)] = before
+			roads[Vector2i(node,key.y)] = after
+		else:
+			roads[key] = line
 	return {"roads":roads,"count":_frontier_highway_node_count+POIS.size()}
 
 func fort_index_at(p: Vector2) -> int:
@@ -3521,6 +3543,12 @@ func _set_collision(key: Vector2i, enabled: bool) -> void:
 		if colliders.has(key):
 			var body: StaticBody3D = colliders[key]
 			body.collision_layer = 0
+			var fitted := (body.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+			_dormant_terrain.erase(key)
+			if fitted!=null:
+				if _dormant_terrain.size()>=DORMANT_TERRAIN_TILE_LIMIT:
+					_dormant_terrain.erase(_dormant_terrain.keys()[0])
+				_dormant_terrain[key] = fitted
 			body.queue_free()
 			colliders.erase(key)
 		return
@@ -3535,7 +3563,12 @@ func _set_collision(key: Vector2i, enabled: bool) -> void:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
-	shape.shape = visual.mesh.create_trimesh_shape()
+	var fitted: ConcavePolygonShape3D = _dormant_terrain.get(key)
+	if fitted==null:
+		fitted = visual.mesh.create_trimesh_shape()
+	else:
+		_dormant_terrain.erase(key)
+	shape.shape = fitted
 	body.add_child(shape)
 
 	holder.add_child(body)
@@ -3627,6 +3660,7 @@ func _forget_chunk(key: Vector2i) -> void:
 		if is_instance_valid(guard) and guard.get_parent()==holder:
 			_drop_fort_guard(id)
 	colliders.erase(key)
+	_dormant_terrain.erase(key)
 	_flora_collision.erase(key)
 	_forget_dormant_flora(key)
 	_terrain_samples.erase(key)

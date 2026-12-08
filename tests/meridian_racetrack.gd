@@ -83,9 +83,27 @@ func _run() -> void:
 	await _steps(12)
 	expect(player.active and player.is_on_floor(),"actual player is grounded at the lower boarding point")
 	expect(base.call_racetrack_lift(player) and base.racetrack_lift_in_transit(),"actual player boards and starts the carriage")
-	await _steps(265)
+	await _steps(120)
+	var rider_at := player.global_position
+	var rider_y:float=hub.to_local(rider_at).y
+	expect(player.lift_passenger and rider_y>13.0 and rider_y<23.0 and hub.lift_landing(rider_at)<0,
+		"actual rider is between the two dock prompt volumes")
+	game._tick_lift_hint(.20)
+	expect(game.lift_hint.visible and game.lift_hint.text=="Skyway elevator moving",
+		"occupied Skyway carriage keeps its live HUD status between decks")
+	expect(base.racetrack_lift_prompt(hub.to_global(Vector3(-82.0,rider_y,0))).is_empty(),
+		"nearby non-rider at the same altitude gets no prompt")
+	expect(base.racetrack_lift_prompt(hub.to_global(Vector3(-83.0,11.07,0)))=="Skyway elevator moving",
+		"the dock preserves its live transit status")
+	expect(not base.call_racetrack_lift(player),"live status does not enable a second call or boarding action")
+	await _steps(145)
 	expect(not base.racetrack_lift_in_transit() and absf(hub.to_local(player.global_position).y-25.)<.30,"actual player arrives on the upper deck")
 	expect(base.is_racetrack_at(player.global_position),"upper landing counts as accessible Skyway")
+	game._tick_lift_hint(.20)
+	expect(game.lift_hint.visible and game.lift_hint.text.ends_with("Ride to the hub"),
+		"arrival releases rider-only status and restores the boarded interaction")
+	expect(base.racetrack_lift_prompt(hub.to_global(Vector3(-83.0,11.07,0)))=="Call the Skyway elevator",
+		"stationary opposite dock still shows the normal call action")
 	expect(player.is_on_floor() and base.call_racetrack_lift(player) and base.racetrack_lift_in_transit(),
 		"grounded player boards and starts the return carriage")
 	await _steps(265)
