@@ -2621,8 +2621,24 @@ func _lift_tower() -> void:
 	const RETURN_CENTER := (INNER_GLASS_Z+GATE_HALF_WIDTH)*.5
 	for y:float in [DECK_Y,TRACK_Y]:
 		for side:float in [-1.0,1.0]:
-			_box(n,"LiftGateSideReturn",Vector3(GATE_X,y+GATE_HEIGHT*.5,side*RETURN_CENTER),
+			var steel_return:=_box(n,"LiftGateSideReturn",Vector3(GATE_X,y+GATE_HEIGHT*.5,side*RETURN_CENTER),
 				Vector3(GATE_DEPTH,GATE_HEIGHT,RETURN_WIDTH),"frame",true)
+			if y==TRACK_Y:
+				# The return trip is identified on the fixed frame, not
+				# the moving glass gate or an overhead panel out of view.
+				var route:=Label3D.new()
+				route.name="UpperLiftCaption" if side>0.0 else "UpperAtriumCaption"
+				route.text="SKYWAY\nLIFT" if side>0.0 else "TO\nATRIUM"
+				route.font_size=54
+				route.pixel_size=.0065
+				route.outline_size=2
+				route.modulate=Color("#f5dcae")
+				route.double_sided=false
+				route.no_depth_test=false
+				n.add_child(route)
+				route.basis=Basis(Vector3.UP,PI*.5)
+				route.position=steel_return.position+Vector3(GATE_DEPTH*.5+.012,.36,side*.105)
+				SignFit.fit(route,Vector2(.94,.83))
 			# An inset-height illuminated edge makes the fixed frame legible
 			# even while the pale glass gate is open. The steel owns collision.
 			_box(n,"LiftGateReturnLens",Vector3(GATE_X+GATE_DEPTH*.5+.005,y+GATE_HEIGHT*.5,side*(GATE_HALF_WIDTH+.18)),

@@ -58,6 +58,32 @@ func _run() -> void:
 					and box.position.z>plaque.position.z and box.end.z<plaque.end.z,
 					"mount physically bridges the header and plaque")
 			expect(plaque.position.y>hub.DECK_Y+3.5,"caption and mounts leave the lower walk-through clear")
+	# Use the real player's camera and upper track/landing geometry rather
+	# than an isolated preview. Both notices must read before the gate.
+	var notices:Array[Label3D]=[]
+	var measured_fit:=preload("res://scripts/physical_sign_fit.gd")
+	for key:String in ["UpperLiftCaption","UpperAtriumCaption"]:
+		var notice:=hub.find_child(key,true,false) as Label3D
+		expect(notice!=null,"upper approach has a marked fixed return: "+key)
+		if notice!=null:
+			notices.append(notice)
+			var bounds:Vector2=measured_fit.dimensions(notice)
+			expect(bounds.x>=.64 and bounds.x<=.941 and bounds.y>=.49 and bounds.y<=.831
+				and not notice.double_sided and not notice.no_depth_test,
+				"stacked text fills the visible strip without spilling onto the gate or lens")
+	for approach:Vector2 in [Vector2(-64.3,0),Vector2(-72.5,-1.7),Vector2(-72.5,1.7),Vector2(-77.0,0)]:
+		player.relocate_player(hub.to_global(Vector3(approach.x,hub.TRACK_Y+.04,approach.y)))
+		await _steps(6)
+		player.camera.look_at(hub.to_global(Vector3(-84.9,hub.TRACK_Y+1.65,0)))
+		expect(player.is_on_floor(),"real player stands along the upper return approach")
+		for notice in notices:
+			var eye:Vector3=player.camera.global_position
+			var within_frustum:bool=player.camera.is_position_in_frustum(notice.global_position)
+			var sight:=PhysicsRayQueryParameters3D.create(eye,notice.global_position,1,[player.get_rid()])
+			var hit:=player.get_world_3d().direct_space_state.intersect_ray(sight)
+			expect(within_frustum and hit.is_empty(),"upper approach at %s sees %s without intervening geometry"%[approach,notice.name])
+	# The departure gate is initially closed. These signs are not on its
+	# moving gate or the carriage and remain valid in both positions.
 	var track:MeshInstance3D=hub.get_node("OpenSkyCircularTrack/ContinuousRingRoad")
 	expect(track.mesh.get_surface_count()==1 and track.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()==128*6,
 		"perimeter is continuous one-batch asphalt, not an enclosed old road")

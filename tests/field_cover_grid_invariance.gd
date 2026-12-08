@@ -15,7 +15,10 @@ func _check(ok: bool,label: String) -> void:
 
 func _snapshot(holder: Node3D) -> Dictionary:
 	var result: Dictionary = {}
-	for item: MultiMeshInstance3D in holder.get_children():
+	for child: Node in holder.get_children():
+		var item := child as MultiMeshInstance3D
+		if item==null:
+			continue
 		var batch := item.multimesh
 		result[item.name]=[batch.buffer,batch.instance_count,batch.visible_instance_count,
 			item.visibility_range_end,item.extra_cull_margin]
@@ -40,6 +43,52 @@ func _compare(world: World,key: Vector2i, enhanced: bool) -> void:
 		print("FIELD COVER GRID ",key," ",count," instances; ordinary ",baseline," us, tile-local ",elapsed," us")
 	reference.free()
 	candidate.free()
+
+func _check_background_handoff(world: World) -> void:
+	# Use real terrain outside the undergrowth fade distance. Prefer the
+	# authored travel route's nonvisual queue work, not a mocked renderer.
+	var anchor := Vector3(859.39,8.67,-6187.29)
+	world.update_view(anchor,false,true)
+	var at: Vector2 = world._map(anchor)
+	var selected := Vector2i(-99,-99)
+	for key: Vector2i in world._stream_queue:
+		if not world.chunks.has(key) and world._field_cover_distance_squared(at,key)>World.FIELD_COVER_STAGE_DISTANCE*World.FIELD_COVER_STAGE_DISTANCE:
+			selected = key
+			break
+	_check(world._valid_cell(selected),"a real background terrain tile is available beyond the fade distance")
+	if not world._valid_cell(selected):
+		return
+	world._stream_queue.erase(selected)
+	world._stream_queue.push_front(selected)
+	await process_frame
+	await physics_frame
+	world.update_view(anchor,false)
+	var holder: Node3D = world.chunks.get(selected)
+	_check(is_instance_valid(holder) and not holder.has_meta(&"flora_supplement_count") and world._field_cover_job.get("key")==selected,
+		"distant real terrain is present while its purely visual field cover is pending")
+	if not is_instance_valid(holder):
+		return
+	await process_frame
+	await physics_frame
+	world.update_view(anchor,false)
+	var origin: Vector2 = world._origin(selected)
+	var extent: Vector2 = world._cell_extent(selected)
+	var focus := origin+extent*.5
+	var landing: Vector3 = world._world(focus,world._rendered_height(focus))
+	world.update_view(landing,false,true)
+	_check(world._field_cover_job.is_empty() and holder.has_meta(&"flora_supplement_count") and world.colliders.has(selected),
+		"normal landing completes cover and has solid terrain immediately")
+	var reference := Node3D.new()
+	world._field_cover(reference,selected,origin,extent,true)
+	var streamed := _snapshot(holder)
+	var expected := _snapshot(reference)
+	var result := {}
+	for name in streamed:
+		if str(name).begins_with(World.FIELD_COVER_PREFIX):
+			result[name] = streamed[name]
+	_check(expected==result and reference.get_meta(&"flora_supplement_count")==holder.get_meta(&"flora_supplement_count"),
+		"partially staged and completed cover matches every original placement, color, and draw range")
+	reference.free()
 
 func _run() -> void:
 	var world := World.new()
@@ -70,6 +119,7 @@ func _run() -> void:
 	_compare(world,seam,false)
 	_check(world._cover_height(origin+step*.2,origin,edge,step,PackedFloat32Array())==
 		world._rendered_height(origin+step*.2),"nonresident procedural fallback is preserved")
+	await _check_background_handoff(world)
 	world.queue_free()
 	await process_frame
 	if failures==0:

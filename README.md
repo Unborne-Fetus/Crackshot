@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 731 (v0.731.0)
+
+- Split distant, non-colliding ground cover preparation into small steps in the expanded Windows world. The game still finishes plants before they enter view, with identical placements and unchanged footing.
+- Label the Skyway lift back to the Atrium from the racetrack. Both labels use existing steel panels, away from the walking path.
+
 ## Field Test 730 (v0.730.0)
 
 - Keep Ghostlight's duel active while the player climbs inside the sealed arena. Leaving the actual room still ends the encounter normally.

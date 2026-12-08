@@ -237,6 +237,7 @@ jobs:
                 'training_mannequin_pose|TRAINING MANNEQUIN POSE PASS'
                 'ymca_fireworks|CRACKSHOT YMCA FIREWORKS PASS'
                 'meridian_kickstart|CRACKSHOT MERIDIAN KICKSTART PASS'
+                'meridian_racetrack|MERIDIAN SKYWAY PASS'
                 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS'
                 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS'
                 'meridian_tutorial_garage|CRACKSHOT TUTORIAL GARAGE PASS'

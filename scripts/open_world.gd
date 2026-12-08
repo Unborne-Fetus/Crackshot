@@ -328,6 +328,8 @@ const FLORA_DORMANT_TILE_LIMIT := 6
 const FLORA_DORMANT_FACE_BYTES := 2 * 1024 * 1024
 var _dormant_flora: Dictionary[Vector2i, Array] = {}
 var _dormant_flora_face_bytes := 0
+var _background_field_cover := false
+var _field_cover_job: Dictionary = {}
 var _stream_queue: Array[Vector2i] = []
 var _background_stream_frame := -1
 var _far_canopy: RefCounted
@@ -437,6 +439,9 @@ const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
 const FIELD_COVER_PREFIX := "BasinGroundFill"
 const LEGACY_FIELD_COVER_CAP := 630
 const FIELD_COVER_CAP := 1260
+const FIELD_COVER_SLICE_US := 2800
+const FIELD_COVER_STAGE_DISTANCE := 272.0
+const FIELD_COVER_FINISH_DISTANCE := 224.0
 const WEB_FIELD_COVER_CAP := 840
 const ORIGINAL_CANOPY_CAP := 16
 const CANOPY_CAP := 48
@@ -2798,6 +2803,12 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		return
 	var center := _cell(mapped)
 	var cold_walk_handoff := false
+	# Non-solid cover normally finishes outside its fade range. If a
+	# relocation or fast ride brings an unfinished tile close, finish it
+	# here before it can be seen, without adding background work that frame.
+	if not _field_cover_job.is_empty() and _field_cover_distance_squared(mapped,_field_cover_job.key)<=FIELD_COVER_FINISH_DISTANCE*FIELD_COVER_FINISH_DISTANCE:
+		_finish_field_cover_job()
+		cold_walk_handoff = true
 	if center != _focus:
 		_focus = center
 		if _far_canopy!=null:
@@ -2861,11 +2872,16 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	# Web also retains its wall-clock limits for the shared main thread.
 	var web := OS.has_feature("web")
 	var now := Time.get_ticks_msec()
-	if background_step and not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
+	if background_step and not _field_cover_job.is_empty():
+		if _sample_field_cover(_field_cover_job,Time.get_ticks_usec()+FIELD_COVER_SLICE_US):
+			_finish_field_cover_job()
+	elif background_step and not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
 		if web:
 			_web_next_chunk = now+85
 		var key: Vector2i = _stream_queue.pop_front()
+		_background_field_cover = windows_expansion_enabled() and not web and _field_cover_distance_squared(mapped,key)>FIELD_COVER_STAGE_DISTANCE*FIELD_COVER_STAGE_DISTANCE
 		_ensure_chunk(key)
+		_background_field_cover = false
 		var diff: Vector2i = (key-center).abs()
 		if maxi(diff.x,diff.y)<=SHOT_RADIUS:
 			_set_collision(key,true)
@@ -3957,6 +3973,8 @@ func _add_prop_collider(body: StaticBody3D, bounds: Shape3D, at: Vector3) -> voi
 	body.add_child(collision)
 
 func _forget_chunk(key: Vector2i) -> void:
+	if not _field_cover_job.is_empty() and _field_cover_job.key==key:
+		_field_cover_job = {}
 	_invalidate_detail_lod(key)
 	var holder: Node3D = chunks[key]
 	_drop_encounters(key)
@@ -4246,6 +4264,25 @@ func field_cover_budget(key: Vector2i, enhanced := true, web := OS.has_feature("
 	return Vector2(WEB_FIELD_COVER_STEP,WEB_FIELD_COVER_CAP) if web else Vector2(FIELD_COVER_STEP,FIELD_COVER_CAP)
 
 func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2, enhanced := true,use_resident_grid:=true) -> void:
+	var job := _prepare_field_cover(holder,key,origin,extent,enhanced,use_resident_grid)
+	if _background_field_cover:
+		_field_cover_job = job
+	else:
+		_sample_field_cover(job,-1)
+		_publish_field_cover(job)
+
+func _field_cover_distance_squared(at: Vector2,key: Vector2i) -> float:
+	var start := _origin(key)
+	return at.distance_squared_to(at.clamp(start,start+_cell_extent(key)))
+
+func _finish_field_cover_job() -> void:
+	var job := _field_cover_job
+	_field_cover_job = {}
+	if is_instance_valid(job.holder) and not job.holder.is_queued_for_deletion():
+		_sample_field_cover(job,-1)
+		_publish_field_cover(job)
+
+func _prepare_field_cover(holder: Node3D,key: Vector2i,origin: Vector2,extent: Vector2,enhanced: bool,use_resident_grid: bool) -> Dictionary:
 	# Fill suitable gaps with short, non-solid plants. Keep the original
 	# habitat roster and roaming/collision seed untouched, and leave the
 	# planted Meridian meadow, dry summits and submerged soil as authored.
@@ -4277,8 +4314,30 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		var cell := candidates[swap]
 		candidates[swap] = candidates[i]
 		candidates[i] = cell
-	var kept := 0
-	for slot: Vector2i in candidates:
+	return {"holder":holder,"key":key,"origin":origin,"extent":extent,"grid":grid,"lattice_step":lattice_step,
+		"tile_end":tile_end,"scatter":scatter,"positions":positions,"tones":tones,"cap":cap,"step":step,"candidates":candidates,
+		"kept":0,"cursor":0}
+
+func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
+	var cursor: int = job.cursor
+	var kept: int = job.kept
+	var candidates: Array[Vector2i] = job.candidates
+	var scatter: RandomNumberGenerator = job.scatter
+	var step: float = job.step
+	var extent: Vector2 = job.extent
+	var origin: Vector2 = job.origin
+	var key: Vector2i = job.key
+	var lattice_step: Vector2 = job.lattice_step
+	var tile_end: Vector2 = job.tile_end
+	var grid: PackedFloat32Array = job.grid
+	var positions: Array = job.positions
+	var tones: Array = job.tones
+	var cap: int = job.cap
+	while cursor<candidates.size() and kept<cap:
+		if deadline>=0 and cursor%16==0 and Time.get_ticks_usec()>=deadline:
+			break
+		var slot := candidates[cursor]
+		cursor += 1
 		var offset := (Vector2(slot)+Vector2(scatter.randf_range(.10,.90),scatter.randf_range(.10,.90)))*step
 		if offset.x>=extent.x or offset.y>=extent.y:
 			continue
@@ -4316,8 +4375,14 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		positions[kind].append(pose)
 		tones[kind].append(BasinFlora.ground_tint(kind,scatter.randf()))
 		kept += 1
-		if kept>=cap:
-			break
+	job.kept = kept
+	job.cursor = cursor
+	return kept>=cap or cursor>=candidates.size()
+
+func _publish_field_cover(job: Dictionary) -> void:
+	var holder: Node3D = job.holder
+	var positions: Array = job.positions
+	var tones: Array = job.tones
 	for biome in positions.size():
 		if positions[biome].is_empty():
 			continue
@@ -4326,7 +4391,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		var planted := holder.get_node(label) as MultiMeshInstance3D
 		planted.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 		_style_ground_foliage(planted)
-	holder.set_meta(&"flora_supplement_count",kept)
+	holder.set_meta(&"flora_supplement_count",job.kept)
 
 func _cover_height(p: Vector2,origin: Vector2,tile_end: Vector2,step: Vector2,grid: PackedFloat32Array) -> float:
 	# A tap exactly on the far edge belongs to the next tile. Leave it
