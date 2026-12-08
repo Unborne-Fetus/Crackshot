@@ -260,6 +260,17 @@ func _run() -> void:
 				used[idx] = 1
 		_check(bad_indices==0 and not indices.is_empty() and used.count(0)==0,
 			"all authored body geometry is drawable: "+actor.species_name)
+		var cheek: PackedVector3Array = body.get_meta(&"cheek_scales",PackedVector3Array())
+		_check(cheek.size()>=4 and cheek.size()<=8 and cheek.size()%2==0 and body.get_surface_count()==1,
+			"both sides have fitted cheek shapes without adding a draw: "+actor.species_name)
+		var cheek_sides := {}
+		for detail in range(0,cheek.size(),2):
+			var seat := cheek[detail]
+			var ridge := cheek[detail+1]
+			cheek_sides[signf(seat.x)]=true
+			_check(absf(ridge.x)-absf(seat.x)>.006 and vertices.has(ridge),
+				"actual cheek vertices lift outward off the seated face: "+actor.species_name)
+		_check(cheek_sides.size()==2,"both flanks carry measured relief: "+actor.species_name)
 		var grid_hash := hash(vertices)
 		_check(not forms.has(grid_hash) and vertices.size()>40 and aabb.size.y>0.20,"authored body topology and nonempty geometry: "+actor.species_name)
 		forms[grid_hash] = true

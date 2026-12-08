@@ -894,7 +894,7 @@ func _run() -> void:
 		_check(absf(port_wall.position.x+(port_wall.mesh as BoxMesh).size.x*.5+65.9)<.001,"port return stops at the continuous glass end plane")
 	for port_trim_node:Node in bridge.find_children("PortNeckLowerGlazingTrim*","MeshInstance3D",false,false):
 		var port_trim:=port_trim_node as MeshInstance3D
-		_check(absf(port_trim.position.x+(port_trim.mesh as BoxMesh).size.x*.5+65.9)<.001,"port shoe rail meets main trim without overlap")
+		_check(absf(port_trim.position.x+port_trim.mesh.get_aabb().size.x*.5+65.9)<.001,"port shoe rail meets main trim without overlap")
 	var shoe_exclusions: Array[RID] = []
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
 		_check_matching_frame_solids(bridge,part,2)
@@ -1101,8 +1101,8 @@ func _run() -> void:
 		var count:int=merged_frame.get_meta(&"source_part_count",0)
 		merged_count+=count
 		_check(merged_frame.visible and merged_frame.material_override==support
-			and merged_frame.mesh.get_surface_count()==1 and merged_frame.mesh.get_faces().size()==count*36,
-			"merged frame retains every box triangle in one shared steel surface")
+			and merged_frame.mesh.get_surface_count()==1 and merged_frame.mesh.get_faces().size()==count*144,
+			"merged frame retains all 48 triangles per softened frame in one shared steel surface")
 	var source_frame_count:=0
 	for original:MeshInstance3D in port.find_children("*","MeshInstance3D",true,false):
 		if n._fixed_glazing_trim(String(original.name)) and not String(original.name).begins_with("TrainingGlazingBatch"):

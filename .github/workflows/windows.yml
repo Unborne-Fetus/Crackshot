@@ -207,6 +207,7 @@ jobs:
                 'colt_navy|CRACKSHOT COLT NAVY PASS'
                 'basin_flora|CRACKSHOT BASIN FLORA PASS'
                 'basin_route_exposure|CRACKSHOT BASIN ROUTE PALETTE PASS'
+                'terrain_stream_catchup|CRACKSHOT TERRAIN STREAM CATCH-UP PASS'
                 'outdoor_spawn_window|CRACKSHOT OUTDOOR SPAWN WINDOW PASS'
                 'basin_fauna_roster|CRACKSHOT FAUNA ROSTER PASS'
                 'ghostlight_summit_lock|CRACKSHOT GHOSTLIGHT SUMMIT LOCK PASS'
@@ -1014,6 +1015,9 @@ jobs:
           timeout 95s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 840x480 --fixed-fps 60 --script res://tests/basin_lowland_palette.gd 2>&1 | tee /tmp/crackshot-basin-palette.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-basin-palette.log
           grep -F 'CRACKSHOT BASIN LOWLAND PALETTE PASS' /tmp/crackshot-basin-palette.log
+          timeout 95s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x480 --fixed-fps 60 --script res://tests/basin_horizon_provinces.gd 2>&1 | tee /tmp/crackshot-basin-provinces.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-basin-provinces.log
+          grep -F 'CRACKSHOT BASIN HORIZON PROVINCES PASS' /tmp/crackshot-basin-provinces.log
 
       - name: Verify catalog finishes on the live terrain
         if: matrix.lane == 'world'

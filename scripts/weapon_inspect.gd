@@ -5,10 +5,9 @@ extends RefCounted
 const TIMES := [1.48,1.62,1.58,1.96]
 const FINGER_PIVOT := Vector3(.021,-.075,-.051)
 const ZERO := Transform3D.IDENTITY
-const FILL_ANCHOR := Vector3(-.022,.102,.015)
 const HELD_VIEW_LAYER := preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER
-# The portable Farline readout reveals the fictional stored charge itself.
-# These are solid energy crystals in a display-only rack, not cartridge art.
+# Inspection-only cutaway of the Farline's fictional stored charge.
+# The glowing cells are theatrical game art, not operating assembly parts.
 const CELL_COUNT := 12
 const CELL_SIZE := .0033
 const CELL_RACK_SIZE := Vector2(.102,.039)
@@ -133,7 +132,7 @@ static func clear_parts(rig: Dictionary) -> void:
 	if is_instance_valid(window):
 		window.hide()
 
-static func _update_fill(rig: Dictionary, magazine: Node3D, enhanced: bool,
+static func _update_fill(rig: Dictionary, enhanced: bool,
 		rounds: int, capacity: int, displayed: bool) -> void:
 	var window := rig.get("inspect_fill_window") as Node3D
 	if not is_instance_valid(window):
@@ -150,16 +149,59 @@ static func _update_fill(rig: Dictionary, magazine: Node3D, enhanced: bool,
 			var crystal: MeshInstance3D = rig.inspect_fill_cores[i]
 			crystal.visible = i<occupied
 			crystal.material_override = rig.inspect_fill_palette[int(enhanced)]
-	window.position = magazine.transform * FILL_ANCHOR
-	# Face the real first-person eye while remaining fixed to the carried
-	# assembly. Work in the parent's scaled coordinates (large framing).
-	var camera := window.get_viewport().get_camera_3d()
-	if is_instance_valid(camera):
-		var model: Node3D = rig.model
-		var parent_inverse := model.global_basis.inverse()
-		var facing := camera.global_basis.orthonormalized()
-		window.basis = parent_inverse * facing
-	window.visible = displayed
+	# Do not let a previous frame's preview affect world clearance probes.
+	window.hide()
+
+static func fit_farline_window(rig: Dictionary,enhanced: bool,camera: Camera3D) -> void:
+	var window := rig.get("inspect_fill_window") as Node3D
+	var label := rig.get("inspect_readout") as Label3D
+	if not is_instance_valid(window) or not is_instance_valid(label) or not label.visible:
+		return
+	var magazine: Node3D = rig.sleek_mag if enhanced else rig.feed
+	_place_fill_on_magazine(rig.model,magazine,window,camera)
+
+static func _magazine_art_rect(magazine: Node3D,camera: Camera3D) -> Rect2:
+	# Project only the visible stored-charge casing art. The portable
+	# translucency preview is not part of the mag, weapon or collision.
+	var rect := Rect2()
+	var initialized := false
+	for part: MeshInstance3D in magazine.find_children("*","MeshInstance3D",true,false):
+		if part.mesh==null or not part.is_visible_in_tree():
+			continue
+		var box := part.get_aabb()
+		for i: int in 8:
+			var p := part.to_global(box.get_endpoint(i))
+			if camera.is_position_behind(p):
+				continue
+			var pixel := camera.unproject_position(p)
+			if initialized:
+				rect = rect.expand(pixel)
+			else:
+				rect = Rect2(pixel,Vector2.ZERO)
+				initialized = true
+	return rect
+
+static func _place_fill_on_magazine(model: Node3D,magazine: Node3D,
+		window: Node3D,camera: Camera3D) -> void:
+	var silhouette := _magazine_art_rect(magazine,camera)
+	if not silhouette.has_area():
+		window.hide()
+		return
+	# Seat the charged-cell window inside the projected casing instead of
+	# holding a detached floating diagram above the mag. Face the actual
+	# view so all sockets remain legible at narrow sight and large framing.
+	var depth := maxf(camera.near+.04,-camera.to_local(magazine.global_position).z)
+	var facing := camera.global_basis.orthonormalized()
+	var center := camera.project_position(silhouette.get_center(),depth)
+	var half_span := Vector2(
+		camera.unproject_position(center + facing.x*CELL_RACK_SIZE.x*.5).distance_to(silhouette.get_center()),
+		camera.unproject_position(center + facing.y*CELL_RACK_SIZE.y*.5).distance_to(silhouette.get_center()))
+	half_span = half_span.max(Vector2.ONE)
+	var fit := (silhouette.size*.83)/(half_span*2.0)
+	var panel_scale := Vector3(minf(fit.x,1.10),minf(fit.y,1.10),minf(minf(fit.x,fit.y),1.10))
+	window.position = model.to_local(center)
+	window.basis = model.global_basis.inverse()*facing.scaled_local(panel_scale)
+	window.show()
 
 static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,rounds: int,capacity: int) -> void:
 	if role not in [2,3]:
@@ -218,7 +260,7 @@ static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,roun
 	label.position = magazine.transform*Vector3(-.022,.067,.015)
 	label.text = "%d / %d"%[rounds,capacity]
 	label.visible = lift>.73
-	_update_fill(rig,magazine,enhanced,rounds,capacity,label.visible)
+	_update_fill(rig,enhanced,rounds,capacity,label.visible)
 
 static func sample(role: int, time: float, enhanced: bool) -> Transform3D:
 	var elapsed := time/duration(role,enhanced)

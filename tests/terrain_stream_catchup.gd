@@ -8,6 +8,10 @@ var _failures := 0
 
 class CountedWorld extends WORLD:
 	var coarse_steps := 0
+	var wayfinding_solves := 0
+	func _solve_relay_wayfinding_points() -> Array[Vector2]:
+		wayfinding_solves += 1
+		return super()
 	var added: Array[Vector2i] = []
 	func _ensure_chunk(key: Vector2i) -> void:
 		if not chunks.has(key):
@@ -24,6 +28,51 @@ func _expect(condition: bool, description: String) -> void:
 	if not condition:
 		push_error(description)
 		_failures += 1
+
+func _check_relay_wayfinding_cache() -> void:
+	for mode in [0,1]:
+		var world := CountedWorld.new()
+		world.expansion_mode = mode
+		root.add_child(world)
+		var expected := world._solve_relay_wayfinding_points()
+		_expect(expected.size()>=4 and expected.size()%2==0,"Real indexed route has authored marker pairs.")
+		var keys: Array[Vector2i] = []
+		for station in range(0,expected.size(),2):
+			var key: Vector2i = world._cell(expected[station])
+			if key not in keys:
+				keys.append(key)
+		var hub: Vector2i = world._cell(world.HUB_MAP)
+		for y in range(-3,4):
+			for x in range(-3,4):
+				var key := hub+Vector2i(x,y)
+				if key not in keys and world._valid_cell(key):
+					keys.append(key)
+		world.wayfinding_solves=0
+		for tile in keys:
+			world._ensure_chunk(tile)
+		_expect(world.wayfinding_solves==1,
+			"Cold tiles including actual wayfinding cells share one route survey, not one survey per tile.")
+		var points := world.relay_road_wayfinding_points()
+		_expect(points==expected,"Public wayfinding returns the exact uncached positions and headings.")
+		points.clear()
+		_expect(world.relay_road_wayfinding_points()==expected,
+			"Callers cannot erase the cached authored points.")
+		var count := 0
+		for tile in keys:
+			var holder: Node3D = world.chunks[tile]
+			for child in holder.get_children():
+				if String(child.name).begins_with("RelayTrailCairn"):
+					var i := String(child.name).trim_prefix("RelayTrailCairn").to_int()
+					var visual := child as Node3D
+					var mapped: Vector2 = world._map(visual.global_position)
+					_expect(i<expected.size() and i%2==0 and mapped.distance_to(expected[i])<.01
+						and absf(wrapf(visual.rotation.y-atan2(-expected[i+1].x,expected[i+1].y),-PI,PI))<.0001,
+						"Streamed cairn retains its original name, position and heading.")
+					count+=1
+		_expect(count==expected.size()/2,"All original cairns appear once, with none in unrelated tiles.")
+		print("Relay wayfinding mode %d: %d cold tiles, %d route solve (baseline %d), %d identical cairns" % [
+			mode,keys.size(),world.wayfinding_solves,keys.size(),count])
+		world.free()
 
 func _test() -> void:
 	var world := CountedWorld.new()
@@ -138,6 +187,7 @@ func _test() -> void:
 		same_cell_peak_us*.001,same_cell_total_us*.001/8.0,same_cell_fine,same_cell_coarse])
 	_expect(new_guards>0,"Archived trace exercises real garrison prewarming, not an empty queue.")
 	print("Archived garrison trace: %d guards warmed, peak %d in one presented frame" % [new_guards,peak_guard_additions])
+	_check_relay_wayfinding_cache()
 	if _failures==0:
 		print("CRACKSHOT TERRAIN STREAM CATCH-UP PASS")
 	quit(_failures)

@@ -215,13 +215,26 @@ func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
 				(Color("#d5a7fc") if enhanced else Color("#72ebce")),
 				"charge crystals distinguish stock and converted finishes")
 		expect(visible_count==occupied,"only occupied recesses contain visible charge crystals")
-		expect(window.get_parent()==rig.model and window.position.distance_to(magazine.transform*Vector3(-.022,.102,.015))<.002,
-			"cutaway moves with the actual held inspection assembly")
+		expect(window.get_parent()==rig.model and window.find_children("*","CollisionObject3D").is_empty(),
+			"cutaway is isolated to the held inspection art")
 	var camera: Camera3D = actor.camera
 	if is_instance_valid(window):
-		expect(not camera.is_position_behind(window.global_position)
-			and camera.get_viewport().get_visible_rect().has_point(camera.unproject_position(window.global_position)),
-			"graphical window remains in the visible inspection framing")
+		var silhouette: Rect2 = Inspect._magazine_art_rect(magazine,camera)
+		var visible_rect := camera.get_viewport().get_visible_rect()
+		expect(silhouette.has_area() and not camera.is_position_behind(window.global_position)
+			and visible_rect.has_point(camera.unproject_position(window.global_position))
+			and camera.unproject_position(window.global_position).distance_to(silhouette.get_center())<2.0,
+			"graphical window is seated in the projected magazine rather than floating above it")
+		var measured: Array[Vector2] = []
+		for index: int in (9 if enhanced else 2):
+			var core: MeshInstance3D = rig.inspect_fill_cores[index]
+			var cell := camera.unproject_position(core.global_position)
+			expect(silhouette.grow(2.0).has_point(cell) and visible_rect.has_point(cell)
+				and not camera.is_position_behind(core.global_position),
+				"the live stored charge can be seen inside the magazine face")
+			for previous in measured:
+				expect(previous.distance_to(cell)>2.0,"projected occupied cells remain individually countable")
+			measured.append(cell)
 	expect(is_instance_valid(label) and not camera.is_position_behind(label.global_position)
 		and camera.get_viewport().get_visible_rect().has_point(camera.unproject_position(label.global_position)),
 		"magazine readout stays in the first-person view")

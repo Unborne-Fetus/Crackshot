@@ -26,6 +26,7 @@ uniform float uplift_weathering : hint_range(0.0,1.0) = 1.0;
 uniform float north_peak_crust : hint_range(0.0,1.0) = 1.0;
 uniform float escarpment_strata : hint_range(0.0,1.0) = 1.0;
 uniform float lowland_mineral_color : hint_range(0.0,1.0) = 1.0;
+uniform float horizon_province_color : hint_range(0.0,1.0) = 1.0;
 uniform float surface_variation : hint_range(0.0,1.0) = 1.0;
 uniform int region_surface_ids[12];
 
@@ -119,6 +120,17 @@ vec3 prism_wash(vec3 pos, float broad, float fine, float slope) {
 	bed = mix(bed,vec3(1.13,1.015,.84),upper*.57);
 	bed = mix(bed,vec3(1.33,1.23,.996),bench*.66);
 	return mix(vec3(1.0),bed,taper);
+}
+
+// Dry distant soil keeps each province’s character after its near scan
+// fades. These are luma-neutral color biases, not a light or a texture.
+vec3 province_pigment(float zone) {
+	vec3 pigment = vec3(.22,.11,-.31); // Hollow: yellow ochre
+	pigment = mix(pigment,vec3(.36,-.095,.105),smoothstep(415.0,785.0,zone)); // Prism: dusty rose
+	pigment = mix(pigment,vec3(-.31,.10,.17),smoothstep(2105.0,2475.0,zone)); // Reef: blue-green
+	pigment = mix(pigment,vec3(.12,-.15,.34),smoothstep(4055.0,4425.0,zone)); // Aubergine: mauve
+	pigment = mix(pigment,vec3(.44,-.10,-.22),smoothstep(6315.0,6685.0,zone)); // Blistered Sea: rust
+	return mix(pigment,vec3(-.14,-.025,.38),smoothstep(8315.0,8685.0,zone)); // Halo: slate blue
 }
 
 void vertex() {
@@ -400,8 +412,8 @@ void fragment() {
 		(1.0-smoothstep(.53,.98,sand_weight));
 	int substrate_id = (surface_ash_material_id >= 0 && ash_coverage >= .85) ? surface_ash_material_id : surface_material_id;
 	bool regional = use_region_surfaces && surface_material_id >= 0 && surface_ash_material_id >= 0;
+	float zone = regional ? -191.5-ground_pos.z+sin(ground_pos.x*.0022)*240.0 : 0.0;
 	if (regional) {
-		float zone = -191.5-ground_pos.z+sin(ground_pos.x*.0022)*240.0;
 		int region = zone>8500.0 ? 5 : (zone>6500.0 ? 4 : (zone>4240.0 ? 3 : (zone>2290.0 ? 2 : (zone>600.0 ? 1 : 0))));
 		float edge = min(min(abs(zone-600.0),abs(zone-2290.0)),min(abs(zone-4240.0),min(abs(zone-6500.0),abs(zone-8500.0))));
 		// Feather around province boundaries and irregular slope bands.
@@ -467,6 +479,15 @@ void fragment() {
 	const vec3 luma = vec3(.2126,.7152,.0722);
 	vec3 tint = ALBEDO*vec3(.30,-.067,-.34);
 	ALBEDO += (tint-vec3(dot(tint,luma)))*(local_mineral*dry_foot*lowland_mineral_color);
+	// The close road shoulder and wet banks retain their existing color.
+	// Blend broadly through the midground, with the same coordinates and
+	// mineral fields for the fine and horizon meshes. No new texture reads.
+	float broad_pigment = horizon_province_color * dry_foot *
+		smoothstep(105.0,265.0,depth_at) * mix(.72,1.0,mineral_patch);
+	if (regional && broad_pigment > .001) {
+		vec3 accent = ALBEDO * province_pigment(zone);
+		ALBEDO += (accent-vec3(dot(accent,luma))) * broad_pigment;
+	}
 	// Rain darkens porous ground and increases highlights in sheltered
 	// depressions. The baked lake mask and depth suppress rainfall on
 	// submerged sediment, with a gradual transition across the waterline.

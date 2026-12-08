@@ -87,8 +87,41 @@ func _check_saddle_detail() -> void:
 	print("REMNANT SHOULDER: close added ",added_total," triangles over 12 cached shoulders; far mesh hash ",coarse_hasher.finish().hex_encode())
 	pivot.free()
 
+func _check_reach_scales() -> void:
+	var pivot := Node3D.new()
+	root.add_child(pivot)
+	var paint := StandardMaterial3D.new()
+	var total := 0
+	for form in Art.FORM_COUNT:
+		for side: float in [-1.,1.]:
+			var near := Art.part(pivot,"FoldedReach",form,side,paint)
+			var crowd := Art.part(pivot,"FoldedReach",form,side,paint,true)
+			var witness: Dictionary = near.mesh.get_meta(&"fitted_reach_scales",{})
+			var seats: PackedVector3Array = witness.get("seats",PackedVector3Array())
+			var crests: PackedVector3Array = witness.get("ridges",PackedVector3Array())
+			var prior: AABB = witness.get("prior_bounds",AABB())
+			var old_count := int(witness.get("prior_triangles",0))
+			var all_faces := near.mesh.get_faces()
+			_expect(not crowd.mesh.has_meta(&"fitted_reach_scales") and crowd.mesh.get_surface_count()==1,
+				"distant Remnants retain exactly one coarse forearm draw")
+			_expect(crests.size()>=2 and crests.size()==seats.size() and _triangles(near)==old_count+6*crests.size()
+				and near.mesh.get_surface_count()==1 and near.get_aabb().is_equal_approx(prior),
+				"nearby forearm has real layered armor in its original draw and bounds, form %d"%form)
+			for i in crests.size():
+				var point := crests[i]
+				var uv := Vector2(point.x,point.y)
+				var old_surface := Art._reach_contact(all_faces.slice(0,old_count*3),uv)
+				var new_surface := Art._reach_contact(all_faces,uv)
+				_expect(old_surface.is_finite() and new_surface.is_finite() and old_surface.distance_to(seats[i])<.001
+					and old_surface.z-new_surface.z>.010,
+					"visible ridge actually rises from the existing shell")
+			total+=crests.size()
+	print("REMNANT REACH: ",total," attached close-range scales across all six forms")
+	pivot.free()
+
 func _run() -> void:
 	_check_saddle_detail()
+	_check_reach_scales()
 	var scout := _make(0,false,-4.0)
 	var reach := _make(1,false,0.0)
 	var bulwark := _make(2,false,4.0)

@@ -20,12 +20,17 @@ static func part(parent: Node3D, key: String, shape: int, side: float, paint: Ma
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_draw(surface,key,shape,side,coarse)
 		var saddle := {}
+		var reach := {}
 		if key=="ShoulderSaddle" and not coarse:
 			saddle = _fitted_saddle_seams(surface,shape,side)
+		if key=="FoldedReach" and not coarse:
+			reach = _fitted_reach_scales(surface,shape,side)
 		surface.index()
 		var baked := surface.commit()
 		if not saddle.is_empty():
 			baked.set_meta(&"fitted_seam_contact",saddle)
+		if not reach.is_empty():
+			baked.set_meta(&"fitted_reach_scales",reach)
 		_cache[stamp] = baked
 	var piece := MeshInstance3D.new()
 	piece.name = key
@@ -90,6 +95,52 @@ static func _saddle_face(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ink: Co
 		s.set_normal(normal)
 		s.set_color(ink)
 		s.add_vertex(v)
+
+# Wear-prone front surfaces of the near-field forearms have overlapping
+# mineral tiles with a dark buried lip and a brighter exposed ridge. Start
+# from the baked forearm skin so the armor stays seated during every pose.
+static func _fitted_reach_scales(s: SurfaceTool,form: int,side: float) -> Dictionary:
+	var original := s.commit()
+	var faces := original.get_faces()
+	var bounds := original.get_aabb()
+	var ridges := PackedVector3Array()
+	var seats := PackedVector3Array()
+	var pigment: Color = ROLES[form].lerp(CREST,.52)
+	var height := .012 + .001*(form%3)
+	for row in 3:
+		var at := Vector2(side*(.024+.004*(form%3)+.003*row),-.084-.057*row)
+		var w := .018+.003*(form%3)-.001*row
+		var h := .029-.002*row
+		var corners := [Vector2(-w,-h*.57),Vector2(w*.56,-h),Vector2(w,h*.58),Vector2(-w*.48,h)]
+		var bases := PackedVector3Array()
+		for offset: Vector2 in corners:
+			var contact := _reach_contact(faces,at+offset)
+			if not contact.is_finite():
+				break
+			bases.append(contact+Vector3.BACK*.008)
+		var anchor := _reach_contact(faces,at)
+		if bases.size()!=4 or not anchor.is_finite():
+			continue
+		var ridge := anchor+Vector3.FORWARD*height
+		# Never change the silhouette bounds used by existing poses/tests.
+		if not bounds.has_point(ridge):
+			continue
+		for i in 4:
+			_saddle_face(s,ridge,bases[i],bases[(i+1)%4],pigment.darkened(.34) if i in [0,3] else pigment)
+		_saddle_face(s,bases[0],bases[2],bases[1],pigment.darkened(.60))
+		_saddle_face(s,bases[0],bases[3],bases[2],pigment.darkened(.60))
+		seats.append(anchor)
+		ridges.append(ridge)
+	return {"seats":seats,"ridges":ridges,"prior_bounds":bounds,"prior_triangles":faces.size()/3}
+
+static func _reach_contact(faces: PackedVector3Array,at: Vector2) -> Vector3:
+	var nearest := INF
+	var start := Vector3(at.x,at.y,-1.0)
+	for i in range(0,faces.size(),3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(start,Vector3.BACK,faces[i],faces[i+1],faces[i+2])
+		if hit is Vector3:
+			nearest=minf(nearest,hit.z)
+	return Vector3(at.x,at.y,nearest)
 
 static func _draw(s: SurfaceTool, key: String, form: int, side: float, coarse: bool) -> void:
 	var shape := form%3

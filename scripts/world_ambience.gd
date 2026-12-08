@@ -6,6 +6,7 @@ const RADIO_VARIANT := [Zone.INTERIOR_RADIO,Zone.DECK_RADIO,Zone.BASIN_RADIO]
 const JUKEBOX_TRACKS := ["INTERIOR AMBIENCE","ATRIUM AMBIENCE","BASIN AMBIENCE","INTERIOR / QUIET","ATRIUM / QUIET","BASIN / QUIET","WESTERN BACKGROUND SCORE"]
 const RATE := 12000
 const LEG := 4.0
+const BASIN_LEG := 12.0
 const MIX := [-20.0,-23.0,-23.0,-22.0,-21.0,-22.0]
 const SCORE_VOLUME_DB := -6.0
 # Reduce surf-like noise and gusts without weakening the ship's engine bed.
@@ -248,8 +249,8 @@ static func _breathy_whistle(note: int,age: float) -> float:
 ## Periodic original environmental audio, with a short tail/head overlap
 ## so the loop seam stays quiet. Synthesis and PCM encoding share a budget.
 class BedBake extends RefCounted:
-	const COUNT := int(LEG*RATE)
 	const OVERLAP := 1680
+	var count: int
 	var scene: int
 	var base_scene: int
 	var quiet: bool
@@ -267,8 +268,11 @@ class BedBake extends RefCounted:
 		quiet = scene>=Zone.INTERIOR_RADIO
 		base_scene = scene-Zone.INTERIOR_RADIO if quiet else scene
 		random.seed = 883+base_scene*1069
-		dry.resize(COUNT+OVERLAP)
-		data.resize(COUNT*2)
+		# Only the open Basin needs long-scale wind variation. Keep the
+		# short interior, deck and radio-safe PCM allocations unchanged.
+		count = int((BASIN_LEG if scene==Zone.BASIN else LEG)*RATE)
+		dry.resize(count+OVERLAP)
+		data.resize(count*2)
 
 	func advance(budget: int) -> bool:
 		var generate := mini(budget,dry.size()-synthesized)
@@ -291,6 +295,17 @@ class BedBake extends RefCounted:
 			low = lerpf(low,raw,.043)
 			hiss = lerpf(hiss,raw,.19)
 			var air := low*.79+(hiss-low)*.16
+			if base_scene==Zone.BASIN:
+				lower = lerpf(lower,low,.021)
+				# Slow fronts and fine, diffuse grit on different envelopes;
+				# no repeated synthetic chirp, flutter or deck-like creak.
+				var phase := TAU*time/BASIN_LEG
+				var swell := .82+.14*sin(phase-.7)+.10*cos(2.0*phase+1.3)+.055*sin(3.0*phase-.25)
+				var grit := .12+.036*sin(2.0*phase-.6)+.021*cos(5.0*phase+.25)
+				var wash := (air*.86+lower*.48)*swell + (hiss-low)*grit
+				var cavity := sin(TAU*51.0*time+.31*sin(phase+.5))*.026*(.5+.38*swell)
+				dry[i] = wash*OUTDOOR_WEATHER_MIX+cavity
+				continue
 			var creak := sin(TAU*(103.0*time+1.8*sin(TAU*.25*time)))*pow(maxf(0.0,sin(TAU*.25*time+.4)),12.0)*.035
 			if base_scene == Zone.INTERIOR:
 				var fan := sin(TAU*48.0*time+.21*sin(TAU*.25*time))*.084
@@ -305,25 +320,19 @@ class BedBake extends RefCounted:
 			# an identical brushing beat across the whole deck and Basin.
 			var grit := (hiss-low)*.034*pow(maxf(0.0,breath-.22),1.5)
 			var gust := (hiss-low)*pow(maxf(0.0,cos(TAU*.25*time-1.8)),4.0)*.12
-			if base_scene == Zone.DECK:
-				var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
-				var chime := sin(TAU*541.0*time)*pow(maxf(0.0,sin(TAU*.25*time-1.1)),28.0)*.014
-				dry[i] = engine+(air*(.90+breath*.55)+lower*.32+gust*.45)*OUTDOOR_WEATHER_MIX+creak+grit+distant*.45+chime
-			else:
-				var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
-				var wind := air*.86+lower*.48
-				var flutter := sin(TAU*(1120.0*time+17.0*sin(TAU*1.5*time)))*pow(maxf(0.0,sin(TAU*.25*time+2.1)),18.0)*.018
-				dry[i] = (wind*(.67+breath*.72)+gust*.70)*OUTDOOR_WEATHER_MIX+cavity+grit+distant+creak*.32+flutter
+			var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
+			var chime := sin(TAU*541.0*time)*pow(maxf(0.0,sin(TAU*.25*time-1.1)),28.0)*.014
+			dry[i] = engine+(air*(.90+breath*.55)+lower*.32+gust*.45)*OUTDOOR_WEATHER_MIX+creak+grit+distant*.45+chime
 		synthesized += generate
-		var encode := mini(budget-generate,COUNT-encoded)
+		var encode := mini(budget-generate,count-encoded)
 		for i in range(encoded,encoded+encode):
 			var value := dry[i]
 			if i<OVERLAP:
 				var mix_factor := smoothstep(0.0,float(OVERLAP),float(i))
-				value = lerpf(dry[COUNT+i],value,mix_factor)
+				value = lerpf(dry[count+i],value,mix_factor)
 			data.encode_s16(i*2,roundi(clampf(value,-.8,.8)*32767.0))
 		encoded += encode
-		return encoded==COUNT
+		return encoded==count
 
 	static func _breath(time: float) -> float:
 		return .58+.28*sin(TAU*.50*time+.29)+.13*cos(TAU*.75*time+1.39)
@@ -334,12 +343,12 @@ class BedBake extends RefCounted:
 		track.mix_rate = RATE
 		track.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		track.loop_begin = 0
-		track.loop_end = COUNT
+		track.loop_end = count
 		track.data = data
 		return track
 
 ## Offline/reference entry point. Runtime always finishes a loop in slices.
 static func render_bed(scene: int) -> AudioStreamWAV:
 	var job := BedBake.new(scene)
-	job.advance(BedBake.COUNT*2+BedBake.OVERLAP)
+	job.advance(job.count*2+BedBake.OVERLAP)
 	return job.clip()

@@ -69,7 +69,7 @@ func _run() -> void:
 	check(jambs.size()==2,"two slim jambs frame the entry")
 	for node in jambs:
 		var jamb:=node as MeshInstance3D
-		var arch_size:Vector3=(jamb.mesh as BoxMesh).size
+		var arch_size:Vector3=jamb.mesh.get_aabb().size
 		check(arch_size.x<1.0 and arch_size.z<1.0,"no full-height wall extends back into the atrium")
 	var panes:=arrival.find_children("HubGlazedWing*","MeshInstance3D",false,false)
 	var sills:=arrival.find_children("HubLowerGlazingSill*","MeshInstance3D",false,false)

@@ -469,6 +469,10 @@ var _rng := RandomNumberGenerator.new()
 var _structure_groups: Dictionary = {}
 var _structure_bits: Array = []
 var _building: Node3D
+# Authored route wayfinding depends only on the road index and map mode.
+var _relay_wayfinding_mode := -1
+var _relay_wayfinding_pairs: Array[Vector2] = []
+var _relay_wayfinding_cells: Dictionary = {}
 
 var defer_initialization := false
 var initialized := false
@@ -1024,6 +1028,7 @@ func load_web_index(path: String=WEB_INDEX_PATH) -> bool:
 			&"_tunnels": _tunnels.assign(value)
 			&"_route_feature_positions": _route_feature_positions.assign(value)
 			_: set(key,value)
+	_relay_wayfinding_mode = -1
 	return true
 
 func _index_landscape(yield_frames: bool=false) -> void:
@@ -1939,6 +1944,7 @@ func _round_road(raw: Array) -> Array:
 	return result
 
 func _index_route_road(raw_points: Array,starts_at_fort: bool=false,ends_at_fort: bool=false,east_ridge: bool=false) -> void:
+	_relay_wayfinding_mode = -1
 	var points: Array[Vector2] = []
 	for p: Vector2 in raw_points:
 		if points.is_empty() or not p.is_equal_approx(points[-1]):
@@ -5447,7 +5453,24 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 
 # The route reads through repeated split-rock forms rather than additional
 # writing. Place them outside the old road and across its gravel transition.
+func _ensure_relay_wayfinding_index() -> void:
+	var mode := int(windows_expansion_enabled())
+	if _relay_wayfinding_mode==mode:
+		return
+	_relay_wayfinding_pairs = _solve_relay_wayfinding_points()
+	_relay_wayfinding_cells.clear()
+	for i in range(0,_relay_wayfinding_pairs.size(),2):
+		var tile := _cell(_relay_wayfinding_pairs[i])
+		if not _relay_wayfinding_cells.has(tile):
+			_relay_wayfinding_cells[tile] = []
+		_relay_wayfinding_cells[tile].append(i)
+	_relay_wayfinding_mode = mode
+
 func relay_road_wayfinding_points() -> Array[Vector2]:
+	_ensure_relay_wayfinding_index()
+	return _relay_wayfinding_pairs.duplicate()
+
+func _solve_relay_wayfinding_points() -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	var path: PackedVector2Array = _road_courseways.get(Vector2i(HUB_SITE,GHOSTLIGHT_SITE),PackedVector2Array())
 	for station: float in [5515.0,5830.0,5968.0]:
@@ -5474,12 +5497,10 @@ func relay_road_wayfinding_points() -> Array[Vector2]:
 	return result
 
 func _build_relay_road_wayfinding(holder: Node3D, key: Vector2i, origin: Vector2) -> void:
-	var points := relay_road_wayfinding_points()
-	for i in range(0,points.size(),2):
-		var at := points[i]
-		if _cell(at)!=key:
-			continue
-		var facing := points[i+1]
+	_ensure_relay_wayfinding_index()
+	for i: int in _relay_wayfinding_cells.get(key,_empty):
+		var at := _relay_wayfinding_pairs[i]
+		var facing := _relay_wayfinding_pairs[i+1]
 		var board := Node3D.new()
 		board.name = "RelayTrailCairn%d"%i
 		holder.add_child(board)

@@ -858,6 +858,10 @@ func _process(delta: float) -> void:
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
 	_clear_held_gear_from_scenery()
+	# Place the Farline cutaway only after the actual held art reaches its
+	# final world transform for this frame.
+	if slot==3 and is_inspecting() and _view.visible and _viewmodel_rigs.size()>slot:
+		WeaponInspect.fit_farline_window(_viewmodel_rigs[slot],_inspect_enhanced,_camera)
 	_flush_shot_visuals()
 	_update_suit_links()
 	if _gridline_opalite!=null:

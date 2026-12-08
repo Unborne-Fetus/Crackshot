@@ -121,6 +121,65 @@ static func _ellipsoid(surface: SurfaceTool,center: Vector3,dim: Vector3,top: Co
 		heights.append(dim.y*r)
 	_loft(surface,rings,widths,heights,top,bottom,12,.065,seed)
 
+# Thin overlapping cheek scales sit on the real face, not an artist's
+# proxy volume. Seat their roots in skin and bake the caps into the
+# existing body surface, with no per-plate instances or materials.
+static func _cheek_scales(body: SurfaceTool,head: ArrayMesh,kind: int,skin: Color,dark: Color,accent: Color) -> PackedVector3Array:
+	var contact := PackedVector3Array()
+	var box := head.get_aabb()
+	var center := box.get_center()
+	var head_faces := head.get_faces()
+	var length := box.size.z
+	var height := box.size.y
+	var seat_width := box.size.x
+	var lift := clampf(seat_width*.044,.009,.032)
+	for side: float in [-1.,1.]:
+		var axis := Vector3.RIGHT*side
+		for row in 2:
+			var y := center.y-height*(.115+.102*row)
+			var z := center.z+length*(-.032+.105*row)
+			var half_h := height*(.090+.017*(kind%3))
+			var half_z := length*(.105+.019*(kind%4))
+			var at := Vector2(y,z)
+			var corners := [Vector2(half_h*.85,-half_z*.68),Vector2(half_h*.42,half_z),
+				Vector2(-half_h*.86,half_z*.56),Vector2(-half_h*.69,-half_z*.79)]
+			var crest_seat := _cheek_contact(head_faces,at,axis,box)
+			var roots := PackedVector3Array()
+			for step: Vector2 in corners:
+				var seat := _cheek_contact(head_faces,at+step,axis,box)
+				if not seat.is_finite():
+					break
+				roots.append(seat-axis*(lift*.52))
+			if roots.size()!=4 or not crest_seat.is_finite():
+				continue
+			var crest := crest_seat+axis*(lift*(1.0-.18*row))
+			var ink := skin.lerp(accent,.38 if row==0 else .56)
+			# Match exterior winding on both sides.
+			for i in 4:
+				var j := (i+1)%4
+				var bevel := ink.lerp(dark,.31 if i>=2 else .05)
+				_tri(body,crest,roots[j] if side>0.0 else roots[i],roots[i] if side>0.0 else roots[j],bevel)
+			if side>0.0:
+				_tri(body,roots[0],roots[1],roots[2],dark)
+				_tri(body,roots[0],roots[2],roots[3],dark)
+			else:
+				_tri(body,roots[0],roots[2],roots[1],dark)
+				_tri(body,roots[0],roots[3],roots[2],dark)
+			contact.append(crest_seat)
+			contact.append(crest)
+	return contact
+
+static func _cheek_contact(faces: PackedVector3Array,yz: Vector2,axis: Vector3,box: AABB) -> Vector3:
+	var best := Vector3.INF
+	var start := Vector3(box.get_center().x,yz.x,yz.y)+axis*(box.size.x+.15)
+	var nearest := INF
+	for i in range(0,faces.size(),3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(start,-axis,faces[i],faces[i+1],faces[i+2])
+		if hit is Vector3 and start.distance_squared_to(hit)<nearest:
+			best=hit
+			nearest=start.distance_squared_to(hit)
+	return best
+
 static func _emberback() -> Dictionary:
 	var body := _surface()
 	var lum := _surface()
@@ -131,8 +190,11 @@ static func _emberback() -> Dictionary:
 	var hot := Color("#f9b25d")
 	_loft(body,[Vector3(0,.76,1.02),Vector3(0,.88,.68),Vector3(0,.92,.27),Vector3(0,.77,-.16),Vector3(0,.63,-.45)],
 		[.06,.43,.46,.32,.22],[.04,.30,.41,.26,.19],shell,underside,14,.08,19)
-	_loft(body,[Vector3(0,.73,-.10),Vector3(0,.66,-.40),Vector3(0,.55,-.69),Vector3(0,.48,-.82)],
+	var face := _surface()
+	_loft(face,[Vector3(0,.73,-.10),Vector3(0,.66,-.40),Vector3(0,.55,-.69),Vector3(0,.48,-.82)],
 		[.16,.33,.25,.08],[.14,.28,.20,.08],tissue,underside,13,.13,22)
+	var jaw := _finish(face)
+	_append_body_geometry(body,jaw)
 	# Segmented ventral armor. Low overlapping rib plates taper along the
 	# abdomen into the dark flexible waist; all are part of the body mesh.
 	for rib in 5:
@@ -201,7 +263,9 @@ static func _emberback() -> Dictionary:
 				_loft(limb,[heel,front_tip+Vector3(-side*.031,.01,.028),front_tip+Vector3(-side*.10,-.008,-.015)],
 					[.040,.032,.008],[.032,.021,.008],shell,underside,7,.08,pair,[bone,[1.0,1.0,1.0],pivot])
 
+	var relief := _cheek_scales(body,jaw,0,tissue,underside,copper)
 	var emberback_body:=_finish(body)
+	emberback_body.set_meta(&"cheek_scales",relief)
 	emberback_body.set_meta(&"leg_roots",leg_roots)
 	return {"body":emberback_body,"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-1.8,-.35,-1.63),Vector3(3.6,2.04,3.48))}
 
@@ -305,7 +369,9 @@ static func _glasshorn() -> Dictionary:
 	var eye_art := _finish(lum)
 	eye_art.set_meta(&"eye_seats",glasshorn_eye_seats)
 	eye_art.set_meta(&"eye_head_faces",muzzle_face.get_faces())
+	var relief := _cheek_scales(body,muzzle_face,1,slate,throat,limestone)
 	var glasshorn_body := _finish(body)
+	glasshorn_body.set_meta(&"cheek_scales",relief)
 	glasshorn_body.set_meta(&"facial_roots",PackedVector3Array(glasshorn_roots))
 	glasshorn_body.set_meta(&"leg_roots",leg_roots)
 	return {"body":glasshorn_body,"light":eye_art,"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
@@ -377,7 +443,9 @@ static func _lumawing() -> Dictionary:
 					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
 			# The second row enters the narrow rear thorax more deeply.
 			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
+	var relief := _cheek_scales(body,thorax_face,2,fog,dark,pale)
 	var lumawing_body := _finish(body)
+	lumawing_body.set_meta(&"cheek_scales",relief)
 	lumawing_body.set_meta(&"facial_roots",PackedVector3Array(antenna_roots))
 	var lumawing_eyes := _finish(lum)
 	lumawing_eyes.set_meta(&"eye_seats",lumawing_eye_seats)
@@ -464,6 +532,9 @@ static func _new_species(kind: int) -> Dictionary:
 	var skin_relief := PackedVector3Array()
 	if kind in [7,14]:
 		skin_relief = _surface_detail(body,kind,profile,torso_faces,skin,dark,flash)
+	# Preserve the original torso prefix and terminal flank triangle slices.
+	# Other articulated parts are authored into separate surfaces.
+	var relief := _cheek_scales(body,face_mesh,kind,skin,dark,flash)
 	var flank_seats := _species_detail(body,kind,profile,mat_center,skin,dark,flash,flank_torso,points)
 	if Species.flight(gait):
 		_new_species_wings(limbs,kind,profile,points,span,skin,dark,flash)
@@ -518,6 +589,7 @@ static func _new_species(kind: int) -> Dictionary:
 						flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
 		limbs.append([_finish(leg_mesh),Vector3.ZERO])
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
+	art.body.set_meta(&"cheek_scales",relief)
 	art.light.set_meta(&"eye_seats",eye_seats)
 	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
 	if not skin_relief.is_empty():

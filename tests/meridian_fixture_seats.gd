@@ -18,11 +18,53 @@ func _ray(hub:Node3D,start:Vector3,end:Vector3) -> Dictionary:
 	return hub.get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(hub.to_global(start),hub.to_global(end),1))
 
+func _check_soft_edges(hub:Node3D) -> void:
+	var labels:=["RecessedPortalJamb","RecessedPortalLintel","MuseumBridgeJamb","TutorialPortalJamb",
+		"SharedRoomGlazingMullion","TrainingExteriorWindowSill","PortTrussOpeningTrim","BridgeLowerDeckTrim"]
+	for label:String in labels:
+		var parts:=hub.find_children(label+"*","MeshInstance3D",true,false)
+		_check(not parts.is_empty(),"visual soften target exists: "+label)
+		for part:MeshInstance3D in parts:
+			if not part.has_meta(&"meridian_soft_edge"):
+				continue
+			var mesh:=part.mesh as ArrayMesh
+			_check(mesh!=null and mesh.get_surface_count()==1 and mesh.get_faces().size()==144,
+				"rounded trim retains one closed draw surface: "+String(part.name))
+			if mesh==null:
+				continue
+			var arrays:=mesh.surface_get_arrays(0)
+			var diagonals:=0
+			for n:Vector3 in arrays[Mesh.ARRAY_NORMAL]:
+				if maxf(absf(n.x),maxf(absf(n.y),absf(n.z)))<.95:
+					diagonals+=1
+			_check(diagonals>=8,"new geometry has blended normals across every corner: "+String(part.name))
+		var base:=parts[0] as MeshInstance3D if not parts.is_empty() else null
+		if base!=null:
+			_check(base.has_meta(&"meridian_soft_edge"),"recognizable trim is opted into roundover: "+label)
+	var arrival:=hub.get_node("StarboardArrival")
+	var jambs:=arrival.find_children("RecessedPortalJamb*","MeshInstance3D",false,false)
+	_check(jambs.size()==2 and jambs[0].mesh==jambs[1].mesh,"repeat jambs share cached geometry")
+	for jamb:MeshInstance3D in jambs:
+		var colliders:=arrival.find_children("RecessedPortalJambBody*","StaticBody3D",false,false)
+		for body:StaticBody3D in colliders:
+			if body.position.is_equal_approx(jamb.position):
+				var shape:BoxShape3D=body.get_child(0).shape
+				_check(shape.size.is_equal_approx(Vector3(.82,6.20,.92)) and
+					jamb.mesh.get_aabb().size.is_equal_approx(shape.size) and jamb.basis.is_equal_approx(body.basis),
+					"core portal clearance and box collider are untouched")
+				break
+	_check(hub.get_node("SkybridgeBelowTrack/BridgeDeck").mesh is BoxMesh and
+		not arrival.get_node("IntegratedBowOverhang").has_meta(&"meridian_soft_edge"),
+		"skybridge travel deck and structural roof retain square section")
+	for pane:MeshInstance3D in hub.find_children("ContinuousTurquoiseGlazing*","MeshInstance3D",true,false):
+		_check(pane.mesh is BoxMesh and not pane.has_meta(&"meridian_soft_edge"),"glass remains flat")
+
 func _run() -> void:
 	var hub:=Hub.instantiate() as Node3D
 	root.add_child(hub)
 	await physics_frame
 	await physics_frame
+	_check_soft_edges(hub)
 	var arrival:=hub.get_node("StarboardArrival")
 	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
 	var seat:=arrival.get_node("RecessedPortalLightSeat") as MeshInstance3D

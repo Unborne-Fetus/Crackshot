@@ -83,6 +83,21 @@ var _authored_lamp_phases:=PackedFloat32Array()
 var _authored_lamp_energies:=PackedFloat32Array()
 var _floor_guide: StandardMaterial3D
 var _mesh_pool: Dictionary[Vector3,BoxMesh] = {}
+var _soft_edge_pool: Dictionary[Vector3,ArrayMesh] = {}
+# Rounded extrusion profiles only on high-contact architectural edges. Keep
+# signs, pane faces, walkable decks and load-bearing panels on their old mesh.
+const SOFT_EDGE_FAMILIES := [
+	"RecessedPortalJamb", "RecessedPortalLintel",
+	"BridgeLowerDeckTrim", "BridgeLowerGlazingTrim", "MuseumNeckLowerGlazingTrim",
+	"PortNeckLowerGlazingTrim", "MuseumBaseRail", "MuseumBridgeJamb", "MuseumBridgeLintel",
+	"TutorialPortalJamb", "TutorialPortalSill", "TutorialPortalHeader", "TutorialOuterMullion",
+	"TrainingExteriorWindowSill", "TrainingExteriorWindowHeader", "TrainingExteriorWindowMullion",
+	"SharedRoomGlazingSill", "SharedRoomGlazingHeader", "SharedRoomGlazingMullion",
+	"LinkEntryGlazingSill", "LinkEntryGlazingHeader", "LinkEntryGlazingMullion",
+	"PortApproachWindowSill", "PortApproachWindowHeader", "PortInboardGallerySill", "PortInboardGalleryHeader",
+	"PortTrussBaySill", "PortTrussBayHeader", "PortTrussOpeningTrim",
+]
+
 var _shape_pool: Dictionary[Vector3,BoxShape3D] = {}
 var _cabin_floor_finish: ShaderMaterial
 var _cabin_floor_strip: ShaderMaterial
@@ -269,11 +284,17 @@ func _mark(label: String,where: Vector3) -> void:
 
 func _box(parent: Node3D,label: String,at: Vector3,size: Vector3,finish: String,solid:=false,orientation:=Basis.IDENTITY) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
-	if not _mesh_pool.has(size):
-		var fresh:=BoxMesh.new()
-		fresh.size=size
-		_mesh_pool[size]=fresh
-	out.mesh=_mesh_pool[size]
+	if label in SOFT_EDGE_FAMILIES:
+		if not _soft_edge_pool.has(size):
+			_soft_edge_pool[size]=_soft_extrusion(size)
+		out.mesh=_soft_edge_pool[size]
+		out.set_meta(&"meridian_soft_edge",true)
+	else:
+		if not _mesh_pool.has(size):
+			var fresh:=BoxMesh.new()
+			fresh.size=size
+			_mesh_pool[size]=fresh
+		out.mesh=_mesh_pool[size]
 	out.name=label
 	out.material_override=_authored_hull_finish(label,finish)
 	parent.add_child(out,true)
@@ -295,6 +316,70 @@ func _box(parent: Node3D,label: String,at: Vector3,size: Vector3,finish: String,
 			s.set_meta(&"hub_polish_kind",&"wall")
 		b.add_child(s)
 	return out
+
+# Two rounded facets per corner, hard square joints at the seam. Along each
+# trim piece, round inward only: the authored outer dimensions do not change.
+# Same mesh instance and material slot; the original solid stays authoritative.
+func _soft_extrusion(size: Vector3) -> ArrayMesh:
+	var axis:=0
+	for i in [1,2]:
+		if size[i]>size[axis]:
+			axis=i
+	var across:=(axis+1)%3
+	var up:=(axis+2)%3
+	var half:=size*.5
+	var radius:=minf(.12,minf(size[across],size[up])*.23)
+	var ring:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	for corner in 4:
+		var middle:=(float(corner)+.5)*PI*.5
+		var x:=signf(cos(middle))*(half[across]-radius)
+		var y:=signf(sin(middle))*(half[up]-radius)
+		for cut in 3:
+			var a:=float(corner)*PI*.5+float(cut)*PI*.25
+			var normal:=Vector3.ZERO
+			normal[across]=cos(a)
+			normal[up]=sin(a)
+			var point:=Vector3.ZERO
+			point[across]=x+normal[across]*radius
+			point[up]=y+normal[up]*radius
+			ring.append(point)
+			normals.append(normal)
+	var along:=Vector3.ZERO
+	along[axis]=1.0
+	var length_vector:=along*half[axis]
+	var st:=_surface()
+	for i in ring.size():
+		var j:=(i+1)%ring.size()
+		var a:=ring[i]-length_vector
+		var b:=ring[j]-length_vector
+		var c:=ring[j]+length_vector
+		var d:=ring[i]+length_vector
+		var u:=float(i)/ring.size()
+		var v:=float(i+1)/ring.size()
+		_soft_tri(st,[a,d,b],[normals[i],normals[i],normals[j]],
+			[Vector2(u,0),Vector2(u,1),Vector2(v,0)])
+		_soft_tri(st,[b,d,c],[normals[j],normals[i],normals[j]],
+			[Vector2(v,0),Vector2(u,1),Vector2(v,1)])
+		var uv_a:=Vector2(ring[i][across]/size[across]+.5,ring[i][up]/size[up]+.5)
+		var uv_b:=Vector2(ring[j][across]/size[across]+.5,ring[j][up]/size[up]+.5)
+		_soft_tri(st,[-length_vector,a,b],[-along,-along,-along],[Vector2(.5,.5),uv_a,uv_b])
+		_soft_tri(st,[length_vector,c,d],[along,along,along],[Vector2(.5,.5),uv_b,uv_a])
+	st.index()
+	st.generate_tangents()
+	var mesh:=st.commit()
+	mesh.set_meta(&"meridian_edge_radius",radius)
+	return mesh
+
+func _soft_tri(st: SurfaceTool,vertices: Array[Vector3],normals: Array[Vector3],uvs: Array[Vector2]) -> void:
+	# Surfaces are clockwise from the outside; caps retain flat normals.
+	var order:=[0,1,2]
+	if (vertices[1]-vertices[0]).cross(vertices[2]-vertices[0]).dot(normals[0]+normals[1]+normals[2])>0.0:
+		order=[0,2,1]
+	for i: int in order:
+		st.set_normal(normals[i])
+		st.set_uv(uvs[i])
+		st.add_vertex(vertices[i])
 
 func _beam(parent: Node3D,label: String,a: Vector3,b: Vector3,thick: float,finish: String,solid:=false) -> void:
 	var d:=b-a
