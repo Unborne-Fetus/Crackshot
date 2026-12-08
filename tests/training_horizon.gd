@@ -34,13 +34,14 @@ func _check_drill_layout(space: PhysicsDirectSpaceState3D,room: Node3D,actors: A
 		_check(space.intersect_shape(query).is_empty(),"mannequin spawn remains clear of solid room cover")
 
 func _check_tutorial_exit_cue(space: PhysicsDirectSpaceState3D,hub: Node3D,room: Node3D,excluded: Array[RID]) -> void:
-	var cue: Label3D
+	var cue := room.get_node_or_null("TutorialExitCaption") as Label3D
+	var pad_cues := 0
 	for label: Node in room.get_children():
-		if label is Label3D and label.text=="BACK TO HUB":
-			cue = label
-			break
+		if label is Label3D and label.text=="BACK TO HUB" and label.position.distance_to(Vector3(8.2,2.56,4.4))<1.0:
+			pad_cues += 1
+	_check(pad_cues==1,"the actual return pad keeps its separate Back to Hub cue")
 	var transom := hub.get_node_or_null("PortTraining/TutorialPortalTransom") as MeshInstance3D
-	_check(cue!=null and transom!=null,"tutorial return cue has its existing opening and transom")
+	_check(cue!=null and cue.text=="ATRIUM EXIT" and transom!=null,"tutorial return cue has its existing opening and transom")
 	if cue==null or transom==null:
 		return
 	var fit := preload("res://scripts/physical_sign_fit.gd").dimensions(cue)

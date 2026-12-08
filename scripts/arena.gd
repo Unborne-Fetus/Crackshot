@@ -237,10 +237,12 @@ func build(yield_frames: bool=false) -> void:
 		scout.arena_max_z=tutorial_room.global_position.z+8.4
 	_label("MOVEMENT  /  JUMP • SLIDE",Vector3(2.0,3.3,-8.2),"#f6dfbd",37,.012)
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
+	# The return pad and the physical exit are separate destinations.
+	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
 	# Mount the return cue on the inside of the real doorway transom.
 	# The hub is half-turned relative to this world-aligned room,
 	# so the indoor-facing direction here is local +X.
-	var tutorial_exit := _label("BACK TO HUB",Vector3(-14.72,3.84,1.0),"#f6dfbd",36,.012,Vector2(2.82,.36))
+	var tutorial_exit := _label("ATRIUM EXIT",Vector3(-14.72,3.84,1.0),"#f6dfbd",36,.012,Vector2(2.82,.36))
 	tutorial_exit.name = "TutorialExitCaption"
 	tutorial_exit.rotation.y = PI*.5
 	_room_parent = self

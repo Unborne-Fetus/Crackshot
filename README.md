@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 740 (v0.740.0)
+
+- Restore Back to Hub above the Tutorial return pad. Keep a separate Atrium Exit sign at the walking doorway.
+
 ## Field Test 739 (v0.739.0)
 
 - Move the Tutorial’s Back to Hub sign above the actual exit and face it toward players inside the room. The doorway is unchanged.
