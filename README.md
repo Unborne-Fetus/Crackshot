@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 738 (v0.738.0)
+
+- Reduce the hitch when entering the Workshop’s Models and Materials rooms. The exhibit geometry, walking routes, and collision stay the same.
+
 ## Field Test 737 (v0.737.0)
 
 - Reattach the Orchid Siphon's two forward tendrils at the body. Their bends, tips, and motion stay in place.

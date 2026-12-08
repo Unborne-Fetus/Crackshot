@@ -450,8 +450,7 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 			var key: Vector2i = terrain_source._cell(point)
 			var h: float = terrain_source.height_at(point)
 			var index := row*_survey_samples+col
-			var depth: float = terrain_source._water_depth(point,key)
-			var flooded := h<water and depth>0.0
+			var flooded: bool = h<water and terrain_source._water_depth(point,key)>0.0
 			elevations[index] = water if flooded else h
 			var ink: Color = terrain_source._ground_color(point,h,key)
 			survey_data[index] = Vector2(h,ink.a)
@@ -939,6 +938,7 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 	var expanded: bool = terrain_source.windows_expansion_enabled()
 	var route_step := FRONTIER_MAP_ROUTE_STEP if expanded else MAP_ROUTE_STEP
 	var route_limit := FRONTIER_MAP_MAX_ROUTE_STEPS if expanded else MAP_MAX_ROUTE_STEPS
+	var gradient_scale := MODEL_RISE*float(_survey_samples-1)/(span*MODEL_SPAN)
 	for route: PackedVector2Array in courseways.values():
 		for i in range(1,route.size()):
 			var a := route[i-1]
@@ -954,12 +954,8 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 			for n in budget+1:
 				var uv := _map_uv(a.lerp(b,float(n)/steps),bounds)
 				var bank := start_join if n==0 else (end_join if n==steps else across)
-				surface.set_normal(_map_route_normal(uv+bank,elevations,span))
-				surface.set_uv(Vector2(0.,.5))
-				surface.add_vertex(_map_route_vertex(uv+bank,elevations,low,span))
-				surface.set_normal(_map_route_normal(uv-bank,elevations,span))
-				surface.set_uv(Vector2(1.,.5))
-				surface.add_vertex(_map_route_vertex(uv-bank,elevations,low,span))
+				_add_map_route_corner(surface,uv+bank,Vector2(0.,.5),elevations,low,span,gradient_scale)
+				_add_map_route_corner(surface,uv-bank,Vector2(1.,.5),elevations,low,span,gradient_scale)
 			for n in budget:
 				var l := vertex_count+n*2
 				for index: int in [l,l+2,l+3,l,l+3,l+1]:
@@ -980,9 +976,11 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 
 # Follow the same triangle split as the relief instead of lighting a
 # hillside road as though it were horizontal. No extra mesh vertices.
-func _map_route_normal(uv: Vector2, heights: PackedFloat32Array, span: float) -> Vector3:
+func _add_map_route_corner(surface: SurfaceTool, uv: Vector2, texcoord: Vector2,
+		heights: PackedFloat32Array, low: float, span: float, gradient_scale: float) -> void:
 	var size := _survey_samples
-	var point := uv.clamp(Vector2.ZERO,Vector2.ONE)*float(size-1)
+	var clamped := uv.clamp(Vector2.ZERO,Vector2.ONE)
+	var point := clamped*float(size-1)
 	var x := mini(floori(point.x),size-2)
 	var z := mini(floori(point.y),size-2)
 	var tail := point-Vector2(x,z)
@@ -990,9 +988,14 @@ func _map_route_normal(uv: Vector2, heights: PackedFloat32Array, span: float) ->
 	var b := heights[z*size+x+1]
 	var c := heights[(z+1)*size+x+1]
 	var d := heights[(z+1)*size+x]
-	var gradient := Vector2(b-a,c-b) if tail.x>=tail.y else Vector2(c-d,d-a)
-	gradient *= MODEL_RISE*float(size-1)/(span*MODEL_SPAN)
-	return Vector3(-gradient.x,1.0,-gradient.y).normalized()
+	var right_triangle := tail.x>=tail.y
+	var gradient := Vector2(b-a,c-b) if right_triangle else Vector2(c-d,d-a)
+	gradient *= gradient_scale
+	var h := a+(b-a)*tail.x+(c-b)*tail.y if right_triangle else a+(c-d)*tail.x+(d-a)*tail.y
+	var y := MODEL_FLOOR+clampf((h-low)/span,0.,1.)*MODEL_RISE
+	surface.set_normal(Vector3(-gradient.x,1.0,-gradient.y).normalized())
+	surface.set_uv(texcoord)
+	surface.add_vertex(Vector3((clamped.x-.5)*MODEL_SPAN,y+MAP_ROUTE_CLEARANCE,(clamped.y-.5)*MODEL_SPAN))
 
 func _map_height_at(uv: Vector2, heights: PackedFloat32Array, size: int, low: float, span: float) -> float:
 	var point := uv.clamp(Vector2.ZERO,Vector2.ONE)*float(size-1)

@@ -469,6 +469,7 @@ static func _piece(out: SurfaceTool, plane: Transform3D, poly: PackedVector2Arra
 	for p: Vector2 in poly:
 		tip.append(p.lerp(center,bevel))
 	_face(out,plane,tip,height,color)
+	var side_color := color.darkened(.21)
 	for i: int in range(poly.size()):
 		var j := (i+1)%poly.size()
 		var a := tip[i]
@@ -476,7 +477,7 @@ static func _piece(out: SurfaceTool, plane: Transform3D, poly: PackedVector2Arra
 		var c := poly[j]
 		var d := poly[i]
 		_quad(out,plane,Vector3(a.x,a.y,height),Vector3(d.x,d.y,-joint_depth),
-			Vector3(c.x,c.y,-joint_depth),Vector3(b.x,b.y,height),color.darkened(.21))
+			Vector3(c.x,c.y,-joint_depth),Vector3(b.x,b.y,height),side_color)
 
 static func _face(out: SurfaceTool, plane: Transform3D, points: PackedVector2Array, z: float, color: Color) -> void:
 	for i: int in range(1,points.size()-1):
@@ -492,8 +493,15 @@ static func _quad(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, 
 	if first.length_squared()>=.000000000001 and second.length_squared()>=.000000000001:
 		var n := first.normalized()
 		if n.dot(second.normalized())>.999999:
-			_emit_triangle(out,plane,a,b,c,color,n)
-			_emit_triangle(out,plane,a,c,d,color,n)
+			_set_face_attributes(out,plane,color,n)
+			var pa := plane*a
+			var pc := plane*c
+			out.add_vertex(pa)
+			out.add_vertex(plane*b)
+			out.add_vertex(pc)
+			out.add_vertex(pa)
+			out.add_vertex(pc)
+			out.add_vertex(plane*d)
 			return
 	_tri(out,plane,a,b,c,color)
 	_tri(out,plane,a,c,d,color)
@@ -505,11 +513,14 @@ static func _tri(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, c
 	_emit_triangle(out,plane,a,b,c,color,normal.normalized())
 
 static func _emit_triangle(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, c: Vector3, color: Color, normal: Vector3) -> void:
+	_set_face_attributes(out,plane,color,normal)
+	out.add_vertex(plane*a)
+	out.add_vertex(plane*b)
+	out.add_vertex(plane*c)
+
+static func _set_face_attributes(out: SurfaceTool, plane: Transform3D, color: Color, normal: Vector3) -> void:
 	out.set_normal(plane.basis*normal)
 	var pigment := color.srgb_to_linear()
 	var face_class := color.a if color.a<.5 else .25
 	pigment.a = face_class if plane.basis.z.y>.5 else face_class+.5
 	out.set_color(pigment)
-	out.add_vertex(plane*a)
-	out.add_vertex(plane*b)
-	out.add_vertex(plane*c)

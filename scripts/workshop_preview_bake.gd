@@ -62,7 +62,9 @@ static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayM
 	var width := maxf(span.x,maxf(span.y,span.z))
 	var arrays: Array = []
 	for divisions in [32,26,22,18,15,12,9,7,5]:
-		arrays=_cluster(points,colors,lo,width/float(divisions))
+		arrays=_cluster(points,colors,lo,width/float(divisions),divisions!=5)
+		if arrays.is_empty():
+			continue
 		var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
 		if not indices.is_empty() and indices.size()<=TARGET*3:
 			break
@@ -122,7 +124,7 @@ static func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,c
 		if child is Node3D and child.is_visible_in_tree():
 			_collect(child,pose*child.transform,points,colors)
 
-static func _cluster(source: PackedVector3Array,colors: PackedColorArray,origin: Vector3,step: float) -> Array:
+static func _cluster(source: PackedVector3Array,colors: PackedColorArray,origin: Vector3,step: float,enforce_budget: bool) -> Array:
 	var lookup := {}
 	var positions := PackedVector3Array()
 	var paints := PackedColorArray()
@@ -131,8 +133,9 @@ static func _cluster(source: PackedVector3Array,colors: PackedColorArray,origin:
 	var indices := PackedInt32Array()
 	var triangles := {}
 	var vertices := Vector3i.ZERO
+	var voxel_size := maxf(step,.000001)
 	for i in source.size():
-		var key := Vector3i((source[i]-origin)/maxf(step,.000001))
+		var key := Vector3i((source[i]-origin)/voxel_size)
 		var id: int = lookup.get(key,-1)
 		if id<0:
 			id=positions.size()
@@ -157,6 +160,11 @@ static func _cluster(source: PackedVector3Array,colors: PackedColorArray,origin:
 		indices.append(vertices.x)
 		indices.append(vertices.y)
 		indices.append(vertices.z)
+		# Unique triangles can only accumulate at this resolution. Once
+		# rejected, this pass cannot recover or supply the chosen geometry.
+		# The coarsest pass retains the original unbounded fallback.
+		if enforce_budget and indices.size()>TARGET*3:
+			return []
 	for i in positions.size():
 		positions[i]/=float(count[i])
 		paints[i]/=float(count[i])

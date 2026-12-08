@@ -37,8 +37,29 @@ func _check_preview_tints() -> void:
 	custom.set_shader_parameter(&"pigment",Color("#83bd60"))
 	assert(Room.PreviewBake.surface_tint(custom).is_equal_approx(Color("#83bd60")))
 
+func _check_preview_budget() -> void:
+	var points := PackedVector3Array()
+	var pigments := PackedColorArray()
+	var budget: int = Room.PreviewBake.TARGET
+	# Each separated triangle lands in three independent voxels; no
+	# degeneracy or duplicate can accidentally keep this under the budget.
+	for i in budget+1:
+		var origin := Vector3(i*4.0,0.0,0.0)
+		points.append_array(PackedVector3Array([origin,origin+Vector3.RIGHT,origin+Vector3.UP]))
+		pigments.append_array(PackedColorArray([Color.SALMON,Color.LIME,Color.CORNFLOWER_BLUE]))
+	assert(Room.PreviewBake._cluster(points,pigments,Vector3.ZERO,1.0,true).is_empty())
+	var fallback := Room.PreviewBake._cluster(points,pigments,Vector3.ZERO,1.0,false)
+	assert(fallback[Mesh.ARRAY_INDEX].size()==3*(budget+1),"the terminal resolution retains its original overflow fallback")
+	assert(fallback[Mesh.ARRAY_COLOR]==pigments)
+	points.resize(budget*3)
+	pigments.resize(budget*3)
+	var fits := Room.PreviewBake._cluster(points,pigments,Vector3.ZERO,1.0,true)
+	assert(not fits.is_empty() and fits==Room.PreviewBake._cluster(points,pigments,Vector3.ZERO,1.0,false),
+		"an exact-budget preview keeps every packed geometry channel and index")
+
 func _run() -> void:
 	_check_preview_tints()
+	_check_preview_budget()
 	assert(Save.clear([State,State+".rewards"]))
 	var game := Game.instantiate()
 	game.campaign_save_path = State
