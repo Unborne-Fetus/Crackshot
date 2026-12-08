@@ -515,8 +515,10 @@ func _run() -> void:
 			var faces:PackedVector3Array=fitted.shape.get_faces()
 			var plinth_name: StringName=&"PresentationPlinth" if target[0]==utility_display else &"CinemaPlinth"
 			var source_count:=0
+			var display_only:=exhibit.get_node_or_null("SalkovFilmPropDisplay")
 			for part:MeshInstance3D in exhibit.find_children("*","MeshInstance3D",true,false):
-				if part.name!=plinth_name and part.mesh!=null:
+				if part.name!=plinth_name and part.name!=&"SalkovFilmPropCreditPlate" and part.mesh!=null \
+					and (display_only==null or not display_only.is_ancestor_of(part)):
 					source_count+=part.mesh.get_faces().size()
 			check(faces.size()==source_count and source_count>0,"collision uses actual prop triangles rather than oversized boxes")
 	var gold_bay:=cinema_display.get_node("GoldMemorabilia") as Node3D
@@ -529,13 +531,8 @@ func _run() -> void:
 		var plinth_bounds:AABB=cinema_display.transform*bay.transform*plinth.transform*plinth.mesh.get_aabb()
 		check(plinth_bounds.position.x>=cinema_bounds.position.x and plinth_bounds.end.x<=cinema_bounds.end.x and plinth_bounds.position.z>=cinema_bounds.position.z and plinth_bounds.end.z<=cinema_bounds.end.z,"cinema plinth fits its shelf")
 		check(absf(plinth_bounds.position.y-cinema_bounds.end.y)<.001,"cinema plinth sits flush on shelf")
-		var cinema_caption:=bay.get_node("CinemaCaption") as Label3D
-		var cinema_extent:=SignFit.dimensions(cinema_caption)
-		check(cinema_extent.x<=1.401 and cinema_extent.y<=.221,"cinema caption stays inside its allocated display area")
-		var cinema_plaque:=bay.get_node("CinemaCaptionPlaque") as MeshInstance3D
-		var plaque_bounds:=cinema_plaque.transform*cinema_plaque.get_aabb()
-		check(cinema_caption.basis.z.dot(Vector3.LEFT)>.999 and not cinema_caption.double_sided and not cinema_caption.no_depth_test,"cinema caption faces the visitor aisle only")
-		check(absf(cinema_caption.position.y-cinema_plaque.position.y)+cinema_extent.y*.5<=plaque_bounds.size.y*.5 and absf(cinema_caption.position.z-cinema_plaque.position.z)+cinema_extent.x*.5<=plaque_bounds.size.z*.5 and cinema_caption.position.x<plaque_bounds.position.x,"cinema caption fits the actual plaque face")
+		check(not bay.has_node("CinemaCaption") and not bay.has_node("CinemaCaptionPlaque"),
+			"cinema collectibles carry no individual descriptive sign")
 		# The fitted plinth is solid, but its collision must stay on the shelf.
 		var plinth_body:=bay.get_node_or_null("CinemaPlinthBody") as StaticBody3D
 		var bay_bodies:=bay.find_children("*","StaticBody3D",true,false)
@@ -548,30 +545,47 @@ func _run() -> void:
 				and plinth_shape.shape is BoxShape3D and plinth_shape.shape.size.is_equal_approx((plinth.mesh as BoxMesh).size),
 				"cinema plinth collider matches its visible, aisle-clear footprint")
 	var film_bay:=cinema_display.get_node("FilmReferencePlaque") as Node3D
-	var film_plate:=film_bay.get_node("FilmReferencePlate") as MeshInstance3D
+	var prop_display := film_bay.get_node_or_null("SalkovFilmPropDisplay") as Node3D
+	var prop_credit := film_bay.get_node_or_null("SalkovFilmPropCredit") as Label3D
+	check(prop_display!=null and prop_credit!=null,"the film bay contains the credited static creator exhibit")
+	if prop_display!=null and prop_credit!=null:
+		var display_meshes := prop_display.find_children("*","MeshInstance3D",true,false)
+		var staged_bounds := AABB()
+		var surface_count := 0
+		for part: MeshInstance3D in display_meshes:
+			var to_bay := film_bay.global_transform.affine_inverse()*part.global_transform
+			var subject := to_bay*part.get_aabb()
+			staged_bounds=subject if surface_count==0 else staged_bounds.merge(subject)
+			surface_count+=1
+		check(surface_count>0 and prop_display.get_child_count()==1
+			and prop_display.get_child(0).scene_file_path=="res://art/cinema/salkov_movie_prop_display.glb",
+			"the original approved visual asset is actually on the shelf")
+		check(staged_bounds.has_volume() and staged_bounds.position.x>=-.565 and staged_bounds.end.x<=-.155
+			and staged_bounds.position.z>=.205 and staged_bounds.end.z<=.715
+			and absf(staged_bounds.position.y-.166)<.002 and staged_bounds.end.y<=1.15,
+			"the exhibit is seated inside the allocated shelf, off the reel and out of the aisle")
+		check(prop_display.process_mode==Node.PROCESS_MODE_DISABLED
+			and prop_display.find_children("*","CollisionObject3D",true,false).is_empty()
+			and prop_display.find_children("*","AnimationPlayer",true,false).is_empty(),
+			"the imported exhibit has no interaction, collision or playback")
+		check(prop_credit.text=="SALKOV / CC BY 4.0" and prop_credit.basis.z.dot(Vector3.LEFT)>.999
+			and SignFit.dimensions(prop_credit).x<=.481 and SignFit.dimensions(prop_credit).y<=.105,
+			"the original creator’s attribution fits and faces the visitor")
 	check(film_bay.has_node("FilmReelDisc") and film_bay.find_children("FilmReelPerforationInset*","MeshInstance3D",false,false).size()==6,
 		"center vignette has a visible noninteractive film reel")
-	var film_title:=film_bay.get_node("FilmReferenceTitle") as Label3D
-	var film_extent:=SignFit.dimensions(film_title)
-	var film_bounds:=film_plate.transform*film_plate.get_aabb()
-	check(not film_title.double_sided and not film_title.no_depth_test and film_title.basis.z.dot(Vector3.LEFT)>.999,"film title cannot bleed through its backing")
-	check(film_extent.x<=film_bounds.size.z and film_extent.y<=film_bounds.size.y and film_title.position.x<film_bounds.position.x,"film title fits the actual reference plate")
+	check(not film_bay.has_node("FilmReferencePlate") and not film_bay.has_node("FilmReferenceTitle"),
+		"the reel has no separate descriptive plaque")
 	var reel_disc:=film_bay.get_node("FilmReelDisc") as MeshInstance3D
 	var film_plinth:=film_bay.get_node("CinemaPlinth") as MeshInstance3D
 	var reel_surface:=reel_disc.transform*reel_disc.get_aabb()
 	var plinth_top:float=(film_plinth.transform*film_plinth.get_aabb()).end.y
-	check(absf(film_bounds.position.y-plinth_top)<.002 and absf(reel_surface.position.y-plinth_top)<.002,
-		"film title and reel are each physically seated on the existing plinth")
-	check(film_title.text=="NO COUNTRY FOR OLD MEN" and film_bounds.end.y<reel_disc.position.y-.25,
-		"the fitted film title leaves the decorative reel hub unobstructed")
-	# At crouch and standing viewpoints, the title plate previously hid
-	# most of the reel. Check the actual blocking plane and three distances.
-	for eye_height:float in [-.36,.18,.30]:
-		for eye_x:float in [-2.5,-4.0,-6.0]:
-			var eye:=Vector3(eye_x,eye_height,0)
-			var reel_hub:=Vector3(reel_surface.position.x,reel_disc.position.y,0)
-			var crossing_y:=eye.lerp(reel_hub,(film_bounds.end.x-eye.x)/(reel_hub.x-eye.x)).y
-			check(crossing_y>film_bounds.end.y+.05,"the decorative reel hub stays visible above its title")
+	check(absf(reel_surface.position.y-plinth_top)<.002,"the reel is still seated on its original plinth")
+	var reel_fitting := film_bay.get_node("FittedSpecimenContact") as StaticBody3D
+	var reel_center := film_bay.to_global(reel_disc.position)
+	for sight:Vector2 in [Vector2(-4.0,-.36),Vector2(-6.0,-.36),Vector2(-2.5,.18),Vector2(-4.0,.18),Vector2(-6.0,.30)]:
+		var eye := film_bay.to_global(Vector3(sight.x,sight.y,0))
+		var visible_reel := fixture_space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,reel_center,1,[player.get_rid()]))
+		check(visible_reel.get("collider")==reel_fitting,"the reel is unobscured from the normal visitor aisle")
 	check(cinema_display.get_node("GoldMemorabilia").find_children("GoldIngot*","MeshInstance3D",false,false).size()==6,"gold arrangement retains six decorative ingots")
 	for part:String in ["HatBrim","HatCrown","HatBand"]:
 		check(cinema_display.get_node("CowboyHatMemorabilia").has_node(part),"hat retains its authored detail: "+part)

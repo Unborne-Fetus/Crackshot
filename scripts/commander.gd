@@ -650,12 +650,17 @@ func _show_pattern_impact(wave: Dictionary) -> void:
 		ring.global_position=target+Vector3.UP*.075
 		ring.scale=Vector3(radius,1.0,radius)
 		_draw_lift_field(ring,Color("#fff4d4"),.64)
-	elif kind=="arena_orbit_band":
+	elif kind in ["arena_orbit_band","arena_rising_band"]:
 		var band := _make_ring(_impact_field,float(wave.inner_radius),radius,Color.WHITE)
 		band.material_override = mat
 		band.top_level = true
 		band.global_position = target+Vector3.UP*.32
 		band.scale.y = .08
+		if kind=="arena_rising_band":
+			var walls := Node3D.new()
+			band.add_child(walls)
+			walls.scale.y = 12.5
+			_draw_rising_band(walls,float(wave.inner_radius),radius,float(wave.ceiling),Color("#fff4d4"),.62)
 	elif kind=="ghostlight_lane":
 		var axis: Vector3 = wave.axis
 		var length: float = wave.half_length
@@ -831,7 +836,9 @@ func _shoot(destination: Vector3) -> void:
 			(replaced.marker as Node3D).queue_free()
 		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
 		var fixed_range := _remember_arena_orbit(feet,intercept)
-		if _arena_recent_launches.size()>=3:
+		if _arena_recent_launches.size()>=3 and fixed_range and _queue_arena_orbit_band(feet,true):
+			commander_telegraph += " / RISING BAND: MOVE IN OR OUT"
+		elif _arena_recent_launches.size()>=3:
 			var landing := _arena_lift_landing(feet)
 			_queue_zone(landing,ARENA_LIFT_WARNING,ARENA_LIFT_RADIUS,32.0+8.0*float(_arena_stage),"arena_lift_field")
 			_promote_latest_pattern(ARENA_LIFT_WARNING)
@@ -897,7 +904,7 @@ func _remember_arena_orbit(feet: Vector3, moving: bool) -> bool:
 	_arena_orbit_repeat += 1
 	return _arena_orbit_repeat>=1
 
-func _queue_arena_orbit_band(feet: Vector3) -> bool:
+func _queue_arena_orbit_band(feet: Vector3,rising := false) -> bool:
 	# A continued arc and an instant reversal share the same radius. Commit
 	# this readable beat to that radius rather than guessing their direction.
 	var offset := feet-_arena_center
@@ -910,14 +917,43 @@ func _queue_arena_orbit_band(feet: Vector3) -> bool:
 	var center := Vector3(_arena_center.x,_arena_floor,_arena_center.z)
 	var inner := radius-ARENA_ORBIT_BAND_WIDTH
 	var outer := radius+ARENA_ORBIT_BAND_WIDTH
-	var mark := _make_ring(self,inner,outer,commander_color.lerp(Color("#fff2bd"),.58))
+	var time := ARENA_LIFT_WARNING if rising else ARENA_ORBIT_BAND_WARNING
+	var kind := "arena_rising_band" if rising else "arena_orbit_band"
+	var ceiling := 0.0
+	if rising:
+		ceiling = CommandArena.CEILING
+		var room := get_parent() as CommandArena
+		if is_instance_valid(room) and room.contains_feet(center+Vector3.UP*CommandArena.RELAY_LOCK_HEIGHT):
+			ceiling = CommandArena.RELAY_LOCK_HEIGHT
+	var tint := Color("#ffcf6a") if rising else commander_color.lerp(Color("#fff2bd"),.58)
+	var mark := _make_ring(self,inner,outer,tint)
 	mark.top_level = true
 	mark.global_position = center+Vector3.UP*.075
 	mark.scale.y = .025
-	_append_pattern({"marker":mark,"time":ARENA_ORBIT_BAND_WARNING,"duration":ARENA_ORBIT_BAND_WARNING,
-		"target":center,"radius":outer,"inner_radius":inner,"damage":30.0+8.0*float(_arena_stage),"kind":"arena_orbit_band"})
-	_promote_latest_pattern(ARENA_ORBIT_BAND_WARNING)
+	if rising:
+		# Two dotted walls show the separate safe core and outer lane.
+		var walls := Node3D.new()
+		mark.add_child(walls)
+		walls.scale.y = 40.0
+		_draw_rising_band(walls,inner,outer,ceiling,tint,.32)
+	_append_pattern({"marker":mark,"time":time,"duration":time,"target":center,"radius":outer,
+		"inner_radius":inner,"ceiling":ceiling,"damage":30.0+8.0*float(_arena_stage),"kind":kind})
+	_promote_latest_pattern(time)
 	return true
+
+func _draw_rising_band(holder: Node3D,inner: float,outer: float,height: float,tint: Color,alpha: float) -> void:
+	var filament := _mat(Color(tint,alpha),1.25,0.0)
+	filament.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	filament.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for edge: float in [inner,outer]:
+		for i in 6:
+			var angle := TAU*float(i)/6.0
+			var radial := Vector3(cos(angle),0.0,sin(angle))*edge
+			var post := _box(holder,Vector3(.027,height,.027),radial+Vector3.UP*height*.5,filament)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var rim := _make_ring(holder,maxf(.05,edge-.10),edge+.10,tint)
+		rim.material_override = filament
+		rim.position.y = height
 
 func _queue_ghostlight_sweep(feet: Vector3) -> void:
 	var axis := Vector3.RIGHT if _sequence%4==0 else Vector3.BACK
@@ -1024,10 +1060,12 @@ func _apply_pattern(wave: Dictionary) -> void:
 		from=target+Vector3.UP*.25
 		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
 			return
-	elif kind=="arena_orbit_band":
+	elif kind in ["arena_orbit_band","arena_rising_band"]:
 		var feet: Vector3 = player.global_position
 		var horizontal := Vector2(feet.x-target.x,feet.z-target.z).length()
-		if horizontal < float(wave.inner_radius) or horizontal > radius or absf(feet.y-target.y)>1.40:
+		var vertical := feet.y-target.y
+		var outside_height := (vertical<-.20 or vertical>float(wave.ceiling)) if kind=="arena_rising_band" else absf(vertical)>1.40
+		if horizontal < float(wave.inner_radius) or horizontal > radius or outside_height:
 			return
 		# The field originates from this part of the floor, not the center.
 		from = Vector3(feet.x,target.y+.25,feet.z)

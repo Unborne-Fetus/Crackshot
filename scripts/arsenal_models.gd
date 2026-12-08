@@ -674,7 +674,7 @@ func _build_reward_shell(mount: Node3D,index: int) -> Node3D:
 		var cells := MultiMeshInstance3D.new()
 		cells.name = "WardenHolographicPowerChain"
 		cells.multimesh = loop
-		cells.custom_aabb = AABB(Vector3(.126,-.032,-.324),Vector3(.016,.122,.252))
+		cells.custom_aabb = AABB(Vector3(-.163,-.032,-.324),Vector3(.016,.122,.252))
 		cells.material_override = cyan
 		cells.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(cells)
@@ -710,7 +710,7 @@ func _pose_warden_power_chain(cells: MultiMeshInstance3D,spin: float) -> void:
 	var phase := fposmod(spin*.63,TAU)
 	for cell in loop.instance_count:
 		var t := phase+TAU*float(cell)/loop.instance_count
-		var at := Vector3(.134,.029+cos(t)*.042,-.198+sin(t)*.109)
+		var at := Vector3(-.155,.029+cos(t)*.042,-.198+sin(t)*.109)
 		loop.set_instance_transform(cell,Transform3D(Basis(Vector3.RIGHT,-t),at))
 		if cell==0:
 			cells.set_meta(&"animated_first_cell",at)

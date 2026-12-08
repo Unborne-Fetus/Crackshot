@@ -215,7 +215,9 @@ func _build_jukebox() -> void:
 	for side: float in [-1.,1.]:
 		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
 	# The header sits above the record window and meets the cabinet.
-	_part(cabinet,"JukeboxNameplate",Vector3(0,1.611,-.395),Vector3(.81,.126,.13),_frame,.005,false)
+	var title_at := Vector3(0,1.611,-.395)
+	var title_size := Vector3(.81,.126,.13)
+	_part(cabinet,"JukeboxNameplate",title_at,title_size,_frame,.005,false)
 	var heading:=_label(cabinet,"JUKEBOX",Vector3(0,1.611,-.471),.0038,WARM)
 	heading.double_sided=false
 	SignFit.fit(heading,Vector2(.75,.104))
@@ -224,6 +226,7 @@ func _build_jukebox() -> void:
 	# Match only the substantial surfaces, leaving grille and trim decorative.
 	_solid(JUKEBOX_SITE+Vector3(0,1.11,-.35),Vector3(.87,.91,.09))
 	_solid(JUKEBOX_SITE+Vector3(0,1.35,-.41),Vector3(.67,.39,.04))
+	_solid(JUKEBOX_SITE+title_at,title_size)
 	_build_apollo_soyuz(cabinet)
 
 func _build_apollo_soyuz(cabinet: Node3D) -> void:
@@ -657,7 +660,10 @@ func _build_gear_wall() -> void:
 	var p := Vector3(LOCKER_X,DECK_Y,LOCKER_Z)
 	var wall := _zone("GearDisplay",p)
 	_part(wall,"Frame",Vector3(0,1.08,0),Vector3(6.88,2.14,.82),_frame,.12)
-	_part(wall,"Header",Vector3(0,2.12,-.41),Vector3(6.92,.19,.09),_accent,.03)
+	var header_at := Vector3(0,2.12,-.41)
+	var header_size := Vector3(6.92,.19,.09)
+	_part(wall,"Header",header_at,header_size,_accent,.03)
+	_solid(p+header_at,header_size)
 	for y: float in [.25,1.10,1.96]:
 		_part(wall,"RewardRowLightSeat",Vector3(0,y,-.449),Vector3(6.67,.070,.102),_frame,.012)
 		_part(wall,"RewardRowLight",Vector3(0,y,-.505),Vector3(6.60,.042,.029),_display_light,.010)

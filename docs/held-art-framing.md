@@ -1,6 +1,6 @@
 # Large held-art previews
 
-First-person size remains unchanged by default except for the common width adjustment. Select **Options → Held Art** to save a larger Sidearm, Farline, or both while retaining Standard as the default. Alternatively, start the Windows executable with either or both game arguments:
+Farline uses the larger first-person framing by default for profiles that have not saved a Held Art choice. Select **Options → Held Art → Standard** to restore ordinary framing, or choose another preset. Existing saved choices are preserved. Alternatively, start the Windows executable with either or both game arguments:
 
 ```text
 Crackshot-Windows-x64.exe -- --large-held-sidearm --large-held-sniper

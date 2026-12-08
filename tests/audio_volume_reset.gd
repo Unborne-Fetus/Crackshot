@@ -37,8 +37,8 @@ func _run() -> void:
 	game.surface_wear_check.button_pressed=false
 	game._utility_selected=Utility.RADIO
 	var art := game.options_card.get_node("HeldArtPreview") as OptionButton
-	check(art.selected==0 and not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
-		"hiding enlarged artwork is the previous profile's default")
+	check(art.selected==2 and not game.arsenal._held_art_large_sidearm and game.arsenal._held_art_large_sniper,
+		"a fresh profile defaults to Farline 1.75x only")
 	art.select(1)
 	art.item_selected.emit(1)
 	check(game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
@@ -61,14 +61,22 @@ func _run() -> void:
 	game._held_art_changed(0)
 	check(not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
 		"returning to Standard restores normal presentation")
+	game._load_audio_settings()
+	check(game._held_art_preset==0 and not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
+		"an explicit Standard opt-out survives a reload")
 	cfg.save(TEST_CONFIG)
 	game._load_audio_settings()
 	check(game.arsenal._held_art_large_sidearm and game.arsenal._held_art_large_sniper,"both held-art preferences survive config reload")
 	cfg.set_value("presentation","held_art",91)
 	cfg.save(TEST_CONFIG)
 	game._load_audio_settings()
-	check(not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
-		"invalid held-art preference safely restores standard framing")
+	check(game._held_art_preset==2 and not game.arsenal._held_art_large_sidearm and game.arsenal._held_art_large_sniper,
+		"invalid held-art preference safely restores the Farline default")
+	cfg.erase_section_key("presentation","held_art")
+	cfg.save(TEST_CONFIG)
+	game._load_audio_settings()
+	check(game._held_art_preset==2 and not game.arsenal._held_art_large_sidearm and game.arsenal._held_art_large_sniper,
+		"an existing profile without a held-art key receives the Farline default")
 	check(cfg.get_value("controls","field_utility",-1)==Utility.RADIO,"audio reset preserves equipped utility preference")
 	game._utility_selected=Utility.FLASHLIGHT
 	game._load_audio_settings()

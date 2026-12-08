@@ -342,7 +342,8 @@ var _volume_labels: Dictionary = {}
 var _volume_sliders: Dictionary = {}
 var surface_wear_check: CheckButton
 const TOGGLE_CONTROLS := [&"crouch",&"sprint",&"aim"]
-var _held_art_preset := 0
+const DEFAULT_HELD_ART_PRESET := 2 # Farline-only, matching the Options order.
+var _held_art_preset := DEFAULT_HELD_ART_PRESET
 var _control_toggles := {&"crouch":false,&"sprint":false,&"aim":false}
 var _aim_latched := false
 var control_toggle_buttons: Dictionary = {}
@@ -4149,10 +4150,10 @@ func _dock(node: Control, anchor: Vector2, offset: Vector2, extent: Vector2) -> 
 
 func _load_audio_settings() -> void:
 	var config := ConfigFile.new()
-	_held_art_preset = 0
+	_held_art_preset = DEFAULT_HELD_ART_PRESET
 	if config.load(audio_settings_path)==OK:
 		player.set_difficulty(config.get_value(&"gameplay",&"difficulty",1))
-		var preset: Variant = config.get_value(&"presentation",&"held_art",0)
+		var preset: Variant = config.get_value(&"presentation",&"held_art",DEFAULT_HELD_ART_PRESET)
 		if preset is int and preset>=0 and preset<=3:
 			_held_art_preset = preset
 		var saved_utility:Variant=config.get_value(&"controls",&"field_utility",Utility.FLASHLIGHT)

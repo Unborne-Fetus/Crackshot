@@ -138,6 +138,30 @@ func _check_gear_display_lighting(rooms: Node3D) -> void:
 	check(matched==5,"matching display mounts are centered on the original lamps")
 	print("MERIDIAN DISPLAY LAMP MOUNTS: ",matched)
 
+func _check_fixed_furnishing_headers(rooms: Node3D, player: CharacterBody3D) -> void:
+	var jukebox := rooms.get_node("MeridianJukebox") as Node3D
+	var gear := rooms.get_node("GearDisplay") as Node3D
+	# Short sweeps end before reaching the original cabinet or rack,
+	# so a result cannot come from their larger existing collision shapes.
+	for x: float in [-.19,0.,.19]:
+		var start := Transform3D(player.global_basis,jukebox.to_global(Vector3(x,.025,-1.06)))
+		var delta := jukebox.global_basis*Vector3(0,0,.276)
+		var hit := KinematicCollision3D.new()
+		check(player.test_move(start,delta,hit,.001) and hit.get_collider()==rooms._rack,
+			"standing player capsule meets the projecting jukebox title, not just the cabinet behind it")
+	for x: float in [-1.6,0.,1.6]:
+		var start := Transform3D(player.global_basis,gear.to_global(Vector3(x,2.163,-.95)))
+		var delta := gear.global_basis*Vector3(0,0,.36)
+		var hit := KinematicCollision3D.new()
+		check(player.test_move(start,delta,hit,.001) and hit.get_collider()==rooms._rack,
+			"an airborne player capsule cannot pass through the exposed gear-display header")
+	var approach := jukebox.to_global(Vector3(0,.025,-1.1))
+	var aisle_start := Transform3D(player.global_basis,jukebox.to_global(Vector3(-.85,.025,-1.1)))
+	check(rooms.can_use_jukebox(approach)
+		and not player.test_move(aisle_start,jukebox.global_basis*Vector3(1.7,0,0),null,.001),
+		"the normal cabinet activation point and lateral aisle stay clear")
+
+
 func _run() -> void:
 	var base:=Base.new()
 	base.position=Vector3(19,3,-17)
@@ -523,6 +547,9 @@ func _exercise_rest_timeline() -> void:
 	game.arena.set_physics_process(false)
 	var base_facility: Node3D = game.arena.open_world.base
 	var pod_room: Node3D = base_facility._quarters
+	await physics_frame
+	await physics_frame
+	_check_fixed_furnishing_headers(pod_room,game.player)
 	var origin := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
 	game.player.relocate_player(pod_room.to_global(origin+Vector3(0,.02,-1.8)))
 	game._sync_zone()

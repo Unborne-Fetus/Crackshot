@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 741 (v0.741.0)
+
+- Counter sustained jump circles in commander arenas with a fixed, briefly telegraphed ring. Going inside or outside the ring and using cover still work.
+- Default Farline to the 1.75× first-person framing for profiles without a saved Held Art choice. Standard and existing saved choices remain available.
+- Add Salkov’s credited, noninteractive 3D film prop beside the reel, gold, and hat. Remove the individual exhibit placards; keep the marquee and creator credit.
+- Add collision to the projecting Meridian jukebox and gear display headers without narrowing the aisle.
+- Move the Warden’s cosmetic energy ribbon to the visible side of the first-person view.
+
 ## Field Test 740 (v0.740.0)
 
 - Restore Back to Hub above the Tutorial return pad. Keep a separate Atrium Exit sign at the walking doorway.

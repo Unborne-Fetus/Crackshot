@@ -1933,28 +1933,13 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 						var brick:=_box(bay,"GoldIngot",Vector3(-.12+float(tier)*.03,.24+.16*float(tier),(float(j)-float(2-tier)*.5)*.35),Vector3(.76,.16,.30),"warm")
 						brick.material_override=gold
 			1:
-				# A low, plinth-mounted title sits below the reel hub so it
-				# leaves the reel face legible from normal standing height.
+				# Keep the decorative reel open to the visitor aisle.
 				var reel:=_exhibit_cylinder(bay,"FilmReelDisc",Vector3(.53,.68,0),.16,.52,.52,"keel",32)
 				_exhibit_cylinder(bay,"FilmReelHub",reel.position+Vector3.LEFT*.108,.06,.128,.128,"warm",24)
 				for offset:int in 6:
 					var angle:=float(offset)*TAU/6.0
 					var dot:=reel.position+Vector3(-.099,cos(angle)*.34,sin(angle)*.34)
 					_exhibit_cylinder(bay,"FilmReelPerforationInset",dot,.056,.105,.105,"warm",16)
-				var plate:=_box(bay,"FilmReferencePlate",Vector3(0,.28,0),Vector3(.12,.24,1.05),"wood")
-				var title:=Label3D.new()
-				title.name="FilmReferenceTitle"
-				title.double_sided=false
-				title.no_depth_test=false
-				title.text="NO COUNTRY FOR OLD MEN"
-				title.font_size=28
-				title.pixel_size=.008
-				title.outline_size=2
-				title.modulate=Color("#f0dbaf")
-				bay.add_child(title)
-				title.position=plate.position+Vector3.LEFT*.071
-				title.rotation.y=-PI*.5
-				SignFit.fit(title,Vector2(.94,.16))
 			2:
 				# Fold the white felt silhouette instead of stacking
 				# primitives. The upward side roll and dent remain visible
@@ -1972,23 +1957,52 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 				var ribbon:=_exhibit_cylinder(bay,"HatBand",Vector3(0,.266,0),.038,.340,.340,"wood",32,Vector3.UP)
 				ribbon.scale=Vector3(1.20,1.0,1.02)
 				ribbon.material_override=band
-		# Seat the visitor caption on a plaque fixed to the plinth front.
-		# The shelf extends to x=-1.75; this remains entirely on the shelf.
-		_box(bay,"CinemaCaptionPlaque",Vector3(-1.345,.20,0),Vector3(.08,.28,1.50),"keel")
-		var caption:=Label3D.new()
-		caption.name="CinemaCaption"
-		caption.double_sided=false
-		caption.no_depth_test=false
-		caption.text=["THE GOOD, THE BAD\nAND THE UGLY / GOLD","NO COUNTRY FOR OLD MEN\nFILM REEL","THE BALLAD OF\nBUSTER SCRUGGS / HAT"][i]
-		caption.font_size=32
-		caption.pixel_size=.007
-		caption.outline_size=2
-		caption.modulate=Color("#e9dfce")
-		bay.add_child(caption)
-		caption.position=Vector3(-1.396,.20,0)
-		caption.rotation.y=-PI*.5
-		SignFit.fit(caption,Vector2(1.40,.22))
 		_add_gallery_specimen_contact(bay,&"CinemaPlinth")
+		if i==1:
+			_mount_cinema_prop_display(bay)
+
+func _mount_cinema_prop_display(bay:Node3D) -> void:
+	# Attach after the shelf’s existing fitted collider is built. Only the
+	# visual exhibit is imported; it is never a held item or collision shape.
+	var exhibit := Node3D.new()
+	exhibit.name="SalkovFilmPropDisplay"
+	exhibit.process_mode=Node.PROCESS_MODE_DISABLED
+	bay.add_child(exhibit)
+	var prop: Node3D = preload("res://art/cinema/salkov_movie_prop_display.glb").instantiate() as Node3D
+	if prop==null:
+		exhibit.queue_free()
+		return
+	exhibit.add_child(prop)
+	var bounds := AABB()
+	var parts := 0
+	var into_exhibit := exhibit.global_transform.affine_inverse()
+	for item: MeshInstance3D in prop.find_children("*","MeshInstance3D",true,false):
+		var aabb := (into_exhibit*item.global_transform)*item.get_aabb()
+		bounds=aabb if parts==0 else bounds.merge(aabb)
+		parts+=1
+	if parts==0 or not bounds.has_volume():
+		exhibit.queue_free()
+		return
+	# Uniform visual normalization against the allocated museum display
+	# space, leaving the reel centered and the aisle completely untouched.
+	var fit := minf(.40/bounds.size.x,minf(.50/bounds.size.z,.98/bounds.size.y))
+	var center := bounds.get_center()
+	exhibit.scale=Vector3.ONE*fit
+	exhibit.position=Vector3(-.36,.166,.46)-Vector3(center.x,bounds.position.y,center.z)*fit
+	var credit_plate := _box(bay,"SalkovFilmPropCreditPlate",Vector3(-.72,.226,.46),Vector3(.066,.132,.51),"wood")
+	var credit := Label3D.new()
+	credit.name="SalkovFilmPropCredit"
+	credit.text="SALKOV / CC BY 4.0"
+	credit.font_size=27
+	credit.pixel_size=.005
+	credit.outline_size=2
+	credit.modulate=Color("#f0dbaf")
+	credit.double_sided=false
+	credit.no_depth_test=false
+	bay.add_child(credit)
+	credit.position=credit_plate.position+Vector3.LEFT*.040
+	credit.rotation.y=-PI*.5
+	SignFit.fit(credit,Vector2(.48,.104))
 
 # Ring profile in display-local space: elevation, fore/aft half-length,
 # width and rolled-side height. Crown rings lean into the center dent.
