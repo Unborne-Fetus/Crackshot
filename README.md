@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 729 (v0.729.0)
+
+- Move the Meridian fireworks sculpture onto the shared Earth and Harley lift. The wider, lower fixture now starts its own light bursts during the show while the existing fireworks and Sky Bloom arcade stay intact.
+- Repeatedly hopping in a straight line now places a Lift Field near the next landing. The full warning remains fixed in place so changing direction is still a safe dodge.
+- Make footsteps and landings on the Meridian paved approach sound like road grit rather than rubber.
+- Give Mire Skippers and Vesper Jellies subtle raised surface details without changing their shapes, collision, or animation timing.
+- Check standing-player clearance along the Port ramp, lower bridge and both keels. Sample lift continuity on consecutive physics ticks so the test measures the ride, not renderer load.
+
 ## Field Test 728 (v0.728.0)
 
 - Break cold Atlas relief sampling into smaller steps so opening the map is less likely to hitch, with no changes to its terrain colors, roads, or symbols.

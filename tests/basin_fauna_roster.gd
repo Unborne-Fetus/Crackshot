@@ -123,6 +123,33 @@ func _check_lateral_relief(actor: Node3D, body: Mesh) -> void:
 				relief = relief or depth>.001
 		_check(skin_hit and inset and relief,"raised flank has real skin overlap on both sides: %s rib %d" % [actor.species_name,i])
 
+func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
+	var evidence: PackedVector3Array = body.get_meta(&"dorsal_surface_relief",PackedVector3Array())
+	var expected := 12 if actor.species==7 else 8
+	_check(evidence.size()==expected*3,"all fitted dorsal relief survived: "+actor.species_name)
+	var actual := body.get_faces()
+	var surface := actual.slice(0,360) # Six 10-sided torso rings, two real caps.
+	for i in range(0,evidence.size(),3):
+		var seat := evidence[i]
+		var peak := evidence[i+1]
+		var root := evidence[i+2]
+		var nearest_seat := INF
+		var nearest_root := INF
+		var authored_peak := INF
+		var authored_root := INF
+		for point: Vector3 in actual:
+			authored_peak=minf(authored_peak,point.distance_squared_to(peak))
+			authored_root=minf(authored_root,point.distance_squared_to(root))
+		for j in range(0,surface.size(),3):
+			var seat_hit: Variant = Geometry3D.ray_intersects_triangle(seat+Vector3.UP,-Vector3.UP,surface[j],surface[j+1],surface[j+2])
+			var root_hit: Variant = Geometry3D.ray_intersects_triangle(root+Vector3.UP,-Vector3.UP,surface[j],surface[j+1],surface[j+2])
+			if seat_hit is Vector3: nearest_seat = minf(nearest_seat,absf(seat_hit.y-seat.y))
+			if root_hit is Vector3 and root_hit.y>root.y: nearest_root = minf(nearest_root,root_hit.y-root.y)
+		_check(nearest_seat<.0001 and nearest_root>.001 and nearest_root<.0025 and authored_peak<1e-8 and authored_root<1e-8
+			and peak.y-seat.y>.005 and peak.y-seat.y<.016,
+			"dorsal skin relief has a drawable peak and a true recessed root: "+actor.species_name)
+	print("FAUNA DORSAL SKIN RELIEF: ",actor.species_name," ",evidence.size()/3," raised, skin-fitted features")
+
 func _check_mire_hip_motion(actor: Node3D, body: Mesh) -> void:
 	var roots: PackedVector3Array = body.get_meta(&"leg_roots")
 	var faces := body.get_faces()
@@ -202,6 +229,8 @@ func _run() -> void:
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
 		if i>=3:
 			_check_lateral_relief(actor,body)
+		if i in [7,14]:
+			_check_dorsal_skin_detail(actor,body)
 		if i==7:
 			_check_mire_hip_motion(actor,body)
 		if i>0:

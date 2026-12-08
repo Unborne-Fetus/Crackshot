@@ -461,6 +461,9 @@ static func _new_species(kind: int) -> Dictionary:
 				Vector3(side*w*.15,mat_center+h*.12,-.45*l)],
 				[w*.10,w*.28,w*.29,w*.14],[h*.06,h*.12,h*.11,h*.065],
 				pigment,dark,8,.055,kind)
+	var skin_relief := PackedVector3Array()
+	if kind in [7,14]:
+		skin_relief = _surface_detail(body,kind,profile,torso_faces,skin,dark,flash)
 	var flank_seats := _species_detail(body,kind,profile,mat_center,skin,dark,flash,flank_torso,points)
 	if Species.flight(gait):
 		_new_species_wings(limbs,kind,profile,points,span,skin,dark,flash)
@@ -517,6 +520,8 @@ static func _new_species(kind: int) -> Dictionary:
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
 	art.light.set_meta(&"eye_seats",eye_seats)
 	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
+	if not skin_relief.is_empty():
+		art.body.set_meta(&"dorsal_surface_relief",skin_relief)
 	art.body.set_meta(&"flank_seats",flank_seats)
 	art.body.set_meta(&"flank_skin_triangles",flank_torso.size()/3)
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
@@ -608,6 +613,92 @@ static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 	return seat
 
 # Integrated surface relief adds detail without new materials or draw calls.
+# The original broad Mire back and the crest between the Vesper petals
+# were unbroken smooth loft faces at close range. Seat shallow dermal
+# nodules / membranes on their real shell rather than laying on a decal.
+static func _dorsal_seat(shell: PackedVector3Array, xz: Vector2) -> Vector3:
+	var start := Vector3(xz.x,3.0,xz.y)
+	var highest := -INF
+	for i in range(0,shell.size(),3):
+		var contact: Variant = Geometry3D.ray_intersects_triangle(start,Vector3.DOWN,shell[i],shell[i+1],shell[i+2])
+		if contact is Vector3:
+			highest = maxf(highest,contact.y)
+	return Vector3(xz.x,highest,xz.y)
+
+static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: PackedVector3Array,skin: Color,dark: Color,
+		flash: Color) -> PackedVector3Array:
+	var witness := PackedVector3Array()
+	if kind==7:
+		# Offset the two sides and vary each size so this reads as skin,
+		# not a uniform array of studs. Every rim sinks into the shell.
+		var stations := [Vector2(.33,.22),Vector2(.53,.10),Vector2(.27,.04),
+			Vector2(.39,-.08),Vector2(.18,-.15),Vector2(.24,-.20)]
+		for side: float in [-1.0,1.0]:
+			for i in stations.size():
+				var coordinate: Vector2 = stations[i]
+				var at := Vector2(p.x*coordinate.x*side,p.z*(coordinate.y+side*.018*cos(float(i)*2.4)))
+				var seat := _dorsal_seat(shell,at)
+				if not seat.is_finite(): continue
+				var height := .008+.007*(.5+.5*sin(float(i)*2.63+side*.45))
+				var radius := .013+height*.63
+				var cap := seat+Vector3.UP*height
+				var rim := PackedVector3Array()
+				for j in 6:
+					var angle := float(j)*TAU/6.0
+					var offset := Vector2(cos(angle),sin(angle)*1.28)*radius
+					var point := _dorsal_seat(shell,at+offset.rotated(float(i)*.59))
+					if point.is_finite(): rim.append(point-Vector3.UP*.0015)
+				if rim.size()!=6: continue
+				var crest := skin.lerp(flash,.35+.06*float(i%3))
+				var edge := skin.lerp(dark,.21)
+				for j in 6:
+					var normal := (rim[j]-cap).cross(rim[(j+1)%6]-cap).normalized()
+					if normal.y<0.0: normal = -normal
+					_vertex(body,cap,Vector3.UP,crest)
+					_vertex(body,rim[j],normal,edge)
+					_vertex(body,rim[(j+1)%6],normal,edge)
+				witness.append_array(PackedVector3Array([seat,cap,rim[0]]))
+	else:
+		# Vespertine bell: branches curve outward from the thick crown as
+		# raised translucent-looking fibers, tapering under the broad petals.
+		for side: float in [-1.0,1.0]:
+			for i in 4:
+				var branch := side*float(i)
+				var old := PackedVector3Array()
+				var colors := PackedColorArray()
+				for j in 5:
+					var t := float(j)/4.0
+					var bend := t*(.22+.115*float(i))
+					var xz := Vector2(side*p.x*(.045+bend),p.z*(.24-.105*float(i)-t*.16+sin(t*PI)*branch*.011))
+					var seat := _dorsal_seat(shell,xz)
+					var breadth := lerpf(.009,.0035,t)
+					var rim_a := _dorsal_seat(shell,xz+Vector2(breadth,-breadth*.55))-Vector3.UP*.0018
+					var rim_b := _dorsal_seat(shell,xz-Vector2(breadth,-breadth*.55))-Vector3.UP*.0018
+					if not (seat.is_finite() and rim_a.is_finite() and rim_b.is_finite()):
+						old.clear()
+						continue
+					var peak := seat+Vector3.UP*((.008+.005*sin(.5*PI*t))*(1.0-t*.74))
+					var ring := PackedVector3Array([rim_a,peak,rim_b])
+					var pigment := PackedColorArray([skin.lerp(dark,.19),skin.lerp(flash,.61-t*.28),skin.lerp(dark,.23)])
+					if old.size()==3:
+						for k in 2:
+							_relief_face(body,old[k],ring[k],ring[k+1],colors[k],pigment[k],pigment[k+1])
+							_relief_face(body,old[k],ring[k+1],old[k+1],colors[k],pigment[k+1],colors[k+1])
+						if j==2: witness.append_array(PackedVector3Array([seat,peak,rim_a]))
+					old=ring
+					colors=pigment
+	return witness
+
+# Soften normals at the low jelly ridges; preserve actual highlight
+# movement without sharp facets that read like machined metal.
+static func _relief_face(body: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ca: Color,cb: Color,cc: Color) -> void:
+	var normal := (b-a).cross(c-a).normalized()
+	if normal.y<0.0: normal = -normal
+	normal = normal.lerp(Vector3.UP,.28).normalized()
+	_vertex(body,a,normal,ca)
+	_vertex(body,b,normal,cb)
+	_vertex(body,c,normal,cc)
+
 # Fit every exposed flank ridge to the actual body. Longitudinal taper
 # varies considerably by species, so nominal percentage-of-width positions
 # can leave entire ornaments hovering a quarter metre outside the torso.

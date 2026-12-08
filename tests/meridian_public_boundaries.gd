@@ -37,7 +37,11 @@ func _walk(from: Vector3, to: Vector3, tag: String) -> void:
 func _blocked(from: Vector3, to: Vector3, name_hint: String) -> void:
 	walker.position=from+Vector3.UP*.07
 	var hit := walker.move_and_collide(to-from,false,CAPSULE_MARGIN)
-	if hit==null or not String(hit.get_collider().name).contains(name_hint):
+	var name_:=String(hit.get_collider().name) if hit else ""
+	var matched:=false
+	for expected in name_hint.split("|"):
+		matched=matched or name_.contains(expected)
+	if not matched:
 		failures+=1
 		printerr("Boundary ", name_hint, " from ", from, " to ", to," hit ", hit.get_collider() if hit else "nothing")
 	samples+=1
@@ -104,6 +108,36 @@ func _run() -> void:
 			var from:=m-out*.85
 			var to:=m+out*1.3
 			_blocked(Vector3(from.x,deck_y,from.y),Vector3(to.x,deck_y,to.y),"RecessedDeckRim")
+	# Verify the *exact* rail miters from both sides of both keels.
+	for side: float in [-1.,1.]:
+		for corner: Vector2 in plan:
+			var radial:=Vector2(corner.x-91.,corner.y).normalized()
+			var tangent:=radial.orthogonal()
+			for offset: float in [-.32,-.16,0.,.16,.32]:
+				var aim:=corner+tangent*offset
+				var from:=aim-radial*1.25
+				var to:=aim+radial*1.15
+				var inside:=Vector3(side*from.x,deck_y,from.y)
+				var outside:=Vector3(side*to.x,deck_y,to.y)
+				_blocked(inside,outside,"RecessedDeckRim|IntegratedOutboardSill|PortBowMullion|PortBowSill")
+				_blocked(outside,inside,"RecessedDeckRim|IntegratedOutboardSill|PortBowMullion|PortBowSill")
+	# Ordinary port ramp and flat apron have a separate length and threshold.
+	for x: float in [-95.,-93.5,-91.,-88.5,-87.]:
+		var threshold:=Vector3(x,deck_y,96)
+		var lower:=Vector3(x,0.,166.)
+		var apron:=Vector3(x,0.,Hub.PORT_RAMP_APRON_END-.2)
+		var interior:=Vector3(x,deck_y,90.)
+		_walk(apron,lower,"port apron toward ramp")
+		_walk(lower,threshold,"port ramp uphill")
+		_walk(threshold,interior,"port threshold inward")
+		_walk(interior,threshold,"port threshold outward")
+		_walk(threshold,lower,"port ramp downhill")
+		_walk(lower,apron,"port apron toward basin")
+	# Lower bridge returns must remain supported across both end seams
+	# and keep the full intended aisle open in both travel directions.
+	for z: float in [-3.6,-2.,0.,2.,3.6]:
+		_walk(Vector3(-70.,deck_y,z),Vector3(74.,deck_y,z),"lower bridge eastbound")
+		_walk(Vector3(74.,deck_y,z),Vector3(-70.,deck_y,z),"lower bridge westbound")
 	# The two side paths of a deck fixture are visible standing clearance.
 	# These offsets are outside the housing and mount but inside the old
 	# construction placeholder during genuine show poses.

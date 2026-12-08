@@ -1,6 +1,7 @@
 extends "res://scripts/enemy.gd"
 ## Fictional elemental bosses. A maximum of five world-space telegraphs per volley.
 const CommandArena = preload("res://scripts/commander_arena.gd")
+const AvatarMotion = preload("res://scripts/player.gd")
 const PROFILES := [
 	["CINDER WARDEN","Shard Repeater / Raking Volley",Color("#ff985d"),1660.0,2.03,0.95],
 	["THE FAULTMAKER","Seismic Mortar / Fault Bloom",Color("#ffd061"),2090.0,2.25,1.85],
@@ -89,6 +90,8 @@ var _arena_prev_motion := Vector3.ZERO
 const ARENA_LIFT_HEIGHT := 9.0
 const ARENA_LIFT_RADIUS := 4.6
 const ARENA_LIFT_WARNING := 1.40
+const ARENA_LIFT_LANDING_HORIZON := .7
+const ARENA_LIFT_LANDING_MAX_SHIFT := 5.5
 const ARENA_JUMP_HISTORY := 3.4
 var _arena_recent_launches: Array[float] = []
 var _arena_previous_vertical_speed := 0.0
@@ -824,9 +827,11 @@ func _shoot(destination: Vector3) -> void:
 		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
 		var fixed_range := _remember_arena_orbit(feet,intercept)
 		if _arena_recent_launches.size()>=3:
-			_queue_zone(feet,ARENA_LIFT_WARNING,ARENA_LIFT_RADIUS,32.0+8.0*float(_arena_stage),"arena_lift_field")
+			var landing := _arena_lift_landing(feet)
+			_queue_zone(landing,ARENA_LIFT_WARNING,ARENA_LIFT_RADIUS,32.0+8.0*float(_arena_stage),"arena_lift_field")
 			_promote_latest_pattern(ARENA_LIFT_WARNING)
-			commander_telegraph += " / LIFT FIELD: MOVE SIDEWAYS OUT OF THE RING"
+			commander_telegraph += (" / LANDING FIELD: BREAK YOUR ROUTE" if landing.distance_squared_to(feet)>.8
+				else " / LIFT FIELD: MOVE SIDEWAYS OUT OF THE RING")
 		elif intercept and (_sequence%3==0 or fixed_range) and _queue_arena_orbit_band(feet):
 			commander_telegraph += " / STEP INSIDE OR OUTSIDE THE BAND"
 		elif intercept:
@@ -848,6 +853,27 @@ func _shoot(destination: Vector3) -> void:
 			_queue_zone(feet,pulse_wait,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
 			_promote_latest_pattern(pulse_wait)
 			commander_telegraph += " / MOVE OFF MARKER"
+
+# A fixed forecast for this fictional arena floor field, not a tracker.
+# Only a sustained airborne route influences it, and only before the warning.
+func _arena_lift_landing(feet: Vector3) -> Vector3:
+	if not _arena_center.is_finite() or not player is CharacterBody3D or player.is_on_floor():
+		return feet
+	var height := feet.y-_arena_floor
+	var drift := Vector3(player.velocity.x,0,player.velocity.z)
+	if height<.28 or drift.length_squared()<6.25 or _arena_drift.length_squared()<6.25:
+		return feet
+	# A trajectory already turning sharply or reversing is an active dodge.
+	if drift.normalized().dot(_arena_drift.normalized())<.9 or absf(_arena_turn_rate)>1.24:
+		return feet
+	var up:float=player.velocity.y
+	var fall_pull:float=AvatarMotion.GRAVITY
+	var until_landing := clampf((up+sqrt(up*up+2.0*fall_pull*height))/fall_pull,0.0,ARENA_LIFT_LANDING_HORIZON)
+	var projected_drift := _arena_drift.lerp(drift,.36).limit_length(11.0)*until_landing
+	var landing := feet+projected_drift.limit_length(ARENA_LIFT_LANDING_MAX_SHIFT)
+	landing.x=clampf(landing.x,_arena_center.x-27.0,_arena_center.x+27.0)
+	landing.z=clampf(landing.z,_arena_center.z-30.0,_arena_center.z+30.0)
+	return landing
 
 func _remember_arena_orbit(feet: Vector3, moving: bool) -> bool:
 	# A reversal is a good answer to the projected spot, but not a change

@@ -27,15 +27,64 @@ func _run() -> void:
 		var source:Node3D=lantern.get_node("CelebrationOrigin")
 		check(source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"celebration starts at its physical festival fixture")
 		check(lantern.find_children("*","CollisionObject3D",true,false).is_empty(),"decorative lantern adds no collision")
-	var sculpture:=world.base._new_hub.find_child("FestivalCannonSculpture",true,false) as Node3D
-	check(is_instance_valid(sculpture) and sculpture.is_visible_in_tree(),"visible decorative showpiece assembled beside the port lantern")
-	if is_instance_valid(sculpture):
-		var cap:=sculpture.get_node("RaisedShowpiece/GlowingSealedCap") as MeshInstance3D
-		var source:=sculpture.get_parent().get_node("CelebrationOrigin") as Node3D
-		check(cap.is_visible_in_tree() and cap.to_global(Vector3(0,.14,0)).is_equal_approx(source.global_position),"first launch cue starts at the visible sealed tip")
-		var owned_meshes:=sculpture.find_children("*","MeshInstance3D",true,false)
-		check(owned_meshes.size()>=9,"showpiece includes its platform, carriage discs, raised body and sealed tip")
-		check(sculpture.find_children("*","CollisionObject3D",true,false).is_empty(),"showpiece is display-only")
+	var hub:Node3D=world.base._new_hub
+	var installation:Node3D=hub._party_bloom
+	var sculptures:=hub.find_children("FestivalCannonSculpture","Node3D",true,false)
+	check(sculptures.size()==1 and sculptures[0]==installation.festival_sculpture,
+		"original festival sculpture moved to the actual lift, not duplicated beside the roof lantern")
+	var sculpture:Node3D=installation.festival_sculpture
+	var cap:MeshInstance3D=installation.festival_cap
+	var source:Marker3D=installation.celebration_origin
+	check(not sculpture.is_visible_in_tree() and source.get_parent()==cap,
+		"sculpture stows with the show and its marker is mounted on the sealed light face")
+	var dims:=AABB()
+	var first:=true
+	for piece:MeshInstance3D in sculpture.find_children("*","MeshInstance3D",true,false):
+		var local:Transform3D=sculpture.global_transform.affine_inverse()*piece.global_transform
+		var bounds:AABB=local*piece.mesh.get_aabb()
+		dims=bounds if first else dims.merge(bounds)
+		first=false
+	# v721/728 see the old 4.2 m plinth as widest, and the settled, tilted
+	# cap extends beyond 3 m at its apex. Measure the actual new mesh bounds.
+	check(dims.size.x>=6.0 and dims.size.y<1.25 and dims.size.x>dims.size.y*4.8,
+		"new sculpture is >=43% wider and under half the height of the earlier fixture")
+	check(sculpture.find_children("*","CollisionObject3D",true,false).is_empty(),
+		"sealed light sculpture is display only")
+	var start_cues:int=installation.cue_count
+	var cue_sizes:Array[int]=[]
+	var last_index:=-1
+	var traced:=false
+	for i in 308:
+		hub.set_underside_rainbow(true,.10,false)
+		if installation.cue_count>start_cues:
+			if last_index>=0:
+				cue_sizes.append(i-last_index)
+			last_index=i
+			start_cues=installation.cue_count
+			check(installation._effects.visible and source.global_position.is_equal_approx(
+				installation.to_global(installation._trace_center)),
+				"every automatic cue starts exactly at the moving sealed cap")
+		elif last_index>=0 and i==last_index+1:
+			traced=traced or installation._trace_center.distance_to(installation._cap_point())>1.0
+	check(installation.is_visible_in_tree() and cap.is_visible_in_tree()
+		and hub._party_ball.visible and installation.get_parent()==hub._party_pole_collars[hub.PARTY_BLOOM_COLLAR_STAGE],
+		"the full globe and cap occupy the real shared lift together")
+	check(cue_sizes.size()>=4 and cue_sizes.min()<cue_sizes.max() and traced,
+		"automatic bounded, varying cues emit a visible travelling display without any input")
+	var saved_trace:Vector3=installation._trace_center
+	hub.set_underside_rainbow(true,0.0,false)
+	check(installation._trace_center==saved_trace and installation.cue_count==start_cues,
+		"pause never advances or repeats a parked visual cue")
+	hub.set_underside_rainbow(false,.10,false)
+	check(not sculpture.is_visible_in_tree() and not installation._effects.visible,
+		"show stop hides and resets the shared installation immediately")
+	for i in 186:
+		hub.set_underside_rainbow(false,.10,true)
+	check(sculpture.is_visible_in_tree() and hub._kickstart_chopper.visible and not hub._party_ball.visible
+		and installation.cue_count>start_cues,
+		"Harley uses the exact same shared automatic sculpture without another deck site")
+	for i in 100:
+		hub.set_underside_rainbow(false,.10,false)
 	world.base.rotation.y=PI
 	world.sync_meridian_festival_origins()
 	for i in lanterns.size():
@@ -115,7 +164,6 @@ func _run() -> void:
 	check(effects.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic displays never add colliders")
 	world._update_party_ship_visibility(pow(8046.72,2))
 	check(not world.base.visible,"ordinary ship streaming resumes after YMCA")
-	var hub:Node3D=world.base._new_hub
 	var target:Vector3=hub.to_global(Vector3(0,hub.TRACK_Y+110.0,0))
 	var center:=world._map(target)
 	for bearing in [15.0,30.0]:

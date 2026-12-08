@@ -91,12 +91,16 @@ func _run() -> void:
 	check(marked>=0 and game._playtest_marker_editor.visible and game._playtest_marker_lift_view and not rider.active,"moving lift opens report editor without active input")
 	var last_editor_y:=before_editor_y
 	var smooth_ride:=true
+	var last_step:=Engine.get_physics_frames()
 	for frame in 12:
-		await settle(1)
+		# A display frame can contain multiple physics ticks. Pair this
+		# distance bound with one actual physics tick, not a render frame.
+		await physics_frame
+		var step:=Engine.get_physics_frames()
 		var y:float=rider.global_position.y
-		smooth_ride=smooth_ride and y>=last_editor_y-.005 and y-last_editor_y<.20
+		smooth_ride=smooth_ride and step==last_step+1 and y>=last_editor_y-.005 and y-last_editor_y<.20
 		last_editor_y=y
-		await process_frame
+		last_step=step
 	check(smooth_ride and rider.global_position.y>before_editor_y+.2 and carriage.to_local(rider.global_position).distance_to(editor_offset)<.05,"description editor preserves continuous lift motion and rider offset")
 	check(game._playtest.pending_important(marked),"original mark remains pending while carriage moves")
 	game._finish_playtest_marker("",true,true)

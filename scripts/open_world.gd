@@ -564,10 +564,10 @@ func initialize(yield_frames: bool=false) -> void:
 	var ship_launches:Array[Vector3]=[]
 	var hub:Node3D=base._new_hub
 	if is_instance_valid(hub):
-		# Keep all three lanterns; the port fixture also gets the festival's
-		# showpiece, which supplies the first of the existing visual launch cues.
+		# Preserve the three distant roof lantern displays. The named
+		# festival showpiece now rides the shared performance lift.
 		for foot:Vector3 in [Vector3(-93,hub.PORT_ROOF_Y,-57),Vector3(91,22.64,-57),Vector3(-82,hub.PORT_ROOF_Y,56)]:
-			var source:=_add_meridian_festival_lantern(hub,foot,ship_launches.is_empty())
+			var source:=_add_meridian_festival_lantern(hub,foot)
 			ship_launches.append(_settlement_party_beacons.to_local(source.global_position))
 	_settlement_party_beacons.build(points,ship_launches)
 	initialized = true
@@ -580,7 +580,7 @@ func initialize(yield_frames: bool=false) -> void:
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
 
-func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3,showpiece:bool) -> Node3D:
+func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3) -> Node3D:
 	var lantern:=Node3D.new()
 	lantern.name="FestivalLantern"
 	hub.add_child(lantern,true)
@@ -624,73 +624,7 @@ func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3,showpiece:bool) -> N
 	origin.name="CelebrationOrigin"
 	lantern.add_child(origin)
 	origin.position.y=1.65
-	if showpiece:
-		_add_meridian_festival_showpiece(lantern,origin,brass,glow)
 	return origin
-
-func _add_meridian_festival_showpiece(lantern:Node3D,origin:Node3D,brass:StandardMaterial3D,glow:StandardMaterial3D) -> void:
-	# A stylized, sealed festival sculpture: illuminated cap, solid silhouette
-	# and display-only geometry. Its tip anchors the existing sky effect.
-	var sculpture:=Node3D.new()
-	sculpture.name="FestivalCannonSculpture"
-	lantern.add_child(sculpture)
-	sculpture.position=Vector3(3.4,0,0)
-	var enamel:=_mat(Color("#147080"),.36)
-	enamel.metallic=.24
-	var plinth:=BoxMesh.new()
-	plinth.size=Vector3(4.2,.38,3.4)
-	_festival_sculpture_piece(sculpture,"ShowpiecePlatform",plinth,brass,Vector3(0,.19,0))
-	var cradle:=BoxMesh.new()
-	cradle.size=Vector3(2.4,1.20,1.5)
-	_festival_sculpture_piece(sculpture,"DisplayCradle",cradle,brass,Vector3(0,.98,.24))
-	var wheel:=CylinderMesh.new()
-	wheel.top_radius=.92
-	wheel.bottom_radius=.92
-	wheel.height=.24
-	wheel.radial_segments=12
-	for sign_x:float in [-1.0,1.0]:
-		var side:=_festival_sculpture_piece(sculpture,"CarriageDisc",wheel,enamel,Vector3(sign_x*1.44,1.10,.12))
-		side.rotation.z=PI*.5
-		var medallion:=CylinderMesh.new()
-		medallion.top_radius=.48
-		medallion.bottom_radius=.48
-		medallion.height=.08
-		medallion.radial_segments=8
-		var badge:=_festival_sculpture_piece(sculpture,"DiscMedallion",medallion,brass,Vector3(sign_x*1.59,1.10,.12))
-		badge.rotation.z=PI*.5
-	var display:=Node3D.new()
-	display.name="RaisedShowpiece"
-	sculpture.add_child(display)
-	display.position=Vector3(0,1.95,.10)
-	display.rotation.x=deg_to_rad(-52.0)
-	var shell:=CylinderMesh.new()
-	shell.top_radius=.57
-	shell.bottom_radius=.80
-	shell.height=3.1
-	shell.radial_segments=12
-	_festival_sculpture_piece(display,"SolidEnamelShell",shell,enamel,Vector3.ZERO)
-	var collar:=CylinderMesh.new()
-	collar.top_radius=.80
-	collar.bottom_radius=.72
-	collar.height=.26
-	collar.radial_segments=12
-	_festival_sculpture_piece(display,"BrassTipCollar",collar,brass,Vector3(0,1.48,0))
-	var cabochon:=SphereMesh.new()
-	cabochon.radius=.58
-	cabochon.height=.28
-	cabochon.radial_segments=12
-	cabochon.rings=4
-	var cap:=_festival_sculpture_piece(display,"GlowingSealedCap",cabochon,glow,Vector3(0,1.63,0))
-	origin.global_position=cap.to_global(Vector3(0,.14,0))
-
-func _festival_sculpture_piece(parent:Node3D,label:String,mesh:Mesh,finish:Material,at:Vector3) -> MeshInstance3D:
-	var piece:=MeshInstance3D.new()
-	piece.name=label
-	piece.mesh=mesh
-	piece.material_override=finish
-	parent.add_child(piece,true)
-	piece.position=at
-	return piece
 
 func sync_meridian_festival_origins() -> void:
 	# The arena rotates the assembled station after world initialization.
@@ -5762,6 +5696,11 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 		return
 	var body := StaticBody3D.new()
 	body.name = label + "Collision"
+	if label=="MeridianPromenade":
+		# This continuous pavement is acoustically a road even outside
+		# the ramp's travel-support polygon. Resolve the physical deck
+		# before location-based fallbacks can treat it as indoor rubber.
+		body.set_meta(&"crackshot_surface_id",SURFACES.id(&"road_aggregate"))
 	body.collision_layer = 1
 	body.collision_mask = 0
 	holder.add_child(body)
