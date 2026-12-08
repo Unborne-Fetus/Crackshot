@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 748 (v0.748.0)
+
+- Give the open Basin wind a longer, more varied loop without delaying crossfades or changing the soundtrack.
+
 ## Field Test 747 (v0.747.0)
 
 - Round prominent Meridian doorway, railing, and window-trim edges while keeping clearances and collision intact.

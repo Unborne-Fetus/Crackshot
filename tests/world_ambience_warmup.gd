@@ -27,6 +27,30 @@ func _check_breeze_without_brush(clip: AudioStreamWAV) -> void:
 	var median := bins[bins.size()>>1]
 	check(median>.003 and bins.back()<2.0*median,"breeze remains audible without the periodic high-band brush")
 
+func _check_basin_wind(clip: AudioStreamWAV) -> void:
+	const block_seconds := 2
+	var pcm := clip.data
+	check(clip.loop_begin==0 and clip.loop_end==clip.mix_rate*12 and pcm.size()==clip.loop_end*2 and not clip.stereo,
+		"only the outdoor wind uses a seamless twelve-second mono bed")
+	var block_length := clip.mix_rate*block_seconds
+	var quietest := 1.0
+	var strongest := 0.0
+	var peak := 0.0
+	for block in 6:
+		var power := 0.0
+		for i in range(block*block_length,(block+1)*block_length):
+			var sample := float(pcm.decode_s16(2*i))/32768.0
+			power += sample*sample
+			peak=maxf(peak,absf(sample))
+		var rms := sqrt(power/block_length)
+		quietest=minf(quietest,rms)
+		strongest=maxf(strongest,rms)
+	var seam := absf(float(pcm.decode_s16(0)-pcm.decode_s16(pcm.size()-2))/32768.0)
+	check(quietest>.012 and strongest>quietest*1.12 and strongest<quietest*1.70,
+		"slow wind actually changes over the loop without falling silent or swinging too hard")
+	check(peak<.13 and seam<.025,"wind peak and first/last sample step stay bounded")
+	print("BASIN WIND: six windows, quietest %.4f, strongest %.4f, peak %.4f, seam %.5f" % [quietest,strongest,peak,seam])
+
 func _run() -> void:
 	check(Ambience.SCORE_VOLUME_DB==-6.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.22),"quieter weather and stronger manual score have separate gain controls")
 	var bed := Ambience.new()
@@ -97,9 +121,14 @@ func _run() -> void:
 	bed.set_scene(basin,true)
 	check(bed._lanes[0].voice.playing and bed._lanes[1].voice.playing,
 		"cold third room does not cut either audible room abruptly")
+	check(bed._basin_clip_frames==2 and not bed._bakes.has(basin),
+		"cold Basin queues a handoff without allocating a synthesis job")
 	var min_power := 1.0
 	for frame in 75:
 		bed._process(DELTA)
+		if frame==1:
+			check(bed._clips.get(basin)==Ambience.BASIN_WIND,
+				"the packaged wind is ready after one transition frame")
 		var total_power := 0.0
 		for lane: Dictionary in bed._lanes:
 			var voice: AudioStreamPlayer = lane.voice
@@ -111,6 +140,7 @@ func _run() -> void:
 	check(bed._audible_scene==basin and bed._clips[basin].data==Ambience.render_bed(basin).data,
 		"the third zone gets the same loop with no blocking cold generation")
 	_check_breeze_without_brush(bed._clips[basin])
+	_check_basin_wind(bed._clips[basin])
 	for pair: Array in [[basin,Ambience.Zone.BASIN_RADIO],[deck,Ambience.Zone.DECK_RADIO],[interior,Ambience.Zone.INTERIOR_RADIO]]:
 		var normal: int = pair[0]
 		var quiet: int = pair[1]
@@ -129,6 +159,8 @@ func _run() -> void:
 			"radio selects the no-wind/water bed for zone "+str(normal))
 		check(quiet_clip!=null and quiet_clip.data==Ambience.render_bed(quiet).data and quiet_clip.data.count(0)<quiet_clip.data.size()-100,
 			"radio keeps the deterministic room fan, engine or cavity tone for zone "+str(normal))
+		check(quiet_clip!=null and quiet_clip.loop_end==quiet_clip.mix_rate*4,
+			"all radio-safe clips keep the short weather-free loops")
 		for lane: Dictionary in bed._lanes:
 			if lane.scene==normal:
 				check(not lane.voice.playing and is_zero_approx(float(lane.gain)),"full weather bed fades out, not just down")
