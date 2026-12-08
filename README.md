@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 749 (v0.749.0)
+
+- Stream ground cover faster on unobstructed Basin terrain without changing any plants, colors, or collision.
+
 ## Field Test 748 (v0.748.0)
 
 - Give the open Basin wind a longer, more varied loop without delaying crossfades or changing the soundtrack.

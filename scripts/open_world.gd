@@ -440,6 +440,7 @@ const FIELD_COVER_PREFIX := "BasinGroundFill"
 const LEGACY_FIELD_COVER_CAP := 630
 const FIELD_COVER_CAP := 1260
 const FIELD_COVER_SLICE_US := 2800
+const FIELD_COVER_CLEARANCE := 12.0
 const FIELD_COVER_STAGE_DISTANCE := 272.0
 const FIELD_COVER_FINISH_DISTANCE := 224.0
 const WEB_FIELD_COVER_CAP := 840
@@ -4302,6 +4303,25 @@ func _finish_field_cover_job() -> void:
 		_sample_field_cover(job,-1)
 		_publish_field_cover(job)
 
+# Supplemental field-cover candidates use one fixed clearance in one tile.
+# If no exclusion can reach that tile, skip hundreds of identical bin
+# lookups. Keep the per-position check for boundaries and outer foundations.
+func _field_cover_tile_has_exclusions(key: Vector2i,origin: Vector2,extent: Vector2) -> bool:
+	if (windows_expansion_enabled() and not _core_key(key)) \
+			or _fort_cells.has(key) or _tunnel_bins.has(key) or _trail_bins.has(key) \
+			or _site_bins.has(key) or _route_bins.has(key):
+		return true
+	var far := origin+extent
+	if origin.y<=22.05 and origin.x<=29.05 and far.x>=-29.05:
+		return true
+	var a := _port_ramp_map_local(origin)
+	var b := _port_ramp_map_local(far)
+	# Transform is only component sign + translation. Pad the test so
+	# floating-point rounding at the tile or exclusion rim stays conservative.
+	var margin := FIELD_COVER_CLEARANCE+.05
+	return minf(a.x,b.x)<=7.5+margin and maxf(a.x,b.x)>=-7.5-margin \
+		and minf(a.y,b.y)<=190.0+margin and maxf(a.y,b.y)>=96.0-margin
+
 func _prepare_field_cover(holder: Node3D,key: Vector2i,origin: Vector2,extent: Vector2,enhanced: bool,use_resident_grid: bool) -> Dictionary:
 	# Fill suitable gaps with short, non-solid plants. Keep the original
 	# habitat roster and roaming/collision seed untouched, and leave the
@@ -4336,7 +4356,7 @@ func _prepare_field_cover(holder: Node3D,key: Vector2i,origin: Vector2,extent: V
 		candidates[i] = cell
 	return {"holder":holder,"key":key,"origin":origin,"extent":extent,"grid":grid,"lattice_step":lattice_step,
 		"tile_end":tile_end,"scatter":scatter,"positions":positions,"tones":tones,"cap":cap,"step":step,"candidates":candidates,
-		"kept":0,"cursor":0}
+		"kept":0,"cursor":0,"check_clearance":not use_resident_grid or _field_cover_tile_has_exclusions(key,origin,extent)}
 
 func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
 	var cursor: int = job.cursor
@@ -4353,6 +4373,7 @@ func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
 	var positions: Array = job.positions
 	var tones: Array = job.tones
 	var cap: int = job.cap
+	var check_clearance: bool = job.check_clearance
 	while cursor<candidates.size() and kept<cap:
 		if deadline>=0 and cursor%16==0 and Time.get_ticks_usec()>=deadline:
 			break
@@ -4382,7 +4403,7 @@ func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
 		if maxf(absf(dx),absf(dy))>.62:
 			continue
 		# Reject unsuitable ground before walking road and structure bins.
-		if not _growth_clearance_in_cell(cover_at,12.0,key):
+		if check_clearance and not _growth_clearance_in_cell(cover_at,FIELD_COVER_CLEARANCE,key):
 			continue
 		var kind := biome_at(cover_at)
 		var envelope := BasinFlora.field_growth_envelope(kind)

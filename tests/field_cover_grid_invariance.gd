@@ -44,6 +44,29 @@ func _compare(world: World,key: Vector2i, enhanced: bool) -> void:
 	reference.free()
 	candidate.free()
 
+func _check_unobstructed_cover(world: World) -> void:
+	# Native expanded-map cells on the archived hitch route. Use the same
+	# resident lattice on both runs to isolate the exclusion fast path.
+	for key: Vector2i in [Vector2i(36,46),Vector2i(41,47),Vector2i(40,48)]:
+		world._ensure_chunk(key)
+		var origin: Vector2 = world._origin(key)
+		var extent: Vector2 = world._cell_extent(key)
+		var holder: Node3D = world.chunks[key]
+		var fast := world._prepare_field_cover(holder,key,origin,extent,true,true)
+		var slow := world._prepare_field_cover(holder,key,origin,extent,true,true)
+		_check(not fast.check_clearance,"unobstructed authored tile can skip per-plant exclusions: %s" % key)
+		slow.check_clearance=true
+		world._sample_field_cover(fast,-1)
+		world._sample_field_cover(slow,-1)
+		_check(fast.kept>800 and fast.kept==slow.kept and fast.positions==slow.positions and fast.tones==slow.tones,
+			"skipping impossible exclusions preserves every pose and color on %s" % key)
+	var port: Vector2i = world._cell(world.HUB_MAP)
+	_check(world._field_cover_tile_has_exclusions(port,world._origin(port),world._cell_extent(port)),
+		"Meridian terrain retains the clearance check")
+	var outer := Vector2i(80,39)
+	_check(not world._core_key(outer) and world._field_cover_tile_has_exclusions(outer,world._origin(outer),world._cell_extent(outer)),
+		"outer settlements and waypoints retain foundation clearance")
+
 func _check_background_handoff(world: World) -> void:
 	# Use real terrain outside the undergrowth fade distance. Prefer the
 	# authored travel route's nonvisual queue work, not a mocked renderer.
@@ -119,6 +142,7 @@ func _run() -> void:
 	_compare(world,seam,false)
 	_check(world._cover_height(origin+step*.2,origin,edge,step,PackedFloat32Array())==
 		world._rendered_height(origin+step*.2),"nonresident procedural fallback is preserved")
+	_check_unobstructed_cover(world)
 	await _check_background_handoff(world)
 	world.queue_free()
 	await process_frame
