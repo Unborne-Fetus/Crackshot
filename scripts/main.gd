@@ -2058,7 +2058,10 @@ func _tick_world_ambience() -> void:
 	if _utility_radio.tuned and _jukebox_ambience>=0:
 		_jukebox_ambience=-1
 	ambience.set_manual_selection(_jukebox_ambience if _jukebox_ambience<100 else -1)
-	ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.suppresses_ambient_weather())
+	var wanted := playing and capture_confirmed and not dead
+	var in_bore: bool = wanted and bed==WORLD_AMBIENCE.Zone.BASIN and current_range==ARENA.RangeId.WORLD \
+		and is_instance_valid(arena.open_world) and arena.open_world.listener_under_bore_roof(player.camera.global_position)
+	ambience.set_scene(bed,wanted,_utility_radio.suppresses_ambient_weather(),in_bore)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):

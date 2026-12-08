@@ -67,12 +67,14 @@ func set_manual_selection(selection: int) -> void:
 		_manual_dirty=true
 		set_process(true)
 
-func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
+func set_scene(scene: int, wanted: bool, suppress_weather := false, covered_bore := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
 	if suppress_weather:
 		scene = RADIO_VARIANT[scene]
 	elif _manual_selection>=0 and _manual_selection<Zone.BASIN_RADIO+1:
 		scene = _manual_selection
+	elif covered_bore and scene==Zone.BASIN:
+		scene = Zone.BASIN_RADIO
 	if _scene==scene and _wanted==wanted and not _manual_dirty:
 		return
 	_manual_dirty=false

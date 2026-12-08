@@ -1776,6 +1776,20 @@ func _in_tunnel(p: Vector2, half_width: float = 16.0) -> bool:
 			return true
 	return false
 
+## The acoustic cavity belongs only to the covered road liner, not the
+## wider topographic cut, open portals, or terrain above the roof.
+func listener_under_bore_roof(at: Vector3) -> bool:
+	var p := _map(at)
+	for id: int in _tunnel_bins.get(_cell(p),_empty):
+		var bore: Dictionary = _tunnels[id]
+		var local := Tunnel.coordinates(bore,p)
+		if absf(local.y)>=Tunnel.WIDTH*.5 or local.x<float(bore.roof_first) or local.x>float(bore.roof_last):
+			continue
+		var height := at.y-Tunnel.deck(bore,local.x)
+		if height>=0.0 and height<Tunnel.ROOF_HEIGHT:
+			return true
+	return false
+
 func _register_tunnel(data: Dictionary) -> void:
 	var id := _tunnels.size()
 	_tunnels.append(data)

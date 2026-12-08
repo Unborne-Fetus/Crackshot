@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 735 (v0.735.0)
+
+- Muffle outdoor wind inside covered mountain-road tunnels. A quieter tunnel sound remains, and full outdoor ambience returns at the exit.
+
 ## Field Test 734 (v0.734.0)
 
 - Let the Rust Dredger tilt its shell with the terrain so the front edge no longer digs into slopes as it walks or charges. Foot placement and movement stay the same.

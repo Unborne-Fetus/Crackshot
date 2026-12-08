@@ -225,6 +225,7 @@ jobs:
                 'surface_workshop_entry|CRACKSHOT WORKSHOP ENTRY PASS'
                 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS'
                 'world_ambience_warmup|CRACKSHOT AMBIENCE WARMUP PASS'
+                'tunnel_ambience|CRACKSHOT TUNNEL AMBIENCE PASS'
                 'workshop_ambience|CRACKSHOT WORKSHOP AMBIENCE PASS'
                 'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS'
                 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS'
