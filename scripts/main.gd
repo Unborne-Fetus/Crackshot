@@ -147,7 +147,11 @@ const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId
 const TRAINING_EXIT_GRACE := 1.10
 const TUTORIAL_RETURN_DWELL := 0.42
 const VR_PRACTICE := preload("res://scripts/vr_onboarding.gd")
+const HANNA_BOOT := preload("res://scripts/hanna_boot_terminal.gd")
 var _vr_intro: Node3D
+var _hanna_boot: CanvasLayer
+# Explicit test seam for deterministic headless UI checks.
+var _force_hanna_boot_for_test := false
 var _vr_departure := false
 var _tutorial_return_elapsed := 0.0
 var _last_training_room := -1
@@ -1046,6 +1050,8 @@ func _input(event: InputEvent) -> void:
 	if playing and is_instance_valid(_vr_intro):
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_pause(false)
+			get_viewport().set_input_as_handled()
+		elif is_instance_valid(_hanna_boot) and (event is InputEventMouseMotion or event is InputEventScreenDrag):
 			get_viewport().set_input_as_handled()
 		# Leave Input movement and the player's look handling intact, but
 		# bypass the normal campaign equipment/interaction dispatch.
@@ -3434,10 +3440,39 @@ func _start_campaign_from_title() -> void:
 		player.reset_player(_vr_intro.start_position())
 		arsenal.observing = true
 		hud.hide()
+		if DisplayServer.get_name()!="headless" or _force_hanna_boot_for_test:
+			_show_hanna_boot()
 		return
 	_start()
 
+func _show_hanna_boot() -> void:
+	# reset_player() makes the actor active; the terminal owns entry instead.
+	player.active = false
+	_hanna_boot = CanvasLayer.new()
+	_hanna_boot.layer = 75
+	add_child(_hanna_boot)
+	var terminal := HANNA_BOOT.new()
+	terminal.completed.connect(_close_hanna_boot.bind(true))
+	_hanna_boot.add_child(terminal)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(false,false)
+	# Keep the existing capture gesture in Web builds, where capture
+	# cannot be reacquired after voiceover except during player input.
+	if not OS.has_feature("web"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _close_hanna_boot(enter_practice: bool) -> void:
+	if not is_instance_valid(_hanna_boot):
+		return
+	_hanna_boot.hide()
+	_hanna_boot.queue_free()
+	_hanna_boot = null
+	if enter_practice and playing and not touch_mode and not OS.has_feature("web"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 func _tick_vr_practice(delta: float) -> void:
+	if is_instance_valid(_hanna_boot):
+		return
 	_update_capture(delta)
 	if not playing or not capture_confirmed:
 		return
@@ -3451,6 +3486,7 @@ func _tick_vr_practice(delta: float) -> void:
 		_begin_vr_pod_departure()
 
 func _discard_vr_practice() -> void:
+	_close_hanna_boot(false)
 	if is_instance_valid(_vr_intro):
 		_vr_intro.queue_free()
 	_vr_intro = null
@@ -3536,6 +3572,10 @@ func _start(use_world_entry: bool = true) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if is_instance_valid(_hanna_boot):
+		_hanna_boot.get_child(0).set_suspended(false)
+		if not OS.has_feature("web"):
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if OS.has_feature("web"):
 		get_viewport().disable_3d = false
 	if new_run:
@@ -3939,6 +3979,8 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	if is_instance_valid(_hanna_boot):
+		_hanna_boot.get_child(0).set_suspended(true)
 	_close_sky_bloom()
 	_sidearm_time_stop.set_active(false,[])
 	var workshop_pause := is_instance_valid(_surface_workshop) and not on_death

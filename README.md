@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 723 (v0.723.0)
+
+- Boot the first tutorial through a fast teal terminal with HANNA’s spoken introduction and synchronized green RESOLVED and red ERROR status cues. Skip Intro still takes you into practice, and pausing or reporting preserves the introduction’s place.
+
 ## Field Test 722 (v0.722.0)
 
 - Fit the five Meridian gear display lights into recessed mounts without changing the lights or the wall's collision.

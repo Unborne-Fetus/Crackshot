@@ -925,6 +925,24 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-quick-report.log
           grep -F 'CRACKSHOT QUICK REPORT PASS' /tmp/crackshot-quick-report.log
 
+      - name: Verify HANNA's tutorial boot with real rendered status frames
+        if: matrix.lane == 'meridian-lighting'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          timeout 85s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x600 --fixed-fps 60 --script res://tests/hanna_boot_terminal.gd 2>&1 | tee /tmp/crackshot-hanna-boot.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-hanna-boot.log
+          grep -F 'CRACKSHOT HANNA BOOT PASS' /tmp/crackshot-hanna-boot.log
+          for cue in 1 2 3 4; do test -s "build/hanna-boot/cue-$cue.png"; done
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.lane == 'meridian-lighting'
+        with:
+          name: crackshot-hanna-boot-frames
+          path: build/hanna-boot/*.png
+          if-no-files-found: ignore
+
       - name: Verify approved weapon models in actual gameplay and Workshop
         if: startsWith(matrix.lane, 'presentation-')
         shell: bash
