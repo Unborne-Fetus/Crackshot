@@ -180,26 +180,43 @@ func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
 	expect(magazine.visible and magazine.position.distance_to(original.origin)>.19,
 		"support hand has removed the current magazine from its well")
 	expect(not enhanced or not bool(rig.feed.visible),"converted inspection never presents a second magazine")
+	var finish := magazine.get_node_or_null("SugiliteOuterSleeve/SugiliteDisplayFinish") as MeshInstance3D
+	if enhanced:
+		var stone := finish.material_override as ShaderMaterial if is_instance_valid(finish) else null
+		expect(is_instance_valid(finish) and finish.is_visible_in_tree() and stone!=null
+			and stone.shader.resource_path.ends_with("motorcycle_body_finish.gdshader")
+			and stone.get_shader_parameter(&"sugilite")==true,
+			"converted inspection presents the existing veined sugilite finish")
+		var sleeve := magazine.get_node_or_null("SugiliteOuterSleeve") as Node3D
+		expect(sleeve!=null and sleeve.scale.is_equal_approx(Vector3(.78,1.0,.93))
+			and sleeve.position.is_zero_approx(),"converted outer artwork is narrower with the authored inspection seat unchanged")
+	else:
+		expect(finish==null,"stock inspection does not gain the conversion finish")
 	var expected_readout := "9 / 12" if enhanced else "2 / 12"
 	var actual_readout := label.text if is_instance_valid(label) else "<missing>"
 	expect(is_instance_valid(label) and label.visible and actual_readout==expected_readout,
 		"readout checks live rounds and capacity for the %s Farline magazine: expected %s, got %s"
 		%["converted" if enhanced else "stock",expected_readout,actual_readout])
-	var window := rig.get("inspect_fill_window") as MeshInstance3D
-	expect(is_instance_valid(window) and window.visible,"inspection shows a graphical charge-cell window")
+	var window := rig.get("inspect_fill_window") as Node3D
+	expect(is_instance_valid(window) and window.visible,"inspection shows a dimensional charge cutaway")
 	if is_instance_valid(window):
-		var fill := window.material_override as StandardMaterial3D
 		var occupied := 9 if enhanced else 2
-		expect(fill!=null and fill.albedo_texture!=null and window.get_meta(&"fill_state")==Vector3i(occupied,12,int(enhanced)),
-			"window distinguishes the live occupied and empty cells")
-		if fill!=null and fill.albedo_texture!=null:
-			var source:=fill.albedo_texture.get_image()
-			var seen:=0
-			for cell in 12:
-				seen+=int(source.get_pixel(11+(cell%6)*15,10+floori(cell/6.0)*15).get_luminance()>.30)
-			expect(seen==occupied,"each occupied slot has a separate visible lit capsule")
+		expect(window.get_meta(&"fill_state")==Vector3i(occupied,12,int(enhanced))
+			and rig.inspect_fill_cores.size()==12,"cutaway follows live occupancy")
+		var visible_count := 0
+		for index in 12:
+			var core: MeshInstance3D = rig.inspect_fill_cores[index]
+			visible_count += int(core.is_visible_in_tree())
+			expect(core.mesh is PrismMesh and core.mesh.get_aabb().size.z>.004
+				and core.get_parent()==rig.inspect_fill_slots[index],
+				"each stored charge is a real 3D prism seated in its own recess")
+			var crystal := core.material_override as ShaderMaterial
+			expect(crystal!=null and crystal.get_shader_parameter(&"color")==
+				(Color("#d5a7fc") if enhanced else Color("#72ebce")),
+				"charge crystals distinguish stock and converted finishes")
+		expect(visible_count==occupied,"only occupied recesses contain visible charge crystals")
 		expect(window.get_parent()==rig.model and window.position.distance_to(magazine.transform*Vector3(-.022,.102,.015))<.002,
-			"cell window moves with the actual held inspection assembly")
+			"cutaway moves with the actual held inspection assembly")
 	var camera: Camera3D = actor.camera
 	if is_instance_valid(window):
 		expect(not camera.is_position_behind(window.global_position)

@@ -638,8 +638,10 @@ func _build_gear_wall() -> void:
 	_part(wall,"Frame",Vector3(0,1.08,0),Vector3(6.88,2.14,.82),_frame,.12)
 	_part(wall,"Header",Vector3(0,2.12,-.41),Vector3(6.92,.19,.09),_accent,.03)
 	for y: float in [.25,1.10,1.96]:
+		_part(wall,"RewardRowLightSeat",Vector3(0,y,-.449),Vector3(6.67,.070,.102),_frame,.012)
 		_part(wall,"RewardRowLight",Vector3(0,y,-.505),Vector3(6.60,.042,.029),_display_light,.010)
 	for side: float in [-1.,1.]:
+		_part(wall,"RewardBorderLightSeat",Vector3(side*3.31,1.10,-.449),Vector3(.070,1.77,.102),_frame,.012)
 		_part(wall,"RewardBorderLight",Vector3(side*3.31,1.10,-.505),Vector3(.042,1.73,.029),_display_light,.010)
 	for i in GEAR.size():
 		var px := (float(i%5)-2.0)*1.31

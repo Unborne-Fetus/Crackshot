@@ -60,6 +60,12 @@ func _check_pistol_framing() -> void:
 	var armory := Arsenal.new()
 	root.add_child(armory)
 	armory.setup(actor,actor.camera)
+	var args := OS.get_cmdline_user_args()
+	check(armory._held_art_large_sidearm==args.has(Arsenal.HELD_ART_SIDEARM_ARG)
+		and armory._held_art_large_sniper==args.has(Arsenal.HELD_ART_SNIPER_ARG),
+		"both large art modes are independently opt-in through user arguments")
+	armory._held_art_large_sidearm=false
+	armory._held_art_large_sniper=false
 	armory.set_physics_process(false)
 	armory.set_process(false)
 	armory.select_weapon(2)
@@ -82,7 +88,7 @@ func _check_pistol_framing() -> void:
 	check(rig.firing.visible and not rig.offhand.visible and rig.chassis.has_node("ColtNavyExterior"),
 		"smaller framing preserves the fitted firing hand and one-hand sidearm stance")
 	var baseline := Models.new().build(2,"Full-size display sidearm",Color.CORAL)
-	view.add_child(baseline.model)
+	armory._held_art.add_child(baseline.model)
 	var artist: RefCounted = armory._model_artist
 	for amount: float in [0.0,1.0]:
 		artist.apply_pose(rig,0.0,false,0.0)
@@ -95,18 +101,18 @@ func _check_pistol_framing() -> void:
 		print("Sidearm screen-size ratio, dual=",amount>0.0,": ",ratio)
 		check(ratio.x<(.98 if amount>0.0 else .93) and ratio.y<.93 and ratio.x>.78 and ratio.y>.77,
 			"smaller chassis is still recognizable in each pistol form")
-		check(rig.firing.global_basis.get_scale().is_equal_approx(Vector3.ONE)
-			and rig.offhand.global_basis.get_scale().is_equal_approx(Vector3.ONE),
-			"both gloves retain their full world scale")
+		check(rig.firing.basis.get_scale().is_equal_approx(Vector3.ONE)
+			and rig.offhand.basis.get_scale().is_equal_approx(Vector3.ONE),
+			"both gloves retain their authored pose scale under common draw framing")
 		var muzzle: Vector3 = artist.apply_form(rig,amount,0.0)
-		check(view.to_global(muzzle).distance_to(_barrel_tip(rig.chassis))<.0001,
+		check(armory._held_art.to_global(muzzle).distance_to(_barrel_tip(rig.chassis))<.0001,
 			"primary tracer starts on the compact Colt Navy bore")
 		if amount>0.0:
 			var off_ratio := _frame(rig.secondary,camera).size / _frame(baseline.secondary,camera).size
 			print("Offhand screen-size ratio: ",off_ratio)
 			check(off_ratio.x<.93 and off_ratio.y<.93 and off_ratio.x>.78 and off_ratio.y>.77,
 				"second pistol has a compact outline without narrowing the natural dual stance")
-			check(view.to_global(artist.secondary_muzzle(rig)).distance_to(_barrel_tip(rig.secondary))<.0001,
+			check(armory._held_art.to_global(artist.secondary_muzzle(rig)).distance_to(_barrel_tip(rig.secondary))<.0001,
 				"offhand tracer starts on its own compact Colt Navy bore")
 			check(rig.offhand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),
 				"offhand glove follows the deployed pistol")
@@ -127,8 +133,102 @@ func _check_pistol_framing() -> void:
 	check(view.position.is_equal_approx(Vector3(.042,-.163,-.56))
 		and camera.global_transform.is_equal_approx(source),
 		"the role-specific hip adjustment does not move the real aim or aligned view")
-	armory.queue_free()
-	actor.queue_free()
+	_check_global_width(armory,camera)
+	_check_optional_size(armory,camera)
+	var lease := SubViewport.new()
+	lease.size = Vector2i(1280,720)
+	root.add_child(lease)
+	actor.reparent(lease)
+	armory.reparent(lease)
+	camera.make_current()
+	for fixture: Vector2i in [Vector2i(1280,720),Vector2i(1600,680),Vector2i(600,900)]:
+		lease.size = fixture
+		for role: int in [2,3]:
+			armory._held_art_large_sidearm = role==2
+			armory._held_art_large_sniper = role==3
+			armory.select_weapon(role)
+			armory.tick_timers(.24)
+			armory._process(.50)
+			var projected := _frame(armory._viewmodel_rigs[role].chassis,camera)
+			check(Rect2(Vector2.ZERO,Vector2(fixture)).grow(-1.0).encloses(projected),
+				"enlarged role %d fits entire %s gameplay view"%[role,fixture])
+	lease.queue_free()
+
+func _check_global_width(armory: Node, camera: Camera3D) -> void:
+	var holder: Node3D = armory._held_art
+	var view: Node3D = armory._view
+	var camera_pose := camera.global_transform
+	var camera_fov := camera.fov
+	var center_ray := camera.project_ray_normal(camera.get_viewport().get_visible_rect().get_center())
+	for slot: int in range(4):
+		armory.aiming = false
+		armory.select_weapon(slot)
+		armory.tick_timers(.24)
+		armory._process(.50)
+		check(holder.scale.is_equal_approx(Vector3(1.25,1.0,1.0)), "ordinary role %d uses 25 percent wider art"%slot)
+		var rig: Dictionary = armory._viewmodel_rigs[slot]
+		check(rig.model.get_parent()==holder and armory._barrel_end.get_parent()==holder,
+			"existing prop, gloves and visual cue share the draw holder")
+		var pose := view.transform
+		# A centered, camera-aligned display makes the pixel ratio exact.
+		# This does not modify the game's existing slot-specific composition.
+		view.transform = Transform3D(Basis.IDENTITY, Vector3(0.0,-.15,-.60))
+		var wide := _frame(rig.chassis,camera)
+		holder.scale = Vector3.ONE
+		var original := _frame(rig.chassis,camera)
+		holder.scale = Vector3(1.25,1.0,1.0)
+		check(original.size.x>0 and absf(wide.size.x-original.size.x*1.25)<.10
+			and absf(wide.size.y-original.size.y)<.10,
+			"role %d widens only the projected art, not its height"%slot)
+		view.transform = pose
+	check(camera.global_transform.is_equal_approx(camera_pose) and is_equal_approx(camera.fov,camera_fov)
+		and camera.project_ray_normal(camera.get_viewport().get_visible_rect().get_center()).is_equal_approx(center_ray),
+		"visual width never changes camera or center projection")
+
+
+
+func _check_optional_size(armory: Node, camera: Camera3D) -> void:
+	var holder: Node3D = armory._held_art
+	var camera_pose := camera.global_transform
+	var fov := camera.fov
+	for sample:Vector2 in [Vector2(2,2.0),Vector2(3,1.75)]:
+		var role := int(sample.x)
+		armory.aiming=false
+		armory.select_weapon(role)
+		armory.tick_timers(.24)
+		armory._process(.50)
+		var default_scale := holder.scale
+		var rig: Dictionary = armory._viewmodel_rigs[role]
+		var ordinary := _frame(rig.chassis,camera)
+		armory._held_art_large_sidearm=role==2
+		armory._held_art_large_sniper=role==3
+		armory._process(.01)
+		check(holder.scale.y>1.0 and holder.scale.y<sample.y,"larger framing begins without a scale snap")
+		armory._process(.50)
+		check(holder.scale.is_equal_approx(default_scale*Vector3(sample.y,sample.y,1.0)),
+			"opt-in role %d reaches precisely %s times the ordinary held-art scale"%[role,sample.y])
+		var enlarged := _frame(rig.chassis,camera)
+		print("Large held-art role ",role,": ordinary ",ordinary," preview ",enlarged)
+		var screen := camera.get_viewport().get_visible_rect()
+		var padding := minf(screen.size.x,screen.size.y)*.02
+		check(screen.grow(-padding).encloses(enlarged),
+			"role %d enlarged outline remains completely visible inside the viewport"%role)
+		check(enlarged.size.x>ordinary.size.x
+			and enlarged.get_area()>ordinary.intersection(screen).get_area(),
+			"role %d fits more visible art than the ordinary crop"%role)
+		armory.aiming=true
+		armory._process(.50)
+		check(holder.scale.is_equal_approx(default_scale) and holder.position.is_zero_approx(),
+			"ordinary sight alignment immediately excludes optional artwork fitting")
+		armory.aiming=false
+		armory._aim_blend=0.0
+		armory._update_held_art_framing(.50,role,true)
+		check(holder.scale.is_equal_approx(default_scale) and holder.position.is_zero_approx(),
+			"authored reload framing remains available")
+		armory._held_art_large_sidearm=false
+		armory._held_art_large_sniper=false
+	check(camera.global_transform.is_equal_approx(camera_pose) and is_equal_approx(camera.fov,fov),
+		"neither option modifies the ordinary camera transform or FOV")
 
 
 # Measure the opening from the imported barrel vertices, independently of rig markers.

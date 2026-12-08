@@ -951,6 +951,19 @@ func _build_guard(s: float,artist: RefCounted) -> void:
 	aurora.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(aurora,true)
 	aurora.hide()
+	var flare := MeshInstance3D.new()
+	flare.name = "SentrySkySalute"
+	var trail := CylinderMesh.new()
+	trail.top_radius=.13
+	trail.bottom_radius=.022
+	trail.height=1.0
+	trail.radial_segments=8
+	flare.mesh=trail
+	flare.material_override=ink
+	flare.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flare,true)
+	flare.hide()
+	turret["sky_salute"]=flare
 	turret.merge({"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0,"pulses":0,"festival_aurora":aurora})
 	_turrets.append(turret)
 
@@ -1000,6 +1013,26 @@ func update_sentry_party(phase: float,strength: float) -> void:
 			aurora.show()
 		elif aurora.visible:
 			aurora.hide()
+
+# A celebratory display only: no projectile, impact or combat pulse.
+func update_sentry_sky_salute(age: float) -> void:
+	for sentry: Dictionary in _turrets:
+		var flare: MeshInstance3D = sentry["sky_salute"]
+		if age<0.0 or sentry["beam"].visible:
+			flare.hide()
+			continue
+		var model: Node3D = sentry["party_model"]
+		var t := clampf(age/.44,0.0,1.0)
+		var envelope := 1.0-smoothstep(.24,1.0,t)
+		var pose := model.rotation
+		pose.x = lerpf(pose.x,1.12,envelope)
+		model.rotation=pose
+		var tip := to_local(model.to_global(Vector3(sentry["tip"])/RampSentinel.SCALE))
+		var length_m := lerpf(.55,3.4,sin(t*PI))
+		var center := tip+Vector3.UP*(t*11.5+length_m*.5)
+		flare.position=center
+		flare.scale=Vector3(1.0-t*.8,length_m,1.0-t*.8)
+		flare.show()
 
 func _physics_process(delta: float) -> void:
 	if not _built:

@@ -552,6 +552,9 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 func _build_party_beams() -> void:
 	var n:=_parent("RadioPartyLighting")
 	var searchlight_housing:=_searchlight_housing()
+	# Share one hull of the actual machined head. The older tapered proxy
+	# reached into the clear walking space alongside the deck fixtures.
+	var searchlight_contact:=searchlight_housing.create_convex_shape(true,false)
 	var searchlight_yoke:=_searchlight_yoke()
 	# Broaden the eight hull pools and add four bridge/bowl pools to
 	# fill the gap between keels without changing ordinary scene lighting.
@@ -597,15 +600,17 @@ func _build_party_beams() -> void:
 			n.add_child(yoke,true)
 			yoke.position=origin
 			_party_beam_yokes.append(yoke)
-			var head:=_thruster_ring(n,"SearchlightHead",origin,1.12,1.42,1.25,"frame",true)
-			# The moving optical housing owns its convex collider, so the
-			# sweep, pause and parked pose always match the visible head.
+			var head:=MeshInstance3D.new()
+			head.name="SearchlightHead"
+			head.mesh=searchlight_housing
+			head.position=origin
+			n.add_child(head,true)
+			# Keep the actual convex housing attached to the articulated
+			# node so its contact follows the same parked and active poses.
 			var solid:=_body(head,"SearchlightHeadBody")
 			var shape:=CollisionShape3D.new()
-			shape.shape=head.mesh.create_convex_shape()
+			shape.shape=searchlight_contact
 			solid.add_child(shape)
-			head.mesh=searchlight_housing
-			head.material_override=null
 			_party_beam_heads.append(head)
 			_party_beam_origins.append(origin)
 			_party_beams.append(beam)
@@ -1365,7 +1370,40 @@ func _bridge() -> void:
 		_box(n,"BridgeRoofTie",Vector3(0,DECK_Y+4.82,side*4.22),Vector3(131.8,.32,.34),"frame",true)
 	for i in range(1,14):
 		var x:float=-66.0+float(i)*9.42857
-		_box(n,"BridgeCeilingRib",Vector3(x,DECK_Y+4.82,0),Vector3(.27,.32,8.10),"frame",true)
+		var rib:=_box(n,"BridgeCeilingRib",Vector3(x,DECK_Y+4.82,0),Vector3(.27,.32,8.10),"frame",true)
+		if i==7:
+			_bridge_wayfinding(n,rib)
+
+func _bridge_wayfinding(parent:Node3D,rib:MeshInstance3D) -> void:
+	# One double-faced physical board on the midpoint rib. From either
+	# direction it names the far keel and destinations reached from there.
+	# Leave the 3.5 m clearance and the central glazed sightline open.
+	const BOARD_DEPTH := .16
+	const BOARD_WIDTH := 4.85
+	const BOARD_HEIGHT := .58
+	var frame := Basis(Vector3.UP,PI*.5)
+	var soffit := rib.position.y+rib.get_aabb().position.y
+	var at := Vector3(rib.position.x,DECK_Y+3.96,0)
+	var board := _box(parent,"BridgeRouteBoard",at,Vector3(BOARD_WIDTH,BOARD_HEIGHT,BOARD_DEPTH),"keel",true,frame)
+	var cap_y := at.y+BOARD_HEIGHT*.5
+	for side:float in [-1.0,1.0]:
+		var bracket_at:=Vector3(at.x,(cap_y+soffit)*.5,side*1.75)
+		_box(parent,"BridgeRouteMount",bracket_at,Vector3(.16,soffit-cap_y,.19),"frame",true)
+	for side:float in [-1.0,1.0]:
+		var face := Label3D.new()
+		var port := side>0.0
+		face.name="BridgePortDestination" if port else "BridgeStarboardDestination"
+		face.text="PORT KEEL  /  TRAINING & SKYWAY" if port else "STARBOARD KEEL  /  GALLERY & ARRIVAL"
+		face.font_size=48
+		face.pixel_size=.010
+		face.outline_size=4
+		face.modulate=Color("#eacfaa") if port else Color("#bce9df")
+		face.double_sided=false
+		face.no_depth_test=false
+		SignFit.fit(face,Vector2(BOARD_WIDTH-.40,BOARD_HEIGHT-.14))
+		parent.add_child(face)
+		face.basis = frame if port else Basis(Vector3.UP,-PI*.5)
+		face.position = board.position + Vector3.RIGHT*side*(BOARD_DEPTH*.5+.025)
 
 # A shallow elliptical glazed roof retracts towards the outside ring.
 # Keep the existing lift approach as an actual opening in the shell.
@@ -1775,21 +1813,66 @@ func _museum() -> void:
 	_build_western_cinema_exhibit(n)
 
 func _build_western_cinema_exhibit(parent:Node3D) -> void:
-	# Read-only cinema memorabilia, within the 7.6 m gap between
-	# the existing -70 and -55 finish shelves. Match their aisle edge.
+	# Put the cinema gallery opposite the bridge where a first-time visitor
+	# sees it on entry. The shelf fits the 7.6 m gap between the -10 and +5
+	# finish shelves and matches their aisle edge.
 	var display:=Node3D.new()
 	display.name="WesternCinemaExhibit"
 	parent.add_child(display)
-	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,-62.5)
+	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,-2.5)
 	_box(display,"CinemaShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
 	for z:float in [-2.2,2.2]:
 		_box(display,"CinemaShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
+	# A shallow, framed header distinguishes this collection from the finish
+	# samples without closing the window behind it. Keep both posts on the shelf.
+	for z:float in [-2.50,2.50]:
+		_box(display,"CinemaMarqueePost",Vector3(.96,2.53,z),Vector3(.20,2.12,.18),"frame",true)
+	_box(display,"CinemaMarqueeFrame",Vector3(.96,3.49,0),Vector3(.24,.88,5.20),"frame",true)
+	var nameplate:=_box(display,"CinemaMarqueePlate",Vector3(.817,3.49,0),Vector3(.058,.70,4.99),"wood")
+	_box(display,"CinemaMarqueeDiffuser",Vector3(.63,3.03,0),Vector3(.44,.06,4.82),"light")
+	_glow(display,Vector3(-.28,2.71,0),6.6,.72)
+	var name_label:=Label3D.new()
+	name_label.name="CinemaMarqueeTitle"
+	name_label.text="WESTERN CINEMA"
+	name_label.double_sided=false
+	name_label.no_depth_test=false
+	name_label.font_size=64
+	name_label.pixel_size=.022
+	name_label.outline_size=2
+	name_label.modulate=Color("#ffe2a1")
+	display.add_child(name_label)
+	name_label.position=nameplate.position+Vector3.LEFT*.036
+	name_label.rotation.y=-PI*.5
+	SignFit.fit(name_label,Vector2(4.76,.57))
+	# The main marquee faces the bridge. Give both longitudinal approaches
+	# their own face so visitors entering from the atrium or aft can find
+	# the collection without looking sideways at the marquee or a HUD marker.
+	for sign_end: float in [-1.,1.]:
+		var end_title := "Atrium" if sign_end>0.0 else "Aft"
+		var end_mount := Basis(Vector3.UP,0.0 if sign_end>0.0 else PI)
+		var end_case := _box(display,"Cinema"+end_title+"WayfindingFrame",
+			Vector3(.34,3.49,sign_end*2.59),Vector3(1.46,.64,.14),"frame",true)
+		var end_face := _box(display,"Cinema"+end_title+"WayfindingPlate",
+			end_case.position+end_mount.z*.076,Vector3(1.33,.52,.025),"wood")
+		var end_caption := Label3D.new()
+		end_caption.name="Cinema"+end_title+"WayfindingTitle"
+		end_caption.text="WESTERN\nCINEMA"
+		end_caption.font_size=48
+		end_caption.pixel_size=.01
+		end_caption.outline_size=3
+		end_caption.modulate=Color("#ffe2a1")
+		end_caption.double_sided=false
+		end_caption.no_depth_test=false
+		display.add_child(end_caption)
+		end_caption.position=end_face.position+end_mount.z*.025
+		end_caption.basis=end_mount
+		SignFit.fit(end_caption,Vector2(1.20,.43))
 	var gold:=StandardMaterial3D.new()
 	gold.albedo_color=Color("#d9ab45")
 	gold.metallic=.94
 	gold.roughness=.29
 	var felt:=StandardMaterial3D.new()
-	felt.albedo_color=Color("#e8d6b3")
+	felt.albedo_color=Color("#eee4cf")
 	felt.roughness=.85
 	var band:=StandardMaterial3D.new()
 	band.albedo_color=Color("#76523a")
@@ -1808,13 +1891,20 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 						var brick:=_box(bay,"GoldIngot",Vector3(-.12+float(tier)*.03,.24+.16*float(tier),(float(j)-float(2-tier)*.5)*.35),Vector3(.76,.16,.30),"warm")
 						brick.material_override=gold
 			1:
-				# A film-title reference plate, not a functional replica.
-				var plate:=_box(bay,"FilmReferencePlate",Vector3(0,.53,0),Vector3(.12,.74,1.05),"wood")
+				# A low, plinth-mounted title sits below the reel hub so it
+				# leaves the reel face legible from normal standing height.
+				var reel:=_exhibit_cylinder(bay,"FilmReelDisc",Vector3(.53,.68,0),.16,.52,.52,"keel",32)
+				_exhibit_cylinder(bay,"FilmReelHub",reel.position+Vector3.LEFT*.108,.06,.128,.128,"warm",24)
+				for offset:int in 6:
+					var angle:=float(offset)*TAU/6.0
+					var dot:=reel.position+Vector3(-.099,cos(angle)*.34,sin(angle)*.34)
+					_exhibit_cylinder(bay,"FilmReelPerforationInset",dot,.056,.105,.105,"warm",16)
+				var plate:=_box(bay,"FilmReferencePlate",Vector3(0,.28,0),Vector3(.12,.24,1.05),"wood")
 				var title:=Label3D.new()
 				title.name="FilmReferenceTitle"
 				title.double_sided=false
 				title.no_depth_test=false
-				title.text="NO COUNTRY\nFOR OLD MEN"
+				title.text="NO COUNTRY FOR OLD MEN"
 				title.font_size=28
 				title.pixel_size=.008
 				title.outline_size=2
@@ -1822,17 +1912,23 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 				bay.add_child(title)
 				title.position=plate.position+Vector3.LEFT*.071
 				title.rotation.y=-PI*.5
-				SignFit.fit(title,Vector2(.94,.60))
+				SignFit.fit(title,Vector2(.94,.16))
 			2:
-				# A broad oval felt brim with a raised tapered crown.
-				var brim:=_exhibit_cylinder(bay,"HatBrim",Vector3(0,.20,0),.08,.53,.53,"warm",32,Vector3.UP)
-				brim.scale=Vector3(1.35,1.0,1.0)
-				brim.material_override=felt
-				var crown:=_exhibit_cylinder(bay,"HatCrown",Vector3(0,.47,0),.46,.29,.36,"warm",32,Vector3.UP)
-				crown.scale=Vector3(1.18,1.0,1.0)
-				crown.material_override=felt
-				var ribbon:=_exhibit_cylinder(bay,"HatBand",Vector3(0,.30,0),.09,.365,.37,"wood",32,Vector3.UP)
-				ribbon.scale=Vector3(1.18,1.0,1.0)
+				# Fold the white felt silhouette instead of stacking
+				# primitives. The upward side roll and dent remain visible
+				# from the bridge-facing cabinet and the gallery aisle.
+				_exhibit_felt_mesh(bay,"HatBrim",[
+					Vector4(.21,.34,.29,.00),Vector4(.22,.56,.42,.05),
+					Vector4(.25,.69,.51,.14),Vector4(.23,.69,.51,.14),
+					Vector4(.19,.55,.42,.05),Vector4(.16,.34,.29,.00),Vector4(.21,.34,.29,.00),
+				],felt,false)
+				_exhibit_felt_mesh(bay,"HatCrown",[
+					Vector4(.205,.405,.342,.00),Vector4(.35,.395,.331,.00),
+					Vector4(.58,.351,.31,.024),Vector4(.66,.285,.257,.046),
+					Vector4(.625,.139,.191,.075),Vector4(.592,.001,.001,.00),
+				],felt,true)
+				var ribbon:=_exhibit_cylinder(bay,"HatBand",Vector3(0,.266,0),.038,.340,.340,"wood",32,Vector3.UP)
+				ribbon.scale=Vector3(1.20,1.0,1.02)
 				ribbon.material_override=band
 		# Seat the visitor caption on a plaque fixed to the plinth front.
 		# The shelf extends to x=-1.75; this remains entirely on the shelf.
@@ -1841,7 +1937,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		caption.name="CinemaCaption"
 		caption.double_sided=false
 		caption.no_depth_test=false
-		caption.text=["THE GOOD, THE BAD\nAND THE UGLY / GOLD","NO COUNTRY\nFOR OLD MEN","THE BALLAD OF\nBUSTER SCRUGGS / HAT"][i]
+		caption.text=["THE GOOD, THE BAD\nAND THE UGLY / GOLD","NO COUNTRY FOR OLD MEN\nFILM REEL","THE BALLAD OF\nBUSTER SCRUGGS / HAT"][i]
 		caption.font_size=32
 		caption.pixel_size=.007
 		caption.outline_size=2
@@ -1850,6 +1946,39 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		caption.position=Vector3(-1.396,.20,0)
 		caption.rotation.y=-PI*.5
 		SignFit.fit(caption,Vector2(1.40,.22))
+
+# Ring profile in display-local space: elevation, fore/aft half-length,
+# width and rolled-side height. Crown rings lean into the center dent.
+func _exhibit_felt_mesh(holder: Node3D,tag: String,profile: Array[Vector4],felt: Material,crown: bool) -> void:
+	const SEGMENTS := 36
+	var skin := SurfaceTool.new()
+	skin.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array[PackedVector3Array] = []
+	for layer: Vector4 in profile:
+		var ring := PackedVector3Array()
+		for i in SEGMENTS:
+			var angle := TAU*float(i)/SEGMENTS
+			var side := pow(absf(sin(angle)),2.15)
+			ring.append(Vector3(cos(angle)*layer.y,layer.x+layer.w*side,sin(angle)*layer.z))
+		rings.append(ring)
+	for row in rings.size()-1:
+		for i in SEGMENTS:
+			var next := (i+1)%SEGMENTS
+			var a := rings[row][i]
+			var b := rings[row+1][i]
+			var c := rings[row+1][next]
+			var d := rings[row][next]
+			var triangles := [a,c,b,a,d,c] if crown else [a,b,c,a,c,d]
+			for point: Vector3 in triangles:
+				skin.add_vertex(point)
+	skin.generate_normals()
+	skin.index()
+	var mesh := MeshInstance3D.new()
+	mesh.name=tag
+	mesh.mesh=skin.commit()
+	mesh.material_override=felt
+	mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mesh)
 
 func _exhibit_cylinder(parent:Node3D,label:String,at:Vector3,length:float,front:float,back:float,finish:String,segments:=20,axis:=Vector3.LEFT) -> MeshInstance3D:
 	var part:=MeshInstance3D.new()
@@ -2383,10 +2512,10 @@ func _lift_tower() -> void:
 	# face of the new header meets the two inboard posts; short mounts
 	# attach the readable plaque without changing the passenger volume.
 	var label_basis:=Basis(Vector3.UP,PI*.5)
-	_box(n,"SkywayLiftCaptionRail",Vector3(-80.40,15.10,0),Vector3(10.8,.19,.17),"frame",false,label_basis)
+	_box(n,"SkywayLiftCaptionRail",Vector3(-80.40,15.10,0),Vector3(10.8,.19,.17),"frame",true,label_basis)
 	for offset:float in [-1.12,1.12]:
-		_box(n,"SkywayLiftCaptionMount",Vector3(-80.27,15.10,offset),Vector3(.17,.24,.09),"rim",false,label_basis)
-	var plaque:=_box(n,"SkywayLiftCaptionPanel",Vector3(-80.185,15.10,0),Vector3(3.35,.64,.08),"keel",false,label_basis)
+		_box(n,"SkywayLiftCaptionMount",Vector3(-80.27,15.10,offset),Vector3(.17,.24,.09),"rim",true,label_basis)
+	var plaque:=_box(n,"SkywayLiftCaptionPanel",Vector3(-80.185,15.10,0),Vector3(3.35,.64,.08),"keel",true,label_basis)
 	var sign:=Label3D.new()
 	sign.name="SkywayLiftCaption"
 	sign.text="SKYWAY LIFT"
@@ -2400,16 +2529,40 @@ func _lift_tower() -> void:
 	sign.basis=plaque.basis
 	sign.position=plaque.position+plaque.basis.z*.051
 	SignFit.fit(sign,Vector2(3.10,.48))
-	for z: float in [-5.4,5.4]:
-		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,.20),"glass",true)
-	# Outer pane meets the inside faces of the two 20 cm side panes.
-	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.6),"glass",true)
+	# The two landings share the exact same fixed and moving gate datums.
+	const SHAFT_SIDE_Z := 5.40
+	const SHAFT_SIDE_GLASS := .20
+	const GATE_X := -84.90
+	const GATE_DEPTH := .21
+	const GATE_HEIGHT := 2.52
+	const GATE_HALF_WIDTH := 4.08
+	for z: float in [-SHAFT_SIDE_Z,SHAFT_SIDE_Z]:
+		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,SHAFT_SIDE_GLASS),"glass",true)
+	# Outer pane and gate returns terminate at the inside faces of the
+	# side panes rather than laying coplanar transparent geometry over them.
+	const INNER_GLASS_Z := SHAFT_SIDE_Z-SHAFT_SIDE_GLASS*.5
+	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,INNER_GLASS_Z*2.0),"glass",true)
 	for y:float in [14.7,19.7,24.7,29.7]:
 		for z:float in [-5.43,5.43]:
 			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame",true)
-	_upper_warning=_box(n,"UpperLiftGate",Vector3(-84.9,TRACK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)
+	# A closed landing gate used to leave a 1.22 m opening on either
+	# side, wide enough to pass a standing player. Fixed steel returns
+	# close those bypasses without entering the cabin's travel envelope
+	# or reducing the existing 8.16 m central boarding clearance.
+	const RETURN_WIDTH := INNER_GLASS_Z-GATE_HALF_WIDTH
+	const RETURN_CENTER := (INNER_GLASS_Z+GATE_HALF_WIDTH)*.5
+	for y:float in [DECK_Y,TRACK_Y]:
+		for side:float in [-1.0,1.0]:
+			_box(n,"LiftGateSideReturn",Vector3(GATE_X,y+GATE_HEIGHT*.5,side*RETURN_CENTER),
+				Vector3(GATE_DEPTH,GATE_HEIGHT,RETURN_WIDTH),"frame",true)
+			# An inset-height illuminated edge makes the fixed frame legible
+			# even while the pale glass gate is open. The steel owns collision.
+			_box(n,"LiftGateReturnLens",Vector3(GATE_X+GATE_DEPTH*.5+.005,y+GATE_HEIGHT*.5,side*(GATE_HALF_WIDTH+.18)),
+				Vector3(.012,GATE_HEIGHT-.40,.07),"light")
+	var gate_size := Vector3(GATE_DEPTH,GATE_HEIGHT,GATE_HALF_WIDTH*2.0)
+	_upper_warning=_box(n,"UpperLiftGate",Vector3(GATE_X,TRACK_Y+GATE_HEIGHT*.5,0),gate_size,"glass",true)
 	_upper_landing_guard=n.get_node("UpperLiftGateBody") as StaticBody3D
-	_lower_warning=_box(n,"LowerLiftGate",Vector3(-84.9,DECK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)
+	_lower_warning=_box(n,"LowerLiftGate",Vector3(GATE_X,DECK_Y+GATE_HEIGHT*.5,0),gate_size,"glass",true)
 	_lower_landing_guard=n.get_node("LowerLiftGateBody") as StaticBody3D
 	_lower_landing_guard.collision_layer=0
 	_lower_warning.visible=false

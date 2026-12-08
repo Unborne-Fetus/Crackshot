@@ -36,6 +36,17 @@ func _run() -> void:
 	check(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"SFX")),linear_to_db(.37)),"effects keep independent gain")
 	game.surface_wear_check.button_pressed=false
 	game._utility_selected=Utility.RADIO
+	var art := game.options_card.get_node("HeldArtPreview") as OptionButton
+	check(art.selected==0 and not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
+		"hiding enlarged artwork is the previous profile's default")
+	art.select(1)
+	art.item_selected.emit(1)
+	check(game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
+		"the live Options control selects only the sidearm presentation")
+	art.select(3)
+	art.item_selected.emit(3)
+	check(game.arsenal._held_art_large_sidearm and game.arsenal._held_art_large_sniper,
+		"both large art choices take effect through Options")
 	game._save_settings()
 	game.options_card.get_node("ResetAudio").pressed.emit()
 	var cfg := ConfigFile.new()
@@ -46,6 +57,18 @@ func _run() -> void:
 		check(not AudioServer.is_bus_mute(index) and absf(AudioServer.get_bus_volume_db(index))<.001,"real bus reset: "+String(bus))
 		check(cfg.get_value("audio",String(bus).to_lower(),-1)==100,"persisted reset: "+String(bus))
 	check(cfg.get_value("world","surface_wear",true)==false,"unrelated preference preserved")
+	check(cfg.get_value("presentation","held_art",0)==3,"audio reset retains held-art preference")
+	game._held_art_changed(0)
+	check(not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
+		"returning to Standard restores normal presentation")
+	cfg.save(TEST_CONFIG)
+	game._load_audio_settings()
+	check(game.arsenal._held_art_large_sidearm and game.arsenal._held_art_large_sniper,"both held-art preferences survive config reload")
+	cfg.set_value("presentation","held_art",91)
+	cfg.save(TEST_CONFIG)
+	game._load_audio_settings()
+	check(not game.arsenal._held_art_large_sidearm and not game.arsenal._held_art_large_sniper,
+		"invalid held-art preference safely restores standard framing")
 	check(cfg.get_value("controls","field_utility",-1)==Utility.RADIO,"audio reset preserves equipped utility preference")
 	game._utility_selected=Utility.FLASHLIGHT
 	game._load_audio_settings()

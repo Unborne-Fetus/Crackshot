@@ -19,8 +19,14 @@ static func part(parent: Node3D, key: String, shape: int, side: float, paint: Ma
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_draw(surface,key,shape,side,coarse)
+		var saddle := {}
+		if key=="ShoulderSaddle" and not coarse:
+			saddle = _fitted_saddle_seams(surface,shape,side)
 		surface.index()
-		_cache[stamp] = surface.commit()
+		var baked := surface.commit()
+		if not saddle.is_empty():
+			baked.set_meta(&"fitted_seam_contact",saddle)
+		_cache[stamp] = baked
 	var piece := MeshInstance3D.new()
 	piece.name = key
 	piece.mesh = _cache[stamp]
@@ -28,6 +34,62 @@ static func part(parent: Node3D, key: String, shape: int, side: float, paint: Ma
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(piece)
 	return piece
+
+# Capped, shallow color-broken scales on the real shoulder. The route
+# proportions differ by silhouette, but all sit inside the earlier extremal
+# bounds. Coarse garrison shoulders never build or carry these triangles.
+static func _fitted_saddle_seams(s: SurfaceTool,form: int,side: float) -> Dictionary:
+	var original := s.commit()
+	var faces := original.get_faces()
+	var bounds := original.get_aabb()
+	var crest_point := PackedVector3Array()
+	var anchors := PackedVector3Array()
+	var accent: Color = ROLES[form].lerp(CREST,.59)
+	for row in 2:
+		var x := side*(.060+.009*(form%3)+row*.026)
+		var z := -.064+row*.080
+		var seam := PackedVector3Array()
+		for corner: Vector2 in [Vector2(x-.017,z+.012),Vector2(x+.013,z+.012),
+				Vector2(x+.019,z-.017),Vector2(x-.009,z-.022)]:
+			var projected := _saddle_contact(faces,corner)
+			if not projected.is_finite():
+				break
+			seam.append(projected)
+		if seam.size()!=4:
+			continue
+		var on_skin := _saddle_contact(faces,Vector2(x,z))
+		if not on_skin.is_finite():
+			continue
+		var crest := on_skin+Vector3.UP*.013+Vector3(0,0,-.002)
+		if not bounds.has_point(crest):
+			continue
+		var buried := PackedVector3Array()
+		for point in seam:
+			buried.append(point-Vector3.UP*.007)
+		for k in 4:
+			var next := (k+1)%4
+			_saddle_face(s,crest,buried[next],buried[k],accent.darkened(.34) if k<2 else accent)
+		for tri: Vector3i in [Vector3i(0,1,2),Vector3i(0,2,3)]:
+			_saddle_face(s,buried[tri.x],buried[tri.y],buried[tri.z],accent.darkened(.48))
+		crest_point.append(crest)
+		anchors.append_array(seam)
+	return {"crest":crest_point,"anchors":anchors,"prior_bounds":bounds,"prior_triangles":faces.size()/3}
+
+static func _saddle_contact(faces: PackedVector3Array,at: Vector2) -> Vector3:
+	var best := -INF
+	var above := Vector3(at.x,1.0,at.y)
+	for f in range(0,faces.size(),3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(above,Vector3.DOWN,faces[f],faces[f+1],faces[f+2])
+		if hit is Vector3:
+			best = maxf(best,float(hit.y))
+	return Vector3(at.x,best,at.y)
+
+static func _saddle_face(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ink: Color) -> void:
+	var normal := (c-a).cross(b-a).normalized()
+	for v: Vector3 in [a,b,c]:
+		s.set_normal(normal)
+		s.set_color(ink)
+		s.add_vertex(v)
 
 static func _draw(s: SurfaceTool, key: String, form: int, side: float, coarse: bool) -> void:
 	var shape := form%3
@@ -49,6 +111,17 @@ static func _draw(s: SurfaceTool, key: String, form: int, side: float, coarse: b
 				_keel(s,Vector3(flank*.064,.282,.11),Vector3(flank*.185,.350,.151),
 					Vector3(flank*(.25+crest_extent),.274+crest_extent,.226),Vector3(.010,-.09,.066),.028,dye.lerp(EDGE,.31),31+int(flank))
 			_shell(s,Vector3(0,.307,.161),Vector3(.148,.153,.119),Vector3(-.35,0,0),dye.lerp(SHAFT,.26),9)
+			if not coarse:
+				# Near-field mantle: overlapping raised mineral folds have
+				# real depth and roots set into the existing shell. Reuse
+				# its draw and leave silhouettes of distant crowds alone.
+				for flank: float in [-1.0,1.0]:
+					for row in 2:
+						var x := flank*(.16+.018*shape+.009*row)
+						var y := .178+.084*row
+						_keel(s,Vector3(x*.69,y-.052,.083),Vector3(x*1.16,y,.186),
+							Vector3(x,y+.032,.279-.016*row),
+							Vector3(-flank*.034,-.056,.044),.019,dye.lerp(CREST,.52-.12*row),298+row)
 			# Sternum and overlapping ribs are part of the same mesh, not
 			# bolted-on trinkets. Open pockets between the ribs break the front up.
 			var breast: Color = BONE.lerp(dye,.30 if shape==2 else .49)
@@ -84,6 +157,17 @@ static func _draw(s: SurfaceTool, key: String, form: int, side: float, coarse: b
 				if not coarse:
 					_hook(s, Vector3(flank*.092,-.027,-.099),Vector3(flank*.145,-.044,-.13),
 						Vector3(flank*.129,-.078,-.190),.021,BONE.lerp(dye,.23),67+int(flank))
+				if not coarse:
+					# Shallow nested sensory ridges on the outer cheeks.
+					# Different crest slopes keep these part of each mask rather
+					# than the same bolt-on shape. Coarse crowd buffers unchanged.
+					for chamber in 2:
+						var tip := Vector3(flank*(.157+.013*shape-.014*chamber),
+							.117+shape*.016-.044*chamber,-.062-.016*chamber)
+						_keel(s,Vector3(flank*.101,tip.y-.018,-.082),
+							Vector3(flank*.129,tip.y+.012,-.101),tip,
+							Vector3(-flank*.027,-.025,.024),.014,
+							BONE.lerp(dye,.48+.19*chamber),241+chamber)
 				match shape:
 					0: # Flat racing brow and splayed, rearward swept feelers.
 						_hook(s,Vector3(flank*.098,.135,.046),Vector3(flank*.197,.185,.110),

@@ -13,6 +13,36 @@ func _check(value: bool, reason: String) -> void:
 		fails += 1
 		printerr("FAUNA ROSTER FAIL: ",reason)
 
+func _check_grazer_feet(actor: Node3D,kind: int,data: Array) -> void:
+	var limb := actor._limbs[0] as MeshInstance3D
+	var a := limb.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var faces := limb.mesh.get_faces()
+	var length_: float = data[5]
+	var span := minf(.14,float(data[3])*.28)
+	var splayed := kind==15
+	var lanes: Array = [-1.,0.,1.] if splayed else [-1.,1.]
+	for index in actor._leg_chains.size():
+		var toe: Vector3 = actor._leg_chains[index][2]
+		var occupied := 0
+		for lane: float in lanes:
+			var sample := toe+Vector3(lane*span*(.52 if splayed else .39),.20,-.079*length_)
+			for ptr in range(0,faces.size(),3):
+				var hit: Variant = Geometry3D.ray_intersects_triangle(sample,Vector3.DOWN,faces[ptr],faces[ptr+1],faces[ptr+2])
+				if hit is Vector3 and float(hit.y)>.005 and float(hit.y)<.08:
+					occupied+=1
+					break
+		var weighted := 0
+		for vi in points.size():
+			var point := points[vi]
+			if absf(point.x-toe.x)<span*.94 and point.y<.075 and point.z<toe.z-.075*length_ and point.z>toe.z-.13*length_:
+				if bones[4*vi+1]==2*index+1 and is_equal_approx(weights[4*vi+1],1.):
+					weighted+=1
+		_check(occupied==lanes.size() and weighted>=lanes.size()*5,
+			"actual rounded toe volumes retain the distal bone and ground clearance: "+actor.species_name)
+
 func _check_front_flank_socket(animal: Node3D,body: MeshInstance3D) -> void:
 	var data := Species.info(animal.species)
 	var h:float = data[4]
@@ -42,6 +72,29 @@ func _check_front_flank_socket(animal: Node3D,body: MeshInstance3D) -> void:
 		_check(inner<shell-.001 and outer>shell+.001,
 			"front flank ornament intersects the rendered shell and still protrudes during movement: %s %s (gap %.3fm)"%
 			[animal.species_name,side,inner-shell])
+
+func _check_dorsal_shell(actor: Node3D,body: Mesh) -> void:
+	var contacts: PackedVector3Array = body.get_meta(&"dorsal_shell_contacts",PackedVector3Array())
+	var skin: PackedVector3Array = body.get_meta(&"dorsal_shell_skin",PackedVector3Array())
+	var points: PackedVector3Array = body.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rows := 4 if actor.species==15 else 3
+	_check(contacts.size()==rows*4 and not skin.is_empty(),"distinct complete fitted dorsal ridges: "+actor.species_name)
+	for i in range(0,contacts.size(),2):
+		var root := contacts[i]
+		var tip := contacts[i+1]
+		var found_contact := false
+		for j in range(0,skin.size(),3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(root+Vector3.UP,-Vector3.UP,skin[j],skin[j+1],skin[j+2])
+			if hit is Vector3 and float(hit.distance_to(root))<.001:
+				found_contact=true
+				break
+		var rooted := false
+		var present := false
+		for point: Vector3 in points:
+			rooted = rooted or point.distance_to(root-Vector3.UP*(tip.y-root.y)*.45)<.001
+			present = present or (point.y>root.y+.026 and point.distance_to(tip)<maxf(.025,(tip.y-root.y)*.67))
+		_check(found_contact and rooted and present and tip.y>root.y+.026,
+			"modeled relief attaches to the actual body and raises its silhouette: "+actor.species_name)
 
 func _run() -> void:
 	var names := {}
@@ -202,6 +255,10 @@ func _run() -> void:
 				and float(profile[2])>=.55 and float(profile[2])<=.8 and float(profile[3])<=1.4,
 				"visual gait parameters preserve bounded stride and support duty")
 			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
+			if i in [5,9,15]:
+				_check_dorsal_shell(actor,body)
+			if int(data[2])==Species.Gait.GRAZE:
+				_check_grazer_feet(actor,i,data)
 			if int(data[2])==Species.Gait.UNDULATE:
 				_check(actor._limbs.size()==3,"three anchored fin assemblies: "+actor.species_name)
 				var torso_faces:PackedVector3Array=body.get_faces()

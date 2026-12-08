@@ -5,6 +5,7 @@ const SAVE = preload("res://scripts/campaign_save.gd")
 const REWARD_FIXTURE := "user://qa_commander_reward_swap.cfg"
 const CAMPAIGN_FIXTURE := "user://qa_commander_reward_progress.cfg"
 const PLAYER = preload("res://scripts/player.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -38,6 +39,7 @@ func _run() -> void:
 		expect(is_instance_valid(boss),"commander spawned at %d"%site)
 		if is_instance_valid(boss):
 			expect(boss.max_health>=2010.0 and boss.find_child("CommanderCrown",true,false)!=null,"armored commander has a distinct rank and health")
+			_check_arena_signs(world._command_arena,String(WORLD.POIS[site][0]))
 			world.update_view(landing,true)
 			await physics_frame
 			var ray := PhysicsRayQueryParameters3D.create(landing+Vector3.UP*2.0,landing-Vector3.UP,1,[boss.get_rid()])
@@ -87,8 +89,29 @@ func _run() -> void:
 	_test_reward_swap()
 	await _test_player_uses_command_lift()
 	if failures==0:
-		print("CRACKSHOT COMMANDER PASS: all eleven isolated arenas and unique rewards, safe retreat and no defeated respawns")
+		print("CRACKSHOT COMMANDER PASS: all eleven isolated arenas and unique rewards, fitted arena signs, safe retreat and no defeated respawns")
 	quit(0 if failures==0 else 1)
+
+
+func _check_arena_signs(room: Node3D,title: String) -> void:
+	for pair: Array in [["ArenaTitle","ArenaTitleBacking"],["LiftHeading","LiftReturnBacking"],["LiftReturn","LiftReturnBacking"]]:
+		var label := room.get_node_or_null(pair[0]) as Label3D
+		var backing_root := room.get_node_or_null(pair[1]+"Mesh") as MeshInstance3D
+		expect(label!=null and backing_root!=null,"arena sign and fitted backing: "+title+" / "+pair[0])
+		if label==null or backing_root==null:
+			continue
+		var size := SignFit.dimensions(label)
+		var bounds := backing_root.get_aabb()
+		var offset := label.position-backing_root.position
+		expect(size.x*.5+absf(offset.x)<bounds.size.x*.5 and size.y*.5+absf(offset.y)<bounds.size.y*.5,
+			"actual lettering including outline fits inside its backing: "+title+" / "+pair[0])
+		expect(absf(offset.z)-bounds.size.z*.5>.018 and absf(offset.z)-bounds.size.z*.5<.045
+			and (label.transform.basis.z*signf(offset.z)).dot(Vector3.BACK)>.99,
+			"caption sits on the viewer-facing surface: "+title+" / "+pair[0])
+		expect(not label.no_depth_test and backing_root.get_child_count()==0,
+			"caption respects nearby geometry and does not change collision")
+	var title_label := room.get_node_or_null("ArenaTitle") as Label3D
+	expect(title_label!=null and title_label.text==title,"actual outpost name is preserved")
 
 
 func _make_game() -> Node:

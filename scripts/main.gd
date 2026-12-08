@@ -321,6 +321,7 @@ var _volume_labels: Dictionary = {}
 var _volume_sliders: Dictionary = {}
 var surface_wear_check: CheckButton
 const TOGGLE_CONTROLS := [&"crouch",&"sprint",&"aim"]
+var _held_art_preset := 0
 var _control_toggles := {&"crouch":false,&"sprint":false,&"aim":false}
 var _aim_latched := false
 var control_toggle_buttons: Dictionary = {}
@@ -362,9 +363,14 @@ var title_label: Label
 var subhead: Label
 var play_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
+# Headless tools can exercise the same staged startup without a native window.
+var _force_desktop_boot_staging := false
+var _world_layout_override := -1
+var _desktop_boot_layer: CanvasLayer
+var _desktop_boot_status: Label
+
 
 func _ready() -> void:
-	SURFACES.apply_render_atlases()
 	if WINDOWS_UPDATES.handle_startup(get_tree()):
 		set_process(false)
 		set_physics_process(false)
@@ -376,27 +382,39 @@ func _ready() -> void:
 		add_child(_windows_display_preferences)
 		_windows_display_preferences.bind(get_tree().root)
 	var web_start := OS.has_feature("web")
+	var desktop_start := _force_desktop_boot_staging or (OS.has_feature("windows") and DisplayServer.get_name()!="headless")
+	var staged_start := web_start or desktop_start
 	touch_mode = MOBILE_TOUCH.detect()
-	if web_start:
-		# The title uses an isolated 3D viewport. Avoid rendering the hub at first
-		# paint while WebAssembly is still building the procedural scene.
+	if staged_start:
+		# Keep the first window paint interactive while expensive scene work
+		# is staged. The title later renders in its own 3D viewport.
 		get_viewport().disable_3d = true
 		set_process(false)
+		set_physics_process(false)
 		set_process_input(false)
 		set_process_unhandled_input(false)
-		Input.use_accumulated_input = false
-		_browser_startup("Preparing the game")
+		if desktop_start:
+			_create_desktop_boot_cover()
+		if web_start:
+			Input.use_accumulated_input = false
+		_startup_stage("Preparing the game")
 		await get_tree().process_frame
+		# SceneTree emits process_frame before drawing. A second boundary
+		# lets the desktop compositor present the cover before texture work.
+		if desktop_start:
+			await get_tree().process_frame
+	SURFACES.apply_render_atlases()
 	_install_controls()
 	arena = ARENA.new()
+	arena._basin_layout_override = _world_layout_override
 	arena.sky_cycle_enabled = true
 	arena.name = "PressureHall"
 	add_child(arena)
-	if web_start:
+	if staged_start:
 		arena.set_physics_process(false)
-		_browser_startup("Building Meridian")
+		_startup_stage("Building Meridian")
 		await arena.build(true)
-		_browser_startup("Setting up controls and equipment")
+		_startup_stage("Setting up controls and equipment")
 		await get_tree().process_frame
 	else:
 		arena.build()
@@ -427,8 +445,8 @@ func _ready() -> void:
 	arsenal.awareness_squad = _combat_squad
 	arsenal.neighboring_fire_listener = arena.report_foundry_doorway_shot
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
-	if web_start:
-		_browser_startup("Preparing saves and atlas")
+	if staged_start:
+		_startup_stage("Preparing saves and atlas")
 		await get_tree().process_frame
 	waypoint_towers = TOWERS.new()
 	add_child(waypoint_towers)
@@ -476,13 +494,18 @@ func _ready() -> void:
 		touch_controls.setup(player,func(): _pause(false),_touch_map_button,arsenal,_move_gear_wheel,_toggle_binoculars,_cycle_observation_zoom)
 	var landing: Vector3 = waypoint_towers.recover_interior_checkpoint(_campaign_landing())
 	if web_start:
-		_browser_startup("Streaming the landing area")
+		_startup_stage("Streaming the landing area")
 		await arena.open_world.warm_web_spawn(landing)
 		if touch_mode:
 			_browser_quality.step = 3
 		else:
 			_browser_quality.step = 2
 		_apply_render_scale()
+	elif desktop_start:
+		_startup_stage("Streaming the landing area")
+		await arena.open_world.prepare_travel_ground(landing,func() -> bool: return is_inside_tree())
+		arena.open_world.update_view(landing,false,true)
+		arena.open_world.base.show()
 	elif landing.is_equal_approx(arena.open_world.spawn_at_base()):
 		arena.open_world.warm_base()
 	else:
@@ -493,17 +516,61 @@ func _ready() -> void:
 		# Keep the Meridian available during inactive startup, including
 		# for workshop access before entering the campaign.
 		arena.open_world.base.show()
+	# Resolve visible defenders before a saved fortress view can be
+	# exposed. A new game or ordinary nonfortress save has no extra work.
+	if not _campaign.is_empty():
+		var enter_campaign: Button = _title_screen.buttons["PlayCampaign"]
+		play_button.disabled = true
+		enter_campaign.disabled = true
+		await arena.open_world.prewarm_fortress_checkpoint(landing)
+		enter_campaign.disabled = false
+		play_button.disabled = false
 	var initial_range: int = arena.zone_at(player.global_position)
 	current_range = -1 if initial_range>=0 else ARENA.RangeId.ATRIUM
 	_sync_zone()
 	_health_changed(player.health)
 	_update_score()
 	_pause(false)
-	if web_start:
+	if staged_start:
 		set_process(true)
+		set_physics_process(true)
 		set_process_input(true)
 		set_process_unhandled_input(true)
-		_browser_startup("ready")
+		_startup_stage("ready")
+		if is_instance_valid(_desktop_boot_layer):
+			get_viewport().disable_3d = false
+			_desktop_boot_layer.queue_free()
+
+func _create_desktop_boot_cover() -> void:
+	_desktop_boot_layer = CanvasLayer.new()
+	_desktop_boot_layer.name = "DesktopStartup"
+	_desktop_boot_layer.layer = 64
+	add_child(_desktop_boot_layer)
+	var cover := ColorRect.new()
+	cover.color = Color("#10161c")
+	_desktop_boot_layer.add_child(cover)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var copy := VBoxContainer.new()
+	cover.add_child(copy)
+	copy.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override("separation",14)
+	var title := Label.new()
+	title.text = "CRACKSHOT"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size",46)
+	title.add_theme_color_override("font_color",Color("#e6b781"))
+	copy.add_child(title)
+	_desktop_boot_status = Label.new()
+	_desktop_boot_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_desktop_boot_status.add_theme_font_size_override("font_size",20)
+	_desktop_boot_status.add_theme_color_override("font_color",Color("#c9d5de"))
+	copy.add_child(_desktop_boot_status)
+
+func _startup_stage(stage: String) -> void:
+	if is_instance_valid(_desktop_boot_status):
+		_desktop_boot_status.text = stage
+	_browser_startup(stage)
 
 func _browser_startup(stage: String) -> void:
 	if not OS.has_feature("web"):
@@ -1565,6 +1632,14 @@ func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
 	var top := minf(46.0,visible_size.y*.24) if mobile else minf(19.0,visible_size.y*.08)
 	var factor := clampf(minf(visible_size.x*.38/diameter,
 		(visible_size.y*.5-top)/diameter),.001,1.0)
+	if is_instance_valid(boss_panel) and boss_panel.visible:
+		var boss_width := boss_panel.size.x*boss_panel.scale.x
+		var boss_left := (visible_size.x-boss_width)*.5
+		var map_left := side if mobile else visible_size.x-side-diameter*factor
+		var boss_bottom := boss_panel.offset_top+boss_panel.size.y*boss_panel.scale.y
+		if top<boss_bottom and map_left<boss_left+boss_width and map_left+diameter*factor>boss_left:
+			top = boss_bottom+minf(4.0,visible_size.y*.025)
+			factor = minf(factor,clampf((visible_size.y*.5-top)/diameter,.001,1.0))
 	var extent := Vector2.ONE*diameter
 	if mobile:
 		_dock(minimap,Vector2.ZERO,Vector2(side,top),extent)
@@ -1589,7 +1664,11 @@ func _layout_top_status_panel_for(visible_size: Vector2) -> void:
 	boss_panel.scale = Vector2.ONE*factor
 
 func _layout_top_status_panel() -> void:
-	_layout_top_status_panel_for(get_viewport().get_visible_rect().size)
+	var visible_size := get_viewport().get_visible_rect().size
+	_layout_top_status_panel_for(visible_size)
+	if is_instance_valid(navigation_title):
+		_layout_navigation_for(visible_size)
+	_layout_minimap_for(visible_size,touch_mode)
 
 func _layout_field_status_panel_for(visible_size: Vector2) -> float:
 	var panel := hud.get_node_or_null("WeaponPanel") as Panel
@@ -1920,10 +1999,29 @@ func _direct_frontier_score() -> void:
 		mood = FrontierScore.Mood.FIGHT
 	elif player.motorcycle_active:
 		mood = FrontierScore.Mood.RIDE
-	var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active() and not is_instance_valid(_vr_intro)
 	var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
+	# Gallery listeners shouldn't inherit campaign music. Keep an explicit
+	# jukebox selection available, just as with the independently tuned radio.
+	var gallery_score := is_instance_valid(_surface_workshop) and individual_score.is_empty()
+	var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active() and not is_instance_valid(_vr_intro) and not gallery_score
 	var suspended: bool = is_instance_valid(ambience) and ambience._playback_suspended
 	frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not suspended,mood,individual_score)
+
+func _tick_world_ambience() -> void:
+	if not is_instance_valid(ambience):
+		return
+	var bed := WORLD_AMBIENCE.Zone.INTERIOR
+	# The standalone galleries live off-map, so the last world range
+	# must not supply their weather or leave an active bed on Pause.
+	if not is_instance_valid(_surface_workshop):
+		if current_range==ARENA.RangeId.ATRIUM:
+			bed = WORLD_AMBIENCE.Zone.DECK
+		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
+			bed = WORLD_AMBIENCE.Zone.BASIN
+	if _utility_radio.tuned and _jukebox_ambience>=0:
+		_jukebox_ambience=-1
+	ambience.set_manual_selection(_jukebox_ambience if _jukebox_ambience<100 else -1)
+	ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.suppresses_ambient_weather())
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
@@ -1946,12 +2044,16 @@ func _process(delta: float) -> void:
 		arena.set_radio_environment(party_song,storm_song,party_delta,kickstart_song)
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
+		var meridian: Node3D = arena.open_world.base
+		var salute: float = _utility_radio.festival_accent_age()
 		if is_instance_valid(hub) and not _sidearm_time_stop.active:
 			hub.set_underside_rainbow(party_song,party_delta,kickstart_song)
-			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
+			meridian.update_sentry_sky_salute(salute)
 			hub.set_party_view_distance(player.camera.far)
 			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far,player.camera.global_position)
+		else:
+			meridian.update_sentry_sky_salute(-1.0)
 		if is_instance_valid(hub) and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
 			_surface_workshop.update_map_show(hub)
 	if is_instance_valid(_basin_weather):
@@ -2013,6 +2115,7 @@ func _process(delta: float) -> void:
 		return
 	if playing and not _workshop_directory_open():
 		_update_capture(delta)
+	_tick_world_ambience()
 	if is_instance_valid(_surface_workshop):
 		if playing:
 			_tick_surface_workshop()
@@ -2023,16 +2126,6 @@ func _process(delta: float) -> void:
 		return
 	_tick_bike_view(delta)
 	_tick_lift_hint(delta)
-	if is_instance_valid(ambience):
-		var bed := WORLD_AMBIENCE.Zone.INTERIOR
-		if current_range==ARENA.RangeId.ATRIUM:
-			bed = WORLD_AMBIENCE.Zone.DECK
-		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
-			bed = WORLD_AMBIENCE.Zone.BASIN
-		if _utility_radio.tuned and _jukebox_ambience>=0:
-			_jukebox_ambience=-1
-		ambience.set_manual_selection(_jukebox_ambience if _jukebox_ambience<100 else -1)
-		ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.suppresses_ambient_weather())
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 		touch_controls.set_radio_skip(_can_skip_field_radio())
@@ -2838,10 +2931,14 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	var hint_extent := navigation_hint.size
 	var title_top := navigation_title.offset_top
 	var gap := 2.0
-	var bottom := title_top+title_extent.y+gap+hint_extent.y
-	var factor := clampf(minf((visible_size.y*.6-2.0)/maxf(1.0,bottom),
-		available_width/maxf(title_extent.x,hint_extent.x)),.001,1.0)
-	var scaled_title_top := floorf(title_top*factor)
+	var text_height := title_extent.y+gap+hint_extent.y
+	var limit := visible_size.y*.6-2.0
+	var reserved := 0.0
+	if is_instance_valid(boss_panel) and boss_panel.visible:
+		reserved = ceilf(boss_panel.offset_top+boss_panel.size.y*boss_panel.scale.y+minf(5.0,visible_size.y*.025))
+	var factor := clampf(minf(minf(limit/maxf(1.0,title_top+text_height),
+		(limit-reserved)/maxf(1.0,text_height)),available_width/maxf(title_extent.x,hint_extent.x)),.001,1.0)
+	var scaled_title_top := maxf(reserved,floorf(title_top*factor))
 	var scaled_hint_top := ceilf(scaled_title_top+title_extent.y*factor+gap*factor)
 	_dock(navigation_title,Vector2(.5,0),Vector2(-title_extent.x*.5,scaled_title_top),title_extent)
 	_dock(navigation_hint,Vector2(.5,0),Vector2(-hint_extent.x*.5,scaled_hint_top),hint_extent)
@@ -2945,7 +3042,7 @@ func _atlas_travel(id: StringName) -> void:
 	arena.set_physics_process(false)
 	player.active = false
 	arsenal.active = false
-	var prepared: bool = await arena.open_world.prepare_travel_ground(landing,func() -> bool: return playing and atlas.visible and not dead)
+	var prepared: bool = await arena.open_world.prepare_travel_ground(landing,func() -> bool: return playing and atlas.visible and not dead,true)
 	atlas.travel_loading = false
 	arena.set_physics_process(arena_was_streaming and (playing or not OS.has_feature("web")))
 	if playing and capture_confirmed and not dead:
@@ -2991,6 +3088,8 @@ func _campaign_landing() -> Vector3:
 		if world.contains_position(position) and position.y>=-4.0 and absf(position.y)<=1400.0:
 			if SAVE.number(_campaign.get("fort_layout_epoch",0),0)<world.FORT_LAYOUT_EPOCH:
 				position = world.relocate_legacy_checkpoint(position)
+			if SAVE.number(_campaign.get("ghostlight_layout_epoch",0),0)<world.GHOSTLIGHT_LAYOUT_EPOCH:
+				position = world.relocate_previous_ghostlight_checkpoint(position)
 			const TWIN_KEELS_TRACK_EPOCH := 3
 			var room_epoch: float = SAVE.number(_campaign.get("meridian_rooms_epoch",0),0)
 			var legacy_rooms := room_epoch<ARENA.MERIDIAN_ROOMS_EPOCH
@@ -3188,7 +3287,7 @@ func _save_campaign(manual: bool) -> bool:
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
 		"atlas_exploration":atlas.checkpoint_exploration() if is_instance_valid(atlas) else PackedByteArray(),
-		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
+		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"ghostlight_layout_epoch":world.GHOSTLIGHT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
 		"waypoints":waypoint_towers.unlocked_ids(),"relay_pending":waypoint_towers.pending_ids(),"relay_dropped_cards":waypoint_towers.dropped_cards(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
@@ -3939,8 +4038,12 @@ func _dock(node: Control, anchor: Vector2, offset: Vector2, extent: Vector2) -> 
 
 func _load_audio_settings() -> void:
 	var config := ConfigFile.new()
+	_held_art_preset = 0
 	if config.load(audio_settings_path)==OK:
 		player.set_difficulty(config.get_value(&"gameplay",&"difficulty",1))
+		var preset: Variant = config.get_value(&"presentation",&"held_art",0)
+		if preset is int and preset>=0 and preset<=3:
+			_held_art_preset = preset
 		var saved_utility:Variant=config.get_value(&"controls",&"field_utility",Utility.FLASHLIGHT)
 		if saved_utility is int and saved_utility>=Utility.FLASHLIGHT and saved_utility<=Utility.RADIO:
 			_utility_selected=saved_utility
@@ -3955,6 +4058,7 @@ func _load_audio_settings() -> void:
 			_control_toggles[action] = config.get_value(&"controls",action,false)==true
 			if action!=&"aim":
 				player.set_movement_toggle(action,_control_toggles[action])
+	_apply_held_art_preset()
 	for bus_name: StringName in VOLUME_BUSES:
 		_apply_volume(bus_name)
 
@@ -3994,6 +4098,18 @@ func _toggle_control_changed(enabled: bool, action: StringName) -> void:
 		player.set_movement_toggle(action,enabled)
 	_save_settings()
 
+func _apply_held_art_preset() -> void:
+	if not is_instance_valid(arsenal):
+		return
+	var args := OS.get_cmdline_user_args()
+	arsenal._held_art_large_sidearm = bool(_held_art_preset&1) or args.has(arsenal.HELD_ART_SIDEARM_ARG)
+	arsenal._held_art_large_sniper = bool(_held_art_preset&2) or args.has(arsenal.HELD_ART_SNIPER_ARG)
+
+func _held_art_changed(index: int) -> void:
+	_held_art_preset = clampi(index,0,3)
+	_apply_held_art_preset()
+	_save_settings()
+
 func _difficulty_changed(index: int) -> void:
 	player.set_difficulty(index)
 	_save_settings()
@@ -4001,6 +4117,7 @@ func _difficulty_changed(index: int) -> void:
 func _save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value(&"gameplay",&"difficulty",player.difficulty)
+	config.set_value(&"presentation",&"held_art",_held_art_preset)
 	for bus_name: StringName in VOLUME_BUSES:
 		config.set_value(&"audio",String(bus_name).to_lower(),_volume_levels[bus_name])
 	config.set_value(&"world",&"surface_wear",_surface_age.enabled)
@@ -4745,7 +4862,7 @@ func _build_options() -> void:
 	options_card.name = "OptionsCard"
 	options_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(options_card)
-	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-268),Vector2(500,536))
+	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-292),Vector2(500,584))
 	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(280,57))
 	graphics_open = _menu_button(options_card,"GRAPHICS ›",Vector2(303,26),Vector2(166,43),false)
 	graphics_open.name = "OpenGraphics"
@@ -4853,8 +4970,21 @@ func _build_options() -> void:
 	reset_audio.accessibility_name = "Restore all three audio levels to defaults"
 	reset_audio.tooltip_text = "Restore Master, Music and Sound Effects to 100%. Other settings are preserved."
 	reset_audio.pressed.connect(_reset_audio_levels)
-	var back := _menu_button(options_card,"BACK",Vector2(29,476),Vector2(210,44),false)
-	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,476),Vector2(220,44),false)
+	_place(_label(options_card,"HELD ART",14,AQUA),Vector2(30,482),Vector2(110,23))
+	var art_picker := OptionButton.new()
+	art_picker.name = "HeldArtPreview"
+	art_picker.accessibility_name = "First-person held art framing"
+	art_picker.tooltip_text = "Changes held art framing only. Aim, camera, and controls are unchanged."
+	art_picker.clip_text = true
+	for name: String in ["Standard","Sidearm 2×","Farline 1.75×","Both enlarged"]:
+		art_picker.add_item(name)
+	art_picker.select(_held_art_preset)
+	options_card.add_child(art_picker)
+	_place(art_picker,Vector2(140,470),Vector2(329,39))
+	_style_graphics_selector(art_picker,false)
+	art_picker.item_selected.connect(_held_art_changed)
+	var back := _menu_button(options_card,"BACK",Vector2(29,524),Vector2(210,44),false)
+	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,524),Vector2(220,44),false)
 	_changelog_open.name = "OpenChangelog"
 	_changelog_open.accessibility_name = "Open the local game changelog"
 	_changelog_open.pressed.connect(_open_changelog.bind(options_card,_changelog_open))
@@ -5402,8 +5532,9 @@ func _build_ui() -> void:
 	boss_panel.add_child(boss_health)
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
 	get_viewport().size_changed.connect(_layout_top_status_panel)
-	_layout_top_status_panel()
 	boss_panel.hide()
+	boss_panel.visibility_changed.connect(_layout_top_status_panel)
+	_layout_top_status_panel()
 
 
 	menu = Control.new()

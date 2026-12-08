@@ -4,7 +4,6 @@ const FittedGrips := preload("res://scripts/fitted_grips.gd")
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const SoftLimb := preload("res://scripts/soft_limb_mesh.gd")
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
-const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 const BreakbeamExterior := preload("res://scripts/breakbeam_exterior.gd")
 const GridlineConcept := preload("res://scripts/gridline_concept_exterior.gd")
@@ -13,6 +12,7 @@ const ColtNavy := preload("res://scripts/colt_navy.gd")
 # Approved Breakbeam model section at the visible support hand, in chassis
 # space. The discarded graybox fore-end is nearly twice this cross-section.
 const BREAKBEAM_CONTACT := Vector4(.0455,.039,-.0254,-.430)
+const SUGILITE_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
 const COMPACT_SIDEARM_SCALE := 0.85
 const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -339,13 +339,26 @@ func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,r
 				"second_cylinder":second_rig.feed,"second_muzzle":second_rig.muzzle,"second_grip":Vector3(-.037,-.103,.077)}
 		_:
 			var mag := _pivot(chassis,rig.feed_home,"SleekChargeMagazine")
-			_hull(mag,Vector3(0,-.055,0),Vector3(.089,.113,.132),alloy,Vector3(.09,0,0))
-			_hull(mag,Vector3(0,-.111,.003),Vector3(.105,.023,.138),_edge)
-			_hull(mag,Vector3(-.047,-.048,-.008),Vector3(.008,.080,.107),_recess)
+			# Reuse the game's non-emissive, part-local veined stone finish.
+			# Only the existing display casing and colored insets change.
+			var stone := ShaderMaterial.new()
+			stone.shader = SUGILITE_FINISH
+			stone.set_shader_parameter(&"sugilite",true)
+			stone.set_shader_parameter(&"finish_value",1.0)
+			stone.set_shader_parameter(&"polish_roughness",.31)
+			var stripe := _material(Color("#be83d1"),.14,.39,_grain)
+			# Slim only the sculpted game-art shell. The seat, conversion
+			# anchor, hand pose and nonvisual gameplay remain original.
+			var cover := _pivot(mag,Vector3.ZERO,"SugiliteOuterSleeve")
+			cover.scale = Vector3(.78,1.0,.93)
+			var casing := _hull(cover,Vector3(0,-.055,0),Vector3(.089,.113,.132),stone,Vector3(.09,0,0))
+			casing.name = "SugiliteDisplayFinish"
+			_hull(cover,Vector3(0,-.111,.003),Vector3(.105,.023,.138),_edge)
+			_hull(cover,Vector3(-.047,-.048,-.008),Vector3(.008,.080,.107),_recess)
 			for i in 4:
-				_hull(mag,Vector3(-.053,-.073+.016*i,-.010),Vector3(.008,.010,.085),light)
-				_hull(mag,Vector3(-.053,-.073+.016*i,-.049),Vector3(.008,.007,.023),_edge,Vector3(.18,0,0))
-			_hull(mag,Vector3(0,.005,0),Vector3(.035,.015,.094),light)
+				_hull(cover,Vector3(-.053,-.073+.016*i,-.010),Vector3(.008,.010,.085),stripe)
+				_hull(cover,Vector3(-.053,-.073+.016*i,-.049),Vector3(.008,.007,.023),_edge,Vector3(.18,0,0))
+			_hull(mag,Vector3(0,.005,0),Vector3(.035,.015,.094),stripe)
 			return {"sleek_mag":mag}
 
 ## Original cracked inspection loupe and display-only live round.
@@ -370,7 +383,7 @@ func _shotgun_inspection_props(model: Node3D) -> Dictionary:
 	round.hide()
 	return {"inspect_lens":loupe,"inspect_round":round,"inspect_case":finish}
 
-func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
+func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int, camera_eye: Vector3) -> void:
 	var present := smoothstep(.06,.24,phase)*(1.0-smoothstep(.74,.94,phase))
 	if present<.01:
 		return
@@ -383,7 +396,9 @@ func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
 	finish.albedo_color = INSPECT_SHELL_CASES[case_index]
 	round.set_meta(&"inspect_shell_kind",&"blank" if case_index>=INSPECT_BLANK_FIRST else &"live")
 	chassis.position = Vector3(.065,.086,.018)*present
-	chassis.rotation = Vector3(.18,-.27,-.40)*present
+	# During the late view sweep, turn the display just enough to keep its
+	# original cavity in view after the width-only held-art framing.
+	chassis.rotation = Vector3(.18,-.27+.105*smoothstep(.53,.70,phase),-.40)*present
 	var examine := smoothstep(.25,.64,phase)
 	var opened := smoothstep(.08,.27,phase)*(1.0-smoothstep(.74,.94,phase))
 	var cover: Node3D = rig.inspect_cover
@@ -393,14 +408,12 @@ func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
 	# view offset the caller is about to apply to align the open lens with
 	# the player's eye and that receiver, not with a floating display prop.
 	round.position = chassis.transform*INSPECT_CHAMBER
-	round.basis = chassis.basis*Basis(Vector3.FORWARD,-.30+examine*.60)
+	round.basis = (chassis.basis*Basis(Vector3.FORWARD,-.30+examine*.60)).scaled_local(Vector3.ONE*.82)
 	var model: Node3D = rig.model
-	var view := model.get_parent() as Node3D
-	var sample := Inspect.sample(0,phase*Inspect.duration(0,false),false)
-	var eye := Vector3(-.25,.21,.55)
-	if is_instance_valid(view):
-		var inspection_view := Transform3D(view.basis*sample.basis,view.position+sample.origin)
-		eye = (inspection_view*model.transform).affine_inverse().origin
+	# The full rendered hierarchy includes the nonuniform held-art frame.
+	# Convert the real eye through that settled transform, not a predicted
+	# pose assuming a particular parent or shape.
+	var eye := model.to_local(camera_eye)
 	var to_eye := (eye-round.position).normalized()
 	var aligned := round.position+to_eye*(.185+.022*(1.0-examine))
 	loupe.position = Vector3(-.23,-.27,-.39).lerp(aligned,present)
@@ -643,6 +656,29 @@ func _build_reward_shell(mount: Node3D,index: int) -> Node3D:
 			_hull(body,Vector3(side*.104,.072,-.197),Vector3(.027,.056,.303),silver)
 			for vent: int in 4:
 				_hull(body,Vector3(side*.119,.072,-.130-.044*vent),Vector3(.005,.027,.020),cyan,Vector3(.4,0,0))
+		# An oversized sci-fi carry loop and a visible chain of neutral
+		# power cells. These are separate scenery, not viable feed parts.
+		var carry := _pivot(body,Vector3(0,.103,-.19),"WardenCarryLoop")
+		_hull(carry,Vector3(-.054,.031,0),Vector3(.028,.074,.046),graphite,Vector3(0,0,-.18))
+		_hull(carry,Vector3(.054,.031,0),Vector3(.028,.074,.046),graphite,Vector3(0,0,.18))
+		_hull(carry,Vector3(0,.071,0),Vector3(.115,.027,.052),silver)
+		_hull(carry,Vector3(0,.068,-.001),Vector3(.082,.029,.055),_gasket)
+		# Same draw and shared shader for both rows of the holographic
+		# loop. Its path is entirely outside the moving rotor.
+		var cell_geo := BoxMesh.new()
+		cell_geo.size = Vector3(.010,.023,.024)
+		var loop := MultiMesh.new()
+		loop.transform_format = MultiMesh.TRANSFORM_3D
+		loop.mesh = cell_geo
+		loop.instance_count = 9
+		var cells := MultiMeshInstance3D.new()
+		cells.name = "WardenHolographicPowerChain"
+		cells.multimesh = loop
+		cells.custom_aabb = AABB(Vector3(.126,-.032,-.324),Vector3(.016,.122,.252))
+		cells.material_override = cyan
+		cells.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(cells)
+		_pose_warden_power_chain(cells,0.0)
 		fixture.position = Vector3(0,.043,-.505)
 		for n: int in 3:
 			var angle := TAU*float(n)/3.0
@@ -665,6 +701,19 @@ func update_reward_shell(rig: Dictionary,enabled: bool,spin: float=0.0) -> void:
 	mount.transform = chassis.transform
 	if shell.name==&"WardenRotor":
 		shell.rotation.z = spin
+		if enabled:
+			var cells := mount.get_node("WardenMotorHousing/WardenHolographicPowerChain") as MultiMeshInstance3D
+			_pose_warden_power_chain(cells,spin)
+
+func _pose_warden_power_chain(cells: MultiMeshInstance3D,spin: float) -> void:
+	var loop := cells.multimesh
+	var phase := fposmod(spin*.63,TAU)
+	for cell in loop.instance_count:
+		var t := phase+TAU*float(cell)/loop.instance_count
+		var at := Vector3(.134,.029+cos(t)*.042,-.198+sin(t)*.109)
+		loop.set_instance_transform(cell,Transform3D(Basis(Vector3.RIGHT,-t),at))
+		if cell==0:
+			cells.set_meta(&"animated_first_cell",at)
 
 func _add_suit_cuff(hand: Node3D,left: bool,ink: Material) -> void:
 	# The fitted stretch cuff carries no stacking or hard luminous tabs. It

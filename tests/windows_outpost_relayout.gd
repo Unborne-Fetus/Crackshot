@@ -69,9 +69,14 @@ func _run() -> void:
 		moved += 1
 		var affine := World.HUB_MAP+(legacy-World.HUB_MAP)*2.0
 		var displacement := (at-affine).abs()
-		expect(displacement.x<=World.CELL*.5+.01 and displacement.y<=World.CELL*.5+.01
-			and wide.map_bounds().grow(-500).has_point(at),
-			"same original relative direction at twice the scale, with only a local tile snap: %d"%id)
+		if id==World.GHOSTLIGHT_SITE:
+			expect(at==World.GHOSTLIGHT_WINDOWS_CENTER and at.distance_to(World.HUB_MAP)+490.0<
+				World.GHOSTLIGHT_PREVIOUS_WINDOWS_CENTER.distance_to(World.HUB_MAP),
+				"motorcycle district is genuinely closer, with the same POI identity")
+		else:
+			expect(displacement.x<=World.CELL*.5+.01 and displacement.y<=World.CELL*.5+.01
+				and wide.map_bounds().grow(-500).has_point(at),
+				"same original relative direction at twice the scale, with only a local tile snap: %d"%id)
 		for prior in new_centers:
 			expect(at.distance_to(prior)>1950.0,"no outer fort clustering: %d"%id)
 		new_centers.append(at)
@@ -117,8 +122,7 @@ func _run() -> void:
 	expect(southwest.x<-6500 and southwest.y<-2700 and southeast.x>6500 and southeast.y<-2700
 		and northwest.x<-6500 and northwest.y>12000 and northeast.x>6500 and northeast.y>12000,
 		"the original four corners extend outward without swapping identities")
-	expect(is_zero_approx(wide.site_map(World.GHOSTLIGHT_SITE).x) and is_zero_approx(wide.site_map(22).x),
-		"Ghostlight and Ash-Moon stay on the Meridian meridian")
+	expect(is_zero_approx(wide.site_map(22).x),"Ash-Moon stays on the Meridian meridian")
 	var demo := World.GHOSTLIGHT_SITE
 	var lift := wide.command_lift_position(demo)
 	var room := wide.command_lift_target(lift)

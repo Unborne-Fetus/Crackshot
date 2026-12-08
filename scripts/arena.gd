@@ -151,6 +151,8 @@ var _box_batches: Dictionary = {}
 var _pipe_batches: Dictionary = {}
 var _bevel_cache: Dictionary = {}
 var _signs: Array[WorldSign] = []
+# Keep the platform default in play; isolated checks may request one topology.
+var _basin_layout_override := -1
 
 func build(yield_frames: bool=false) -> void:
 	if built:
@@ -164,6 +166,7 @@ func build(yield_frames: bool=false) -> void:
 		print("CRACKSHOT WEB BOOT: mapped facility surfaces")
 		await get_tree().process_frame
 	open_world = World.new()
+	open_world.expansion_mode = _basin_layout_override
 	open_world.name = "AshfallBasin"
 	open_world.defer_initialization = yield_frames
 	add_child(open_world)

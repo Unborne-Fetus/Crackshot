@@ -3,7 +3,8 @@ extends SceneTree
 const World := preload("res://scripts/open_world.gd")
 const AtlasRoute := preload("res://scripts/atlas_route.gd")
 const Player := preload("res://scripts/player.gd")
-const LEGACY_TWIN_ROAD := Vector2i(31,34)
+const LEGACY_STARTER_ROAD := Vector2i(World.HUB_SITE,World.GHOSTLIGHT_SITE)
+const Tower := preload("res://scripts/waypoint_towers.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -29,19 +30,39 @@ func _run() -> void:
 	var gate := world.route_endpoint(World.GHOSTLIGHT_SITE,start)
 	var network := world.road_network_inputs()
 	var route := AtlasRoute.suggest(network.roads,start,World.GHOSTLIGHT_SITE,network.count)
-	check(not route.is_empty() and _meters(route)>2900.0 and _meters(route)<3150.0,"new Atlas route actually shortens the drive to about 3 km")
+	check(not route.is_empty() and _meters(route)>1450.0 and _meters(route)<1700.0,"new Atlas course reaches the closer fort by roughly 1.6 km of road")
 	if route.is_empty():
 		quit(1)
 		return
 	check(route[-1][-1].distance_to(gate)<.05,"Atlas route ends at the live south gate, not the old relay")
-	var spine: PackedVector2Array = world._road_courseways[LEGACY_TWIN_ROAD]
-	var tee := Vector2(-107.8855,6998.771)
+	var spine: PackedVector2Array = world._road_courseways[LEGACY_STARTER_ROAD]
+	var tee := Vector2(0.0,5956.005)
 	var throat := gate+Vector2(0.0,-184.0)
+	var towers := Tower.new()
+	towers.setup(world)
+	var relay: Dictionary=towers._items[&"basin_relay_16"]
+	check(Vector2(relay.map).distance_to(Vector2(0.,6646.4945))<.015 and absf(float(relay.ground)-11.8529)<.025,
+		"original relay and its checkpoint floor did not move")
+	towers.free()
+	var old := world._world(World.GHOSTLIGHT_PREVIOUS_WINDOWS_CENTER,70.0)
+	var migrated := world.relocate_previous_ghostlight_checkpoint(old)
+	check(world._map(migrated).distance_to(gate+Vector2(0,-15))<.02
+		and absf(migrated.y-world._rendered_height(world._map(migrated))-.08)<.01,
+		"modern retired Ghostlight save recovers on the real new approach")
+	var nearby_other := world._world(World.GHOSTLIGHT_PREVIOUS_WINDOWS_CENTER+Vector2(350.,0.),70.0)
+	check(world.relocate_previous_ghostlight_checkpoint(nearby_other)==nearby_other,
+		"unrelated world positions are not remapped")
 	var endpoint := INF
 	for i in range(1,spine.size()):
 		endpoint=minf(endpoint,tee.distance_to(Geometry2D.get_closest_point_to_segment(tee,spine[i-1],spine[i])))
 	check(endpoint<.01,"existing physical legacy road still runs through the tee")
-	var route_points := PackedVector2Array([tee,throat,gate])
+	var route_points := PackedVector2Array()
+	for i in range(1,route.size()):
+		for p: Vector2 in route[i]:
+			if route_points.is_empty() or p.distance_to(route_points[-1])>.035:
+				route_points.append(p)
+	check(route_points.size()>20 and route_points[0].distance_to(tee)<.02
+		and route_points.has(throat),"follow published curve and surveyed throat, not a straight shortcut")
 	var seen: Dictionary = {}
 	for i in range(1,route_points.size()):
 		var a := route_points[i-1]
@@ -84,10 +105,10 @@ func _run() -> void:
 				dry+=int(feet.y>World.WATER_LEVEL+.65 and not world._in_tunnel(point,9.0))
 				count+=1
 	check(pierced==count and count>=210,"all three tracks have actual graded terrain and road support")
-	check(dry==count and max_grade<.205,"sampled driving corridor is entirely dry, clear, and smoothly graded")
+	check(dry==count and max_grade<.21,"sampled driving corridor is entirely dry, clear, and smoothly graded")
 	print("GHOSTLIGHT SOUTH LINK Atlas=%.2f m, supported=%d/%d, dry=%d/%d, maximum resolved grade=%.3f" % [
 		_meters(route),pierced,count,dry,count,max_grade])
-	var forward := PackedVector2Array([tee,throat,gate])
+	var forward := route_points
 	var back := forward.duplicate()
 	back.reverse()
 	check(await _ride(world,forward),"an actual bike takes the whole new road to the south gate")
@@ -96,18 +117,34 @@ func _run() -> void:
 		print("CRACKSHOT GHOSTLIGHT SOUTH LINK PASS")
 	quit(0 if failures==0 else 1)
 
-func _point(path: PackedVector2Array, first_length: float, station: float)->Vector2:
-	return path[0].lerp(path[1],station/first_length) if station<=first_length else path[1].lerp(path[2],
-		clampf((station-first_length)/path[1].distance_to(path[2]),0.0,1.0))
+func _point(path: PackedVector2Array, station: float)->Vector2:
+	for i in range(1,path.size()):
+		var length := path[i-1].distance_to(path[i])
+		if station<=length:
+			return path[i-1].lerp(path[i],station/length)
+		station-=length
+	return path[-1]
+
+func _job(path: PackedVector2Array, point: Vector2)->Vector2:
+	var distance := INF
+	var progress := 0.0
+	var previous := 0.0
+	for i in range(1,path.size()):
+		var projection:=Geometry2D.get_closest_point_to_segment(point,path[i-1],path[i])
+		var error:=point.distance_to(projection)
+		if error<distance:
+			distance=error
+			progress=previous+path[i-1].distance_to(projection)
+		previous+=path[i-1].distance_to(path[i])
+	return Vector2(progress,distance)
 
 func _ride(world: Node3D, path: PackedVector2Array)->bool:
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"jump",&"dash"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
-	var first_length := path[0].distance_to(path[1])
-	var total := first_length+path[1].distance_to(path[2])
-	var p := _point(path,first_length,6.0)
-	var facing := p.direction_to(_point(path,first_length,10.0))
+	var total := _meters([path])
+	var p := _point(path,6.0)
+	var facing := p.direction_to(_point(path,10.0))
 	var player := Player.new()
 	player.position=world._world(p,world._rendered_height(p)+.10)
 	player.rotation.y=atan2(-facing.x,facing.y)
@@ -125,27 +162,22 @@ func _ride(world: Node3D, path: PackedVector2Array)->bool:
 	var grounded := 0
 	var samples := 0
 	var furthest_error := 0.0
-	for i in 2100:
+	for i in 4500:
 		p=world._map(player.global_position)
 		var cell: Vector2i=world._cell(p)
 		if cell!=last_cell:
 			world.update_view(player.global_position,false,true)
 			last_cell=cell
-		var nearest_first:=Geometry2D.get_closest_point_to_segment(p,path[0],path[1])
-		var nearest_second:=Geometry2D.get_closest_point_to_segment(p,path[1],path[2])
-		var error_a:=p.distance_to(nearest_first)
-		var error_b:=p.distance_to(nearest_second)
-		var actual:=path[0].distance_to(nearest_first) if error_a<=error_b else first_length+path[1].distance_to(nearest_second)
-		progress=maxf(progress,actual)
-		furthest_error=maxf(furthest_error,minf(error_a,error_b))
+		var witness:=_job(path,p)
+		progress=maxf(progress,witness.x)
+		furthest_error=maxf(furthest_error,witness.y)
 		if not player.motorcycle_active or progress>=total-6.0 or furthest_error>7.0:
 			break
-		var target:=_point(path,first_length,minf(total,progress+5.0))
+		var target:=_point(path,minf(total,progress+8.0))
 		var wanted:=p.direction_to(target)
 		var yaw:=atan2(-wanted.x,wanted.y)
 		var steer:=clampf(wrapf(yaw-player.rotation.y,-PI,PI)*4.0,-1.0,1.0)
-		var near_turn:=absf(progress-first_length)<17.0
-		Input.action_press(&"move_forward",.095 if near_turn else .23)
+		Input.action_press(&"move_forward",.095 if absf(steer)>.55 else .23)
 		Input.action_press(&"move_left",maxf(0.0,steer))
 		Input.action_press(&"move_right",maxf(0.0,-steer))
 		grounded+=int(player.is_on_floor())

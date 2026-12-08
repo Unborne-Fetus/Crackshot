@@ -72,6 +72,8 @@ func _run() -> void:
 			and round.name == &"InspectDisplayLiveRound","hands reveal an independent live-round prop and loupe")
 		_check(guns.magazines==ammo and actor.camera.global_transform.is_equal_approx(start),
 			"cosmetic ammunition neither changes the chamber nor steers the real aim")
+		_check(is_equal_approx(guns._held_art.scale.x,Arsenal.HELD_ART_WIDTH) and round.scale.is_equal_approx(Vector3.ONE*.82),
+			"the scaled-down inspection sample is staged with the full widened held art")
 		_check_opening(rig.chassis,loupe,round,actor.camera)
 		_check(rig.inspect_cover.position.z<-.14,"cosmetic cover visibly slides away from the chamber")
 		cases[guns._inspect_shell_mark] = true

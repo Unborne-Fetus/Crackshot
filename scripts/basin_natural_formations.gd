@@ -26,6 +26,7 @@ const ROWS := [
 	["Glacial Spines",1,5,2.45,.42,.41,"#9dbbc9"],
 ]
 static var _cache: Dictionary = {}
+static var _collision_cache: Dictionary[int,ConcavePolygonShape3D] = {}
 static var _paint: StandardMaterial3D
 
 static func _material() -> StandardMaterial3D:
@@ -142,6 +143,18 @@ static func _tri(s: SurfaceTool,points: Array,tones: Array) -> void:
 	for i in 3:
 		s.set_color(tones[i])
 		s.add_vertex(points[i])
+
+## Streamed instances for a formation type all use the same immutable
+## local-space faces. Keep at most one baked shape for each authored row;
+## individual tiles still own and release their body and transform.
+static func collision_shape(kind: int) -> ConcavePolygonShape3D:
+	var fitted: ConcavePolygonShape3D = _collision_cache.get(kind)
+	if fitted==null:
+		fitted = ConcavePolygonShape3D.new()
+		fitted.backface_collision=true
+		fitted.set_faces(mesh(kind).get_faces())
+		_collision_cache[kind]=fitted
+	return fitted
 
 static func display_mesh(kind: int) -> ArrayMesh:
 	var original:=mesh(kind)

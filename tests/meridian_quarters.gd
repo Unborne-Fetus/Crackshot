@@ -99,12 +99,52 @@ func _check_fitted_nameplate(parent:Node3D,plate_name:String,caption:String) -> 
 		label.basis.z.dot(Vector3.FORWARD)>.999,
 		"caption fits the visible face of "+plate_name)
 
+func _check_gear_display_lighting(rooms: Node3D) -> void:
+	var wall := rooms.get_node("GearDisplay")
+	var frame := wall.get_node("Frame") as MeshInstance3D
+	var baked := rooms.get_node("FurnishingGeometry") as MeshInstance3D
+	var frame_box := frame.transform*frame.get_aabb()
+	var frame_vertices := PackedVector3Array()
+	for surface in baked.mesh.get_surface_count():
+		if baked.mesh.surface_get_material(surface)==frame.material_override:
+			frame_vertices=baked.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+	var lights := []
+	var seats := []
+	for node: MeshInstance3D in wall.find_children("Reward*Light*","MeshInstance3D",false,false):
+		if String(node.name).contains("Seat"):
+			seats.append(node)
+		else:
+			lights.append(node)
+	check(lights.size()==5 and seats.size()==5,"all five display lamps have matching recessed mounts")
+	if seats.is_empty():
+		return
+	var matched := 0
+	for light: MeshInstance3D in lights:
+		var light_box := light.transform*light.get_aabb()
+		for seat: MeshInstance3D in seats:
+			if Vector2(light.position.x,light.position.y).distance_to(Vector2(seat.position.x,seat.position.y))>.001:
+				continue
+			matched += 1
+			var mount_box := seat.transform*seat.get_aabb()
+			var authored: PackedVector3Array=seat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var witness:=baked.to_local(seat.to_global(authored[0]))
+			var wired := false
+			for vertex: Vector3 in frame_vertices:
+				if vertex.distance_squared_to(witness)<.00000025:
+					wired = true
+					break
+			check(mount_box.intersects(light_box) and mount_box.intersects(frame_box) and mount_box.position.z>=-.520
+				and wired and seat.is_queued_for_deletion(),"each lamp mount bridges the frame gap within the existing fixture and baked draw")
+	check(matched==5,"matching display mounts are centered on the original lamps")
+	print("MERIDIAN DISPLAY LAMP MOUNTS: ",matched)
+
 func _run() -> void:
 	var base:=Base.new()
 	base.position=Vector3(19,3,-17)
 	base.rotation.y=PI
 	root.add_child(base)
 	base.build(Callable())
+	_check_gear_display_lighting(base.get_node("MeridianQuarters"))
 	await physics_frame
 	await physics_frame
 	var hub:Node3D=base._new_hub

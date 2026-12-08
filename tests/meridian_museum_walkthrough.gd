@@ -120,6 +120,37 @@ func _run() -> void:
 	# they reach the visible deck, not an invisible old furniture collider.
 	var player: CharacterBody3D = game.player
 	var fixture_space := hub.get_world_3d().direct_space_state
+	var missing_gallery_floor := 0
+	for z in range(-81,36):
+		for x in range(73,110):
+			var floor_at := Vector3(x,11.0,z)
+			var sample := PhysicsRayQueryParameters3D.create(hub.to_global(floor_at+Vector3.UP*.1),
+				hub.to_global(floor_at-Vector3.UP*.15),1,[player.get_rid()])
+			var floor_hit := fixture_space.intersect_ray(sample)
+			if floor_hit.is_empty() or absf(hub.to_local(floor_hit.position).y-floor_at.y)>.003:
+				missing_gallery_floor+=1
+	check(missing_gallery_floor==0,
+		"all 4,329 current museum floor positions have flush collision support")
+	# The regular floor lattice cannot catch a thin aperture or a shape
+	# that reaches into the path between sampled points. Sweep the actual
+	# standing capsule along the two live gallery routes as a second check.
+	var museum_walk := PhysicsShapeQueryParameters3D.new()
+	museum_walk.shape = player._capsule
+	museum_walk.collision_mask = 1
+	museum_walk.exclude = [player.get_rid()]
+	for segments: Array in [
+		[Vector3(73,11.04,0),Vector3(101,11.04,0)],
+		[Vector3(101,11.04,-77),Vector3(101,11.04,46)],
+		[Vector3(80,11.04,-77),Vector3(80,11.04,46)],
+	]:
+		for direction: int in [0,1]:
+			var route_start: Vector3=segments[direction]+Vector3.UP*(player._capsule.height*.5)
+			var route_end: Vector3=segments[1-direction]+Vector3.UP*(player._capsule.height*.5)
+			museum_walk.transform=Transform3D(Basis.IDENTITY,hub.to_global(route_start))
+			museum_walk.motion=hub.to_global(route_end)-hub.to_global(route_start)
+			var sweep:=fixture_space.cast_motion(museum_walk)
+			check(sweep.size()==2 and sweep[0]>.999,
+				"actual standing capsule clears the full live museum route "+str(segments)+" / "+str(direction))
 	for mark: Array in [[Vector3(-16.76,121.95,-5260.67),48.2,45.0],
 			[Vector3(14.11,121.95,-5247.77),174.4,30.0]]:
 		var eye: Vector3 = mark[0]+Vector3.UP*1.60
@@ -403,6 +434,50 @@ func _run() -> void:
 		check(not cinema_bounds.intersects(bounds),"cinema shelf does not overlap any restored finish shelf")
 	var cinema_body:=cinema_display.get_node("CinemaShelfBody") as StaticBody3D
 	check(cinema_body.transform.is_equal_approx(cinema_shelf.transform),"cinema shelf retains matching collision")
+	check(cinema_bounds.position.z<0.0 and cinema_bounds.end.z>0.0,"cinema gallery is directly opposite the bridge, not at the distant end")
+	var marquee:=cinema_display.get_node("CinemaMarqueeTitle") as Label3D
+	var marquee_plate:=cinema_display.get_node("CinemaMarqueePlate") as MeshInstance3D
+	var marquee_extent:=SignFit.dimensions(marquee)
+	var marquee_plate_bounds:=marquee_plate.transform*marquee_plate.get_aabb()
+	check(marquee.text=="WESTERN CINEMA" and marquee.basis.z.dot(Vector3.LEFT)>.999
+		and not marquee.double_sided and not marquee.no_depth_test,"marquee identifies the collection from the visitor approach")
+	check(marquee.position.x<marquee_plate_bounds.position.x and marquee_extent.x<=marquee_plate_bounds.size.z
+		and marquee_extent.y<=marquee_plate_bounds.size.y,"marquee text fits the real framed face")
+	# Each longitudinal approach has its own bounded title at exactly the
+	# corresponding end of the marquee, with no duplicate flashing face.
+	for side: float in [-1.,1.]:
+		var end_key := "Cinema"+("Atrium" if side>0.0 else "Aft")+"Wayfinding"
+		var end_label:=cinema_display.get_node(end_key+"Title") as Label3D
+		var end_plate:=cinema_display.get_node(end_key+"Plate") as MeshInstance3D
+		var end_frame:=cinema_display.get_node(end_key+"Frame") as MeshInstance3D
+		var end_body:=cinema_display.get_node(end_key+"FrameBody") as StaticBody3D
+		var end_size:=SignFit.dimensions(end_label)
+		var plate_size:=end_plate.mesh.get_aabb().size
+		var frame_bounds:AABB=cinema_display.transform*end_frame.transform*end_frame.get_aabb()
+		check(end_label.text=="WESTERN\nCINEMA" and end_label.basis.z.dot(Vector3.BACK*side)>.999
+			and not end_label.double_sided and not end_label.no_depth_test,
+			"each wayfinding face reads only from its actual approach "+end_key)
+		check(end_size.x<plate_size.x-.02 and end_size.y<plate_size.y-.02
+			and absf(end_label.position.z-end_plate.position.z)-plate_size.z*.5>.008,
+			"longitudinal lettering fits and stands away from its panel "+end_key)
+		check(frame_bounds.position.x>=cinema_bounds.position.x and frame_bounds.end.x<=cinema_bounds.end.x
+			and frame_bounds.position.z>=cinema_bounds.position.z and frame_bounds.end.z<=cinema_bounds.end.z
+			and end_body.transform.is_equal_approx(end_frame.transform),
+			"high side frames remain attached to the existing aisle-clear shelf "+end_key)
+		for distance: float in [5.,9.,13.]:
+			var approach:=hub.to_global(Vector3(101.,12.65,-2.5+side*(2.69+distance)))
+			var across := PhysicsRayQueryParameters3D.create(approach,end_label.global_position,
+				1,[player.get_rid()])
+			check(fixture_space.intersect_ray(across).is_empty(),
+				"longitudinal title is visible from the walkable approach "+end_key+" / "+str(distance))
+	for prefix: String in ["CinemaMarqueeFrame","CinemaMarqueePost"]:
+		var pieces:=cinema_display.find_children(prefix+"*","MeshInstance3D",false,false)
+		var solid_fixtures:=cinema_display.find_children(prefix+"Body*","StaticBody3D",false,false)
+		check(pieces.size()==solid_fixtures.size() and not pieces.is_empty(),"marquee is attached to solid fittings")
+		for mesh_node: MeshInstance3D in pieces:
+			var frame_bounds:AABB=cinema_display.transform*mesh_node.transform*mesh_node.get_aabb()
+			check(frame_bounds.position.x>=cinema_bounds.position.x and frame_bounds.end.x<=cinema_bounds.end.x
+				and frame_bounds.position.z>=cinema_bounds.position.z and frame_bounds.end.z<=cinema_bounds.end.z,"marquee stays within its shelf, clear of the aisle")
 	for bay_name:String in ["GoldMemorabilia","FilmReferencePlaque","CowboyHatMemorabilia"]:
 		var bay:=cinema_display.get_node(bay_name) as Node3D
 		var plinth:=bay.get_node("CinemaPlinth") as MeshInstance3D
@@ -428,14 +503,49 @@ func _run() -> void:
 				"cinema plinth collider matches its visible, aisle-clear footprint")
 	var film_bay:=cinema_display.get_node("FilmReferencePlaque") as Node3D
 	var film_plate:=film_bay.get_node("FilmReferencePlate") as MeshInstance3D
+	check(film_bay.has_node("FilmReelDisc") and film_bay.find_children("FilmReelPerforationInset*","MeshInstance3D",false,false).size()==6,
+		"center vignette has a visible noninteractive film reel")
 	var film_title:=film_bay.get_node("FilmReferenceTitle") as Label3D
 	var film_extent:=SignFit.dimensions(film_title)
 	var film_bounds:=film_plate.transform*film_plate.get_aabb()
 	check(not film_title.double_sided and not film_title.no_depth_test and film_title.basis.z.dot(Vector3.LEFT)>.999,"film title cannot bleed through its backing")
 	check(film_extent.x<=film_bounds.size.z and film_extent.y<=film_bounds.size.y and film_title.position.x<film_bounds.position.x,"film title fits the actual reference plate")
+	var reel_disc:=film_bay.get_node("FilmReelDisc") as MeshInstance3D
+	var film_plinth:=film_bay.get_node("CinemaPlinth") as MeshInstance3D
+	var reel_surface:=reel_disc.transform*reel_disc.get_aabb()
+	var plinth_top:float=(film_plinth.transform*film_plinth.get_aabb()).end.y
+	check(absf(film_bounds.position.y-plinth_top)<.002 and absf(reel_surface.position.y-plinth_top)<.002,
+		"film title and reel are each physically seated on the existing plinth")
+	check(film_title.text=="NO COUNTRY FOR OLD MEN" and film_bounds.end.y<reel_disc.position.y-.25,
+		"the fitted film title leaves the decorative reel hub unobstructed")
+	# At crouch and standing viewpoints, the title plate previously hid
+	# most of the reel. Check the actual blocking plane and three distances.
+	for eye_height:float in [-.36,.18,.30]:
+		for eye_x:float in [-2.5,-4.0,-6.0]:
+			var eye:=Vector3(eye_x,eye_height,0)
+			var reel_hub:=Vector3(reel_surface.position.x,reel_disc.position.y,0)
+			var crossing_y:=eye.lerp(reel_hub,(film_bounds.end.x-eye.x)/(reel_hub.x-eye.x)).y
+			check(crossing_y>film_bounds.end.y+.05,"the decorative reel hub stays visible above its title")
 	check(cinema_display.get_node("GoldMemorabilia").find_children("GoldIngot*","MeshInstance3D",false,false).size()==6,"gold arrangement retains six decorative ingots")
 	for part:String in ["HatBrim","HatCrown","HatBand"]:
 		check(cinema_display.get_node("CowboyHatMemorabilia").has_node(part),"hat retains its authored detail: "+part)
+	var hat := cinema_display.get_node("CowboyHatMemorabilia")
+	var brim := hat.get_node("HatBrim") as MeshInstance3D
+	var felt_crown := hat.get_node("HatCrown") as MeshInstance3D
+	var hat_points: PackedVector3Array=brim.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var side_height := 0.0
+	var front_height := 0.0
+	for vertex:Vector3 in hat_points:
+		if absf(vertex.z)>.503:
+			side_height=maxf(side_height,vertex.y)
+		if absf(vertex.x)>.681:
+			front_height=maxf(front_height,vertex.y)
+	check(side_height-front_height>.11 and felt_crown.get_aabb().size.y>.45,
+		"actual felt mesh has a rolled oval brim and shaped standing crown")
+	var support := hat.get_node("CinemaPlinth") as MeshInstance3D
+	var support_top := (support.transform*support.get_aabb()).end.y
+	check(absf(brim.get_aabb().position.y-support_top)<.002,
+		"raised outer brim still contacts the plinth at the inner felt edge")
 
 	# Structural finish pieces must remain solid without depending on
 	# generated sibling name suffixes. Match their actual local geometry.
@@ -516,6 +626,11 @@ func _run() -> void:
 		for y: float in [11.35,12.65,14.5]:
 			var opening := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(89,y,z)),hub.to_global(Vector3(64,y,z)),1,[game.player.get_rid()])
 			check(space.intersect_ray(opening).is_empty(),"museum bridge doorway is open at multiple lateral positions and heights")
+	for eye_z: float in [-2.4,0.0,2.4]:
+		var eye:=hub.to_global(Vector3(68.0,12.65,eye_z))
+		var entrance_sightline:=PhysicsRayQueryParameters3D.create(eye,marquee.global_position,1,[game.player.get_rid()])
+		check(space.intersect_ray(entrance_sightline).is_empty(),"cinema marquee has a clear sightline from the bridge")
+		check(eye.distance_to(marquee.global_position)<40.0,"marquee stays within readable approach distance")
 	for x:float in [66.5,69.0,71.5]:
 		var canopy:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,17.5,0)),hub.to_global(Vector3(x,15.5,0)),1)
 		var roof_hit:=space.intersect_ray(canopy)

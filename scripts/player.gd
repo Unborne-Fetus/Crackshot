@@ -1557,8 +1557,12 @@ func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 	var gait: StringName = &"crouch" if is_crouched else (&"sprint" if is_sprinting else &"walk")
 	var take := _step_index % 4
 	_last_step_surface_id = _underfoot_material()
-	_step_audio.stream = SURFACE_ACOUSTICS.sample(_last_step_surface_id,false,take) if _last_step_surface_id>=0 \
-		else FIELD_AUDIO.sample(_underfoot_surface(),take)
+	if _wet_ground_audio():
+		_step_audio.stream = FIELD_AUDIO.sample(&"wade",take)
+	elif _last_step_surface_id>=0:
+		_step_audio.stream = SURFACE_ACOUSTICS.sample(_last_step_surface_id,false,take)
+	else:
+		_step_audio.stream = FIELD_AUDIO.sample(_underfoot_surface(),take)
 	_step_audio.volume_db = -21.0 if is_crouched else (-13.0 if is_sprinting else -16.0)
 	_step_audio.pitch_scale = 0.93 if is_crouched else (1.06 if is_sprinting else 1.0)
 	_step_index += 1
@@ -1639,12 +1643,30 @@ func _underfoot_surface() -> StringName:
 	var contact := _floor_audio_contact()
 	return FIELD_AUDIO.surface(contact.get_collider()) if contact!=null else &"stone"
 
+## Water foley follows the actual struck terrain, not the camera altitude.
+## Hard bridge and indoor contacts retain their authored material playback.
+func _wet_ground_audio() -> bool:
+	var contact := _floor_audio_contact()
+	if contact==null or is_swimming:
+		return false
+	var collider := contact.get_collider() as Node
+	if not is_instance_valid(collider) or collider.name!=&"TerrainCollision":
+		return false
+	if not is_instance_valid(_frontier_ground):
+		_frontier_ground=get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
+	# The ripple predicate tolerates a point .12 m above the water plane.
+	# Raise the contact .16 m so only genuinely submerged ground can splash.
+	const SUBMERGENCE_PROBE := Vector3.UP*.16
+	return is_instance_valid(_frontier_ground) and _frontier_ground.has_method(&"water_disturbance_contact_at") \
+		and bool(_frontier_ground.call(&"water_disturbance_contact_at",contact.get_position()+SUBMERGENCE_PROBE))
+
 func _play_landing(speed: float) -> void:
 	if speed<3.8 or not is_instance_valid(_landing_audio):
 		return
 	var force := smoothstep(3.8,17.0,speed)
 	_last_landing_surface_id = _underfoot_material()
-	var clip := SURFACE_ACOUSTICS.landing(_last_landing_surface_id,_landing_take)
+	var clip := FIELD_AUDIO.sample(&"wade",_landing_take%4) if _wet_ground_audio() \
+		else SURFACE_ACOUSTICS.landing(_last_landing_surface_id,_landing_take)
 	if clip==null:
 		var surface := _underfoot_surface()
 		clip = FIELD_AUDIO.sample(&"land",(1 if surface==&"metal" else (2 if surface==&"grit" else 0)))

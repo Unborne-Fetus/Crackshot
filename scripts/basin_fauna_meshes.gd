@@ -423,6 +423,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var dorsal:=Species.dorsal_colors(kind)
 	var eye_center := head_point
 	var flank_torso := PackedVector3Array()
+	var dorsal_torso := PackedVector3Array()
 	if kind in [12,14,19]:
 		var torso_surface := _surface()
 		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
@@ -430,12 +431,15 @@ static func _new_species(kind: int) -> Dictionary:
 		_append_body_geometry(body,face_mesh)
 		eye_center=Vector3(points[3])
 	else:
-		if kind in [3,8,17]:
+		if kind in [3,5,8,9,15,17]:
 			# Witness the true narrow flank independently of the armor.
 			var flank_surface := _surface()
 			_loft(flank_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
 			var torso := _finish(flank_surface)
-			flank_torso = torso.get_faces()
+			if kind in [3,8,17]:
+				flank_torso = torso.get_faces()
+			else:
+				dorsal_torso = torso.get_faces()
 			_append_body_geometry(body,torso)
 		else:
 			_loft(body,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
@@ -452,6 +456,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var chains: Array = []
 	var facial_roots: Array[Vector3] = []
 	var leg_roots:=PackedVector3Array()
+	var dorsal_contacts := _fit_dorsal_shell(body,kind,profile,skin,dark,flash,dorsal_torso)
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
 	if not flank_torso.is_empty():
 		flank_torso.append_array(face_mesh.get_faces())
@@ -466,12 +471,20 @@ static func _new_species(kind: int) -> Dictionary:
 			# volume around its pivot, including the narrower tail root.
 			var station:float=l*(.19+i*.14)
 			var pivot:=Vector3(0,_spine_height(points,station),station)
-			var tip := Vector3(0,h*(.41-i*.083),l*.26)
+			# Thick Roller lobes and narrow swept Wyrm fins share the original hinge.
+			var needle := w<.40
 			_loft(fin,[Vector3(0,0,-.115*l),Vector3.ZERO,Vector3(0,0,.075*l)],
 				[w*.065,w*.12,w*.055],[h*.045,h*.085,h*.038],skin,dark,6,.025,kind+i)
 			for side in [-1.0,1.0]:
-				_tri(fin,Vector3(0,0,-.10*l),Vector3(float(side)*w*.77,-h*.25,l*.17),tip,flash.lerp(skin,.3))
-				_tri(fin,Vector3(0,0,-.10*l),tip,Vector3(-float(side)*w*.66,h*.06,l*.12),skin)
+				var reach := w*(1.07 if needle else .79)*(1.0-.085*i)
+				var chord := l*(.052 if needle else .082)*(1.0-.10*i)
+				var loft := h*(.019 if needle else .040)
+				_loft(fin,[Vector3(side*w*.032,-h*.018,-.030*l),
+					Vector3(side*reach*.29,h*.017,.015*l),
+					Vector3(side*reach*.67,h*(.086 if needle else .044),.109*l),
+					Vector3(side*reach,h*(.13 if needle else -.11),l*(.254 if needle else .188))],
+					[chord*.35,chord,chord*.61,.0025],[loft,loft,loft*.58,.0015],
+					skin.lerp(flash,.43),dark,8,.062,kind*5+i)
 			limbs.append([_finish(fin),pivot])
 	else:
 		var leg_mesh := _surface()
@@ -494,18 +507,80 @@ static func _new_species(kind: int) -> Dictionary:
 					[thickness*1.24,thickness*.88,thickness*.67,thickness*.56,thickness*.26],
 					[thickness*1.18,thickness*.88,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
 					[link,[0.,.08,.49,.99,1.],Vector3.ZERO])
-				_loft(leg_mesh,[toe+Vector3(0,.03,.05),toe,toe+Vector3(0,.008,-.12*l)],[thickness*.60,thickness*.78,.014],[.034,.033,.014],
-					flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
+				if gait==Species.Gait.GRAZE:
+					_ground_foot(leg_mesh,kind,toe,thickness,l,skin,dark,flash,link,row)
+				else:
+					_loft(leg_mesh,[toe+Vector3(0,.03,.05),toe,toe+Vector3(0,.008,-.12*l)],[thickness*.60,thickness*.78,.014],[.034,.033,.014],
+						flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
 		limbs.append([_finish(leg_mesh),Vector3.ZERO])
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
 	art.light.set_meta(&"eye_seats",eye_seats)
 	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
+	if not dorsal_contacts.is_empty():
+		art.body.set_meta(&"dorsal_shell_contacts",dorsal_contacts)
+		art.body.set_meta(&"dorsal_shell_skin",dorsal_torso)
 	if not chains.is_empty():
 		art.chains = chains
 		art.body.set_meta(&"leg_roots",leg_roots)
 		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
 	return art
+
+# Light Glintweaver ridges, chunky Rust Dredger overlap, and Shard
+# Tortoise ridged plates. Roots are fit to the real loft and share the
+# existing moving torso draw, with no additional runtime meshes or joints.
+static func _fit_dorsal_shell(body: SurfaceTool,kind: int,profile: Vector3,skin: Color,dark: Color,flash: Color,
+		faces: PackedVector3Array) -> PackedVector3Array:
+	var contacts := PackedVector3Array()
+	if faces.is_empty():
+		return contacts
+	var rows := 4 if kind==15 else 3
+	var span := profile.x*(.16 if kind==5 else (.29 if kind==9 else .24))
+	var length := profile.z
+	for row in rows:
+		var station := length*(.30-float(row)*(.167 if rows==4 else .235))
+		for flank in [-1.0,1.0]:
+			var x := float(flank)*span*(.56+float(row)*.12)
+			var axis := Vector3(x,4.0,station)
+			var high := -INF
+			for i in range(0,faces.size(),3):
+				var hit: Variant = Geometry3D.ray_intersects_triangle(axis,Vector3.DOWN,faces[i],faces[i+1],faces[i+2])
+				if hit is Vector3:
+					high=maxf(high,float(hit.y))
+			if not is_finite(high):
+				continue
+			var seat := Vector3(x,high,station)
+			var height := profile.y*(.054 if kind==5 else (.095 if kind==9 else .144))
+			var lean := Vector3(float(flank)*span*.26,height,length*.031)
+			var top := skin.lerp(flash,.33 if kind==9 else (.47 if kind==15 else .71))
+			var root := seat-Vector3.UP*(height*.45)
+			var tip := seat+lean
+			_loft(body,[root,seat-Vector3.BACK*length*.027,tip,tip+Vector3.BACK*length*.066],
+				[span*.22,span*.47,span*.39,span*.07],[height*.46,height*.54,height*.31,height*.05],
+				top,dark,6,.055,kind+row)
+			contacts.append(seat)
+			contacts.append(tip)
+	return contacts
+
+# Grounded grazers have worn soles rather than a generic pointed foot.
+# Keep the original gait contact and full distal weight for all added detail.
+static func _ground_foot(surface: SurfaceTool,kind: int,toe: Vector3,width: float,length_: float,
+		skin: Color,dark: Color,flash: Color,link: int,row: int) -> void:
+	var ankle := [link,[1.,1.,1.],Vector3.ZERO]
+	var shale := kind==15
+	var boot := dark.lerp(skin,.36 if shale else .56)
+	_loft(surface,[toe+Vector3(0,.029,.035),toe,toe+Vector3(0,0,-.043*length_)],
+		[width*.47,width*.66,width*.25],[.029,.031,.016],boot,dark,8,.025,row,ankle)
+	var tracks: Array = [-1.,0.,1.] if shale else [-1.,1.]
+	for lane: float in tracks:
+		var pad := toe+Vector3(lane*width*(.42 if shale else .36),0,0)
+		var span := width*(.19 if shale else .24)
+		var reach := (.097 if shale else (.118 if kind==18 else .103))*length_
+		var splay := lane*width*(.22 if shale else .075)
+		var cap := flash.lerp(boot,.64 if shale else .74)
+		_loft(surface,[pad+Vector3(0,.010,-.024*length_),pad+Vector3(splay*.45,-.001,-.070*length_),
+			pad+Vector3(splay,-.005,-reach)],
+			[span*.76,span,span*.54],[.020,.022,.012],cap,boot,6,.032,kind+row,ankle)
 
 # Fit the eye to the actual sculpted head surface, not a guessed offset.
 # Dark orbital rim, iris and dark pupil are one closed mesh with no new draw.

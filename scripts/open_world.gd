@@ -139,11 +139,17 @@ const FORT_PREWARM_BATCHES := [2,2,1] # Same five slots across three present fra
 # Fast vehicles can cross a tile while the bounded garrison queue is busy.
 const FORT_PREWARM_RADIUS := 189.0
 const FORT_RELEASE_RADIUS := 200.0
-const FORT_SPAWN_CLEARANCE := 42.0
+const FORT_SPAWN_CLEARANCE := 42.0 # Covered arrival can reveal nearby authored sockets.
+const FORT_LIVE_SPAWN_CLEARANCE := 64.0 # Never create those same sockets alongside live movement.
 const FORT_GUARD_ID_START := 40000
 const COMMANDER_ID := 900000
 const LACUNA_SITE := 8
 const GHOSTLIGHT_SITE := 16
+# A whole-cell relocation preserves the canonical saved district and boss
+# keys. The separate starter relay remains at its published location.
+const GHOSTLIGHT_LAYOUT_EPOCH := 1
+const GHOSTLIGHT_PREVIOUS_WINDOWS_CENTER := Vector2(0.0,7452.0)
+const GHOSTLIGHT_WINDOWS_CENTER := Vector2(-640.0,6812.0)
 const GHOSTLIGHT_PAVEMENT_END := 6015.505
 const GHOSTLIGHT_TAPER_START := 5984.505
 const COMMANDER_REWARDS := [&"minigun",&"rocket",&"grapple",&"impulse",&"glider",&"aegis",&"motorcycle",&"trailblazer",&"overdrive",&"medweave",&"phase"]
@@ -321,6 +327,12 @@ var _far_canopy_allowed := true
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
+# Keep recently displaced seam variants for the scope/ride return path.
+# Resident coarse batches are unchanged; the alternate bank has hard limits.
+const COARSE_ALTERNATE_CAP := 64
+const COARSE_ALTERNATE_BYTES := 512 * 1024
+var _coarse_alternate: Dictionary[Vector3i, Array] = {}
+var _coarse_alternate_bytes := 0
 var _horizon_height_cache: Dictionary[Vector2i,Dictionary] = {}
 var _coarse_road_cache: Dictionary = {}
 var _coarse_pending_steps: Dictionary = {}
@@ -461,7 +473,7 @@ func initialize(yield_frames: bool=false) -> void:
 	_noise.frequency = 0.0068
 	_noise.fractal_octaves = 3
 	if yield_frames:
-		if load_web_index():
+		if OS.has_feature("web") and load_web_index():
 			print("CRACKSHOT WEB BOOT: loaded baked Basin index")
 		else:
 			await _index_landscape(true)
@@ -716,10 +728,39 @@ func warm_web_spawn(at: Vector3) -> void:
 	_web_next_coarse = Time.get_ticks_msec()+220
 	update_view(at,false)
 
+## Stage normal defender sockets while Continue or the atlas still covers
+## the destination. Positions, IDs, active radius and counts remain unchanged.
+func prewarm_fortress_checkpoint(at: Vector3, keep_going := Callable(), staged_guards: Array[String] = []) -> bool:
+	var mapped := _map(at)
+	var center := _cell(mapped)
+	var near_fort := false
+	for y in range(-WALK_RADIUS,WALK_RADIUS+1):
+		for x in range(-WALK_RADIUS,WALK_RADIUS+1):
+			var key := center+Vector2i(x,y)
+			if colliders.has(key) and int(_fort_tile_counts.get(key,0))>0:
+				var origin := _origin(key)
+				var closest := mapped.clamp(origin,origin+_cell_extent(key))
+				if mapped.distance_squared_to(closest)<=FORT_PREWARM_RADIUS*FORT_PREWARM_RADIUS:
+					near_fort = true
+					break
+		if near_fort:
+			break
+	if not near_fort:
+		return true
+	# Same 2+2+1 present-frame slices; up to the normal destination cap.
+	for step in 28:
+		await get_tree().process_frame
+		if keep_going.is_valid() and not keep_going.call():
+			return false
+		if _stream_fort_garrison(at,center,true,staged_guards)==0:
+			break
+	return true
+
+
 ## Prebuild the destination walking ring while the atlas is still visible.
 ## The ordinary update immediately before relocation remains the authority
 ## for ownership, collision, and guards. Never move the rider onto an empty tile.
-func prepare_travel_ground(at: Vector3, keep_going: Callable) -> bool:
+func prepare_travel_ground(at: Vector3, keep_going: Callable, include_defenders := false) -> bool:
 	var center := _cell(_map(at))
 	var pending: Array[Vector2i] = []
 	for y in range(-WALK_RADIUS,WALK_RADIUS+1):
@@ -734,17 +775,28 @@ func prepare_travel_ground(at: Vector3, keep_going: Callable) -> bool:
 	for key: Vector2i in pending:
 		await get_tree().process_frame
 		if not keep_going.call():
-			# If the player loses focus, don't leave an abandoned destination
-			# loaded outside the old view. Keep pre-existing nearby chunks.
-			for added: Vector2i in staged:
-				_forget_chunk(added)
+			_cancel_travel_staging(staged,[])
 			return false
 		if not chunks.has(key):
 			staged.append(key)
 		_ensure_chunk(key)
 		_set_collision(key,true)
 		_set_flora_collision(key,true)
+	var staged_guards: Array[String] = []
+	if include_defenders and not await prewarm_fortress_checkpoint(at,keep_going,staged_guards):
+		_cancel_travel_staging(staged,staged_guards)
+		return false
 	return true
+
+func _cancel_travel_staging(staged: Array[Vector2i], staged_guards: Array[String]) -> void:
+	# Roll back only actors and tiles this uncommitted travel set up. A
+	# pre-existing guard belongs to the old view and must not be recycled.
+	for id: String in staged_guards:
+		_drop_fort_guard(id,false)
+	for key: Vector2i in staged:
+		if chunks.has(key):
+			_forget_chunk(key)
+
 
 func _mat(color: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -771,6 +823,8 @@ static func layout_site(index: int,expanded: bool) -> Vector2:
 	var old: Vector2 = POIS[index][1]
 	if not expanded or not WINDOWS_FORT_LAYOUT.has(index):
 		return old
+	if index==GHOSTLIGHT_SITE:
+		return GHOSTLIGHT_WINDOWS_CENTER
 	var target := HUB_MAP+(old-HUB_MAP)*WINDOWS_FORT_STRETCH
 	return Vector2(_snap_layout_axis(old.x+HALF,target.x+HALF)-HALF,
 		_snap_layout_axis(old.y,target.y))
@@ -801,6 +855,20 @@ func relocate_legacy_checkpoint(at: Vector3) -> Vector3:
 	if not windows_expansion_enabled() or _legacy_fort_at(_map(at))<0:
 		return at
 	return _world(_map(at),_rendered_height(_map(at))+.08)
+
+# Modern saves use absolute world positions. Recover only checkpoints
+# in the retired Windows Ghostlight footprint; do not drop someone from
+# an old deck or wall into air, or shift a freeform Basin pin.
+func relocate_previous_ghostlight_checkpoint(at: Vector3) -> Vector3:
+	if not windows_expansion_enabled():
+		return at
+	var mapped := _map(at)
+	var offset := (mapped-GHOSTLIGHT_PREVIOUS_WINDOWS_CENTER).abs()
+	if maxf(offset.x,offset.y)>FORT_HALF:
+		return at
+	var gate := route_endpoint(GHOSTLIGHT_SITE,HUB_MAP)
+	var approach := gate+site_map(GHOSTLIGHT_SITE).direction_to(gate)*15.0
+	return _world(approach,_rendered_height(approach)+.08)
 
 func map_bounds() -> Rect2:
 	return Rect2(-SIDE_METERS,-HALF,SIDE_METERS*2.0,SIDE_METERS*2.0) if windows_expansion_enabled() else Rect2(-HALF,0.0,SIDE_METERS,SIDE_METERS)
@@ -1072,6 +1140,9 @@ func _index_landscape(yield_frames: bool=false) -> void:
 		elif link==SUNDROP_BORE_LINK:
 			_plan_surveyed_cut(row[7],SUNDROP_BORE_START,SUNDROP_BORE_END,SUNDROP_BORE_ELEVATIONS,Vector2(.81,1.10))
 		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS,Vector2i(row[0][0],row[0][1]) in EAST_RIDGE_LINKS)
+		if yield_frames and Time.get_ticks_msec()-slice_start>9:
+			await get_tree().process_frame
+			slice_start = Time.get_ticks_msec()
 	_bore_keepouts.clear()
 	_index_legacy_roadside()
 	if windows_expansion_enabled():
@@ -1111,7 +1182,14 @@ func _index_frontier_highways(yield_frames: bool=false) -> void:
 		routes.append({"key":key,"points":points,"start_fort":row.start_fort,"end_fort":row.end_fort})
 		for i in range(points.size()-1):
 			_index_bore_keepout(points[i],points[i+1],routes.size()+10000)
-	_index_highway_intersections(routes)
+		if yield_frames and Time.get_ticks_msec()-slice>9:
+			await get_tree().process_frame
+			slice = Time.get_ticks_msec()
+	if yield_frames:
+		await _index_highway_intersections(routes,true)
+		slice = Time.get_ticks_msec()
+	else:
+		_index_highway_intersections(routes)
 	_grading_highways = true
 	for i in routes.size():
 		var item: Dictionary = routes[i]
@@ -1129,8 +1207,9 @@ func _add_frontier_grade_pad(at: Vector2,height: float,radius: float) -> void:
 	var extent := Vector2.ONE*radius
 	_index_item(_frontier_highway_pads,at-extent,at+extent,item)
 
-func _index_highway_intersections(routes: Array[Dictionary]) -> void:
+func _index_highway_intersections(routes: Array[Dictionary],yield_frames := false) -> void:
 	var indexed := {}
+	var slice := Time.get_ticks_msec()
 	for i in routes.size():
 		var points: Array = routes[i].points
 		for j in range(points.size()-1):
@@ -1166,6 +1245,9 @@ func _index_highway_intersections(routes: Array[Dictionary]) -> void:
 					indexed[pad_key]=true
 					var grade := _height_sample(at,_cell(at)) if id<10000 else _junction_datum(at)
 					_add_frontier_grade_pad(at,grade,116.0)
+			if yield_frames and Time.get_ticks_msec()-slice>9:
+				await get_tree().process_frame
+				slice = Time.get_ticks_msec()
 
 func highway_road_goal(waypoint: StringName) -> int:
 	# The Atlas prefixes civil pin IDs to keep them distinct from relay
@@ -1414,14 +1496,14 @@ func _drop_fort_guard(id: String, preserve: bool = true) -> void:
 		guard.collision_layer = 0
 		guard.queue_free()
 
-func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
+func _stream_fort_garrison(at: Vector3,center: Vector2i,staging := false, staged_guards: Array[String] = []) -> int:
 	# Building five guard rigs at once used to stack on the same frame as
 	# terrain and collision. Keep five slots over three present frames,
 	# without doubling the budget when the display falls behind physics.
 	if Engine.is_in_physics_frame():
 		var frame := Engine.get_process_frames()
 		if frame==_fort_spawn_present_frame:
-			return
+			return 0
 		_fort_spawn_present_frame = frame
 	var batch: int = FORT_PREWARM_BATCHES[_fort_spawn_tick]
 	_fort_spawn_tick = posmod(_fort_spawn_tick+1,FORT_PREWARM_BATCHES.size())
@@ -1434,7 +1516,7 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 			_fort_live.erase(id)
 			continue
 		var d := guard.global_position.distance_squared_to(at)
-		if d>FORT_RELEASE_RADIUS*FORT_RELEASE_RADIUS and not guard.is_pursuing() and id not in _optics_fort_guard.values():
+		if not staging and d>FORT_RELEASE_RADIUS*FORT_RELEASE_RADIUS and not guard.is_pursuing() and id not in _optics_fort_guard.values():
 			_drop_fort_guard(id)
 		elif guard.enabled:
 			if d>200.0*200.0:
@@ -1443,12 +1525,13 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 			if d>farthest_d and not guard.is_pursuing():
 				farthest_d = d
 				farthest_id = id
-		elif not guard.visible or _fort_live.size()>FORT_VISIBLE_MAX-3:
+		elif not staging and (not guard.visible or _fort_live.size()>FORT_VISIBLE_MAX-3):
 			_drop_fort_guard(id)
 	if current_count>=FORT_ACTIVE_MAX and farthest_d<=FORT_REBALANCE_RADIUS*FORT_REBALANCE_RADIUS:
-		return
+		return 0
 	var candidates := []
 	var flat := _map(at)
+	var spawn_clearance := FORT_SPAWN_CLEARANCE if staging else FORT_LIVE_SPAWN_CLEARANCE
 	for dy in range(-SHOT_RADIUS,SHOT_RADIUS+1):
 		for dx in range(-SHOT_RADIUS,SHOT_RADIUS+1):
 			var key := center+Vector2i(dx,dy)
@@ -1471,18 +1554,19 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 				# If the queue didn't warm a socket in time, wait until the
 				# rider leaves its immediate area instead of materializing it
 				# alongside the rider. Already loaded guards can still pursue.
-				if d>FORT_PREWARM_RADIUS*FORT_PREWARM_RADIUS or flat.distance_squared_to(mark)<FORT_SPAWN_CLEARANCE*FORT_SPAWN_CLEARANCE:
+				if d>FORT_PREWARM_RADIUS*FORT_PREWARM_RADIUS or flat.distance_squared_to(mark)<spawn_clearance*spawn_clearance:
 					continue
 				var id := "%d:%d"%[unit_id,j]
 				if _fort_live.has(id) or _defeated.has(id):
 					continue
 				candidates.append({"id":id,"unit":unit_id,"slot":j,"key":key,"point":p,"distance":d})
 	if candidates.is_empty():
-		return
+		return 0
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a.distance)<float(b.distance))
-	if current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>FORT_REBALANCE_RADIUS*FORT_REBALANCE_RADIUS and farthest_d>float(candidates[0].distance)+22.0*22.0:
+	if not staging and current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>FORT_REBALANCE_RADIUS*FORT_REBALANCE_RADIUS and farthest_d>float(candidates[0].distance)+22.0*22.0:
 		_drop_fort_guard(farthest_id)
 		current_count -= 1
+	var created := 0
 	for n in mini(batch,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-current_count))):
 		var c: Dictionary = candidates[n]
 		var key: Vector2i = c.key
@@ -1492,6 +1576,10 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 		if is_instance_valid(guard):
 			guard.health = float(_fort_wounds.get(c.id,guard.max_health))
 			_fort_live[c.id] = guard
+			created += 1
+			if staging:
+				staged_guards.append(String(c.id))
+	return created
 
 func road_bend(from_site: int,to_site: int,a: Vector2,b: Vector2) -> Vector2:
 	return _road_bends.get(Vector2i(from_site,to_site),a.lerp(b,0.5))
@@ -2629,8 +2717,12 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 			var high: Color = BIOME_BASE[j+1].lerp(BIOME_HIGH[j+1],shade)
 			color = low.lerp(high,smoothstep(EDGES[j]-185.0,EDGES[j]+185.0,warped_y))
 			break
+	if (p.y>590.0 and p.y<1870.0) or (p.y>=4320.0 and p.y<=6030.0):
+		color = GEOLOGY.route_exposure_tone(color,p,h,drift)
 	if p.x>3240.0 and p.y>8080.0:
 		color = GEOLOGY.halo_apron_tone(color,p,h,drift)
+	elif p.x>1030.0 and p.x<2890.0 and p.y>6360.0 and p.y<8240.0:
+		color = GEOLOGY.blistered_alluvium_tone(color,p,h,drift)
 	for fort: int in _fort_grade_bins.get(key,_empty):
 		var delta: Vector2 = (p-Vector2(site_map(fort))).abs()
 		var falloff := 1.0-smoothstep(FORT_HALF-14.0,FORT_HALF+64.0,maxf(delta.x,delta.y))
@@ -3003,8 +3095,15 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	var start := _origin(key*COARSE_GROUP_SIZE)
 	node.position = _world(start)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
-	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
-	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array(),PackedVector2Array()]
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var deck_positions := PackedVector3Array()
+	var deck_normals := PackedVector3Array()
+	var deck_colors := PackedColorArray()
+	var deck_uv := PackedVector2Array()
+	var deck_uv2 := PackedVector2Array()
 	var owned: Dictionary = {}
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
@@ -3015,21 +3114,24 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 			if _far_canopy!=null:
 				owned[cell] = entry
 			var data: Array = entry[1]
-			var vertex_base: int = terrain[0].size()
-			terrain[0].append_array(data[Mesh.ARRAY_VERTEX])
-			terrain[1].append_array(data[Mesh.ARRAY_NORMAL])
-			terrain[2].append_array(data[Mesh.ARRAY_COLOR])
-			for index: int in data[Mesh.ARRAY_INDEX]:
-				terrain[3].append(vertex_base+index)
+			var vertex_base := positions.size()
+			positions.append_array(data[Mesh.ARRAY_VERTEX])
+			normals.append_array(data[Mesh.ARRAY_NORMAL])
+			colors.append_array(data[Mesh.ARRAY_COLOR])
+			var cell_indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+			var index_base := indices.size()
+			indices.resize(index_base+cell_indices.size())
+			for i in cell_indices.size():
+				indices[index_base+i] = vertex_base+cell_indices[i]
 			var road: Array = entry[2]
 			if not road.is_empty():
-				decks[0].append_array(road[Mesh.ARRAY_VERTEX])
-				decks[1].append_array(road[Mesh.ARRAY_NORMAL])
-				decks[2].append_array(road[Mesh.ARRAY_COLOR])
-				decks[3].append_array(road[Mesh.ARRAY_TEX_UV])
-				decks[4].append_array(road[Mesh.ARRAY_TEX_UV2])
+				deck_positions.append_array(road[Mesh.ARRAY_VERTEX])
+				deck_normals.append_array(road[Mesh.ARRAY_NORMAL])
+				deck_colors.append_array(road[Mesh.ARRAY_COLOR])
+				deck_uv.append_array(road[Mesh.ARRAY_TEX_UV])
+				deck_uv2.append_array(road[Mesh.ARRAY_TEX_UV2])
 	var deck := node.get_node_or_null(^"HorizonRoadways") as MeshInstance3D
-	if decks[0].is_empty():
+	if deck_positions.is_empty():
 		if is_instance_valid(deck):
 			node.remove_child(deck)
 			deck.queue_free()
@@ -3040,8 +3142,8 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 			deck.material_override = Road.material()
 			deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(deck)
-		deck.mesh = _coarse_mesh(decks,true)
-	node.mesh = null if terrain[0].is_empty() else _coarse_mesh(terrain,false)
+		deck.mesh = _coarse_mesh([deck_positions,deck_normals,deck_colors,deck_uv,deck_uv2],true)
+	node.mesh = null if positions.is_empty() else _coarse_mesh([positions,normals,colors,indices],false)
 	if _far_canopy!=null:
 		_far_canopy.sync_group(self,key,node,owned)
 
@@ -3055,9 +3157,43 @@ func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_ca
 				mask |= 1 << ((y+1)*3+x+1)
 	var entry: Array = cache.get(cell,[])
 	if entry.is_empty() or entry[0]!=mask:
-		entry = _bake_coarse_cell(cell,start,mask,bake_cache)
+		var alternate_key := Vector3i(cell.x,cell.y,mask)
+		var next: Array = []
+		if _coarse_alternate.has(alternate_key):
+			var bank: Array = _coarse_alternate[alternate_key]
+			next = bank[0]
+			_coarse_alternate_bytes -= int(bank[1])
+			_coarse_alternate.erase(alternate_key)
+		else:
+			next = _bake_coarse_cell(cell,start,mask,bake_cache)
+		if not entry.is_empty():
+			_remember_coarse_alternate(Vector3i(cell.x,cell.y,int(entry[0])),entry)
+		entry = next
 		cache[cell] = entry
 	return entry
+
+func _remember_coarse_alternate(key: Vector3i, entry: Array) -> void:
+	# Count exact packed payload plus a fixed allowance for the two wrappers.
+	# Never serialize or duplicate data just to decide whether it can stay.
+	var bytes := 512
+	for i in [1,2]:
+		for packed: Variant in entry[i]:
+			match typeof(packed):
+				TYPE_PACKED_VECTOR3_ARRAY: bytes += packed.size()*12
+				TYPE_PACKED_VECTOR2_ARRAY: bytes += packed.size()*8
+				TYPE_PACKED_COLOR_ARRAY: bytes += packed.size()*16
+				TYPE_PACKED_INT32_ARRAY: bytes += packed.size()*4
+	if bytes>COARSE_ALTERNATE_BYTES:
+		return
+	if _coarse_alternate.has(key):
+		_coarse_alternate_bytes -= int(_coarse_alternate[key][1])
+		_coarse_alternate.erase(key)
+	while _coarse_alternate.size()>=COARSE_ALTERNATE_CAP or _coarse_alternate_bytes+bytes>COARSE_ALTERNATE_BYTES:
+		var oldest: Vector3i = _coarse_alternate.keys()[0]
+		_coarse_alternate_bytes -= int(_coarse_alternate[oldest][1])
+		_coarse_alternate.erase(oldest)
+	_coarse_alternate[key] = [entry,bytes]
+	_coarse_alternate_bytes += bytes
 
 func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
 	var arrays := []
@@ -3121,15 +3257,22 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,bake_cache: Dicti
 # Stitch the full fine edge into the adjacent coarse tile instead of
 # covering gaps with a vertical curtain. Shared positions use the real terrain,
 # including road/tunnel cuts, never interpolation through the fine shoreline.
-func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,step: Vector2,
-		borders: Array,first: int,bake_cache: Dictionary={},emit_road: Callable=Callable()) -> int:
-	var emitted := 0
-	# Adjacent triangles reuse the exact same terrain samples; only their
-	# indices differ. Keep road clipping in its original triangle order.
-	var vertex_by_point: Dictionary[Vector2, int] = {}
-	var height_by_point: Dictionary[Vector2, float] = {}
+# At most sixteen immutable layouts (one per combination of matching
+# west/east/south/north edges). Only positions, grade and tint vary by cell.
+static var _stitch_layouts: Dictionary[int, Array] = {}
+
+static func _stitch_layout(borders: Array) -> Array:
+	var key := 0
+	for i in 4:
+		if borders[i]:
+			key |= 1 << i
+	if _stitch_layouts.has(key):
+		return _stitch_layouts[key]
+	var points := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var used: Dictionary[Vector2, int] = {}
+	@warning_ignore("integer_division")
 	var ratio := SUBDIVISIONS / COARSE_RESOLUTION
-	var extent := float(COARSE_RESOLUTION)
 	for y in COARSE_RESOLUTION:
 		for x in COARSE_RESOLUTION:
 			var tile := Vector2(x,y)
@@ -3147,30 +3290,53 @@ func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,ste
 					triangles.append_array([tile+Vector2(0.5,0.5),rim[i],rim[(i+1)%rim.size()]])
 			else:
 				triangles.assign([corners[0],corners[1],corners[3],corners[1],corners[2],corners[3]])
-			var samples := PackedVector2Array()
-			var heights := Vector3.ZERO
-			for p: Vector2 in triangles:
-				var q := origin+p*step
-				if not vertex_by_point.has(p):
-					var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
-							or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
-					var cell := _cell(q)
-					var h := _baked_height(q,bake_cache,shared)
-					var offset := q-start
-					surface.set_color(_ground_color(q,h,cell,shared))
-					surface.set_normal(_horizon_normal(q,bake_cache,shared))
-					surface.add_vertex(Vector3(offset.x,h,-offset.y))
-					vertex_by_point[p] = first+emitted
-					height_by_point[p] = h
-					emitted += 1
-				surface.add_index(vertex_by_point[p])
-				if emit_road.is_valid():
-					heights[samples.size()] = height_by_point[p]
-					samples.append(q)
-					if samples.size()==3:
-						emit_road.call(samples,heights)
-						samples.clear()
-	return emitted
+			for at: Vector2 in triangles:
+				if not used.has(at):
+					used[at] = points.size()
+					points.append(at)
+				indices.append(used[at])
+	var layout := [points,indices]
+	_stitch_layouts[key] = layout
+	return layout
+
+func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,step: Vector2,
+		borders: Array,first: int,bake_cache: Dictionary={},emit_road: Callable=Callable()) -> int:
+	var layout := _stitch_layout(borders)
+	var points: PackedVector2Array = layout[0]
+	var indices: PackedInt32Array = layout[1]
+	var emit := emit_road.is_valid()
+	var world_points := PackedVector2Array()
+	var height_samples := PackedFloat64Array()
+	if emit:
+		world_points.resize(points.size())
+		height_samples.resize(points.size())
+	var extent := float(COARSE_RESOLUTION)
+	for i in points.size():
+		var p := points[i]
+		var q := origin+p*step
+		var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
+				or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
+		var cell := _cell(q)
+		var h := _baked_height(q,bake_cache,shared)
+		var offset := q-start
+		surface.set_color(_ground_color(q,h,cell,shared))
+		surface.set_normal(_horizon_normal(q,bake_cache,shared))
+		surface.add_vertex(Vector3(offset.x,h,-offset.y))
+		if emit:
+			world_points[i] = q
+			height_samples[i] = h
+	for index: int in indices:
+		surface.add_index(first+index)
+	if emit:
+		# Preserve original triangle order and the exact pre-mesh terrain
+		# samples consumed by the existing road clipping callback.
+		for i in range(0,indices.size(),3):
+			var a := indices[i]
+			var b := indices[i+1]
+			var c := indices[i+2]
+			emit_road.call(PackedVector2Array([world_points[a],world_points[b],world_points[c]]),
+				Vector3(height_samples[a],height_samples[b],height_samples[c]))
+	return points.size()
 
 func _horizon_normal(p: Vector2, cache: Dictionary, fine := false) -> Vector3:
 	# World-space gradients are identical across separately streamed group
@@ -3248,6 +3414,24 @@ static func rain_hollow_strength(h:float, west:float, east:float, north:float, s
 	var escape := maxf(0.0,h-minf(minf(west,east),minf(north,south)))
 	return smoothstep(.065,.46,relief)*(1.0-smoothstep(.11,.74,escape))
 
+static var _fine_index_cache := PackedInt32Array()
+
+static func _fine_terrain_indices() -> PackedInt32Array:
+	if _fine_index_cache.is_empty():
+		_fine_index_cache.resize(SUBDIVISIONS*SUBDIVISIONS*6)
+		var r := SUBDIVISIONS+1
+		for y in SUBDIVISIONS:
+			for x in SUBDIVISIONS:
+				var v := y*r+x
+				var i := (y*SUBDIVISIONS+x)*6
+				_fine_index_cache[i] = v
+				_fine_index_cache[i+1] = v+r
+				_fine_index_cache[i+2] = v+1
+				_fine_index_cache[i+3] = v+r
+				_fine_index_cache[i+4] = v+r+1
+				_fine_index_cache[i+5] = v+1
+	return _fine_index_cache
+
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):
 		return
@@ -3258,8 +3442,6 @@ func _ensure_chunk(key: Vector2i) -> void:
 	var p := _origin(key)
 	holder.position = _world(p)
 	chunks[key] = holder
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := SUBDIVISIONS + 1
 	var extent := _cell_extent(key)
 	var step_x := extent.x / SUBDIVISIONS
@@ -3271,6 +3453,19 @@ func _ensure_chunk(key: Vector2i) -> void:
 	wet_samples.resize(r*r)
 	# Include one sample beyond the border, so normals agree when adjacent
 	# chunks are generated at different times or in different order.
+	# Fine terrain shares the same regular triangle topology across
+	# every tile. Populate typed arrays directly to avoid multiple
+	# SurfaceTool calls on each vertex of a cold streaming tile.
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var moisture := PackedVector2Array()
+	points.resize(r*r)
+	normals.resize(r*r)
+	colors.resize(r*r)
+	moisture.resize(r*r)
+	var denominator_x := maxf(step_x*2.0,.001)
+	var denominator_y := maxf(step_y*2.0,.001)
 	var padded_width := r+2
 	var padded := PackedFloat32Array()
 	padded.resize(padded_width*padded_width)
@@ -3289,30 +3484,28 @@ func _ensure_chunk(key: Vector2i) -> void:
 			if h < WATER_LEVEL and _water_depth(q,cell) > 0.0 and not _in_tunnel(q,18.0):
 				contains_water = true
 				wet_samples[y*r+x] = 1
-			var dx := (padded[center+1]-padded[center-1])/maxf(step_x*2.0,0.001)
-			var dy := (padded[center+padded_width]-padded[center-padded_width])/maxf(step_y*2.0,0.001)
-			surface.set_normal(Vector3(-dx,1.0,dy).normalized())
-			surface.set_color(_ground_color(q,h,cell))
+			var dx := (padded[center+1]-padded[center-1])/denominator_x
+			var dy := (padded[center+padded_width]-padded[center-padded_width])/denominator_y
+			var vertex := y*r+x
+			normals[vertex] = Vector3(-dx,1.0,dy).normalized()
+			colors[vertex] = _ground_color(q,h,cell)
 			var hollow := rain_hollow_strength(h,padded[center-1],padded[center+1],padded[center-padded_width],padded[center+padded_width])
-			# UV2 was unused by the fine ground. The sentinel excludes the
-			# separate coarse, cliff and architectural meshes using this shader.
-			surface.set_uv2(Vector2(0.0 if wet_samples[y*r+x]>0 else hollow,-7.25))
-			surface.add_vertex(Vector3(delta.x, h, -delta.y))
-	for y in SUBDIVISIONS:
-		for x in SUBDIVISIONS:
-			var a := y*r+x
-			var b := a+1
-			var c := a+r
-			var d := c+1
-			surface.add_index(a)
-			surface.add_index(c)
-			surface.add_index(b)
-			surface.add_index(c)
-			surface.add_index(d)
-			surface.add_index(b)
+			# UV2 carries rain hollows; the sentinel excludes separate
+			# cliff, coarse and architectural batches using this shader.
+			moisture[vertex] = Vector2(0.0 if wet_samples[vertex]>0 else hollow,-7.25)
+			points[vertex] = Vector3(delta.x,h,-delta.y)
+	var packed := []
+	packed.resize(Mesh.ARRAY_MAX)
+	packed[Mesh.ARRAY_VERTEX] = points
+	packed[Mesh.ARRAY_NORMAL] = normals
+	packed[Mesh.ARRAY_COLOR] = colors
+	packed[Mesh.ARRAY_TEX_UV2] = moisture
+	packed[Mesh.ARRAY_INDEX] = _fine_terrain_indices()
+	var ground_mesh := ArrayMesh.new()
+	ground_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,packed)
 	var visual := MeshInstance3D.new()
 	visual.name = "Terrain"
-	visual.mesh = surface.commit()
+	visual.mesh = ground_mesh
 	visual.material_override = _terrain_mat
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(visual)
@@ -3833,9 +4026,7 @@ func _add_natural_formation(holder: Node3D,origin: Vector2,at: Vector2,height: f
 	model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(model)
 	var shape := CollisionShape3D.new()
-	var fitted := mesh.create_trimesh_shape()
-	fitted.backface_collision=true
-	shape.shape=fitted
+	shape.shape=Nature.collision_shape(kind)
 	body.add_child(shape)
 
 func _growth_clearance(q: Vector2, clearance: float) -> bool:
@@ -4043,6 +4234,14 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		ground_tint.append([])
 	var solids := []
 	var extent := _cell_extent(key)
+	# Reuse this tile's same three-point terrain interpolation for its
+	# many small placement probes. A slope tap on a neighboring tile
+	# still falls back to the ordinary sampler and exact boundary rules.
+	var resident: PackedFloat32Array = _terrain_samples.get(key,PackedFloat32Array())
+	var tile_end := p+extent
+	var lattice_step := extent/SUBDIVISIONS
+	var playable := map_bounds()
+	var hub_site := site_map(HUB_SITE)
 	var canopy_positions: Array[Vector2] = []
 	var understory_positions: Array[Vector2] = []
 	var major_count := 0
@@ -4057,10 +4256,10 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			var yaw := _rng.randf_range(-PI,PI)
 			var radius := _rng.randf_range(3.0,24.0)
 			var q := center+Vector2(cos(yaw),sin(yaw))*radius
-			if _cell(q)!=key or not map_bounds().has_point(q):
+			if _cell(q)!=key or not playable.has_point(q):
 				continue
 			var biome := biome_at(q)
-			var h := _rendered_height(q)
+			var h := _cover_height(q,p,tile_end,lattice_step,resident)
 			if h>450.0 or h<WATER_LEVEL-2.2:
 				continue
 			var wet := h<WATER_LEVEL+.65
@@ -4069,7 +4268,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			# This can only be nonzero on the authored littoral; an entirely
 			# dry valley below the nominal waterline failed the depth check.
 			var ripple_contact := (1.0-smoothstep(WATER_LEVEL-.24,WATER_LEVEL+.08,h)) if wet else 0.0
-			if not _growth_clearance(q,9.5):
+			if not _growth_clearance_in_cell(q,9.5,key):
 				continue
 			# Shore thickets grow taller and occur in repeated contour patches.
 			if understory_count<UNDERSTORY_CAP:
@@ -4087,9 +4286,9 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				# An independent maturity classification uses the existing
 				# coordinate selector, not another random draw or spawn.
 				# Keep shoreline, station and roadside vegetation unchanged.
-				var remote_dry := not wet and q.distance_squared_to(site_map(HUB_SITE))>400.0*400.0
+				var remote_dry := not wet and q.distance_squared_to(hub_site)>400.0*400.0
 				if remote_dry and posmod(selector,5)<2:
-					remote_dry=_growth_clearance(q,24.0)
+					remote_dry=_growth_clearance_in_cell(q,24.0,key)
 				var mature := BasinFlora.mature_understory_scale(plant_kind,selector,remote_dry)
 				ground[plant_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width*mature.x,scale*mature.y,drift_width*mature.x)),placed))
 				var pigment := BasinFlora.ground_tint(drift_kind,_rng.randf())
@@ -4101,7 +4300,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				continue
 			if wet and biome!=2:
 				continue
-			if not _growth_clearance(q,20.0):
+			if not _growth_clearance_in_cell(q,20.0,key):
 				continue
 			var space := 91.0 if biome==0 or biome==3 else 62.0
 			var fits := true
@@ -4115,7 +4314,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			var weight: Vector2 = BasinFlora.WIDTH_RATIO[biome]
 			var height := _rng.randf_range(rise.x,rise.y)
 			var width := height*_rng.randf_range(weight.x,weight.y)
-			if absf(_rendered_height(q+Vector2(2.9,0))-h)>height*.34:
+			if absf(_cover_height(q+Vector2(2.9,0),p,tile_end,lattice_step,resident)-h)>height*.34:
 				continue
 			_add_growth(q,p,h,6+biome,width,height,variants,colors,solids,ripple_contact)
 			major_count += 1
@@ -4123,7 +4322,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	# Keep geological landmarks rare instead of making crystals the dominant
 	# silhouette. The six authored entrance rocks are not flora.
 	var stone_q := p+Vector2(_rng.randf(),_rng.randf())*extent
-	var stone_h := _rendered_height(stone_q)
+	var stone_h := _cover_height(stone_q,p,tile_end,lattice_step,resident)
 	if _growth_clearance(stone_q,13.8) and stone_h>WATER_LEVEL+0.8 and stone_h<440:
 		var stone_kind := 2 if biome_at(stone_q)==1 and _rng.randf()<.28 else (4 if key.x%2==0 else 5)
 		var stone_width := _rng.randf_range(3.1,5.8)
@@ -4136,14 +4335,14 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				break
 		# Replace an existing rare geology slot rather than multiplying the
 		# number of solid obstacles or changing the plant random stream.
-		if stamp%3==0 and separated and _growth_clearance(stone_q,22.0) and absf(_rendered_height(stone_q+Vector2(2.,0.))-stone_h)<.65 and absf(_rendered_height(stone_q+Vector2(0.,2.))-stone_h)<.65:
+		if stamp%3==0 and separated and _growth_clearance(stone_q,22.0) and absf(_cover_height(stone_q+Vector2(2.,0.),p,tile_end,lattice_step,resident)-stone_h)<.65 and absf(_cover_height(stone_q+Vector2(0.,2.),p,tile_end,lattice_step,resident)-stone_h)<.65:
 			_add_natural_formation(holder,p,stone_q,stone_h,floori(float(stamp)/3.0)%Nature.ROWS.size())
 		else:
 			_add_growth(stone_q,p,stone_h,stone_kind,stone_width,stone_height,variants,colors,solids)
 	for entry: Vector4 in ENTRY_LANDMARKS:
 		var q := Vector2(entry.x,entry.y)
 		if _cell(q)==key:
-			_add_growth(q,p,_rendered_height(q),2,entry.z,entry.w,variants,colors,solids)
+			_add_growth(q,p,_cover_height(q,p,tile_end,lattice_step,resident),2,entry.z,entry.w,variants,colors,solids)
 	# Supplemental canopy uses an independent seed after the original terrain,
 	# landmarks and vegetation have been placed. Keep all original collision
 	# poses, and give new solid plants the same terrain/road exclusions.
@@ -4159,9 +4358,9 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			continue
 		if MeridianMosaic.contains(q) and MeridianMosaic.coverage(q)>.35:
 			continue
-		if _noise.get_noise_2d(q.x*.27+73.0,q.y*.27-26.0)<-.32 or not _growth_clearance(q,20.0):
+		if _noise.get_noise_2d(q.x*.27+73.0,q.y*.27-26.0)<-.32 or not _growth_clearance_in_cell(q,20.0,key):
 			continue
-		var h := _rendered_height(q)
+		var h := _cover_height(q,p,tile_end,lattice_step,resident)
 		if h<WATER_LEVEL+.65 or h>365.0:
 			continue
 		var biome := biome_at(q)
@@ -4183,7 +4382,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		var weight: Vector2 = BasinFlora.WIDTH_RATIO[biome]
 		var height := extra_rng.randf_range(rise.x,rise.y)
 		var width := height*extra_rng.randf_range(weight.x,weight.y)
-		if absf(_rendered_height(q+Vector2(2.9,0))-h)>height*.34:
+		if absf(_cover_height(q+Vector2(2.9,0),p,tile_end,lattice_step,resident)-h)>height*.34:
 			continue
 		_add_growth(q,p,h,6+biome,width,height,variants,colors,solids,0.0)
 		canopy_positions.append(q)
@@ -4199,9 +4398,9 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		if understory_count>=shrub_limit:
 			break
 		var q:=p+Vector2(shrub_rng.randf(),shrub_rng.randf())*extent
-		if _cell(q)!=key or not map_bounds().has_point(q):
+		if _cell(q)!=key or not playable.has_point(q):
 			continue
-		if q.distance_squared_to(site_map(HUB_SITE))<400.0*400.0:
+		if q.distance_squared_to(hub_site)<400.0*400.0:
 			continue
 		if MeridianMosaic.contains(q) and MeridianMosaic.coverage(q)>.35:
 			continue
@@ -4209,10 +4408,10 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			continue
 		if _noise.get_noise_2d(q.x*.27+73.0,q.y*.27-26.0)<-.25:
 			continue
-		var h:=_rendered_height(q)
+		var h:=_cover_height(q,p,tile_end,lattice_step,resident)
 		if h<WATER_LEVEL+1.5 or h>360.0:
 			continue
-		if absf(_rendered_height(q+Vector2(.8,0))-h)>.62 or absf(_rendered_height(q+Vector2(0,.8))-h)>.62:
+		if absf(_cover_height(q+Vector2(.8,0),p,tile_end,lattice_step,resident)-h)>.62 or absf(_cover_height(q+Vector2(0,.8),p,tile_end,lattice_step,resident)-h)>.62:
 			continue
 		var separated:=true
 		for existing:Vector2 in understory_positions:

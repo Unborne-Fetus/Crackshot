@@ -15,6 +15,8 @@ func _run() -> void:
 	root.add_child(fixture)
 	var flat_ground := func(_p: Vector2) -> float: return 10.0
 	var checked := 0
+	var wrapped_messages := 0
+	var checked_glyphs: Array[Label3D] = []
 	var previous_deck: MeshInstance3D
 	var previous_post: MeshInstance3D
 	for row: Dictionary in SETTLEMENT.sites():
@@ -72,7 +74,24 @@ func _run() -> void:
 			checked+=1
 		assert(arrival.position.is_equal_approx(Vector3(0,2.1,-6.75)) and is_equal_approx(arrival.rotation.y,PI),"arrival sign centered outside backing")
 		assert(message.position.z>-4.71,"pavilion lettering sits outside the wall")
+		assert(message.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART and message.pixel_size>=.00715,
+			"public dialogue remains at its larger readable size")
+		checked_glyphs.append_array([header,message,arrival])
 	assert(checked==14,"both plaque types checked at all seven settlements")
+	await process_frame
+	await process_frame
+	for sign: Label3D in checked_glyphs:
+		# The measurement used by the renderer is independent of our helper.
+		var actual := sign.get_aabb()
+		var area: Vector2 = sign.get_meta(&"sign_safe_area")
+		var outline := sign.outline_size*sign.pixel_size
+		assert(actual.size.x>.05 and actual.size.y>.04
+			and maxf(absf(actual.position.x),absf(actual.end.x))+outline<=area.x*.5+.002
+			and maxf(absf(actual.position.y),absf(actual.end.y))+outline<=area.y*.5+.002,
+			"real glyph extents and outlines stay inside the assigned sign")
+		if sign.name==&"PavilionMessage" and actual.size.y>ThemeDB.fallback_font.get_height(sign.font_size)*sign.pixel_size*1.4:
+			wrapped_messages+=1
+	assert(wrapped_messages>=2,"long live messages use the public wall space for two lines")
 	var cached_deck := previous_deck.mesh
 	var cached_finish := previous_deck.material_override
 	fixture.free()

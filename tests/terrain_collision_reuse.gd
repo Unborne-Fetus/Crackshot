@@ -30,6 +30,34 @@ func _run() -> void:
 	world._set_collision(witness,true)
 	var holder: Node3D = world.chunks[witness]
 	var terrain := holder.get_node("Terrain") as MeshInstance3D
+	var layout: Array = terrain.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = layout[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = layout[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = layout[Mesh.ARRAY_COLOR]
+	var wet: PackedVector2Array = layout[Mesh.ARRAY_TEX_UV2]
+	var indices: PackedInt32Array = layout[Mesh.ARRAY_INDEX]
+	var row := WORLD.SUBDIVISIONS+1
+	check(vertices.size()==row*row and normals.size()==vertices.size() and colors.size()==vertices.size()
+		and wet.size()==vertices.size() and indices.size()==WORLD.SUBDIVISIONS*WORLD.SUBDIVISIONS*6,
+		"one typed grid contains all existing surface attributes and triangle records")
+	check(indices.slice(0,6)==PackedInt32Array([0,row,1,row,row+1,1])
+		and indices[-2]==row*row-1 and vertices[0].x==0.0 and vertices[0].z==0.0,
+		"fine terrain keeps the original diagonal and winding at every tile corner")
+	var neighbor := witness+Vector2i.RIGHT
+	world._ensure_chunk(neighbor)
+	var other: Node3D = world.chunks[neighbor]
+	var other_geometry: Array = (other.get_node("Terrain") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var other_vertices: PackedVector3Array = other_geometry[Mesh.ARRAY_VERTEX]
+	var other_normals: PackedVector3Array = other_geometry[Mesh.ARRAY_NORMAL]
+	var other_wet: PackedVector2Array = other_geometry[Mesh.ARRAY_TEX_UV2]
+	var compatible: bool = other_geometry[Mesh.ARRAY_INDEX]==indices
+	for y in row:
+		var edge := y*row+row-1
+		var next := y*row
+		compatible = compatible and normals[edge].distance_to(other_normals[next])<.0005 \
+			and holder.to_global(vertices[edge]).distance_to(other.to_global(other_vertices[next]))<.0001 \
+			and wet[edge].distance_to(other_wet[next])<.0005
+	check(compatible,"neighbor tiles share indices and exact normal, height, and rain data across the seam")
 	var before: StaticBody3D = world.colliders[witness]
 	var stable := _fitted(before)
 	var old_rid := before.get_rid()

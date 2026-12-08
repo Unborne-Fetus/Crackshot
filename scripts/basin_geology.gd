@@ -46,6 +46,72 @@ static func halo_apron_tone(base: Color, at: Vector2, height: float, drift: floa
 	var color := glass.lerp(dust,dust_mid*.82).lerp(base.lightened(.16),crown*.48)
 	return base.lerp(color,extent*.90*smoothstep(-2.0,8.0,height))
 
+# Mineral fans on the western and southern banks of the surveyed
+# Blistered Sea basin (map center 1960, 7300). Its two outlets expose
+# pale ochre above gullies and cool condensed basalt in river cuts. Map
+# coordinates and shared height samples make the color independent of LOD.
+static func blistered_alluvium_tone(base: Color, at: Vector2, height: float, drift: float) -> Color:
+	var q := at - Vector2(1960.0,7300.0)
+	if absf(q.x)>930.0 or absf(q.y)>940.0 or height<-.45 or height>165.0:
+		return base
+	var north := q.y*.921 + q.x*.389
+	var east := q.x*.921 - q.y*.389
+	var eroded := (drift-.5)*27.0
+	var outer := (1.0-smoothstep(690.0,930.0,absf(q.x))) * (1.0-smoothstep(720.0,940.0,absf(q.y)))
+	var reach := smoothstep(-.45,8.0,height)*(1.0-smoothstep(106.0,165.0,height))*outer
+	var radial := Vector2(q.x/410.0, q.y/530.0).length()
+	# Feather into the original bed before any lake color/wetness effects.
+	reach *= smoothstep(.73,1.03,radial)
+	var west_fan := smoothstep(106.0,350.0,-east)*(1.0-smoothstep(625.0,888.0,-east))
+	west_fan *= 1.0-smoothstep(215.0,470.0,absf(north+east*.34-55.0))
+	var south_fan := smoothstep(180.0,320.0,north)*(1.0-smoothstep(706.0,925.0,north))
+	south_fan *= 1.0-smoothstep(190.0,425.0,absf(east-65.0+q.y*.20))
+	var material := clampf(maxf(west_fan,south_fan)*reach,0.0,1.0)
+	if material<=0.0:
+		return base
+	var west_cut := absf(north+east*.34+56.0 + eroded + sin(east*.008)*40.0)
+	var south_cut := absf(east+q.y*.20-88.0 + eroded + sin(north*.007)*27.0)
+	var runnel := maxf((1.0-smoothstep(42.0,135.0,west_cut))*west_fan,
+		(1.0-smoothstep(39.0,128.0,south_cut))*south_fan)
+	var silt := Color("#a7784d").lerp(Color("#c0a375"),smoothstep(.31,.73,drift)*.62)
+	var basalt := Color("#3d515e").lerp(Color("#536975"),smoothstep(.24,.78,drift)*.58)
+	var accent := silt.lerp(basalt,smoothstep(.10,.62,runnel))
+	return base.lerp(accent,material*.87)
+
+# Two broad, localized soil exposures in the starter Prism and midgame
+# Aubergine routes. Accept the shared height and noise to keep color stable
+# across fine/coarse transitions, and leave material/physics masks untouched.
+static func route_exposure_tone(base: Color, at: Vector2, height: float, drift: float) -> Color:
+	var q: Vector2
+	if at.y<1870.0:
+		q = at-Vector2(-650,1230)
+		if absf(q.x)>=960.0 or absf(q.y)>=640.0:
+			return base
+		var run := q.y*.87 + q.x*.49
+		var bank := q.x*.87-q.y*.49+run*run*.00027 + (drift-.5)*50.0
+		var reach := (1.0-smoothstep(340.0,650.0,absf(run))) * (1.0-smoothstep(495.0,815.0,absf(bank)))
+		reach *= smoothstep(1.0,6.0,height)*(1.0-smoothstep(180.0,330.0,height))
+		reach *= (1.0-smoothstep(825.0,960.0,absf(q.x))) * (1.0-smoothstep(515.0,640.0,absf(q.y)))
+		var mineral := smoothstep(-125.0,165.0,bank+height*.47)
+		var dark := Color("#555571").lerp(Color("#70748e"),drift*.48)
+		var chalk := Color("#aa856e").lerp(Color("#dbc19d"),smoothstep(.32,.76,drift)*.55)
+		return base.lerp(dark.lerp(chalk,mineral),reach*.76)
+	if at.y<4320.0 or at.y>6030.0:
+		return base
+	q = at-Vector2(-1110,5200)
+	if absf(q.x)>=1230.0:
+		return base
+	var along := q.x*.93+q.y*.36
+	var across := q.y*.93-q.x*.36
+	var shale_fins := absf(across+sin(along*.0067)*52.0+(drift-.5)*56.0)
+	var reach := (1.0-smoothstep(820.0,1190.0,absf(along))) * (1.0-smoothstep(430.0,715.0,absf(across)))
+	reach *= smoothstep(3.0,16.0,height)*(1.0-smoothstep(188.0,420.0,height))
+	reach *= (1.0-smoothstep(1070.0,1230.0,absf(q.x))) * (1.0-smoothstep(705.0,830.0,absf(q.y)))
+	var patch := smoothstep(108.0,310.0,shale_fins+height*.42)
+	var shale := Color("#61426e").lerp(Color("#865993"),drift*.49)
+	var lichen := Color("#585f4c").lerp(Color("#8b9367"),smoothstep(.25,.70,drift)*.62)
+	return base.lerp(shale.lerp(lichen,patch),reach*.76)
+
 static func finish() -> ShaderMaterial:
 	if _finish == null:
 		_finish = ShaderMaterial.new()

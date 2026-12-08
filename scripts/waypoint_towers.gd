@@ -296,6 +296,16 @@ func _access_point(row: Dictionary) -> Vector3:
 func _choose_position(index: int,center: Vector2,fort: bool,infill: bool=false,placement_grid: Variant=null) -> Dictionary:
 	var best := INF
 	var result := {}
+	if index==World.GHOSTLIGHT_SITE and _world.windows_expansion_enabled():
+		# The established starter relay is a different destination from
+		# the moved motorcycle outpost. Keep its published waypoint/map
+		# seat so an existing relay checkpoint or old guide cannot drift.
+		var published := Vector2(0.0,6646.4945)
+		var top := -INF
+		for x: float in [-6.0,0.0,6.0]:
+			for y: float in [-11.0,0.0,11.0]:
+				top=maxf(top,_world._interpolated_height(published+Vector2(x,y),World.SUBDIVISIONS,false,placement_grid))
+		return {"map":published,"ground":top}
 	for ring in (9 if infill else 4):
 		# Every other term in the score is nonnegative. No more distant
 		# ring can improve the result once its base score passes the best.

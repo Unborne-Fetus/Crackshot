@@ -258,7 +258,28 @@ static func check_layout(game: Node,check: Callable) -> void:
 		if viewport_size==Vector2(1152,648):
 			check.call(top_panel.scale.is_equal_approx(Vector2.ONE)
 				and is_equal_approx(top_panel.offset_top,16.0),"desktop top status panel restores")
+	# Title, corner map, and commander status may all be live at once.
+	game._set_navigation_text("GHOSTLIGHT STOOP","PIN  /  NORTH")
+	top_panel.show()
+	for mobile: bool in [false,true]:
+		for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(640,160),Vector2(200,80)]:
+			game._layout_top_status_panel_for(viewport_size)
+			game._layout_navigation_for(viewport_size)
+			game._layout_minimap_for(viewport_size,mobile)
+			var bar_size := top_panel.size*top_panel.scale
+			var bar := Rect2(Vector2((viewport_size.x-bar_size.x)*.5,top_panel.offset_top),bar_size)
+			var map_size := map_control.size*map_control.scale
+			var map_x := map_control.offset_left if mobile else viewport_size.x+map_control.offset_right-map_size.x
+			var map_bounds := Rect2(Vector2(map_x,map_control.offset_top),map_size)
+			check.call(not bar.intersects(map_bounds),"visible commander and corner map do not overlap at %s (%s)"%[viewport_size,mobile])
+			check.call(game.navigation_title.offset_top>=bar.end.y,"pin starts below the commander bar at %s"%viewport_size)
+			check.call(game.navigation_hint.offset_top+game.navigation_hint.size.y*game.navigation_hint.scale.y<=ceilf(viewport_size.y*.6),
+				"short windows keep all navigation lines in their reserved space")
+	top_panel.hide()
 	game._layout_top_status_panel()
+	game._set_navigation_text(prior_title,prior_hint)
+	game._update_navigation_layout()
+	game._layout_minimap()
 
 	var radio: Label = game.radio_status_label
 	var status_panel := game.hud.get_node("WeaponPanel") as Panel

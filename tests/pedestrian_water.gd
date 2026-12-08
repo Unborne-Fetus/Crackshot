@@ -2,6 +2,7 @@ extends SceneTree
 const World := preload("res://scripts/open_world.gd")
 const Player := preload("res://scripts/player.gd")
 const Arsenal := preload("res://scripts/arsenal.gd")
+const Foley := preload("res://scripts/field_audio.gd")
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const SHORE := Vector3(1341.43,0,-935.94)
 const DIRECTION := Vector3(-.70710678,0,-.70710678)
@@ -41,6 +42,28 @@ func _run() -> void:
 	check(p.is_on_floor() and not p.is_swimming and p.position.y<World.WATER_LEVEL,
 		"dry movement wades in the actual shallow bank")
 	check(arsenal._view.is_visible_in_tree(),"the carried weapon is visible while wading")
+	var splash_takes: Array[AudioStreamWAV] = []
+	for take in 4:
+		var clip := Foley.sample(&"wade",take)
+		check(is_instance_valid(clip) and clip.get_length()>.20 and clip.get_length()<.32,"four bounded water foley takes exist")
+		splash_takes.append(clip)
+	var wet_steps := [0]
+	p.footstep.connect(func(_gait: StringName) -> void:
+		if p._step_audio.stream in splash_takes:
+			wet_steps[0]+=1)
+	p._play_landing(6.0)
+	check(p._wet_ground_audio() and p._landing_audio.stream in splash_takes and p._landing_audio.bus==&"SFX",
+		"ordinary landing on physical shallow terrain plays a splash on the existing SFX bus")
+	# Walk sideways along the shallow shelf before heading into deep water.
+	# This route allows at least a full stride without leaving the basin bed.
+	Input.action_press(&"move_right")
+	await _ticks(45)
+	Input.action_release(&"move_right")
+	check(wet_steps[0]>0 and p._step_audio.bus==&"SFX" and not p.is_swimming,
+		"ordinary grounded wading produces a water footstep without entering swim")
+	p.relocate_player(shore)
+	p.rotation.y=PI*.25
+	await _ticks(15)
 	var near := false
 	Input.action_press(&"move_forward")
 	for frame in 175:
@@ -112,6 +135,13 @@ func _run() -> void:
 
 	p._tick_swim_presentation(1.0/60.0)
 	check(not is_instance_valid(p._swim_art) or not p._swim_art.visible,"shore exit hides swimming-only art")
+	var dry := SHORE+DIRECTION*10.0
+	dry.y=w._rendered_height(w._map(dry))+.07
+	p.relocate_player(dry)
+	await _ticks(15)
+	p._play_landing(6.0)
+	check(p.is_on_floor() and not p._wet_ground_audio() and not (p._landing_audio.stream in splash_takes),
+		"real dry terrain still uses its ordinary footing audio")
 	w.update_view(OLD_LAKEBED,false)
 	p.relocate_player(OLD_LAKEBED+Vector3.UP*.06)
 	await _ticks(175)

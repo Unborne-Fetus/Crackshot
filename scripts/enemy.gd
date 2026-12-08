@@ -20,6 +20,8 @@ const SIGHTING_SECONDS := 8.0
 const FORTRESS_LOCAL_RESPONSE := 38.0
 const FORTRESS_SEARCH_DISTANCE := 16.0
 const FORTRESS_CONTACT_RANGE := 46.0
+const FORTRESS_KEEP_CONTACT_RANGE := 56.0
+const FORTRESS_KEEP_HOME_LEASH := 61.0
 const FORTRESS_VISUAL_RANGE := 65.0
 const FORTRESS_FIRE_RANGE := 31.0
 const FORTRESS_HOME_LEASH := 48.0
@@ -35,6 +37,7 @@ const REACQUIRE_DELAY := 0.32
 const FIRST_FIRE_TELL := 0.65
 const LATER_FIRE_TELL := 0.48
 const PURSUIT_MEMORY := 7.0
+const OUTDOOR_KEEP_CONTACT_BONUS := 18.0
 const CONE_EDGE := 0.70710678 # 45 degrees either side of forward.
 const MAX_SIGHT_RISE := 6.25
 const UPWARD_SIGHT_SLOPE := 0.51
@@ -1337,12 +1340,33 @@ func _physics_process(delta: float) -> void:
 	var body_alerted := _reaction==Reaction.BODY and has_combat_reaction()
 	var cone := BODY_ALERT_CONE if body_alerted else CONE_EDGE
 	var home_gap := Vector2(player.global_position.x-spawn_pos.x,player.global_position.z-spawn_pos.z)
-	var can_push := not crowd or (distance<=FORTRESS_CONTACT_RANGE and home_gap.length_squared()<=FORTRESS_HOME_LEASH*FORTRESS_HOME_LEASH
+	# Keep an already established contact a little farther than the initial
+	# acquisition boundary. Sight, height, cover and fire limits do not change.
+	var contact_range := FORTRESS_KEEP_CONTACT_RANGE if _pursuing else FORTRESS_CONTACT_RANGE
+	var home_leash := FORTRESS_KEEP_HOME_LEASH if _pursuing else FORTRESS_HOME_LEASH
+	var can_push := not crowd or (distance<=contact_range and home_gap.length_squared()<=home_leash*home_leash
 		and absf(player.global_position.y-global_position.y)<6.0)
-	if crowd and _pursuing and (not can_push or not Awareness.reserve_pursuit(self,player)):
-		clear_pursuit()
+	if crowd and _pursuing:
+		if not can_push:
+			# Losing the allowed pursuit envelope is not instant amnesia.
+			# Release the shared pursuit slot and let the existing local
+			# block response search only the last valid sighting; never
+			# follow the live player beyond the fortress envelope.
+			var previous := _last_seen_player
+			var remaining := _pursuit_memory
+			clear_pursuit()
+			if previous.is_finite() and remaining>0.0:
+				receive_sighting(previous)
+				_reaction_remaining = minf(_reaction_remaining,remaining)
+		elif not Awareness.reserve_pursuit(self,player):
+			clear_pursuit()
 	var effective_range := minf(attack_range,FORTRESS_FIRE_RANGE) if crowd else attack_range
 	var visual_reach := (minf(notice_radius,FORTRESS_VISUAL_RANGE) if crowd else notice_radius)*(1.30 if body_alerted else 1.0)
+	if _pursuing and exterior_creature and not crowd and not has_method(&"commander_engaged"):
+		# An ordinary confirmed frontier target is followed another 18 m
+		# only under real sight/height/cone checks. No enhanced first
+		# acquisition, firing distance, arena or commander behavior.
+		visual_reach += OUTDOOR_KEEP_CONTACT_BONUS
 	var near_limit := 2.4
 	var inside_cone := alignment>=cone or distance_3d<=near_limit
 	var can_notice := distance_3d<=visual_reach and inside_cone and _can_look_up_to(eye,destination)

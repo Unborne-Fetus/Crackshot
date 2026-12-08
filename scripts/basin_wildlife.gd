@@ -57,7 +57,15 @@ func set_defeated(ids: Array) -> void:
 		var parts := label.split("_",false)
 		if parts.size()!=4 or not parts[1].is_valid_int() or not parts[2].is_valid_int() or not parts[3].is_valid_int():
 			continue
-		if int(parts[1])<0 or int(parts[1])>=Terrain.CELLS or int(parts[2])<0 or int(parts[2])>=Terrain.CELLS or int(parts[3])<0 or int(parts[3])>=12:
+		var cell := Vector2i(int(parts[1]),int(parts[2]))
+		var slot := int(parts[3])
+		# A shared save must retain Windows-frontier defeats even if it is
+		# opened in the compact layout. The authored grid remains bounded.
+		var lo := -Terrain.EXTENSION_CELLS
+		var hi := Terrain.CELLS+Terrain.EXTENSION_CELLS
+		if cell.x<lo or cell.x>=hi or cell.y<lo or cell.y>=hi or slot<0 or slot>=12:
+			continue
+		if label!="fauna_%02d_%02d_%02d"%[cell.x,cell.y,slot]:
 			continue
 		_defeated[StringName(label)] = true
 	for id: StringName in _live.keys():
@@ -177,9 +185,15 @@ func _excluded(p: Vector2,key: Vector2i) -> bool:
 	return false
 
 func _plan_tile(key: Vector2i) -> Array[Dictionary]:
-	var low: Vector2 = _world._origin(key)
-	var high := Vector2(minf(low.x+Terrain.CELL,Terrain.HALF),minf(low.y+Terrain.CELL,Terrain.SIDE_METERS))
 	var out: Array[Dictionary] = []
+	if not _world._valid_cell(key):
+		return out
+	var low: Vector2 = _world._origin(key)
+	# Keep the original core plan and IDs; deep frontier tiles must use
+	# actual terrain extents instead of clipping at the old 40-mile edge.
+	var high := Vector2(minf(low.x+Terrain.CELL,Terrain.HALF),minf(low.y+Terrain.CELL,Terrain.SIDE_METERS))
+	if not _world._core_key(key):
+		high = low+Vector2(_world._cell_extent(key))
 	if high.x-low.x<36.0 or high.y-low.y<36.0:
 		return out
 	var r := RandomNumberGenerator.new()

@@ -78,11 +78,74 @@ func _run() -> void:
 	await _ticks(2)
 	stream.update_view(at)
 	_check(not stream._live.has(id) and stream.defeated_ids()==[id],"crossing cells does not revive a defeated individual")
-	stream.set_defeated([String(id), "bad", "fauna_99_00_04"])
+	stream.set_defeated([String(id), "bad", "fauna_120_00_04"])
 	_check(stream.defeated_ids()==[id],"save restores only well-formed habitat identifiers")
+	await _check_windows_habitats(player,stream)
 	player.queue_free()
 	stream.queue_free()
 	world.queue_free()
 	await _ticks(4)
 	print("CRACKSHOT WILDLIFE %s"%("PASS" if failures==0 else "FAIL"))
 	quit(0 if failures==0 else 1)
+
+func _check_windows_habitats(player: CharacterBody3D, compact: Node3D) -> void:
+	var expanded := WORLD.new()
+	expanded.expansion_mode=1
+	root.add_child(expanded)
+	var stream := STREAM.new()
+	root.add_child(stream)
+	stream.setup(expanded,player,null)
+	var outer_ids: Array[StringName] = []
+	var touches := []
+	for anchor: Vector2i in [Vector2i(88,46),Vector2i(48,88)]:
+		var ids: Array[StringName] = []
+		var first_run: Dictionary = {}
+		for x in range(-2,3):
+			for y in range(-2,3):
+				var key := anchor+Vector2i(x,y)
+				var items := stream._plan_tile(key)
+				_check(items==stream._plan_tile(key),"outer tile has deterministic roster")
+				for item: Dictionary in items:
+					var where: Vector2 = item.map
+					_check(expanded._cell(where)==key and item.height>WORLD.WATER_LEVEL
+						and not stream._excluded(where,key),"expanded wildlife stays on its own traversable habitat tile")
+					ids.append(item.id)
+					if first_run.is_empty():
+						first_run=item
+		_check(ids.size()>0,"wildlife habitat exists beyond the old eastern or northern map edge")
+		if not first_run.is_empty():
+			touches.append(first_run)
+			outer_ids.append(ids[0])
+	# Attach a real outer terrain tile and require production streaming to
+	# create the original saved ID, not just return an abstract plan row.
+	var saw_streamed := 0
+	for item: Dictionary in touches:
+		var p: Vector2 = item.map
+		var at := expanded.to_global(Vector3(p.x+18.,expanded._rendered_height(p+Vector2(18,0)),WORLD.NORTH-p.y))
+		player.global_position=at
+		expanded._ensure_chunk(expanded._cell(p))
+		expanded._set_collision(expanded._cell(p),true)
+		await _ticks(4)
+		stream.update_view(at)
+		await _ticks(2)
+		# Other actors may get the single cold-model slot first.
+		for i in 9:
+			stream.update_view(at)
+			await _ticks()
+		saw_streamed += int(stream._live.has(item.id))
+	_check(saw_streamed==2,"east and north habitats each materialize real streamed wildlife")
+	stream.set_defeated(outer_ids + [&"fauna_-12_40_04",&"fauna_120_00_04",&"fauna_-41_00_02"])
+	await _ticks()
+	_check(stream.defeated_ids().size()==3 and &"fauna_-12_40_04" in stream.defeated_ids(),
+		"save retains valid signed and positive extension cells and rejects cells outside the Windows grid")
+	for id: StringName in outer_ids:
+		_check(id in stream.defeated_ids() and not stream._live.has(id),"outer saved defeat retires the exact live animal")
+	var saved: Array = stream.defeated_ids()
+	compact.set_defeated(saved)
+	_check(compact.defeated_ids()==saved,"loading a Windows save in compact mode preserves outer entries")
+	_check(compact._plan_tile(Vector2i(88,46)).is_empty(),"compact layout does not create any outer habitat")
+	stream.set_defeated(compact.defeated_ids())
+	_check(stream.defeated_ids()==saved,"outer entries preserve across a compact and expanded reload")
+	print("WINDOWS OUTER HABITAT: ",saw_streamed," streamed witnesses; ",stream.defeated_ids().size()," saved extension IDs")
+	stream.free()
+	expanded.free()

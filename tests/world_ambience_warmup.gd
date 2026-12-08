@@ -64,9 +64,33 @@ func _run() -> void:
 		"rapid reversal reuses the already-playing deck voice and clip")
 	for frame in 36:
 		bed._process(DELTA)
-	bed.set_scene(basin,true)
-	for frame in 24:
+	bed.set_scene(interior,true)
+	for frame in 17:
 		bed._process(DELTA)
+	var normalized_power := 0.0
+	for lane: Dictionary in bed._lanes:
+		var voiced: AudioStreamPlayer = lane.voice
+		var level := db_to_linear(voiced.volume_db-float(Ambience.MIX[lane.scene]))
+		check(voiced.playing and level>.62 and level<.78,"both room streams remain audible near crossfade midpoint")
+		normalized_power+=level*level
+	check(normalized_power>.98 and normalized_power<1.02,
+		"ordinary room transitions maintain unity combined normalized audio power")
+	# Crossing a third boundary halfway through a crossfade cannot drop
+	# one of the still-audible streams to reuse its mixer voice.
+	bed.set_scene(basin,true)
+	check(bed._lanes[0].voice.playing and bed._lanes[1].voice.playing,
+		"cold third room does not cut either audible room abruptly")
+	var min_power := 1.0
+	for frame in 75:
+		bed._process(DELTA)
+		var total_power := 0.0
+		for lane: Dictionary in bed._lanes:
+			var voice: AudioStreamPlayer = lane.voice
+			if voice.playing:
+				var amplitude := db_to_linear(voice.volume_db-float(Ambience.MIX[lane.scene]))
+				total_power += amplitude*amplitude
+		min_power = minf(min_power,total_power)
+	check(min_power>.98,"rapid three-room transition has no normalized mix dip (minimum %.3f)" % min_power)
 	check(bed._audible_scene==basin and bed._clips[basin].data==Ambience.render_bed(basin).data,
 		"the third zone gets the same loop with no blocking cold generation")
 	for pair: Array in [[basin,Ambience.Zone.BASIN_RADIO],[deck,Ambience.Zone.DECK_RADIO],[interior,Ambience.Zone.INTERIOR_RADIO]]:

@@ -7,28 +7,81 @@ const FINGER_PIVOT := Vector3(.021,-.075,-.051)
 const ZERO := Transform3D.IDENTITY
 const FILL_ANCHOR := Vector3(-.022,.102,.015)
 const HELD_VIEW_LAYER := preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER
-# A graphical overlay, not a change to the actual held asset. Generate
-# only when occupancy changes, then reuse the texture on its visual anchor.
-static func _fill_texture(occupied: int,capacity: int,enhanced: bool) -> ImageTexture:
-	var graphic := Image.create_empty(96,36,false,Image.FORMAT_RGBA8)
-	var base := Color("#081421f0")
-	var ink := Color("#d1a2fb") if enhanced else Color("#65e9d3")
-	graphic.fill(base)
-	for slot in capacity:
-		var cx := 11+(slot%6)*15
-		var cy := 10+floori(slot/6.0)*15
-		var live := slot<occupied
-		for y in range(-5,6):
-			for x in range(-4,5):
-				var d := Vector2(x,maxf(absf(y)-2.0,0.0)).length()
-				var glyph := 1.0-smoothstep(3.05,3.70,d)
-				if not live:
-					var inner := 1.0-smoothstep(1.85,2.40,d)
-					glyph = maxf(glyph-inner,0.0)*.38+inner*.04
-				var paint := base.lerp(ink,glyph)
-				paint.a = base.a
-				graphic.set_pixel(cx+x,cy+y,paint)
-	return ImageTexture.create_from_image(graphic)
+# The portable Farline readout reveals the fictional stored charge itself.
+# These are solid energy crystals in a display-only rack, not cartridge art.
+const CELL_COUNT := 12
+const CELL_SIZE := .0033
+const CELL_RACK_SIZE := Vector2(.102,.039)
+
+static func _display_material(color: Color, priority: int) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Always readable in the brief close-up, like the adjacent condition label.
+	material.no_depth_test = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.render_priority = priority
+	return material
+
+static func _crystal_material(main_color: Color) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+render_mode unshaded, depth_test_disabled, cull_back;
+uniform vec4 color : source_color;
+void fragment() {
+	float facet = .64 + .36 * abs(NORMAL.y * .84 + NORMAL.x * .54);
+	ALBEDO = color.rgb * facet;
+	ALPHA = color.a;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.render_priority = 3
+	material.set_shader_parameter(&"color",main_color)
+	return material
+
+static func _rack_surface(parent: Node3D, key: String, shape: Mesh, material: Material,
+		origin := Vector3.ZERO) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = key
+	part.mesh = shape
+	part.material_override = material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.layers = 1 << (HELD_VIEW_LAYER-1)
+	parent.add_child(part)
+	part.position = origin
+	return part
+
+static func _build_charge_rack(model: Node3D, rig: Dictionary) -> Node3D:
+	var rack := Node3D.new()
+	rack.name = "InspectChargeCellRack"
+	model.add_child(rack)
+	var cover := QuadMesh.new()
+	cover.size = CELL_RACK_SIZE
+	_rack_surface(rack,"CutawayBack",cover,_display_material(Color("#142135f2"),1))
+	var recess := BoxMesh.new()
+	recess.size = Vector3(.011,.014,.001)
+	var crystal := PrismMesh.new()
+	crystal.size = Vector3(CELL_SIZE*2.0,CELL_SIZE*3.50,CELL_SIZE*1.80)
+	crystal.left_to_right = .5
+	var empty := _display_material(Color("#314358"),2)
+	var normal := _crystal_material(Color("#72ebce"))
+	var charged := _crystal_material(Color("#d5a7fc"))
+	var slots: Array[MeshInstance3D] = []
+	var cores: Array[MeshInstance3D] = []
+	for i in CELL_COUNT:
+		var socket := _rack_surface(rack,"Recess%02d"%i,recess,empty,
+			Vector3(((i%6)-2.5)*.015,(.5-floorf(i/6.0))*.017,.001))
+		var core := _rack_surface(socket,"ChargeCrystal",crystal,normal,Vector3(0,0,.004))
+		core.rotation.y = deg_to_rad(25.0)
+		slots.append(socket)
+		cores.append(core)
+	rig["inspect_fill_slots"] = slots
+	rig["inspect_fill_cores"] = cores
+	rig["inspect_fill_palette"] = [normal,charged]
+	rig["inspect_fill_window"] = rack
+	return rack
 
 # Each sequence is a separate reveal, glance, and return. Values stay in
 # view space so the actual hands and live conversion travel as one assembly.
@@ -76,41 +129,36 @@ static func clear_parts(rig: Dictionary) -> void:
 	var label := rig.get("inspect_readout") as Label3D
 	if is_instance_valid(label):
 		label.hide()
-	var window := rig.get("inspect_fill_window") as MeshInstance3D
+	var window := rig.get("inspect_fill_window") as Node3D
 	if is_instance_valid(window):
 		window.hide()
 
 static func _update_fill(rig: Dictionary, magazine: Node3D, enhanced: bool,
 		rounds: int, capacity: int, displayed: bool) -> void:
-	var window := rig.get("inspect_fill_window") as MeshInstance3D
+	var window := rig.get("inspect_fill_window") as Node3D
 	if not is_instance_valid(window):
 		if not displayed:
 			return
-		var panel := QuadMesh.new()
-		panel.size = Vector2(.102,.039)
-		var fill := StandardMaterial3D.new()
-		fill.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fill.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		fill.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		fill.no_depth_test = true
-		fill.cull_mode = BaseMaterial3D.CULL_DISABLED
-		fill.render_priority = 1
-		window = MeshInstance3D.new()
-		window.name = "InspectChargeCellWindow"
-		window.mesh = panel
-		window.material_override = fill
-		window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		window.layers = 1 << (HELD_VIEW_LAYER-1)
-		rig.model.add_child(window)
-		rig["inspect_fill_window"] = window
-	var material := window.material_override as StandardMaterial3D
-	var slots := clampi(capacity,0,12)
+		window = _build_charge_rack(rig.model,rig)
+	var slots := clampi(capacity,0,CELL_COUNT)
 	var occupied := clampi(rounds,0,slots)
 	var state := Vector3i(occupied,slots,int(enhanced))
 	if displayed and window.get_meta(&"fill_state",Vector3i(-1,-1,-1))!=state:
 		window.set_meta(&"fill_state",state)
-		material.albedo_texture = _fill_texture(occupied,slots,enhanced)
+		for i in CELL_COUNT:
+			rig.inspect_fill_slots[i].visible = i<slots
+			var crystal: MeshInstance3D = rig.inspect_fill_cores[i]
+			crystal.visible = i<occupied
+			crystal.material_override = rig.inspect_fill_palette[int(enhanced)]
 	window.position = magazine.transform * FILL_ANCHOR
+	# Face the real first-person eye while remaining fixed to the carried
+	# assembly. Work in the parent's scaled coordinates (large framing).
+	var camera := window.get_viewport().get_camera_3d()
+	if is_instance_valid(camera):
+		var model: Node3D = rig.model
+		var parent_inverse := model.global_basis.inverse()
+		var facing := camera.global_basis.orthonormalized()
+		window.basis = parent_inverse * facing
 	window.visible = displayed
 
 static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,rounds: int,capacity: int) -> void:

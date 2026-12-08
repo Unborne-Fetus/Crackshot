@@ -8,7 +8,7 @@ const LENGTH := {
 	&"reload": .19, &"equip": .21, &"seat": .11, &"shell_seat": .11,
 	&"close_action": .14, &"pump": .27, &"overheat": .47, &"charge": .49,
 	&"close_impact": .22, &"critical": .29, &"wound": .34, &"rung": .28, &"wall_grip": .19,
-	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29,
+	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29, &"wade": .26,
 	&"tell": .42, &"hostile": .32, &"hit_metal": .32, &"hit_grit": .23,
 	&"hit_stone": .24, &"hit_panel": .27, &"hit_body": .17, &"menu": .13,
 	&"dummy_power_down": .35, &"remnant_power_down": .42, &"lift_arrived": .30,
@@ -252,6 +252,13 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				for j in 5:
 					var at := .022+float(j)*.028+(shift*.001 if j%2==0 else 0.0)
 					out += (air*.62+snap*.19)*when(t,at,.003,.012)*(.86-.12*float(j))
+			&"wade":
+				# Soft displaced water followed by several short, randomized drops.
+				out = (warm*.70+air*.48)*when(t,.002,.010,.045)
+				out += (lower-slow)*when(t,.044,.022,.068)*.78
+				for drop in 4:
+					var start := .028+float(drop)*.033+shift*.0008
+					out += (air*.55+snap*.25)*when(t,start,.003,.011)*(.75-.13*float(drop))
 			&"land":
 				out = sweep(t,68.0,-62.0)*when(t,0.0,.007,.077)*.58+warm*.61*when(t,.005,.007,.073)
 				if take==1:

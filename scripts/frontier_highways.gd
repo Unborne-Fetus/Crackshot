@@ -225,12 +225,12 @@ static func _splice(rows: Array[Dictionary],hit: Dictionary,limit: int,nodes: Di
 	rows.insert(limit,_row(key,old.y,[tee]+after,-1,trunk.end_fort))
 	return key
 
-# Surveyed Windows-only connection from the legacy Burnt Veil–Twin
-# Vessels lane onto the south approach of modern Ghostlight Stoop.
+# Split only the Atlas edge on the old starter road. Its pavement and
+# relay endpoint stay put; the new branch reaches the separate fort.
 static func _ghostlight_gate_link(world: Node,ports: Dictionary,nodes: Dictionary,pads: Dictionary,
 		port_levels: Dictionary,rows: Array[Dictionary]) -> Dictionary:
-	const FROM := Vector2i(31,34)
-	const SURVEYED_TEE := Vector2(-107.8855,6998.771)
+	const FROM := Vector2i(36,16)
+	const SURVEYED_TEE := Vector2(0.0,5956.005)
 	var legacy: PackedVector2Array = world._road_courseways.get(FROM,PackedVector2Array())
 	var distance := INF
 	var tee := Vector2.ZERO
@@ -253,7 +253,7 @@ static func _ghostlight_gate_link(world: Node,ports: Dictionary,nodes: Dictionar
 	var head: Vector2 = nodes[throat]
 	var grade_margin := tee.distance_to(head)*.065
 	port_levels[head] = clampf(float(port_levels[head]),tee_level-grade_margin,tee_level+grade_margin)
-	rows.append(_row(tee_id,throat,[tee,head]))
+	rows.append(_row(tee_id,throat,[tee,Vector2(-68,5995),Vector2(-480,6165),head]))
 	return {"edge":FROM,"cut":cut,"point":tee,"node":tee_id}
 
 static func layout(world: Node) -> Dictionary:

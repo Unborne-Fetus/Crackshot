@@ -84,15 +84,27 @@ func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
 		# Warm the environmental bed in slices before the player turns the
 		# station off again. Only fan/engine/cavity remain in the clean bed.
 		_queue_bed(scene-Zone.INTERIOR_RADIO)
+	_try_start_requested_bed()
+
+func _try_start_requested_bed() -> void:
+	if not _wanted or _manual_selection==6:
+		return
 	for lane: Dictionary in _lanes:
-		if int(lane.scene)==scene:
-			_start(lane,scene)
+		if int(lane.scene)==_scene and lane.voice.playing:
+			_audible_scene=_scene
 			return
-	var target: Dictionary = _lanes[0] if float(_lanes[0].gain)<=float(_lanes[1].gain) else _lanes[1]
-	target.voice.stop()
-	target.gain = 0.0
-	target.scene = scene
-	_start(target,scene)
+	if not _clips.has(_scene):
+		_queue_bed(_scene)
+		return
+	# A third zone can arrive while both mixer slots are still audible.
+	# Let the in-progress fade release its outgoing voice instead of
+	# cutting a half-volume clip (or the current scene) mid-sample.
+	for lane: Dictionary in _lanes:
+		if not lane.voice.playing:
+			lane.gain=0.0
+			lane.scene=_scene
+			_start(lane,_scene)
+			return
 
 func _start(lane: Dictionary,scene: int) -> void:
 	var voice: AudioStreamPlayer = lane.voice
@@ -122,11 +134,6 @@ func _bake_bed_slice() -> void:
 		return
 	_clips[scene] = job.clip()
 	_bakes.erase(scene)
-	if _wanted and scene==_scene and _manual_selection!=6:
-		for lane: Dictionary in _lanes:
-			if int(lane.scene)==scene:
-				_start(lane,scene)
-				break
 
 func _process(delta: float) -> void:
 	# Keep the exact mix, stream and playhead through a report overlay.
@@ -134,7 +141,12 @@ func _process(delta: float) -> void:
 		return
 	var bed_work := not _bakes.is_empty()
 	_bake_bed_slice()
+	_try_start_requested_bed()
 	var moving := false
+	# Match both ramps for an ordinary room/deck/basin crossfade. A
+	# radio interrupt still clears the old weather bed at the faster rate.
+	var overlap: bool = _wanted and _manual_selection!=6 and _scene<Zone.INTERIOR_RADIO \
+		and _lanes[0].voice.playing and _lanes[1].voice.playing
 	for lane: Dictionary in _lanes:
 		var scene: int = lane.scene
 		var voice: AudioStreamPlayer = lane.voice
@@ -142,10 +154,14 @@ func _process(delta: float) -> void:
 		# still being baked; a cold zone may take several render slices.
 		var fading_weather := _scene>=Zone.INTERIOR_RADIO and scene<Zone.INTERIOR_RADIO
 		var target := 1.0 if _wanted and _manual_selection!=6 and scene>=0 and scene==_audible_scene and not fading_weather else 0.0
-		lane.gain = move_toward(float(lane.gain),target,delta*(1.7 if target>0.5 else 2.4))
+		lane.gain = move_toward(float(lane.gain),target,delta*(1.7 if target>.5 or overlap else 2.4))
 		if scene>=0:
 			var gain: float = lane.gain
-			voice.volume_db = float(MIX[scene])+linear_to_db(maxf(.0008,gain))
+			# Keep equal power near the midpoint instead of dipping 3 dB
+			# when crossing a volume boundary. There is no compressor on
+			# the Music or SFX bus, and steady-state gains are unchanged.
+			var shaped := sin(gain*PI*.5)
+			voice.volume_db = float(MIX[scene])+linear_to_db(maxf(.0008,shaped))
 			if gain<=.0008 and target==0.0 and voice.playing:
 				voice.stop()
 		moving = moving or absf(float(lane.gain)-target)>.0001
@@ -247,30 +263,44 @@ class BedBake extends RefCounted:
 		var generate := mini(budget,dry.size()-synthesized)
 		for i in range(synthesized,synthesized+generate):
 			var time := float(i)/RATE
+			# Radio-safe fan, engine and cavity have no noise states. A
+			# cold zone only calculates the effects it will actually hear.
+			if quiet:
+				match base_scene:
+					Zone.INTERIOR:
+						var fan := sin(TAU*48.0*time+.21*sin(TAU*.25*time))*.084
+						var ducts := sin(TAU*96.0*time)*.031 + sin(TAU*147.0*time)*.012
+						dry[i] = fan+ducts
+					Zone.DECK:
+						dry[i] = sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
+					_:
+						dry[i] = sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*_breath(time)
+				continue
 			var raw := random.randf_range(-1.0,1.0)
 			low = lerpf(low,raw,.043)
-			lower = lerpf(lower,low,.021)
 			hiss = lerpf(hiss,raw,.19)
 			var air := low*.79+(hiss-low)*.16
-			var breath := .58+.28*sin(TAU*.50*time+.29)+.13*cos(TAU*.75*time+1.39)
+			var creak := sin(TAU*(103.0*time+1.8*sin(TAU*.25*time)))*pow(maxf(0.0,sin(TAU*.25*time+.4)),12.0)*.035
+			if base_scene == Zone.INTERIOR:
+				var fan := sin(TAU*48.0*time+.21*sin(TAU*.25*time))*.084
+				var ducts := sin(TAU*96.0*time)*.031 + sin(TAU*147.0*time)*.012
+				var chime := sin(TAU*541.0*time)*pow(maxf(0.0,sin(TAU*.25*time-1.1)),28.0)*.014
+				dry[i] = air*.57+fan+ducts+creak*.65+chime*.55
+				continue
+			lower = lerpf(lower,low,.021)
+			var breath := _breath(time)
 			var distant := sin(TAU*(780.0*time+19.0*sin(TAU*.75*time)))*pow(maxf(0.0,sin(TAU*.50*time-.8)),22.0)*.028
 			var grit := (raw-hiss)*.065*pow(maxf(0.0,sin(TAU*1.25*time)),14.0)
-			var creak := sin(TAU*(103.0*time+1.8*sin(TAU*.25*time)))*pow(maxf(0.0,sin(TAU*.25*time+.4)),12.0)*.035
-			var chime := sin(TAU*541.0*time)*pow(maxf(0.0,sin(TAU*.25*time-1.1)),28.0)*.014
-			var flutter := sin(TAU*(1120.0*time+17.0*sin(TAU*1.5*time)))*pow(maxf(0.0,sin(TAU*.25*time+2.1)),18.0)*.018
 			var gust := (hiss-low)*pow(maxf(0.0,cos(TAU*.25*time-1.8)),4.0)*.12
-			match base_scene:
-				Zone.INTERIOR:
-					var fan := sin(TAU*48.0*time+.21*sin(TAU*.25*time))*.084
-					var ducts := sin(TAU*96.0*time)*.031 + sin(TAU*147.0*time)*.012
-					dry[i] = fan+ducts if quiet else air*.57+fan+ducts+creak*.65+chime*.55
-				Zone.DECK:
-					var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
-					dry[i] = engine if quiet else engine+(air*(.90+breath*.55)+lower*.32+gust*.45)*OUTDOOR_WEATHER_MIX+creak+grit+distant*.45+chime
-				_:
-					var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
-					var wind := air*.86+lower*.48
-					dry[i] = cavity if quiet else (wind*(.67+breath*.72)+gust*.70)*OUTDOOR_WEATHER_MIX+cavity+grit+distant+creak*.32+flutter
+			if base_scene == Zone.DECK:
+				var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
+				var chime := sin(TAU*541.0*time)*pow(maxf(0.0,sin(TAU*.25*time-1.1)),28.0)*.014
+				dry[i] = engine+(air*(.90+breath*.55)+lower*.32+gust*.45)*OUTDOOR_WEATHER_MIX+creak+grit+distant*.45+chime
+			else:
+				var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
+				var wind := air*.86+lower*.48
+				var flutter := sin(TAU*(1120.0*time+17.0*sin(TAU*1.5*time)))*pow(maxf(0.0,sin(TAU*.25*time+2.1)),18.0)*.018
+				dry[i] = (wind*(.67+breath*.72)+gust*.70)*OUTDOOR_WEATHER_MIX+cavity+grit+distant+creak*.32+flutter
 		synthesized += generate
 		var encode := mini(budget-generate,COUNT-encoded)
 		for i in range(encoded,encoded+encode):
@@ -281,6 +311,9 @@ class BedBake extends RefCounted:
 			data.encode_s16(i*2,roundi(clampf(value,-.8,.8)*32767.0))
 		encoded += encode
 		return encoded==COUNT
+
+	static func _breath(time: float) -> float:
+		return .58+.28*sin(TAU*.50*time+.29)+.13*cos(TAU*.75*time+1.39)
 
 	func clip() -> AudioStreamWAV:
 		var track := AudioStreamWAV.new()

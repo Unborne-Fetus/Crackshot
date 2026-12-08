@@ -4,6 +4,27 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 722 (v0.722.0)
+
+- Fit the five Meridian gear display lights into recessed mounts without changing the lights or the wall's collision.
+- Reuse identical collision shapes when the Basin streams rock formations back in, rather than rebuilding each rock's triangles. Fine terrain reuses one triangle layout, and vegetation uses the tile’s existing height samples rather than making repeated map lookups.
+- Keep pinned directions and the corner map clear of the commander status bar, including portrait and compact windows.
+- Populate eligible wildlife habitats beyond the old east and north edges of the Windows map. Keep their encounter records when switching layouts.
+- Give the two Meridian sentries occasional synchronized, cosmetic sky salutes on strong beats in radio songs.
+- Replace flat fin cards on the Ash Roller and Needle Wyrm with solid tapered fins while keeping their animation pivots.
+- Let both inert Workshop sentry exhibits turn toward nearby viewers. Plinth collision and gameplay sentries are unchanged.
+- Move the Windows Ghostlight outpost closer to the Meridian and halve the route to its south gate. Existing checkpoints inside the old site move to the new approach; the original relay, reward, and saved progress are preserved.
+- Load nearby visible fortress defenders before opening a saved fortress view. A guard crossing its pursuit boundary now searches briefly instead of instantly forgetting what it saw.
+- Move the Western Cinema display opposite the museum bridge; add a visible marquee and reshape the felt hat while retaining the gold.
+- Fit the title and return signs to physical backings in all eleven enclosed command arenas.
+- Give the Blistered Sea shore distinct ochre fan deposits and cool basalt cuts without changing terrain, water, or footing.
+- Sculpt rounded toes for three grazing species and raise new folds in the close-up Remnant mantle, keeping gait, collision, and distant crowd detail unchanged.
+- Give the converted Farline a slimmer outer casing with a veined sugilite finish; keep its existing seat and animation.
+- Realign the Breakbeam inspection lens with the camera and make the visual inspection sample smaller. Aim and ammunition are unchanged.
+- Widen first-person held art and fitted hands by 25% without changing camera aim, scope, or gameplay. Add [optional larger sidearm and sniper framing](docs/held-art-framing.md).
+- Give the Warden reward a decorative raised carry loop and moving holographic power cells; its operation is unchanged.
+- Make ordinary environmental audio crossfades steadier and avoid unnecessary computation when preparing radio-safe ambience. The score and ambience recordings are unchanged.
+
 ## Field Test 721 (v0.721.0)
 
 - Mount the Materials Workshop return caption on a real backing above the portal without reducing headroom or changing either return instruction.

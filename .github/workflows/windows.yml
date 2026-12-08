@@ -205,6 +205,8 @@ jobs:
                 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS'
                 'colt_navy|CRACKSHOT COLT NAVY PASS'
                 'basin_flora|CRACKSHOT BASIN FLORA PASS'
+                'basin_route_exposure|CRACKSHOT BASIN ROUTE PALETTE PASS'
+                'outdoor_spawn_window|CRACKSHOT OUTDOOR SPAWN WINDOW PASS'
                 'basin_fauna_roster|CRACKSHOT FAUNA ROSTER PASS'
                 'ghostlight_summit_lock|CRACKSHOT GHOSTLIGHT SUMMIT LOCK PASS'
                 'commander_serial_impacts|CRACKSHOT COMMANDER SERIAL IMPACTS PASS'
@@ -220,6 +222,7 @@ jobs:
                 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS'
                 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS'
                 'world_ambience_warmup|CRACKSHOT AMBIENCE WARMUP PASS'
+                'workshop_ambience|CRACKSHOT WORKSHOP AMBIENCE PASS'
                 'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS'
                 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS'
                 'basin_rain_hollows|CRACKSHOT RAIN HOLLOWS PASS'
@@ -238,6 +241,14 @@ jobs:
                 'meridian_tutorial_garage|CRACKSHOT TUTORIAL GARAGE PASS'
                 'meridian_quarters_rear_wall|CRACKSHOT MERIDIAN QUARTERS REAR WALL PASS'
                 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
+                'blistered_sea_alluvium|CRACKSHOT BLISTERED SEA ALLUVIUM PASS'
+                'terrain_collision_reuse|CRACKSHOT TERRAIN COLLISION REUSE PASS'
+                'terrain_horizon_stitch_cache|CRACKSHOT HORIZON STITCH CACHE PASS'
+                'meridian_twin_skybridge|CRACKSHOT TWIN KEELS BRIDGE PASS'
+                'meridian_markup_layout|CRACKSHOT MERIDIAN MARKUP PASS'
+                'meridian_lift_guard_returns|CRACKSHOT MERIDIAN LIFT GUARD RETURNS PASS'
+                'fortress_boundary_attention|CRACKSHOT FORTRESS BOUNDARY ATTENTION PASS'
+                'rural_pursuit_retention|CRACKSHOT RURAL PURSUIT RETENTION PASS'
                 'ghostlight_ore_hoist|CRACKSHOT GHOSTLIGHT ORE HOIST PASS'
                 'relay_terminal|CRACKSHOT RELAY TERMINAL PASS'
                 'basin_leaf_brush|CRACKSHOT LEAF BRUSH PASS'
@@ -255,12 +266,17 @@ jobs:
                 'standard_shot_feedback|CRACKSHOT STANDARD SHOT FEEDBACK PASS'
                 'weapon_roles|CRACKSHOT WEAPON ROLES PASS'
                 'weapon_inspect|CRACKSHOT WEAPON INSPECT PASS'
+                'shotgun_inspection_props|CRACKSHOT SHOTGUN INSPECTION PASS'
                 'field_audio|CRACKSHOT FIELD AUDIO PASS'
                 'frontier_score_comfort|CRACKSHOT SCORE COMFORT PASS'
                 'jukebox_rising_sun|CRACKSHOT RISING SUN PASS'
                 'charging_pod_tv|CRACKSHOT CHARGING POD TV PASS'
                 'sidearm_headshot_exception|CRACKSHOT SIDEARM HEADSHOT EXCEPTION PASS'
                 'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
+                'windows_staged_startup|CRACKSHOT WINDOWS STAGED STARTUP PASS'
+                'windows_road_index_startup|CRACKSHOT WINDOWS ROAD INDEX STARTUP PASS'
+                'fortress_checkpoint_spawn_visibility|CRACKSHOT FORTRESS CHECKPOINT VISIBILITY PASS'
+                'fortress_travel_spawn_visibility|CRACKSHOT ATLAS DEFENDER PREWARM PASS'
                 'vr_onboarding|CRACKSHOT FIRST WAKE PASS'
                 'meridian_twin_checkpoint|CRACKSHOT TWIN KEELS CHECKPOINT PASS'
                 'pedestrian_water|CRACKSHOT PEDESTRIAN WATER PASS'
@@ -275,11 +291,14 @@ jobs:
                 'meridian_cleanroom_geometry|TWIN KEELS PASS'
                 'ranges|CRACKSHOT RANGES PASS'
                 'meridian_fixture_seats|CRACKSHOT MERIDIAN FIXTURE SEATS PASS'
+                'world_plaque_bounds|CRACKSHOT WORLD PLAQUE BOUNDS PASS'
+                'meridian_public_boundaries|CRACKSHOT MERIDIAN PUBLIC BOUNDARIES PASS'
                 'meridian_sky_bloom|CRACKSHOT SKY BLOOM PASS'
                 'held_contact_report|CRACKSHOT HELD CONTACT REPORT PASS'
                 'hud_minimap|CRACKSHOT MINIMAP PASS'
                 'atlas_fog|CRACKSHOT ATLAS FOG PASS'
                 'remnant_motion_flow|CRACKSHOT REMNANT MOTION FLOW PASS'
+                'remnant_sculpt|CRACKSHOT REMNANT SCULPT PASS'
                 'field_animations|CRACKSHOT FIELD ANIMATIONS PASS'
                 'racetrack_integration|CRACKSHOT RACETRACK GAME PASS'
                 'ymca_fireworks|CRACKSHOT YMCA FIREWORKS PASS'
@@ -476,6 +495,9 @@ jobs:
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/title_menu.gd" 2>&1 | tee build/windows/title-report.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/title-report.log
           grep -F 'CRACKSHOT TITLE MENU PASS' build/windows/title-report.log
+          timeout 90s godot --headless --audio-driver Dummy --max-fps 120 --main-pack native-input/Crackshot-Windows-x64.exe --script "$PWD/tests/meridian_sky_salute.gd" 2>&1 | tee build/windows/sky-salute.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/sky-salute.log
+          grep -F 'CRACKSHOT SKY SALUTE PASS' build/windows/sky-salute.log
           command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
           timeout 80s xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 840x480 --max-fps 90 --main-pack native-input/Crackshot-Windows-x64.exe --script "$PWD/tests/basin_far_canopy.gd" -- --render --expanded --capture-dir="$PWD/build/far-canopy" 2>&1 | tee build/windows/far-canopy.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|SHADER ERROR:|ERROR: Failed to load' build/windows/far-canopy.log
@@ -613,7 +635,7 @@ jobs:
             "frontier-b" { @("commander_cover","commander_orbit","stealth_training_attempt"); break }
             "frontier-museum" { @("meridian_museum_walkthrough"); break }
             "frontier-c" { @("field_cover_grid_invariance","workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout"); break }
-            "frontier-routing" { @("frontier_waypoint_spacing","windows_highway_network"); break }
+            "frontier-routing" { @("frontier_waypoint_spacing","windows_highway_network","ghostlight_windows_continue"); break }
             default { throw "Unexpected native frontier lane" }
           }
           $fixtureRoot = "tests"

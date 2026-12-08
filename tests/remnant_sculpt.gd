@@ -1,5 +1,6 @@
 extends SceneTree
 const Enemy = preload("res://scripts/enemy.gd")
+const Art = preload("res://scripts/remnant_sculpt.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -23,7 +24,71 @@ func _make(archetype: int, crowd: bool, x: float) -> Enemy:
 func _triangles(instance: MeshInstance3D) -> int:
 	return instance.mesh.surface_get_array_index_len(0) / 3
 
+func _back_folds(instance: MeshInstance3D, shape: int) -> int:
+	var points: PackedVector3Array = instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var count := 0
+	for sign_: float in [-1.,1.]:
+		for row in 2:
+			var point := Vector3(sign_*(.16+.018*shape+.009*row),.210+.084*row,.279-.016*row)
+			for p: Vector3 in points:
+				if p.distance_to(point)<.008:
+					count+=1
+					break
+	return count
+
+func _check_saddle_detail() -> void:
+	var pivot := Node3D.new()
+	root.add_child(pivot)
+	var paint := StandardMaterial3D.new()
+	var coarse_hasher := HashingContext.new()
+	coarse_hasher.start(HashingContext.HASH_SHA256)
+	var added_total := 0
+	for form in Art.FORM_COUNT:
+		for side: float in [-1.0,1.0]:
+			var near := Art.part(pivot,"ShoulderSaddle",form,side,paint)
+			var distant := Art.part(pivot,"ShoulderSaddle",form,side,paint,true)
+			var data: Dictionary = near.mesh.get_meta(&"fitted_seam_contact",{})
+			var coarse: Array=distant.mesh.surface_get_arrays(0)
+			for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_INDEX,Mesh.ARRAY_COLOR]:
+				coarse_hasher.update(var_to_bytes(coarse[channel]))
+			_expect(not distant.mesh.has_meta(&"fitted_seam_contact") and distant.mesh.get_surface_count()==1,
+				"crowd keeps the plain one-draw shoulder; no relief geometry")
+			if "--saddle-baseline" in OS.get_cmdline_user_args():
+				continue
+			var crests: PackedVector3Array = data.get("crest",PackedVector3Array())
+			var seats: PackedVector3Array = data.get("anchors",PackedVector3Array())
+			var prior_bounds: AABB = data.get("prior_bounds",AABB())
+			var extra: int = _triangles(near)-int(data.get("prior_triangles",0))
+			var count := 1 if form%3==0 else 2
+			_expect(crests.size()==count and seats.size()==count*4 and extra==count*6 and near.mesh.get_surface_count()==1
+				and near.get_aabb().is_equal_approx(prior_bounds),
+				"fitted sacrificial scales in one draw with same close silhouette bounds for form %d and side %d"%[form,int(side)])
+			added_total+=extra
+			var arrays := near.mesh.surface_get_arrays(0)
+			var draw_points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var draw_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			for crest: Vector3 in crests:
+				var front_faces := 0
+				for i in draw_points.size():
+					if draw_points[i].distance_to(crest)<.001 and draw_normals[i].y>.10:
+						front_faces+=1
+				_expect(front_faces==4,"top relief faces wind toward the visible side of the shoulder")
+			var faces:=near.mesh.get_faces()
+			var original_faces:=faces.slice(0,int(data.get("prior_triangles",0))*3)
+			for seat: Vector3 in seats:
+				var witnessed := Art._saddle_contact(original_faces,Vector2(seat.x,seat.z))
+				_expect(witnessed.is_finite() and seat.distance_to(witnessed)<.001,
+					"shoulder scale corner reaches original shell rather than floating")
+			for crest: Vector3 in crests:
+				var skin:=Art._saddle_contact(original_faces,Vector2(crest.x,crest.z))
+				var actual:=Art._saddle_contact(faces,Vector2(crest.x,crest.z))
+				_expect(actual.is_finite() and skin.is_finite() and actual.y-skin.y>.010,
+					"authored raised scale has at least 10mm of real depth")
+	print("REMNANT SHOULDER: close added ",added_total," triangles over 12 cached shoulders; far mesh hash ",coarse_hasher.finish().hex_encode())
+	pivot.free()
+
 func _run() -> void:
+	_check_saddle_detail()
 	var scout := _make(0,false,-4.0)
 	var reach := _make(1,false,0.0)
 	var bulwark := _make(2,false,4.0)
@@ -42,6 +107,10 @@ func _run() -> void:
 		"heavy silhouette grows its head crown")
 	_expect(ranked_shell.mesh == other_ranked_shell.mesh and ranked_shell.material_override != other_ranked_shell.material_override
 		and _triangles(ranked_shell) < _triangles(bulwark_shell), "crowd mesh is shared and coarser; damage materials remain per guard")
+	_expect(_back_folds(scoutshell,0)==4 and _back_folds(reach_shell,1)==4 and _back_folds(bulwark_shell,2)==4,
+		"nearby full shells have four measured rear folds in their one draw")
+	_expect(_back_folds(ranked_shell,2)<4 and bulwark_shell.mesh.get_surface_count()==1,
+		"distant crowds keep the prior lower-complexity silhouette")
 	for foe: Enemy in [scout,reach,bulwark,ranked,other_ranked]:
 		for parent in foe._forearms:
 			var reach_mesh := parent.get_node("FoldedReach") as MeshInstance3D

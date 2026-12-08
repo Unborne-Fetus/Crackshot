@@ -5,6 +5,8 @@ extends AudioStreamPlayer
 signal station_changed
 
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
+const SALUTE_CUES := preload("res://scripts/sentry_radio_cues.gd")
+const FESTIVAL_CUE_VISIBLE := .44
 const STATION_DB := -6.0
 const DEATH_FADE_SECONDS := 0.8
 const SPEAKER_BUS := &"FieldRadioSpeaker"
@@ -28,6 +30,9 @@ var _transport_cue: AudioStreamPlayer
 var _cue_count := 0
 var _death_fade_left := 0.0
 var _cue_waves: Array[AudioStreamWAV] = []
+var _festival_track := -1
+var _festival_last_time := -1.0
+var _festival_since := -1.0
 
 func _ready() -> void:
 	_station_rng.randomize()
@@ -61,6 +66,34 @@ func _install_speaker_bus() -> void:
 
 func is_audible() -> bool:
 	return tuned and playing and not stream_paused and not _suspended and not manually_paused
+
+# Both display rigs follow one authored cue sheet from the existing
+# recordings and the same receiver playhead. Audio and transport are unchanged.
+func festival_accent_age() -> float:
+	if not is_audible():
+		_festival_track=-1
+		return -1.0
+	var at := maxf(0.0,get_playback_position()+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency())
+	return _sample_festival_cue(track_index,at)
+
+func _sample_festival_cue(track: int,at: float) -> float:
+	if track<0 or track>=SALUTE_CUES.TABLE.size() or not is_finite(at):
+		return -1.0
+	if track!=_festival_track or at<_festival_last_time-.05 or at>_festival_last_time+.5:
+		_festival_track=track
+		_festival_last_time=at
+		_festival_since=at
+		return -1.0
+	_festival_last_time=at
+	var cues: Array = SALUTE_CUES.TABLE[track]
+	var index := cues.bsearch(floori(at*1000.0),false)-1
+	if index<0:
+		return -1.0
+	var cue := float(cues[index])*.001
+	if cue<_festival_since:
+		return -1.0
+	var age := at-cue
+	return age if age>=0.0 and age<FESTIVAL_CUE_VISIBLE else -1.0
 
 func kickstart_playing() -> bool:
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \

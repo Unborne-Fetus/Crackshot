@@ -265,6 +265,14 @@ var _empty_notice: float = 0.0
 var _actor: CharacterBody3D
 var _camera: Camera3D
 var _view: Node3D
+var _held_art: Node3D
+const HELD_ART_WIDTH := 1.25
+const HeldArtLayout := preload("res://scripts/held_art_layout.gd")
+const HELD_ART_SIDEARM_ARG := "--large-held-sidearm"
+const HELD_ART_SNIPER_ARG := "--large-held-sniper"
+var _held_art_large_sidearm: bool = false
+var _held_art_large_sniper: bool = false
+var _held_art_size: float = 1.0
 var _barrel_end: Node3D
 var _second_barrel_end: Node3D
 var _models: Array[Node3D] = []
@@ -299,11 +307,19 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_view.name = "WeaponHands"
 	_camera.add_child(_view)
 	_view.position = _hip_view_pose()
+	# Width applies to first-person art, fitted hands and their visual cues
+	# only. Camera, animated poses, and gameplay rays live outside this node.
+	_held_art = Node3D.new()
+	_held_art.name = "HeldArtFraming"
+	_view.add_child(_held_art)
+	var presentation_args := OS.get_cmdline_user_args()
+	_held_art_large_sidearm = presentation_args.has(HELD_ART_SIDEARM_ARG)
+	_held_art_large_sniper = presentation_args.has(HELD_ART_SNIPER_ARG)
 	_barrel_end = Node3D.new()
-	_view.add_child(_barrel_end)
+	_held_art.add_child(_barrel_end)
 	_second_barrel_end = Node3D.new()
 	_second_barrel_end.name = "SecondaryMuzzle"
-	_view.add_child(_second_barrel_end)
+	_held_art.add_child(_second_barrel_end)
 	_build_viewmodels()
 	for visual: VisualInstance3D in _view.find_children("*","VisualInstance3D",true,false):
 		# A zero mask suppresses superseded cosmetics kept for pose and state.
@@ -812,8 +828,6 @@ func _process(delta: float) -> void:
 	var inspection := _tick_inspect(delta)
 	if _inspect_hot_auto and is_inspecting() and _viewmodel_rigs.size()>slot:
 		_model_artist.apply_automatic_fumble(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false))
-	if _inspect_shell_mark>=0 and is_inspecting() and slot==0 and _viewmodel_rigs.size()>slot:
-		_model_artist.apply_shotgun_inspection(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false),_inspect_shell_mark)
 	if is_inspecting() and slot in [PISTOL_SLOT,3] and _viewmodel_rigs.size()>slot:
 		var temporary := _temporary_mag_active()
 		WeaponInspect.pose_parts(_viewmodel_rigs[slot],slot,_inspect_elapsed,_inspect_enhanced,
@@ -830,7 +844,10 @@ func _process(delta: float) -> void:
 	_apply_climb_hands(delta,climbing,ladder)
 	_view.visible = _weapon_visible()
 	_update_hip_presentation(delta)
+	_update_held_art_framing(delta,draw_slot,loading)
 	_clear_held_gear_from_suit()
+	if _inspect_shell_mark>=0 and is_inspecting() and slot==0 and _viewmodel_rigs.size()>slot:
+		_model_artist.apply_shotgun_inspection(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false),_inspect_shell_mark,_camera.global_position)
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
 	_clear_held_gear_from_scenery()
@@ -841,6 +858,39 @@ func _process(delta: float) -> void:
 			super_remaining/SUPER_DURATION)
 		if slot==1 and _viewmodel_rigs.size()>1:
 			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
+
+func _update_held_art_framing(delta: float, role: int, loading: bool) -> void:
+	_held_art.position = Vector3.ZERO
+	# Keep existing staged body-accessory handoffs at their authored size.
+	if is_melee_active() or _hip_animation!=0 or _hip_stow_visible:
+		_held_art_size = 1.0
+		_held_art.scale = Vector3.ONE
+		return
+	var target := 1.0
+	# Preserve the authored sight pose and dual-sidearm silhouette exactly.
+	if aiming or _aim_blend>.04 or (role==PISTOL_SLOT and _super_blend>.08):
+		_held_art_size = 1.0
+		_held_art.scale = Vector3(HELD_ART_WIDTH,1.0,1.0)
+		return
+	if active and not input_suspended and not loading and not is_inspecting() \
+		and not is_grenade_prepared() and not is_super_handling() and _climb_blend<.15:
+		if role==PISTOL_SLOT and _held_art_large_sidearm:
+			target = 2.0
+		elif role==3 and _held_art_large_sniper:
+			target = 1.75
+	_held_art_size = move_toward(_held_art_size,target,maxf(0.0,delta)*8.0)
+	# Magnify along the holder's image-facing axes, not depth. Lengthening
+	# toward the eye can push the back of a prop through the near plane.
+	_held_art.scale = Vector3(HELD_ART_WIDTH*_held_art_size,_held_art_size,1.0)
+	if _held_art_size<=1.001 or role not in [PISTOL_SLOT,3] or _viewmodel_rigs.size()<=role:
+		return
+	var rig: Dictionary = _viewmodel_rigs[role]
+	var chassis: Node3D = rig.chassis
+	if not rig.has("large_art_bounds") and target>1.0 and chassis.is_visible_in_tree():
+		rig["large_art_bounds"] = HeldArtLayout.mesh_bounds(chassis)
+	var bounds: AABB = rig.get("large_art_bounds",AABB())
+	var travel := smoothstep(1.0,2.0 if role==PISTOL_SLOT else 1.75,_held_art_size)
+	_held_art.position = HeldArtLayout.fit(_camera,_held_art,chassis,bounds,travel)
 
 func _sync_finisher_sidearm(present: bool) -> void:
 	if present==_finisher_sidearm_visible or _models.size()<=PISTOL_SLOT:
@@ -980,8 +1030,8 @@ func _clear_held_gear_from_scenery() -> void:
 
 func _held_scenery_room(space:PhysicsDirectSpaceState3D,eye:Vector3,rig:Dictionary) -> float:
 	var tip: Vector3 = rig.chassis.to_global(rig.muzzle) if _hip_stow_visible or _finisher_sidearm_visible else _barrel_end.global_position
-	var beside := _camera.global_basis.x*.067*_view.scale.x
-	var above := _camera.global_basis.y*.048*_view.scale.y
+	var beside := _camera.global_basis.x*.067*_view.scale.x*_held_art.scale.x
+	var above := _camera.global_basis.y*.048*_view.scale.y*_held_art.scale.y
 	var probes := PackedVector3Array([tip,tip+beside+above,tip-beside])
 	if rig.get("secondary",null)!=null and rig.secondary.visible and not _hip_stow_visible and not _finisher_sidearm_visible:
 		probes.append(_second_barrel_end.global_position)
@@ -2589,7 +2639,7 @@ func _align_reward_muzzle() -> void:
 	# Use a fitted bore rather than the stock shotgun/auto muzzle. The
 	# minigun joint rotates, so the local bore follows its live pose.
 	var bore := Vector3(.047,0,-.263) if _reward_active(&"minigun") else Vector3(0,.052,-.534)
-	_barrel_end.position = _view.to_local(shell.to_global(bore))
+	_barrel_end.position = _held_art.to_local(shell.to_global(bore))
 
 func _uses_gridline_beam() -> bool:
 	return slot==1 and not _reward_active(&"minigun")
@@ -2926,7 +2976,7 @@ func _build_viewmodels() -> void:
 		var spec: Dictionary = WEAPONS[index]
 		var rig: Dictionary = _model_artist.build(index, spec["name"], spec["accent"],true,index==PISTOL_SLOT)
 		var model: Node3D = rig["model"]
-		_view.add_child(model)
+		_held_art.add_child(model)
 		if index==1:
 			GridlineFinish.apply(rig)
 			_gridline_opalite=GridlineOpalite.new()

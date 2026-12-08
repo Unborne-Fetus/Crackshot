@@ -128,8 +128,13 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	var header := _label(site,Vector3(-4,2.56,.49),row["name"],accent,40,.012)
 	header.name = "PavilionName"
 	SignFit.fit(header,Vector2(5.34,.45))
-	var dialogue_sign := _label(site,Vector3(-4,1.71,-4.68),row["dialogue"],LIGHT,25,0.0058)
+	var dialogue_sign := _label(site,Vector3(-4,1.71,-4.68),row["dialogue"],LIGHT,25,0.0074)
 	dialogue_sign.name = "PavilionMessage"
+	# Wrap long lines at their intended size instead of shrinking the
+	# single-line text to a scale that's unreadable from the public aisle.
+	dialogue_sign.width = (DIALOGUE_SIGN_AREA.x-.40)/dialogue_sign.pixel_size
+	dialogue_sign.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialogue_sign.line_spacing = 2.0
 	SignFit.fit(dialogue_sign,DIALOGUE_SIGN_AREA)
 	# The outward-facing plaque is centered and clear of its backplate.
 	var front := _label(site,Vector3(0,2.1,-6.75),row["name"],accent,35,0.010)

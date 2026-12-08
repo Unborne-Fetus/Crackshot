@@ -3,6 +3,21 @@ extends RefCounted
 static func dimensions(sign: Label3D) -> Vector2:
 	var font: Font = sign.font if sign.font!=null else ThemeDB.fallback_font
 	var copy := sign.text.to_upper() if sign.uppercase else sign.text
+	if sign.autowrap_mode!=TextServer.AUTOWRAP_OFF and sign.width>0.0:
+		var paragraph := TextParagraph.new()
+		paragraph.width = sign.width
+		paragraph.direction = sign.text_direction as TextServer.Direction
+		paragraph.break_flags = TextServer.BREAK_MANDATORY
+		match sign.autowrap_mode:
+			TextServer.AUTOWRAP_ARBITRARY: paragraph.break_flags |= TextServer.BREAK_GRAPHEME_BOUND
+			TextServer.AUTOWRAP_WORD: paragraph.break_flags |= TextServer.BREAK_WORD_BOUND
+			TextServer.AUTOWRAP_WORD_SMART: paragraph.break_flags |= TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		paragraph.add_string(copy,font,sign.font_size,sign.language)
+		var measured := paragraph.get_size()
+		# Label3D applies spacing to each rendered line. Include it plus the
+		# outline so ascenders on wrapped captions stay within the safe face.
+		measured.y += maxf(sign.line_spacing,0.0)*paragraph.get_line_count()
+		return (measured+Vector2.ONE*float(sign.outline_size*2))*sign.pixel_size
 	var lines := copy.split("\n")
 	var width := 0.0
 	for line in lines:

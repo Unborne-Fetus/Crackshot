@@ -69,6 +69,7 @@ var terrain_source: Node3D
 var waypoint_records: Array = []
 var _survey_samples := MAP_SAMPLES
 var _payloads: Dictionary = {}
+var _specimen_observer := Vector3.INF
 var _active_id := -1
 var _last_planar_look := Vector2.ZERO
 var _carry := Carry.new()
@@ -1051,6 +1052,7 @@ static func unoriented_detail_score(delta: Vector2,half_widths: Vector2) -> floa
 	return center_distance if center_distance<LOAD_RADIUS*LOAD_RADIUS else INF
 
 func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) -> void:
+	_specimen_observer = world_position
 	var at := to_local(world_position)
 	var look_3d := global_basis.inverse()*world_look
 	var look := Vector2(look_3d.x,look_3d.z)
@@ -1168,11 +1170,23 @@ func animate_previews(delta: float) -> void:
 	_carry.advance_drops(self,delta)
 	# Only the already-loaded detail payloads animate; the distant mesh
 	# library stays static outside the forty-specimen streaming budget.
-	for payload: Node3D in _payloads.values():
+	for id: int in _payloads:
+		var payload: Node3D = _payloads[id]
 		if is_instance_valid(payload) and payload.get_child_count()>0:
+			_preview_turntable(id,payload,delta)
 			var content := payload.get_child(0) as Node3D
 			if is_instance_valid(content):
 				Gallery.animate_asset(content,delta)
+
+func _preview_turntable(id: int, payload: Node3D, delta: float) -> void:
+	# Cosmetic showcase rotation only; leave the plinth and collider fixed.
+	if _factory.catalog[id].source!=&"turret" or payload.get_parent()!=_mounts[id] or _carry.reserved(id) or not _specimen_observer.is_finite():
+		return
+	var viewer := _mounts[id].to_local(_specimen_observer)
+	var angle := 0.0
+	if absf(viewer.y)<3.2 and viewer.z<-.05 and Vector2(viewer.x,viewer.z).length_squared()<81.0:
+		angle = clampf(atan2(-viewer.x,-viewer.z),-deg_to_rad(25.0),deg_to_rad(25.0))
+	payload.rotation.y = move_toward(payload.rotation.y,angle,maxf(delta,0.0)*deg_to_rad(45.0))
 
 func tick_display_mirrors(delta: float,observer: Vector3,enabled: bool) -> void:
 	for id: int in _payloads:

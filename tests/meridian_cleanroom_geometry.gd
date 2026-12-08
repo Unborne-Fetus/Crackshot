@@ -1384,6 +1384,30 @@ func _run() -> void:
 		moving_beam.transform=original_beam_transform
 	n._party_sweep=0.0
 	var tower:=n.get_node("PortGlassLift") as Node3D
+	# The original inboard caption floats at jump height, not merely painted
+	# onto the shaft. Probe the actual exposed faces and keep player clearance.
+	var lift_panel := tower.get_node("SkywayLiftCaptionPanel") as MeshInstance3D
+	var lift_rail := tower.get_node("SkywayLiftCaptionRail") as MeshInstance3D
+	var label_samples: Array[Vector3] = [
+		lift_panel.position,
+		lift_rail.position+Vector3.BACK*3.5,
+		Vector3(-80.27,15.20,-1.12),
+		Vector3(-80.27,15.20,1.12),
+	]
+	var label_owners: Array[String] = [
+		"SkywayLiftCaptionPanelBody","SkywayLiftCaptionRailBody","SkywayLiftCaptionMountBody","SkywayLiftCaptionMountBody",
+	]
+	for i in label_samples.size():
+		# Probe the narrow bracket from the side behind the caption, not
+		# through the plaque that intentionally covers its front.
+		var point := label_samples[i]
+		var dir := Vector3.BACK if i>=2 else Vector3.RIGHT
+		var ray := cast(point+dir*.15,point)
+		var owner:Node = ray.get("collider")
+		_check(owner!=null and String(owner.name).begins_with(label_owners[i]),
+			"mounted elevator fixture has contact on its exposed face: "+label_owners[i])
+	_check(cast(Vector3(-79.5,14.5,0),Vector3(-81.0,14.5,0)).is_empty(),
+		"mounted elevator fixture stays above the full pedestrian clearance")
 	var tower_outer:=tower.get_node("OuterGlazing") as MeshInstance3D
 	var tower_bounds:=tower_outer.transform*tower_outer.get_aabb()
 	var shaft_panes:=tower.find_children("FullHeightLiftGlass*","MeshInstance3D",false,false)

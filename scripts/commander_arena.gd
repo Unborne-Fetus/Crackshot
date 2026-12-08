@@ -1,5 +1,6 @@
 extends Node3D
 ## Shared arena deck and cover, also used as the walk-on roof of relay towers.
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const DECK_Y := 900.0
 const HALF_WIDTH := 29.0
 const HALF_LENGTH := 32.0
@@ -65,9 +66,12 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 			_build_phase_cover()
 		return
 	_slab("LiftThreshold",Vector3(7,.024,.32),ENTRY+Vector3(0,-.08,-2),glow_strip,false)
-	_label(title,Vector3(0,6.4,-31.87),tint,110,.014)
-	_label("COMMAND LIFT",Vector3(0,2.8,31.87),tint,72,.014,PI)
-	_label("RETURN  /  X",Vector3(0,1.95,31.88),Color.WHITE,52,.013,PI)
+	var plaque := _material(Color("#17232c"),.14,.48)
+	_slab("ArenaTitleBacking",Vector3(18.0,2.05,.10),Vector3(0,6.4,-31.95),plaque,false)
+	_slab("LiftReturnBacking",Vector3(8.8,2.0,.10),Vector3(0,2.44,31.95),plaque,false)
+	_label("ArenaTitle",title,Vector3(0,6.4,-31.87),tint,110,.014,Vector2(17.45,1.72))
+	_label("LiftHeading","COMMAND LIFT",Vector3(0,2.82,31.87),tint,72,.014,Vector2(8.25,.86),PI)
+	_label("LiftReturn","RETURN  /  X",Vector3(0,1.94,31.87),Color.WHITE,52,.013,Vector2(8.25,.63),PI)
 	for side: float in [-1.0,1.0]:
 		for station: float in [-18.0,0.0,19.0]:
 			var light := OmniLight3D.new()
@@ -254,8 +258,9 @@ func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,p
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(visual,true)
 
-func _label(value: String,at: Vector3,tint: Color,font: int,pixel: float,yaw := 0.0) -> void:
+func _label(node_name: String,value: String,at: Vector3,tint: Color,font: int,pixel: float,area: Vector2,yaw := 0.0) -> void:
 	var sign := Label3D.new()
+	sign.name = node_name
 	sign.text = value
 	sign.position = at
 	sign.rotation.y = yaw
@@ -263,4 +268,5 @@ func _label(value: String,at: Vector3,tint: Color,font: int,pixel: float,yaw := 
 	sign.font_size = font
 	sign.pixel_size = pixel
 	sign.outline_size = 10
+	SignFit.fit(sign,area)
 	add_child(sign)

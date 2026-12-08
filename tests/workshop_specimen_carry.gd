@@ -52,6 +52,66 @@ func _verify_jump_detail(room: Room) -> void:
 		assert(room._payloads.size()<=Room.MAX_VISIBLE)
 	print("CRACKSHOT WORKSHOP JUMP DETAIL PASS: lower and upper originals retained; no baked substitutions; bounded residency")
 
+func _verify_turret_turntables(room: Room) -> bool:
+	var verified := 0
+	for id in room._factory.catalog.size():
+		if room._factory.catalog[id].source!=&"turret":
+			continue
+		var mount := room._mounts[id] as Node3D
+		var stand := room._specimen_colliders[id] as StaticBody3D
+		var fixed_pose := stand.global_transform
+		for i in 3:
+			room.update_case(mount.to_global(Vector3(2,.15,-3)))
+		var model := room._payloads.get(id) as Node3D
+		if model==null or model.get_parent()!=mount:
+			printerr("TURNTABLE failure phase 12 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		model.rotation.y=0.0
+		room.animate_previews(.10)
+		if not is_equal_approx(model.rotation.y,-deg_to_rad(4.5)):
+			printerr("TURNTABLE failure phase 16 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		for i in 10:
+			room.animate_previews(.10)
+		if not is_equal_approx(model.rotation.y,-deg_to_rad(25.0)):
+			printerr("TURNTABLE failure phase 20 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		room.update_case(mount.to_global(Vector3(-2,.15,-3)))
+		if room._payloads.get(id)!=model:
+			printerr("TURNTABLE failure phase 23 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		room.animate_previews(.10)
+		if not is_equal_approx(model.rotation.y,-deg_to_rad(20.5)):
+			printerr("TURNTABLE failure phase 26 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		for i in 13:
+			room.animate_previews(.10)
+		if not is_equal_approx(model.rotation.y,deg_to_rad(25.0)):
+			printerr("TURNTABLE failure phase 30 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		room.update_case(mount.to_global(Vector3(0,.15,-3.0)))
+		for i in 8:
+			room.animate_previews(.10)
+		if not is_zero_approx(model.rotation.y) or not stand.global_transform.is_equal_approx(fixed_pose):
+			printerr("TURNTABLE failure phase 35 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+			return false
+		for live_target in get_nodes_in_group(&"crackshot_target"):
+			if model.is_ancestor_of(live_target):
+				printerr("TURNTABLE failure phase 38 id=",id," observer=",room._specimen_observer," loaded=",room._payloads.has(id))
+				return false
+		room.update_case(mount.to_global(Vector3(0,.15,3.0)))
+		if room._payloads.has(id):
+			for i in 8:
+				room.animate_previews(.10)
+			if not is_zero_approx(model.rotation.y):
+				return false
+		elif not room._static_specimens[id].visible or not is_zero_approx(room._static_specimens[id].rotation.y):
+			return false
+		verified += 1
+	print("WORKSHOP TURNTABLE WITNESS: %d real exhibits, stationary collision"%verified)
+	return verified==2
+
+
 func _run() -> void:
 	# The gallery shares the same visual animation clock as living specimens.
 	# Exercise full/half cycles across wrap and abrupt cadence changes without
@@ -88,6 +148,11 @@ func _run() -> void:
 	var deck_hit:=room.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(Vector3(-4.4,.6,4.5)),room.to_global(Vector3(-4.4,-.6,4.5)),1))
 	if deck_hit.is_empty() or absf(room.to_local(deck_hit.position).y)>.015:
 		printerr("CRACKSHOT WORKSHOP SPECIMEN CARRY FAIL: deck collision does not match authored datum: ",deck_hit)
+		quit(1)
+		return
+	if not _verify_turret_turntables(room):
+		printerr("CRACKSHOT WORKSHOP SPECIMEN CARRY FAIL: viewer turntables don't ease, bound or reset")
+		game.free()
 		quit(1)
 		return
 	# The live staging instructions belong to the front of the table, not
