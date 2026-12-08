@@ -1455,7 +1455,9 @@ func _fort_slots(key: Vector2i,index: int) -> Array[Vector3]:
 	if not _fort_sockets.has(key):
 		var origin := _origin(key)
 		var extent := _cell_extent(key)
-		_fort_sockets[key] = FortDistrict.garrison_sockets(origin,extent,site_map(index),index,Callable(self,&"_rendered_height"))
+		var reserve := int(_fort_tile_counts.get(key,0))
+		_fort_sockets[key] = FortDistrict.reserved_garrison_sockets(
+			origin,extent,site_map(index),index,Callable(self,&"_rendered_height"),reserve)
 	return _fort_sockets[key]
 
 func _keep_chase(guard: CharacterBody3D) -> bool:

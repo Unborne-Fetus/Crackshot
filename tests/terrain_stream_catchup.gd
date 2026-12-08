@@ -187,6 +187,17 @@ func _test() -> void:
 		same_cell_peak_us*.001,same_cell_total_us*.001/8.0,same_cell_fine,same_cell_coarse])
 	_expect(new_guards>0,"Archived trace exercises real garrison prewarming, not an empty queue.")
 	print("Archived garrison trace: %d guards warmed, peak %d in one presented frame" % [new_guards,peak_guard_additions])
+	# The live cache must contain only the original reserved placements,
+	# even when guards are first materialized across several present frames.
+	var compared := 0
+	for key: Vector2i in world._fort_sockets:
+		var site: int = world._fort_cells[key][0]
+		var full := world.FortDistrict.garrison_sockets(world._origin(key),world._cell_extent(key),
+			world.site_map(site),site,Callable(world,&"_rendered_height"))
+		var reserved: int = world._fort_tile_counts[key]
+		_expect(world._fort_sockets[key]==full.slice(0,reserved),"Cached live guard sockets match the original sites and floor elevations.")
+		compared += 1
+	_expect(compared>0,"Archived terrain route exercised a real socket cache.")
 	_check_relay_wayfinding_cache()
 	if _failures==0:
 		print("CRACKSHOT TERRAIN STREAM CATCH-UP PASS")

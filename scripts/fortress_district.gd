@@ -277,6 +277,67 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 				result.append(sockets[j])
 	return result
 
+# Only reserved sockets participate in live streaming. Preserve the
+# authored street/upper/indoor interleave without constructing unused floors.
+static func reserved_garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,
+		site_index: int,ground: Callable,reserve: int) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	var area := build_bounds(tile_origin,tile_extent,site_center)
+	if reserve<=0 or area.size.x<16.0 or area.size.y<16.0:
+		return result
+	var street := _garrison_street(area,site_center)
+	var lots := _lots(area,site_center,_plan(tile_origin,site_index))
+	var floor_y := PackedFloat64Array()
+	var longest := 0
+	for lot: Dictionary in lots:
+		floor_y.append(_deck_height(lot,ground))
+		longest = maxi(longest,int(lot.stories)-1)
+	var inside_count := lots.size()*10
+	var shift := posmod(site_index*13+floori(tile_origin.x/128.0)*11+floori(tile_origin.y/128.0)*17,87)
+	# The old upper pool cycles lots within each alternating low/high story
+	# before advancing the slot, so only walk it as far as the reserve needs.
+	var upper_slot := 0
+	var upper_level := 0
+	var upper_lot := 0
+	for j in reserve:
+		if j<street.size() and result.size()<reserve:
+			var spot := street[j]
+			result.append(Vector3(spot.x,float(ground.call(spot)),spot.y))
+		while longest>0 and upper_slot<10 and result.size()<reserve:
+			var lot_index := upper_lot
+			var level := upper_level
+			var slot := upper_slot
+			upper_lot += 1
+			if upper_lot>=lots.size():
+				upper_lot = 0
+				upper_level += 1
+				if upper_level>=longest:
+					upper_level = 0
+					upper_slot += 1
+			var lot := lots[lot_index]
+			var levels := int(lot.stories)-1
+			if level>=levels:
+				continue
+			@warning_ignore("integer_division")
+			var deck := 1+level/2 if level%2==0 else levels-level/2
+			result.append(_garrison_lot_socket(lot,floor_y[lot_index],deck,(slot+level)%10))
+			break
+		if j<inside_count and result.size()<reserve:
+			var rotated := posmod(j+shift,inside_count)
+			@warning_ignore("integer_division")
+			var lot_index := rotated/10
+			result.append(_garrison_lot_socket(lots[lot_index],floor_y[lot_index],0,rotated%10))
+		if result.size()>=reserve or (j>=street.size() and (longest==0 or upper_slot>=10) and j>=inside_count):
+			break
+	return result
+
+static func _garrison_lot_socket(lot: Dictionary,floor_y: float,deck: int,slot: int) -> Vector3:
+	const X := [-.33,.33,-.33,.33,-.33,.33,-.37,.37,-.37,.37]
+	const Z := [0.,0.,-.26,.26,.26,-.26,-.37,.37,.37,-.37]
+	var dims := _tier(lot,deck)
+	var p: Vector2 = lot.at+Vector2(dims.x*X[slot],dims.y*Z[slot])
+	return Vector3(p.x,floor_y+float(deck)*STORY,p.y)
+
 static func spawn_points(tile_origin: Vector2,tile_extent: Vector2,center: Vector2,site_index: int) -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	for p in garrison_sockets(tile_origin,tile_extent,center,site_index,func(_v: Vector2)->float:return 0.0):
