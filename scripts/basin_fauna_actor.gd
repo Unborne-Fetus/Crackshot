@@ -465,9 +465,14 @@ func _pose_soft_defeat(t: float,start: Transform3D,appendages: Array[Vector3],su
 func _animate_species_defeat() -> void:
 	var start_position := _rig.position
 	var start_rotation := _rig.rotation
+	var support: Array = []
+	if is_on_floor():
+		var floor := global_basis.inverse()*get_floor_normal()
+		var witnesses := _defeat_support_points()
+		support = [witnesses,floor,_defeat_support_depth(witnesses,floor)]
 	if species==CINDER_KESTREL:
 		var wing_start: Array[Vector3] = [_limbs[0].rotation,_limbs[1].rotation]
-		_defeat_tween.tween_method(_pose_kestrel_defeat.bind(start_position,start_rotation,wing_start),0.0,1.0,.42)
+		_defeat_tween.tween_method(_pose_kestrel_defeat.bind(start_position,start_rotation,wing_start,support),0.0,1.0,.42)
 	else:
 		var opened: Array[Quaternion] = []
 		var tucked: Array[Quaternion] = []
@@ -483,9 +488,9 @@ func _animate_species_defeat() -> void:
 		for i in opened.size():
 			tucked.append(_skeleton.get_bone_pose_rotation(i))
 			_skeleton.set_bone_pose_rotation(i,opened[i])
-		_defeat_tween.tween_method(_pose_dredger_defeat.bind(start_position,start_rotation,opened,tucked),0.0,1.0,.42)
+		_defeat_tween.tween_method(_pose_dredger_defeat.bind(start_position,start_rotation,opened,tucked,support),0.0,1.0,.42)
 
-func _pose_kestrel_defeat(t: float,start: Vector3,angles: Vector3,wings: Array[Vector3]) -> void:
+func _pose_kestrel_defeat(t: float,start: Vector3,angles: Vector3,wings: Array[Vector3],support: Array) -> void:
 	var drop := smoothstep(.08,.88,t)
 	var open := sin(smoothstep(0.0,.49,t)*PI)*(1.0-drop)
 	var tuck := smoothstep(.24,.95,t)
@@ -495,8 +500,10 @@ func _pose_kestrel_defeat(t: float,start: Vector3,angles: Vector3,wings: Array[V
 		var side := -1.0 if i==0 else 1.0
 		_limbs[i].rotation = wings[i].lerp(Vector3(-.20,-side*1.34,side*.31),tuck)
 		_limbs[i].rotation.z += side*.49*open
+	if not support.is_empty():
+		_raise_defeat_support(t,support)
 
-func _pose_dredger_defeat(t: float,start: Vector3,angles: Vector3,opened: Array[Quaternion],tucked: Array[Quaternion]) -> void:
+func _pose_dredger_defeat(t: float,start: Vector3,angles: Vector3,opened: Array[Quaternion],tucked: Array[Quaternion],support: Array) -> void:
 	var sink := smoothstep(.14,.97,t)
 	_rig.position = start.lerp(Vector3(0.0,-.22,.08),sink)
 	_rig.rotation = angles.lerp(Vector3(.21,angles.y-.13,.17),sink)
@@ -505,6 +512,8 @@ func _pose_dredger_defeat(t: float,start: Vector3,angles: Vector3,opened: Array[
 		var bank := float(i >> 2)*.08
 		var fold := smoothstep(bank,.83+bank,t)
 		_skeleton.set_bone_pose_rotation(i,opened[i].slerp(tucked[i],fold))
+	if not support.is_empty():
+		_raise_defeat_support(t,support)
 
 func react_to_disturbance(point: Vector3, hit_or_pack_alert: bool) -> void:
 	if not enabled or not _is_configured or _habitat_paused or not point.is_finite():

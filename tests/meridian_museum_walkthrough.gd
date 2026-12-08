@@ -278,6 +278,19 @@ func _run() -> void:
 		var extent := SignFit.dimensions(label)
 		check(extent.x<=8.651 and extent.y<=1.241 and not label.double_sided and not label.no_depth_test,"wayfinding title fits the real sign face including its outline")
 		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.115)<.001,"label is fitted ahead of its physical plate with grazing-angle clearance")
+		# Probe the visible steel itself, not the nearest large wall or a
+		# second collision box. Include both sides and near the physical ends.
+		var space:=hub.get_world_3d().direct_space_state
+		for x:float in [-4.4,0.,4.4]:
+			for y:float in [-.65,0.,.65]:
+				for sign_value:float in [-1.,1.]:
+					var face:=plaque.to_global(Vector3(x,y,.08*sign_value))
+					var normal:=plaque.global_basis.z*sign_value
+					var query:=PhysicsRayQueryParameters3D.create(face+normal*.014,face-normal*.014,1)
+					var hit:=space.intersect_ray(query)
+					check(not hit.is_empty() and String(hit.collider.name).begins_with("PhysicalSignBackingBody")
+						and (hit.position as Vector3).distance_to(face)<.003,
+						"visible plaque front and back have fitted collision: "+label.text)
 	# The main-branch sign is now mounted on two physical hangers.
 	var board:=signs.get_node("PhysicalSignBacking") as MeshInstance3D
 	var reverse:=board.get_node("InteriorArrivalCaption") as Label3D

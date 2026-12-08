@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 733 (v0.733.0)
+
+- Give the four Port wayfinding plates collision that matches their visible steel. Labels and pedestrian routes stay in place.
+- Keep grounded Cinder Kestrel and Rust Dredger defeat poses from sinking through the floor. Their aerial poses and gameplay collision are unchanged.
+- Stop live motorcycle sounds during Pause and report editing without changing the regular engine or dismount sounds.
+
 ## Field Test 732 (v0.732.0)
 
 - Match collision to the Workshop's steel return doorway. Both posts and the top beam are solid, while the center walkway stays clear.

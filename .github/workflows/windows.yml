@@ -199,6 +199,7 @@ jobs:
             core)
               suites=(
                 'motorcycle_dismount|CRACKSHOT MOTORCYCLE DISMOUNT PASS'
+                'motorcycle_modal_audio|CRACKSHOT MOTORCYCLE MODAL AUDIO PASS'
                 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS'
                 'fortress_road_edge_relief|FORTRESS ROAD EDGE:'
                 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS'

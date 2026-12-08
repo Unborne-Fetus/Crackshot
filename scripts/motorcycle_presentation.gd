@@ -184,11 +184,7 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	var gameplay_enabled: bool = audio_enabled if gameplay_override==null else bool(gameplay_override)
 	_audio=audio_enabled
 	if not _audio:
-		_idle.stop()
-		_drive.stop()
-		_show_growl.stop()
-		_transition.stop()
-		_impacts.stop()
+		stop_audio()
 	if not _mounted:
 		return
 	var rider := get_parent() as PLAYER
@@ -280,6 +276,17 @@ func ram_impact() -> void:
 	_impact_dip=1.0
 	if _audio:
 		_one_shot(_impacts,&"ram",-7.0)
+
+# Menus can suspend the game before its next bike tick, including
+# after dismount. Silence only these live SFX, not any preview audio.
+func stop_audio() -> void:
+	if parked_display:
+		return
+	_idle.stop()
+	_drive.stop()
+	_show_growl.stop()
+	_transition.stop()
+	_impacts.stop()
 
 func _audio_player(label: String) -> AudioStreamPlayer:
 	var node := AudioStreamPlayer.new()

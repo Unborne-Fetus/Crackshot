@@ -38,7 +38,7 @@ func _step_angle(before: PackedFloat32Array,after: PackedFloat32Array) -> float:
 # Deliberately measure every actual drawable vertex. The implementation
 # uses a bounded support witness set, so this test can detect missed toes
 # or membrane tips rather than simply validating its own sample points.
-func _lowest_drawable(actor: Node3D) -> float:
+func _lowest_drawable(actor: Node3D,normal:=Vector3.UP,world:=false) -> float:
 	var lowest := INF
 	var skin: Array[Transform3D] = []
 	var sk: Skeleton3D = actor._skeleton
@@ -51,12 +51,12 @@ func _lowest_drawable(actor: Node3D) -> float:
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var bones: PackedInt32Array = [] if mesh.skin==null else arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = [] if mesh.skin==null else arrays[Mesh.ARRAY_WEIGHTS]
-		var pose: Transform3D = actor._rig.transform*mesh.transform
+		var pose: Transform3D = mesh.global_transform if world else actor._rig.transform*mesh.transform
 		for i in vertices.size():
 			var p := vertices[i]
 			if not bones.is_empty():
 				p = (skin[bones[4*i]]*p).lerp(skin[bones[4*i+1]]*p,weights[4*i+1])
-			lowest=minf(lowest,(pose*p).y)
+			lowest=minf(lowest,(pose*p).dot(normal))
 	return lowest
 
 func _check_ordinary_defeat() -> void:
@@ -117,6 +117,57 @@ func _check_ordinary_defeat() -> void:
 		" bone/appendage tracks, max angular step rad ",max_step,"; lowest drawable m ",deepest)
 	_check(waveform.size()>=6,"there is no universal pose shared across the gait classes")
 
+# The two custom rigs previously skipped terrain support entirely.
+# Ground the real fixtures with their normal physics, then measure the
+# rendered mesh vertices against flat and inclined collision planes.
+func _check_special_grade(kind:int, angles:Vector3) -> void:
+	var grade:=StaticBody3D.new()
+	grade.basis=Basis.from_euler(angles)
+	grade.position=-grade.basis.y*.20
+	var plane:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(16,.40,16)
+	plane.shape=shape
+	grade.add_child(plane)
+	root.add_child(grade)
+	var actor:=Fauna.new()
+	actor.configure(kind,Vector3(0,.65,0),null)
+	root.add_child(actor)
+	actor._roam_at=999.0
+	actor._roam_target=actor.home
+	for frame in 54:
+		await physics_frame
+	var normal:=actor.get_floor_normal()
+	_check(actor.is_on_floor() and normal.dot(grade.basis.y)>.98,"special defeat fixture has real terrain footing")
+	actor.set_physics_process(false)
+	actor.set_process(false)
+	for frame in 48:
+		actor._update_rig(1./60.,3.6 if frame>=18 else 0.)
+	var start:=actor._rig.transform
+	var position_:=actor.position
+	var live_depth:=_lowest_drawable(actor,normal,true)
+	actor.take_damage(actor.max_health+1.)
+	actor._defeat_tween.pause()
+	_check(actor._rig.transform.is_equal_approx(start),"grounded custom pose preserves its live entry")
+	var previous:=start.origin
+	var peak:=0.0
+	var worst:=INF
+	for frame in 26:
+		actor._defeat_tween.custom_step(1./62.)
+		worst=minf(worst,_lowest_drawable(actor,normal,true))
+		peak=maxf(peak,previous.distance_to(actor._rig.position))
+		previous=actor._rig.position
+	var final_depth:=_lowest_drawable(actor,normal,true)
+	print("WILDLIFE CUSTOM GRADE: ",actor.species_name," ",angles," live ",live_depth,
+		" worst ",worst," final ",final_depth," step ",peak)
+	_check(final_depth>-.060 and final_depth<.075,"custom settled silhouette fits the actual floor")
+	_check(worst>=minf(live_depth-.018,-.085) and peak<.055,"support settles without deepening contact or a one-frame hop")
+	_check(actor.position==position_ and actor.collision_layer==0 and actor.collision_mask==0,"grade support leaves the body fixed and non-solid")
+	actor.queue_free()
+	grade.queue_free()
+	await physics_frame
+	await physics_frame
+
 func _run() -> void:
 	for which in [Fauna.CINDER_KESTREL,Fauna.RUST_DREDGER]:
 		var before := PreviousFauna.new()
@@ -148,6 +199,9 @@ func _run() -> void:
 			_check(not unit.visible,"same terminal hide after defeat")
 			unit.free()
 	_check_ordinary_defeat()
+	for kind: int in [Fauna.CINDER_KESTREL,Fauna.RUST_DREDGER]:
+		for angles: Vector3 in [Vector3.ZERO,Vector3(.25,0,0),Vector3(0,0,.35),Vector3(0,0,-.35)]:
+			await _check_special_grade(kind,angles)
 	if failures==0:
 		print("CRACKSHOT FAUNA DEFEAT PASS: ordinary wildlife and existing Kestrel/Dredger variations, unchanged collision and lifespan")
 	quit(1 if failures else 0)

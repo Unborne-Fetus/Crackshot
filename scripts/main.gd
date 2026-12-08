@@ -4065,6 +4065,8 @@ func _pause(on_death: bool) -> void:
 	arsenal.input_suspended = false
 	_set_aim(false)
 	playing = false
+	if is_instance_valid(bike_view):
+		bike_view.stop_audio()
 	arena.set_environment_motion_active(false)
 	capture_confirmed = false
 	fire_release_needed = false
@@ -4817,6 +4819,8 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	player.clear_pending_mouse_look()
 	_playtest_marker_hint.hide()
 	_playtest_marker_editor.show()
+	if is_instance_valid(bike_view):
+		bike_view.stop_audio()
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(true)
 	if is_instance_valid(ambience):
