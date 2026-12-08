@@ -144,7 +144,7 @@ func _build_display() -> void:
 	_close_button.pressed.connect(close)
 	header.add_child(_close_button)
 	if not OS.has_feature("web"):
-		column.add_child(_label("N: mark  ·  Hold N: describe (playtest reporting must be enabled)",12,muted))
+		column.add_child(_label("N: mark  ·  Hold N: open report",12,muted))
 	var middle := HBoxContainer.new()
 	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	middle.add_theme_constant_override("separation",12)

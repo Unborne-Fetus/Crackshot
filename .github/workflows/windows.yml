@@ -921,6 +921,9 @@ jobs:
           timeout 85s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x600 --fixed-fps 60 --script res://tests/title_menu.gd 2>&1 | tee /tmp/crackshot-title-render.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-title-render.log
           grep -F 'CRACKSHOT TITLE MENU PASS' /tmp/crackshot-title-render.log
+          timeout 85s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x600 --fixed-fps 60 --script res://tests/quick_report.gd 2>&1 | tee /tmp/crackshot-quick-report.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-quick-report.log
+          grep -F 'CRACKSHOT QUICK REPORT PASS' /tmp/crackshot-quick-report.log
 
       - name: Verify approved weapon models in actual gameplay and Workshop
         if: startsWith(matrix.lane, 'presentation-')

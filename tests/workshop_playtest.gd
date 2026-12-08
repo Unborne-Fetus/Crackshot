@@ -27,7 +27,7 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	assert(game.capture_confirmed)
 	game._input(_key(KEY_N,true))
-	assert(not game._playtest.has_recording() and game._playtest_marker_pressed<0)
+	assert(not game._playtest.has_recording() and game._playtest_marker_pressed<0 and game._screen_report_press>=0)
 	game._input(_key(KEY_N,false))
 	game._playtest_opt_toggled(true)
 	var stream := Stream.new()

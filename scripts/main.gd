@@ -269,6 +269,21 @@ var _graphics := GRAPHICS.DEFAULTS.duplicate()
 var _playtest := PLAYTEST_REPORT.new()
 var _playtest_folder := PLAYTEST_REPORT.FOLDER
 var _playtest_button: Button
+var _report_overlay: Control
+var _report_context := "Title Screen"
+var _report_previous_focus: Control
+var _report_previous_pause := false
+var _report_previous_mouse := Input.MOUSE_MODE_VISIBLE
+var _context_report_open := false
+var _boot_report_busy := false
+var _boot_report_requested := false
+var _boot_report_photo := PackedByteArray()
+var _screen_report_press := -1
+var _screen_report_generation := 0
+var _screen_report_frame := PackedByteArray()
+var _screen_report_context := ""
+var _screen_report_popup: PopupMenu
+var _report_inbox_button: Button
 var _title_report_card: Panel
 var _title_report_note: TextEdit
 var _title_report_feedback: Label
@@ -391,7 +406,8 @@ func _ready() -> void:
 		get_viewport().disable_3d = true
 		set_process(false)
 		set_physics_process(false)
-		set_process_input(false)
+		_boot_report_busy = true
+		set_process_input(true)
 		set_process_unhandled_input(false)
 		if desktop_start:
 			_create_desktop_boot_cover()
@@ -540,6 +556,9 @@ func _ready() -> void:
 		if is_instance_valid(_desktop_boot_layer):
 			get_viewport().disable_3d = false
 			_desktop_boot_layer.queue_free()
+		_boot_report_busy = false
+		if _boot_report_requested:
+			_open_context_report("Startup / Loading",true,_boot_report_photo)
 
 func _create_desktop_boot_cover() -> void:
 	_desktop_boot_layer = CanvasLayer.new()
@@ -968,6 +987,22 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
 func _input(event: InputEvent) -> void:
+	if _boot_report_busy:
+		if event is InputEventKey and not event.echo:
+			if event.physical_keycode==KEY_N:
+				if event.pressed:
+					_mark_report_screen("Startup / Loading")
+				else:
+					_screen_report_press = -1
+				get_viewport().set_input_as_handled()
+			elif event.physical_keycode==KEY_F8 and event.pressed:
+				_mark_report_screen("Startup / Loading")
+				_open_held_screen_report(_screen_report_generation)
+				get_viewport().set_input_as_handled()
+		return
+	if _handle_report_shortcut(event):
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming and playing:
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_close_sky_bloom()
@@ -1067,13 +1102,7 @@ func _input(event: InputEvent) -> void:
 		if _handle_observation_input(event):
 			get_viewport().set_input_as_handled()
 			return
-		if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and not event.echo:
-			if not event.pressed:
-				_end_playtest_marker_hold()
-			elif capture_confirmed:
-				_begin_playtest_marker()
-			get_viewport().set_input_as_handled()
-		elif _workshop_pause_pressed(event):
+		if _workshop_pause_pressed(event):
 			_pause(false)
 			get_viewport().set_input_as_handled()
 
@@ -1145,13 +1174,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if atlas.travel_loading:
-		get_viewport().set_input_as_handled()
-		return
-	if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and not event.echo:
-		if not event.pressed:
-			_end_playtest_marker_hold()
-		elif not atlas.visible and not wheel_open and not gear_wheel.visible:
-			_begin_playtest_marker()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"field_utility"):
@@ -3552,7 +3574,9 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arsenal.active = not is_instance_valid(_vr_intro) and not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		_screen_report_press = -1
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing and not _context_report_open:
 		_pause(false)
 	elif what==NOTIFICATION_WM_CLOSE_REQUEST and playing and not dead:
 		_save_campaign(false)
@@ -3756,8 +3780,8 @@ func _tick_surface_workshop() -> void:
 		_surface_workshop.tick_display_mirrors(get_process_delta_time(),player.camera.global_position,capture_confirmed and not _workshop_directory_open() and int(_graphics[&"mirrors"])!=0)
 		var title: String = _surface_workshop.active_title()
 		var help := "OPTICS  /  RADIO  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  E: RADIO  /  ESC: PAUSE"
-		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
-			help += "   /   N MARK · HOLD N TO DESCRIBE"
+		if not touch_mode:
+			help += "   /   N: MARK · HOLD N: REPORT"
 		if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
 			help += "   /   WALK BACK TO ATRIUM"
 		var carry_hint: String = _surface_workshop.carry_hint(player.global_position,player.camera.global_transform) if not touch_mode and not _binoculars_active else ""
@@ -3765,8 +3789,8 @@ func _tick_surface_workshop() -> void:
 		return
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
 	var actions := "OPTICS  /  RADIO  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  E: RADIO  /  M: BANKS  /  ESC: PAUSE"
-	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
-		actions += "  /  N MARK · HOLD N TO DESCRIBE"
+	if not touch_mode:
+		actions += "  /  N: MARK · HOLD N: REPORT"
 	if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
 		actions += "  /  WALK BACK TO ATRIUM"
 	_set_navigation_text("SURFACE WORKSHOP",actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions)
@@ -4320,9 +4344,139 @@ func _close_options() -> void:
 	options_card.hide()
 	_show_menu_entry("TitleOptions",options_button)
 
+func _handle_report_shortcut(event: InputEvent) -> bool:
+	if not event is InputEventKey or event.echo or not is_instance_valid(_report_overlay):
+		return false
+	var key: int = event.physical_keycode
+	if key!=KEY_F8 and key!=KEY_N:
+		return false
+	if _title_report_card.visible or _title_report_pairing or _playtest_marker_editor.visible:
+		return false
+	if _title_report_capture_pending:
+		return true
+	if not event.pressed:
+		if key==KEY_N and _screen_report_press>=0:
+			_screen_report_press = -1
+			return true
+		if key==KEY_N and _playtest_marker_pressed>=0:
+			_end_playtest_marker_hold()
+			return true
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if key==KEY_N and (focus is LineEdit or focus is TextEdit or event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+		return false
+	if key==KEY_N and not OS.has_feature("web") and playing and capture_confirmed and not dead \
+		and not atlas.visible and not atlas.travel_loading and not wheel_open and not gear_wheel.visible \
+		and not utility_wheel.visible and not _workshop_directory_open() and not _bunk_modal_active() \
+		and not is_instance_valid(_vr_intro) and not (is_instance_valid(_sky_bloom) and _sky_bloom.aiming) \
+		and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
+		_begin_playtest_marker()
+		if _playtest_marker_pressed>=0:
+			return true
+	if key==KEY_N:
+		_mark_report_screen(_current_report_context())
+	elif _title_screen.is_visible_in_tree() and not started and not playing:
+		_open_title_report()
+	else:
+		_open_context_report()
+	return true
+
+func _mark_report_screen(context: String, popup: PopupMenu = null) -> void:
+	if _screen_report_press>=0 or _boot_report_requested:
+		return
+	_screen_report_press = Time.get_ticks_msec()
+	_screen_report_generation += 1
+	_screen_report_context = context
+	_screen_report_popup = popup
+	# Capture the rendered game frame at the key-down, not when the hold
+	# crosses the threshold. A tap keeps one in-memory bookmark, not an upload.
+	_screen_report_frame = PackedByteArray()
+	if context not in ["Inbox Settings","Report Queue"]:
+		_screen_report_frame = PLAYTEST_REPORT.capture_title_screenshot(get_viewport())
+	if _boot_report_busy:
+		if is_instance_valid(_desktop_boot_status):
+			_desktop_boot_status.text += " · Moment marked"
+	elif is_instance_valid(_playtest_marker_hint):
+		_show_playtest_marker_hint("IMPORTANT MOMENT MARKED")
+	get_tree().create_timer(float(MARKER_HOLD_MS)*.001,true,false,true).timeout.connect(
+		_open_held_screen_report.bind(_screen_report_generation))
+
+func _open_held_screen_report(generation: int) -> void:
+	if _screen_report_press<0 or generation!=_screen_report_generation:
+		return
+	_screen_report_press = -1
+	if is_instance_valid(_screen_report_popup):
+		_screen_report_popup.hide()
+	_screen_report_popup = null
+	if _boot_report_busy:
+		_boot_report_requested = true
+		_boot_report_photo = _screen_report_frame
+		return
+	if is_instance_valid(_playtest_marker_hint):
+		_playtest_marker_hint.hide()
+	if not _title_report_card.visible and not _title_report_capture_pending:
+		_open_context_report(_screen_report_context,true,_screen_report_frame)
+
+func _current_report_context() -> String:
+	for entry: Array in [
+		[_playtest_stream_card,"Inbox Settings"],[_playtest_stream_clear_card,"Report Queue"],
+		[_playtest_queue_view,"Report Queue"],[_playtest_card,"Playtest Reporting"],
+		[graphics_card,"Graphics Settings"],[options_card,"Settings"],[clear_card,"Save Options"],
+		[_changelog_card,"Changelog"],[_credits_card,"Credits"],[_jukebox_card,"Jukebox"]]:
+		if is_instance_valid(entry[0]) and entry[0].is_visible_in_tree():
+			return entry[1]
+	if dead:
+		return "Death / Redeploy"
+	if atlas.travel_loading:
+		return "Loading / Travel"
+	if atlas.visible:
+		return "Atlas"
+	if _workshop_directory_open():
+		return "Workshop Directory"
+	if _bunk_modal_active():
+		return "Crew Quarters / Rest"
+	if is_instance_valid(_vr_intro):
+		return "Opening Tutorial"
+	if not playing:
+		if _title_screen.is_visible_in_tree():
+			return "Title Screen"
+		return "Pause Menu" if started else "Front Menu"
+	return meridian_zone_title(current_range)
+
+func _open_context_report(context := "", use_marked_frame := false, marked_frame := PackedByteArray()) -> void:
+	if _playtest_marker_pressed>=0:
+		_end_playtest_marker_hold(true)
+	_report_context = _current_report_context() if context.is_empty() else context
+	_report_previous_focus = get_viewport().gui_get_focus_owner()
+	_report_previous_mouse = Input.mouse_mode
+	_report_previous_pause = get_tree().paused
+	_context_report_open = true
+	_title_report_capture_pending = true
+	get_tree().paused = true
+	_title_report_screenshot.clear()
+	# Never photograph inbox configuration, which can contain account details.
+	if use_marked_frame:
+		_title_report_screenshot = marked_frame
+		_boot_report_photo = PackedByteArray()
+		_boot_report_requested = false
+	elif _report_context not in ["Inbox Settings","Report Queue"] and DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		_title_report_screenshot = PLAYTEST_REPORT.capture_title_screenshot(get_viewport())
+	_title_report_capture_pending = false
+	_configure_report_screenshot()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show_title_report_editor()
+
+func _configure_report_screenshot() -> void:
+	_title_report_include_photo.disabled = _title_report_screenshot.is_empty()
+	_title_report_include_photo.set_pressed_no_signal(not _title_report_screenshot.is_empty())
+	var label := "title-screen screenshot" if _report_context=="Title Screen" else "screenshot"
+	_title_report_include_photo.text = ("Include "+label) if not _title_report_screenshot.is_empty() else ("No "+label+" available")
+
 func _open_title_report() -> void:
 	if started or playing or not _title_screen.is_visible_in_tree() or _title_report_capture_pending:
 		return
+	_report_context = "Title Screen"
 	_title_report_screenshot.clear()
 	if DisplayServer.get_name()!="headless":
 		# Wait for the live title to finish drawing before hiding it. No
@@ -4333,14 +4487,16 @@ func _open_title_report() -> void:
 		if started or playing or not _title_screen.is_visible_in_tree():
 			return
 		_title_report_screenshot = PLAYTEST_REPORT.capture_title_screenshot(get_viewport())
-	_title_report_include_photo.disabled = _title_report_screenshot.is_empty()
-	_title_report_include_photo.set_pressed_no_signal(not _title_report_screenshot.is_empty())
-	_title_report_include_photo.text = "Include title-screen screenshot" if not _title_report_screenshot.is_empty() else "No title-screen screenshot available"
+	_configure_report_screenshot()
 	_hide_menu_entry()
 	_show_title_report_editor()
 
 func _show_title_report_editor() -> void:
+	_report_overlay.show()
 	_title_report_card.show()
+	_title_report_note.placeholder_text = "What happened on the title screen?" if _report_context=="Title Screen" else "What happened? · "+_report_context
+	if is_instance_valid(_report_inbox_button):
+		_report_inbox_button.visible = not _context_report_open
 	_refresh_title_report_pairing()
 	_title_report_note.grab_focus()
 
@@ -4352,8 +4508,17 @@ func _refresh_title_report_pairing() -> void:
 
 func _close_title_report() -> void:
 	_title_report_card.hide()
+	_report_overlay.hide()
 	_title_report_note.clear()
 	_title_report_screenshot.clear()
+	if _context_report_open:
+		_context_report_open = false
+		if is_instance_valid(_report_previous_focus) and _report_previous_focus.is_visible_in_tree():
+			_report_previous_focus.grab_focus()
+		_report_previous_focus = null
+		Input.mouse_mode = _report_previous_mouse
+		get_tree().paused = _report_previous_pause
+		return
 	_show_menu_entry("TitlePlaytest",_playtest_button)
 
 func _submit_title_report(send: bool) -> void:
@@ -4370,7 +4535,7 @@ func _submit_title_report(send: bool) -> void:
 	if send:
 		if not is_instance_valid(_playtest_stream):
 			return
-		reason = _playtest_stream.queue_title_report(description,photo)
+		reason = _playtest_stream.queue_title_report(description,photo,_report_context)
 		if not reason.is_empty():
 			_title_report_feedback.text = reason
 			return
@@ -4378,10 +4543,10 @@ func _submit_title_report(send: bool) -> void:
 		_title_report_screenshot.clear()
 		_title_report_include_photo.set_pressed_no_signal(false)
 		_title_report_include_photo.disabled = true
-		_title_report_include_photo.text = "Title screenshot attached to the queued report" if not photo.is_empty() else "No title-screen screenshot attached"
+		_title_report_include_photo.text = "Screenshot attached to the queued report" if not photo.is_empty() else "No screenshot attached"
 		_title_report_feedback.text = "Queued for your inbox. You can check delivery in Inbox Settings."
 	else:
-		var exported := PLAYTEST_REPORT.export_title_report(version,description,_playtest_folder,photo)
+		var exported := PLAYTEST_REPORT.export_title_report(version,description,_playtest_folder,photo,_report_context)
 		if exported.is_empty():
 			_title_report_feedback.text = "Couldn't export the report. Your draft is still here."
 			return
@@ -4393,7 +4558,16 @@ func _build_title_report() -> void:
 	_title_report_card = Panel.new()
 	_title_report_card.name = "TitleReportCard"
 	_title_report_card.add_theme_stylebox_override("panel",_style(Color("#261c21"),Color("#a6785f"),16))
-	menu.add_child(_title_report_card)
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	_report_overlay = preload("res://scripts/quick_report_overlay.gd").new()
+	layer.add_child(_report_overlay)
+	_report_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_report_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	_report_overlay.dismiss.connect(_close_title_report)
+	_report_overlay.add_child(_title_report_card)
+	_report_overlay.hide()
 	_dock(_title_report_card,Vector2(.5,.5),Vector2(-250,-204),Vector2(500,408))
 	_place(_label(_title_report_card,"REPORT ISSUE",32),Vector2(29,19),Vector2(442,43))
 	_place(_label(_title_report_card,"Description, build info, and an optional game screenshot.",14,AQUA),Vector2(29,65),Vector2(442,28))
@@ -4422,9 +4596,11 @@ func _build_title_report() -> void:
 	_title_report_send.pressed.connect(_submit_title_report.bind(true))
 	if is_instance_valid(_playtest_stream):
 		var inbox := _menu_button(_title_report_card,"INBOX SETTINGS / QUEUE",Vector2(29,357),Vector2(442,34),false)
+		_report_inbox_button = inbox
 		inbox.pressed.connect(func():
 			_title_report_pairing = true
 			_title_report_card.hide()
+			_report_overlay.hide()
 			_open_playtest_stream())
 	_title_report_card.hide()
 
@@ -4477,7 +4653,7 @@ func _begin_playtest_marker() -> void:
 			zone += " / "+SURFACES.NAMES[id]
 	zone = zone.left(80)
 	var manual: bool = _playtest.begin_important(actor,zone,ms,fps)
-	if manual and (in_workshop or _lift_in_transit()):
+	if manual:
 		# Preserve the marked frame even when continuous sampling is suspended.
 		_playtest.capture(get_viewport(),ms,true)
 	var streamed := false
@@ -5264,7 +5440,25 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	_place(graphics_card.get_node("GraphicsDefaults"),Vector2(29,foot),Vector2(211,foot_height))
 	_place(graphics_card.get_node("GraphicsBack"),Vector2(257,foot),Vector2(212,foot_height))
 
+func _report_from_menu_popup(event: InputEvent, popup: PopupMenu) -> void:
+	if not event is InputEventKey or event.echo or _title_report_capture_pending or _title_report_card.visible:
+		return
+	if event.physical_keycode==KEY_N:
+		popup.set_input_as_handled()
+		if event.pressed:
+			_mark_report_screen(_current_report_context(),popup)
+		else:
+			_screen_report_press = -1
+	elif event.physical_keycode==KEY_F8 and event.pressed:
+		popup.set_input_as_handled()
+		_mark_report_screen(_current_report_context(),popup)
+		_open_held_screen_report(_screen_report_generation)
+
 func _style_graphics_selector(control: OptionButton,portrait: bool) -> void:
+	var popup := control.get_popup()
+	var report_callback := _report_from_menu_popup.bind(popup)
+	if not popup.window_input.is_connected(report_callback):
+		popup.window_input.connect(report_callback)
 	control.add_theme_font_size_override("font_size",20 if portrait else 15)
 	control.get_popup().add_theme_font_size_override("font_size",20 if portrait else 15)
 	if portrait:

@@ -738,7 +738,7 @@ func _capacity_block(needed: int, names: Array[String]) -> int:
 func can_send_title_report() -> bool:
 	return enabled and not _endpoint.is_empty() and not _token.is_empty()
 
-func queue_title_report(description: String, screenshot: PackedByteArray = PackedByteArray()) -> String:
+func queue_title_report(description: String, screenshot: PackedByteArray = PackedByteArray(), context: String = "Title Screen") -> String:
 	description = description.strip_edges()
 	if not can_send_title_report():
 		return "Pair a report inbox first, or export the report."
@@ -753,7 +753,7 @@ func queue_title_report(description: String, screenshot: PackedByteArray = Packe
 	if not _hex(id,32):
 		return "Couldn't create the report. Please retry."
 	var local := Reporter.title_report(version,description)
-	var data := _title_chunk(id,local.version,local.platform,description,Reporter.title_report_frame(screenshot))
+	var data := _title_chunk(id,local.version,local.platform,description,Reporter.title_report_frame(screenshot),context)
 	var result := _write_chunk("chunk-"+_scope+"-"+id+".json",JSON.stringify(data).to_utf8_buffer(),_queued(true,false))
 	if result in [QueueBlock.FILE_LIMIT,QueueBlock.BYTE_LIMIT]:
 		return "Your queue is full. Export the report or retry after it drains."
@@ -764,10 +764,10 @@ func queue_title_report(description: String, screenshot: PackedByteArray = Packe
 
 # Match the streaming inbox schema, not the local export schema. The title
 # row is context only; it must never copy a parked campaign player's data.
-static func _title_chunk(id: String, build: String, platform: String, description: String, photo: Dictionary = {}) -> Dictionary:
+static func _title_chunk(id: String, build: String, platform: String, description: String, photo: Dictionary = {}, context: String = "Title Screen") -> Dictionary:
 	return {"format":"crackshot-playtest-stream-v1","id":id,"version":build,"platform":platform,
-		"duration_ms":1,"note":description.left(300),"units":"Title-screen report; no gameplay was recorded.",
-		"timeline":[{"zone":"Title Screen","seconds_before_end":0.0,"movement":"TITLE SCREEN",
+		"duration_ms":1,"note":description.left(300),"units":Reporter.snapshot_report_units(context),
+		"timeline":[{"zone":context.left(80),"seconds_before_end":0.0,"movement":"TITLE SCREEN" if context=="Title Screen" else "GAME SCREEN",
 			"position_m":[0,0,0],"velocity_mps":[0,0,0],"speed_mph":0.0,"heading_deg":0.0,
 			"bike":false,"grounded":false,"input_side":0.0,"input_forward":0.0,
 			"fps":0,"largest_frame_ms":0.0,"contacts":[]}],
