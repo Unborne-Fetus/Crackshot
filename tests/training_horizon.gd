@@ -33,6 +33,43 @@ func _check_drill_layout(space: PhysicsDirectSpaceState3D,room: Node3D,actors: A
 		query.transform = Transform3D(Basis.IDENTITY,room.to_global(Vector3(local.x,.91,local.z)))
 		_check(space.intersect_shape(query).is_empty(),"mannequin spawn remains clear of solid room cover")
 
+func _check_tutorial_exit_cue(space: PhysicsDirectSpaceState3D,hub: Node3D,room: Node3D,excluded: Array[RID]) -> void:
+	var cue: Label3D
+	for label: Node in room.get_children():
+		if label is Label3D and label.text=="BACK TO HUB":
+			cue = label
+			break
+	var transom := hub.get_node_or_null("PortTraining/TutorialPortalTransom") as MeshInstance3D
+	_check(cue!=null and transom!=null,"tutorial return cue has its existing opening and transom")
+	if cue==null or transom==null:
+		return
+	var fit := preload("res://scripts/physical_sign_fit.gd").dimensions(cue)
+	var left := hub.global_basis.x.normalized()
+	var face_at := hub.to_local(cue.global_position)
+	var transom_at := hub.to_local(transom.global_position)
+	_check(cue.global_basis.z.dot(-left)>.999 and not cue.double_sided and not cue.no_depth_test
+		and absf(face_at.z-transom_at.z)<.01 and absf(transom_at.x-face_at.x-.28)<.01,
+		"one-sided tutorial return cue faces the indoor approach and sits just ahead of its actual transom")
+	for station_x: float in [-96.0,-94.0,-91.0]:
+		for station_z: float in [59.4,60.0,61.0]:
+			var eye: Vector3 = hub.to_global(Vector3(station_x,12.63,station_z))
+			_check((eye-cue.global_position).dot(cue.global_basis.z)>0.0,
+				"normal standing return approach sees the front of its directional lettering")
+			for f: Vector2 in [Vector2(-.42,-.42),Vector2(.42,-.42),Vector2.ZERO,Vector2(-.42,.42),Vector2(.42,.42)]:
+				var letter: Vector3 = cue.to_global(Vector3(f.x*fit.x,f.y*fit.y,0))
+				var sight := PhysicsRayQueryParameters3D.create(eye,letter,1,excluded)
+				var face := PhysicsRayQueryParameters3D.create(eye,letter+left*.12,1,excluded)
+				var backing := space.intersect_ray(face)
+				_check(space.intersect_ray(sight).is_empty() and not backing.is_empty()
+					and String(backing.collider.name).begins_with("TutorialPortalTransomBody"),
+					"existing portal trim does not hide the return lettering and the glazing remains its backing")
+	for lane_z: float in [59.5,60.0,61.0]:
+		for height: float in [.35,1.05,1.63]:
+			var start: Vector3 = hub.to_global(Vector3(-90.0,11.0+height,lane_z))
+			var finish: Vector3 = hub.to_global(Vector3(-83.0,11.0+height,lane_z))
+			_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(start,finish,1,excluded)).is_empty(),
+				"physical opening still permits ordinary pedestrian return travel at each height")
+
 func _run() -> void:
 	var g := Game.instantiate()
 	var stub := "user://qa_training_horizon-%d" % Time.get_ticks_usec()
@@ -80,6 +117,10 @@ func _run() -> void:
 	for mannequin: CharacterBody3D in arena.enemies:
 		_check(arena.zone_at(mannequin.global_position)==Arena.RangeId.ROBOTS,"live mannequin remains inside its designated room")
 	_check_drill_layout(space,tutorial_room,arena.tutorial_enemies,5,4.5,excluded)
+	var exclusions: Array[RID] = excluded.duplicate()
+	for actor: CharacterBody3D in arena.tutorial_enemies:
+		exclusions.append(actor.get_rid())
+	_check_tutorial_exit_cue(space,hub,tutorial_room,exclusions)
 	var live_cover_count := 0
 	for candidate: Node in live_room.get_children():
 		if candidate is StaticBody3D and String(candidate.name).begins_with("Reinforced cargo cube"):
