@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 753 (v0.753.0)
+
+- Spread distant ground-cover loading over several frames on the compact desktop map. Nearby terrain, collision, and plant placement are unchanged.
+
 ## Field Test 752 (v0.752.0)
 
 - Reduce fortress streaming work by generating only reserved guard positions, with the same placements and roster.

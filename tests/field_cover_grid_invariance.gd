@@ -146,6 +146,13 @@ func _run() -> void:
 	await _check_background_handoff(world)
 	world.queue_free()
 	await process_frame
+	var compact := World.new()
+	compact.expansion_mode=0
+	root.add_child(compact)
+	await compact.initialize(false)
+	await _check_background_handoff(compact)
+	compact.queue_free()
+	await process_frame
 	if failures==0:
 		print("CRACKSHOT FIELD COVER GRID PASS: exact foliage, independent real sites, seam taps and procedural fallback")
 	quit(int(failures>0))

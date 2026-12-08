@@ -2907,7 +2907,10 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		if web:
 			_web_next_chunk = now+85
 		var key: Vector2i = _stream_queue.pop_front()
-		_background_field_cover = windows_expansion_enabled() and not web and _field_cover_distance_squared(mapped,key)>FIELD_COVER_STAGE_DISTANCE*FIELD_COVER_STAGE_DISTANCE
+		# Cover beyond the fade margin can use the same sliced path on
+		# compact and expanded desktops. Terrain and collision still
+		# arrive together; web keeps its existing wall-clock cadence.
+		_background_field_cover = not web and _field_cover_distance_squared(mapped,key)>FIELD_COVER_STAGE_DISTANCE*FIELD_COVER_STAGE_DISTANCE
 		_ensure_chunk(key)
 		_background_field_cover = false
 		var diff: Vector2i = (key-center).abs()
