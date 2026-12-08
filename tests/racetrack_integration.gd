@@ -51,7 +51,9 @@ func _run() -> void:
 	check(game.current_range==Arena.RangeId.ATRIUM and game._at_lift_station() and rider.is_on_floor(),
 		"marked lower lift is a grounded, available atrium boarding point")
 	game._tick_lift_hint(.3)
-	check(game.lift_hint.text.begins_with("X /"),"the approach shows the keyboard lift action")
+	var lower_prompt: String = base.racetrack_lift_prompt(rider.global_position)
+	check(game.lift_hint.visible and lower_prompt.begins_with("Ride ")
+		and game.lift_hint.text=="[ X ]   "+lower_prompt,"the approach renders the keyboard X glyph and actual lower lift action")
 	var initial_health: float = rider.health
 	var local_start := carriage.to_local(rider.global_position)
 	tap(game,KEY_X)
