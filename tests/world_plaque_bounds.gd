@@ -79,6 +79,36 @@ func _survey_layout(mode: int) -> Vector3i:
 	if bridge!=null:
 		for face_name: String in ["BridgePortDestination","BridgeStarboardDestination"]:
 			faces += _check_face(bridge.get_parent().get_node(face_name),bridge)
+	# Individual item captions were removed at the owner's request. Check
+	# the exact remaining wayfinding and credit, not a count of old captions.
+	var cinema := keels.find_child("WesternCinemaExhibit",true,false)
+	var cinema_count := 0
+	if cinema == null:
+		bad += 1
+		printerr("WORLD PLAQUE FAIL: missing Western Cinema exhibit")
+	else:
+		var expected := {
+			&"CinemaMarqueeTitle": &"CinemaMarqueePlate",
+			&"CinemaAtriumWayfindingTitle": &"CinemaAtriumWayfindingPlate",
+			&"CinemaAftWayfindingTitle": &"CinemaAftWayfindingPlate",
+			&"SalkovFilmPropCredit": &"SalkovFilmPropCreditPlate",
+		}
+		for label: Label3D in cinema.find_children("*","Label3D",true,false):
+			if not expected.has(label.name) or label.text.is_empty() or not label.has_meta(&"sign_safe_area"):
+				bad += 1
+				printerr("WORLD PLAQUE FAIL: unexpected or unbounded Cinema label ",label.get_path())
+				continue
+			var plate := label.get_parent().get_node_or_null(NodePath(expected[label.name])) as MeshInstance3D
+			if plate == null:
+				bad += 1
+				printerr("WORLD PLAQUE FAIL: missing Cinema backing for ",label.get_path())
+				continue
+			faces += _check_face(label,plate)
+			expected.erase(label.name)
+			cinema_count += 1
+		if not expected.is_empty():
+			bad += 1
+			printerr("WORLD PLAQUE FAIL: missing required Cinema signs ",expected.keys())
 	if mode==1:
 		for row: Dictionary in Frontier.SITES:
 			var place := world.chunks[world._cell(row.position)].find_child(row.id,false,false) as Node3D
@@ -118,7 +148,7 @@ func _survey_layout(mode: int) -> Vector3i:
 		if a.size.x<.01 or a.size.y<.01 or extent.x>area.x*.5+.002 or extent.y>area.y*.5+.002:
 			bad += 1
 			printerr("WORLD PLAQUE FAIL: ",n.get_path()," rendered ",extent," exceeds ",area*.5)
-	if counts.Meridian<40 or counts.Basin<(300 if mode==1 else 200):
+	if counts.Meridian-cinema_count<35 or counts.Basin<(300 if mode==1 else 200):
 		bad += 1
 		printerr("WORLD PLAQUE FAIL: missing sampled locations ",counts)
 	game.free()

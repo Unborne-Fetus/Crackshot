@@ -4,7 +4,9 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 741 (v0.741.0)
+## Field Test 742 (v0.742.0)
+
+- Verify the retained Western Cinema wayfinding and creator credit without requiring the removed item placards. Includes the changes originally prepared for 741.
 
 - Counter sustained jump circles in commander arenas with a fixed, briefly telegraphed ring. Going inside or outside the ring and using cover still work.
 - Default Farline to the 1.75× first-person framing for profiles without a saved Held Art choice. Standard and existing saved choices remain available.
