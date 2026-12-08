@@ -4,13 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 746 (v0.746.0)
+## Field Test 747 (v0.747.0)
 
 - Round prominent Meridian doorway, railing, and window-trim edges while keeping clearances and collision intact.
 - Fit layered cheek scales across Basin wildlife and add shaped forearm plates to near-field Remnants.
 - Give six Basin regions more distinct mid- and long-distance terrain color without changing roads, water, or near-field surfaces.
 - Avoid repeating the relay road survey on every streamed tile.
-- Give the open Basin a longer, more varied wind bed. Soundtrack and radio tracks are unchanged.
 - Seat the Farline's visual charge-cell preview on the magazine while inspecting it, without changing reload.
 
 ## Field Test 744 (v0.744.0)
