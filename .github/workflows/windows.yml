@@ -668,7 +668,9 @@ jobs:
                 $fixturePath = "tests/$suite.gd"
                 $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/${fixturePath}?ref=$env:GITHUB_SHA"
                 $blob = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers -MaximumRedirection 0 -TimeoutSec 15
-                if ($blob.type -cne "file" -or $blob.path -cne $fixturePath -or $blob.encoding -cne "base64" -or $blob.sha -cnotmatch '^[0-9a-f]{40}$' -or $blob.size -lt 1 -or $blob.size -gt 65536) {
+                # The audited museum walkthrough has grown beyond 64 KiB.
+                $maxFixtureBytes = if ($suite -ceq 'meridian_museum_walkthrough') { 73728 } else { 65536 }
+                if ($blob.type -cne "file" -or $blob.path -cne $fixturePath -or $blob.encoding -cne "base64" -or $blob.sha -cnotmatch '^[0-9a-f]{40}$' -or $blob.size -lt 1 -or $blob.size -gt $maxFixtureBytes) {
                   throw "Invalid frontier fixture metadata: $suite"
                 }
                 [byte[]]$bytes = [Convert]::FromBase64String($blob.content)

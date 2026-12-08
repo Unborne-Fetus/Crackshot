@@ -4,8 +4,9 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 743 (v0.743.0)
+## Field Test 744 (v0.744.0)
 
+- Fix fixture loading so Windows runs the full museum walkthrough; includes both changes prepared for 743.
 - Make the Meridian museum display props solid without blocking the aisles.
 - Give the Warden a visible animated cosmetic belt. Firing and reload behavior are unchanged.
 
