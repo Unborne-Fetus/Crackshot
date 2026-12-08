@@ -13,6 +13,39 @@ func _check(value: bool, reason: String) -> void:
 		fails += 1
 		printerr("FAUNA ROSTER FAIL: ",reason)
 
+func _check_lumawing_membranes(actor: Node3D) -> void:
+	# The first 70 actual visible faces per wing are the shell; the
+	# attached veins that follow may overlap it by design.
+	_check(actor._limbs.size()==4,"Lumawing retains four articulated wings")
+	for wing_index in actor._limbs.size():
+		var limb: MeshInstance3D = actor._limbs[wing_index]
+		var array := limb.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = array[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = array[Mesh.ARRAY_NORMAL]
+		var indices: PackedInt32Array = array[Mesh.ARRAY_INDEX]
+		var folded := 0
+		var area := 0.0
+		var imported_corners := {}
+		for i in range(0,210,3):
+			var a := vertices[indices[i]]
+			var b := vertices[indices[i+1]]
+			var c := vertices[indices[i+2]]
+			var n := (c-a).cross(b-a)
+			area += absf(n.y)*.5
+			if n.y<=0.0:
+				folded+=1
+			for k in range(i,i+3):
+				var j := indices[k]
+				imported_corners[vertices[j]] = j
+				_check(normals[j].is_normalized() and normals[j].y>.15,"Lumawing membrane has upward smooth normals")
+		_check(folded==0,"Lumawing shell covers its original scalloped silhouette once (%s inverted projected faces)"%folded)
+		_check(is_equal_approx(area,.53854 if wing_index<2 else .43007),"Lumawing retains the original projected wing area")
+		var used := {}
+		for i in 210:
+			used[indices[i]]=true
+		_check(used.size()==41 and imported_corners.size()==41 and indices.size()<=786 and limb.mesh.get_surface_count()==1,
+			"Lumawing membrane shares vertices without changing triangle or draw count")
+
 func _check_grazer_feet(actor: Node3D,kind: int,data: Array) -> void:
 	var limb := actor._limbs[0] as MeshInstance3D
 	var a := limb.mesh.surface_get_arrays(0)
@@ -470,6 +503,8 @@ func _run() -> void:
 			if i in [3,8,17]:
 				body_node.force_update_transform()
 				_check_front_flank_socket(actor,body_node)
+		if i==2:
+			_check_lumawing_membranes(actor)
 		actor.free()
 	_check(skin_profiles.size()==20 and Fauna._species_paints.size()==20,"twenty cached distinct wildlife skin profiles")
 	var finish: Shader = preload("res://shaders/fauna_surface.gdshader")

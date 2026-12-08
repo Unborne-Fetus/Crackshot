@@ -404,7 +404,9 @@ static func _lumawing() -> Dictionary:
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var wing := _surface()
-			var shank := Vector3(side*.33,.058,.15+.10*row)
+			# Centers lie inside the kernel of each concave outline, so the
+			# scallops do not fold back across the adjacent membrane.
+			var shank := Vector3(side*(.61-.14*row),.058,-.035+.215*row)
 			# Lobed living membrane: articulated like four wings, with the
 			# leading edge pulled taut and the trailing edge scalloped.
 			var contour := [
@@ -427,19 +429,44 @@ static func _lumawing() -> Dictionary:
 					p.y += sin(zoom*PI)*(.029+.032*sin(float(index)*.95))
 					band.append(p)
 				rings.append(band)
-			for index in contour.size():
-				var nxt := (index+1)%contour.size()
-				var sea := fog.lerp(blue,.11+.15*row)
-				_tri(wing,shank,rings[0][index],rings[0][nxt],sea)
-				for k in range(1,rings.size()):
-					var ink: Color = [sea,sea.lerp(pale,.46),oxide.lerp(blue,.14+row*.21),dark.lerp(oxide,.43)][k]
+			var sea := fog.lerp(blue,.11+.15*row)
+			var pigments: Array[Color] = [sea,sea.lerp(pale,.46),oxide.lerp(blue,.14+row*.21),dark.lerp(oxide,.43)]
+			var points := PackedVector3Array([shank])
+			var colors := PackedColorArray([sea])
+			for k in rings.size():
+				for index in contour.size():
+					points.append(rings[k][index])
+					var ink := pigments[k]
 					if k>=2 and index in [3,5,7] and row==0:
 						ink = ink.lerp(pale,.37)
-					_tri(wing,rings[k-1][index],rings[k][index],rings[k][nxt],ink)
-					_tri(wing,rings[k-1][index],rings[k][nxt],rings[k-1][nxt],ink)
-			for index in [2,4,6,8]:
-				var end: Vector3 = contour[index]
-				_loft(wing,[Vector3.ZERO,shank,shank.lerp(end,.62)+Vector3.UP*.045,end],
+					colors.append(ink)
+			var faces := PackedInt32Array()
+			var width := contour.size()
+			for index in width:
+				var nxt := (index+1)%width
+				faces.append_array([0,1+index,1+nxt])
+				for k in range(1,rings.size()):
+					var inner := 1+(k-1)*width
+					var outer := inner+width
+					faces.append_array([inner+index,outer+index,outer+nxt,inner+index,outer+nxt,inner+nxt])
+			var normals := PackedVector3Array()
+			normals.resize(points.size())
+			for i in range(0,faces.size(),3):
+				var a := faces[i]
+				# Godot uses clockwise faces; mirror the winding with the wing.
+				if side<0.0:
+					var swap := faces[i+1]
+					faces[i+1] = faces[i+2]
+					faces[i+2] = swap
+				var b := faces[i+1]
+				var c := faces[i+2]
+				var normal := (points[c]-points[a]).cross(points[b]-points[a])
+				for vertex in [a,b,c]:
+					normals[vertex] += normal
+			for i in faces:
+				_vertex(wing,points[i],normals[i].normalized(),colors[i])
+			for index in [0,4,6,8]:
+				_loft(wing,[shank,rings[0][index]+Vector3.UP*.006,rings[1][index]+Vector3.UP*.010,contour[index]],
 					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
 			# The second row enters the narrow rear thorax more deeply.
 			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
