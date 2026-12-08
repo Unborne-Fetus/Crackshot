@@ -35,7 +35,7 @@ func _ready() -> void:
 	var cabinet_profile: Array[Vector4] = [
 		Vector4(.513,.371,.057,.045),Vector4(.551,.394,.064,-.079),
 		Vector4(.538,.379,.058,-.129),Vector4(.513,.354,.052,-.149)]
-	_rounded("RearShell",Vector3.ZERO,rear_profile,back,true)
+	_rounded("RearShell",Vector3.ZERO,rear_profile,back,true,INF,true)
 	_rounded("PhenolicCabinet",Vector3.ZERO,cabinet_profile,shell,true)
 	_add_cabinet_collision(rear_profile+cabinet_profile)
 	_rounded("BrushedBronzeBand",Vector3.ZERO,[
@@ -269,11 +269,19 @@ func _outline(ring: Vector4) -> PackedVector3Array:
 			points.append(Vector3(p.x,p.y,ring.w))
 	return points
 
-func _rounded(label: String, at: Vector3, specs: Array[Vector4], skin: Material, cap: bool, front: float = INF) -> void:
+func _rounded(label: String, at: Vector3, specs: Array[Vector4], skin: Material, cap: bool, front: float = INF, seal_back: bool = false) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var frame := Vector2(specs[0].x,specs[0].y)
 	var previous := _outline(specs[0])
+	if seal_back:
+		# This is the real outward rear face, not the cap at the case seam.
+		# Reverse the front-cap winding so it renders with ordinary back-face culling.
+		var center := Vector3(0,0,specs[0].w)
+		for i in previous.size():
+			_vertex(surface,center,frame)
+			_vertex(surface,previous[(i+1)%previous.size()],frame)
+			_vertex(surface,previous[i],frame)
 	for index in range(1,specs.size()):
 		var ring := _outline(specs[index])
 		for i in ring.size():

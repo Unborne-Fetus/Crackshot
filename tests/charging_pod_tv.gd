@@ -50,6 +50,28 @@ func _run() -> void:
 		for z: float in [-1.67,-1.20,-.9,-.59,.15,.43]:
 			query.transform = Transform3D(bunk.global_basis,bunk.to_global(Vector3(x,Player.STAND_HEIGHT*.5+.08,z)))
 			_check(space.intersect_shape(query).is_empty(),"standing capsule fits the open pod approach at %.2f, %.2f"%[x,z])
+	var rear := television.get_node("RearShell") as MeshInstance3D
+	var skin := rear.material_override as StandardMaterial3D
+	var rear_faces := rear.mesh.get_faces()
+	var tested := 0
+	for x in [-.15,-.08,0.0,.08,.15]:
+		for y in [-.096,-.045,0.0,.045,.096]:
+			# Test front-face visibility on the authored mesh, not just the
+			# convex collision hull (which filled the hole even before the fix).
+			var seen := false
+			for i in range(0,rear_faces.size(),3):
+				var a := rear_faces[i]
+				var b := rear_faces[i+1]
+				var c := rear_faces[i+2]
+				if minf(a.z,minf(b.z,c.z))<.206 or (b-a).cross(c-a).z>=0.0:
+					continue
+				if Geometry3D.ray_intersects_triangle(Vector3(x,y,.30),Vector3(0,0,-1),a,b,c)!=null:
+					seen = true
+					break
+			if seen:
+				tested += 1
+	_check(tested==25 and skin.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
+		and skin.cull_mode==BaseMaterial3D.CULL_BACK,"opaque outward CRT backing covers the whole visible rear without double-sided rendering")
 	var screen := television.get_node("CRTScreen") as MeshInstance3D
 	var bounds := screen.mesh.get_aabb()
 	_check(is_equal_approx(bounds.size.x/bounds.size.y,4.0/3.0) and bounds.size.z>.01,

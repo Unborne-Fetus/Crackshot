@@ -61,6 +61,7 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 		_slab("CoverBand",Vector3(width+.02,.10,2.42),at+Vector3.UP*2.75,glow_strip,false)
 	if rooftop:
 		_slab("WalkOnThreshold",Vector3(4.0,.024,.25),Vector3(0,.015,ENTRY.z-.8),glow_strip,false)
+		_fit_crest_deck(tint)
 		if ghostlight_foundry:
 			_skin_ghostlight_rooftop()
 			_build_phase_cover()
@@ -86,6 +87,66 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 func contains_feet(at: Vector3) -> bool:
 	var p := to_local(at)
 	return absf(p.x)<=HALF_WIDTH and absf(p.z)<=HALF_LENGTH and p.y>=-.45 and p.y<=(RELAY_LOCK_HEIGHT if is_instance_valid(_rooftop_lock) else CEILING)
+
+func _crest_batch(parent:Node3D,label:String,size:Vector3,mat:Material,poses:Array[Transform3D])->void:
+	var box:=BoxMesh.new()
+	box.size = size
+	box.material = mat
+	var batch:=MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = box
+	batch.instance_count = poses.size()
+	for i in poses.size():
+		batch.set_instance_transform(i,poses[i])
+	var visual:=MultiMeshInstance3D.new()
+	visual.name = label
+	visual.multimesh = batch
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(visual)
+
+# Keep the former arena physics: skin the deck itself and its existing
+# cover rather than introducing travel blockers near the ladder or entry.
+func _fit_crest_deck(tint:Color) -> void:
+	var finish := Node3D.new()
+	finish.name = "RelayCrestDeckwork"
+	add_child(finish)
+	var slate := _material(Color("#202932"),.042,.47)
+	var rail := _material(Color("#62707a").lerp(tint,.18),.075,.35)
+	var inlay := _material(tint,.38,.20)
+	var oxide := _material(Color("#9b5036"),.17,.28)
+	var lanes:Array[Transform3D]=[]
+	var boundaries:Array[Transform3D]=[]
+	var keys:Array[Transform3D]=[]
+	var hatches:Array[Transform3D]=[]
+	var wide_frames:Array[Transform3D]=[]
+	var narrow_frames:Array[Transform3D]=[]
+	var tags:Array[Transform3D]=[]
+	for side:float in [-1.0,1.0]:
+		lanes.append(Transform3D(Basis.IDENTITY,Vector3(side*25.65,.011,.2)))
+		boundaries.append(Transform3D(Basis.IDENTITY,Vector3(side*22.8,.024,.2)))
+		for station:float in [-23.0,-11.5,0.0,11.5,23.0]:
+			keys.append(Transform3D(Basis.IDENTITY,Vector3(side*28.968,.74,station)))
+		for i in range(5):
+			var point := Vector3(side*(2.82+float(i)*.45),.013,24.88)
+			hatches.append(Transform3D(Basis(Vector3.UP,side*.55),point))
+	for i in COVER.size():
+		var at:Vector3 = COVER[i]
+		var width := 4.9 if i<4 else 3.7
+		# Inlaid frames define the barrier's real shape, not fake collision.
+		for face:float in [-1.0,1.0]:
+			if i<4:
+				wide_frames.append(Transform3D(Basis.IDENTITY,at+Vector3(0,.17,face*1.205)))
+			else:
+				narrow_frames.append(Transform3D(Basis.IDENTITY,at+Vector3(0,.17,face*1.205)))
+			for side:float in [-1.0,1.0]:
+				tags.append(Transform3D(Basis.IDENTITY,at+Vector3(side*(width*.5-.18),.48,face*1.208)))
+	_crest_batch(finish,"EdgeServiceLane",Vector3(5.68,.018,59.8),slate,lanes)
+	_crest_batch(finish,"InlaidServiceBoundary",Vector3(.095,.012,59.8),inlay,boundaries)
+	_crest_batch(finish,"RailKeys",Vector3(.048,.88,3.80),rail,keys)
+	_crest_batch(finish,"EntryHazardHatch",Vector3(.16,.018,.84),oxide,hatches)
+	_crest_batch(finish,"WideCoverBaseFrame",Vector3(4.80,.29,.042),slate,wide_frames)
+	_crest_batch(finish,"NarrowCoverBaseFrame",Vector3(3.60,.29,.042),slate,narrow_frames)
+	_crest_batch(finish,"CoverCornerTags",Vector3(.16,.54,.052),rail,tags)
 
 # The one reported relay has an open summit. Raise a visible lock field
 # only during this fight, with a physical cap so extra jumps cannot bypass it.

@@ -5,6 +5,7 @@ extends AudioStreamPlayer
 signal station_changed
 
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
+const Levels := preload("res://scripts/field_radio_levels.gd")
 const SALUTE_CUES := preload("res://scripts/sentry_radio_cues.gd")
 const FESTIVAL_CUE_VISIBLE := .44
 const STATION_DB := -6.0
@@ -24,6 +25,7 @@ var track_index := -1
 var _track_bag: Array[int] = []
 var _station_rng := RandomNumberGenerator.new()
 var _suspended := false
+var _track_trim_db := 0.0
 var _load_ticket := 0
 var _crackle: AudioStreamPlayer
 var _transport_cue: AudioStreamPlayer
@@ -148,7 +150,7 @@ func select_track(index: int) -> bool:
 		return false
 	if _death_fade_left>0.0:
 		stop_station()
-	if tuned and track_index==index and (playing or loading or manually_paused):
+	if tuned and track_index==index and (playing or stream_paused or loading or manually_paused):
 		manually_paused=false
 		_sync_transport()
 		return true
@@ -274,9 +276,9 @@ func _process(delta: float) -> void:
 		stop_station()
 		return
 	var gain_db:=linear_to_db(maxf(.0001,smoothstep(0.0,1.0,_death_fade_left/DEATH_FADE_SECONDS)))
-	volume_db=STATION_DB+gain_db
+	volume_db=STATION_DB+_track_trim_db+gain_db
 	if is_instance_valid(_crackle):
-		_crackle.volume_db=CRACKLE_DB+gain_db
+		_crackle.volume_db=CRACKLE_DB+_track_trim_db+gain_db
 
 func status_text() -> String:
 	if unavailable:
@@ -290,6 +292,7 @@ func status_text() -> String:
 
 func stop_station() -> void:
 	_death_fade_left=0.0
+	_track_trim_db=0.0
 	set_process(false)
 	volume_db=STATION_DB
 	if is_instance_valid(_crackle):
@@ -359,6 +362,8 @@ func _load_packaged_track(ticket: int, index: int) -> void:
 		station_changed.emit()
 		return
 	loading = false
+	_track_trim_db=Levels.playback_trim_db(index)
+	volume_db=STATION_DB+_track_trim_db
 	stream = recording
 	stream_paused = false
 	play()
@@ -374,10 +379,10 @@ func _sync_crackle() -> void:
 		_crackle = AudioStreamPlayer.new()
 		_crackle.name = "SpeakerCrackle"
 		_crackle.bus = SPEAKER_BUS
-		_crackle.volume_db = CRACKLE_DB
 		_crackle.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		_crackle.stream = _make_crackle()
 		add_child(_crackle)
+	_crackle.volume_db=CRACKLE_DB+_track_trim_db
 	_crackle.stream_paused = false
 	if not _crackle.playing:
 		_crackle.play()

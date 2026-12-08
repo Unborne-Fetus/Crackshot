@@ -13,6 +13,12 @@ func check(ok: bool, detail: String) -> void:
 		failures+=1
 		printerr("CRACKSHOT RISING SUN FAIL: ",detail)
 
+func real_wait_ms(duration_ms: int) -> void:
+	var until := Time.get_ticks_msec()+duration_ms
+	while Time.get_ticks_msec()<until:
+		OS.delay_msec(5)
+		await process_frame
+
 func _run() -> void:
 	var game := GAME.instantiate()
 	var stamp := str(Time.get_ticks_usec())
@@ -29,8 +35,12 @@ func _run() -> void:
 			index=i
 			break
 	var picker: OptionButton=game.jukebox_picker
-	check(SCORE.manual_title(32)=="house_of_the_rising_sun" and picker.get_item_index(232)>=0,
-		"existing short arrangement keeps its saved selection")
+	var sun_rows := 0
+	for i in picker.item_count:
+		if picker.get_item_text(i).to_lower().contains("house of the rising sun"):
+			sun_rows+=1
+	check(sun_rows==1 and not ResourceLoader.exists("res://audio/frontier_score/house_of_the_rising_sun.ogg"),
+		"only the electric arrangement is selectable and packaged")
 	var row := picker.get_item_index(200+index)
 	check(index>=0 and row>=0 and picker.get_item_text(row).contains("House of the Rising Sun (Full Electric Band)"),
 		"named full-band arrangement is present in the actual physical cabinet selector")
@@ -59,7 +69,8 @@ func _run() -> void:
 		# same live mixer transport with the actual cabinet selection.
 		engine=SCORE.new()
 		root.add_child(engine)
-		engine.direct(true,SCORE.Mood.ROAM,requested)
+		game.frontier_score=engine
+		game._direct_frontier_score()
 	await process_frame
 	await process_frame
 	check(engine.active>=0,"score transport starts")
@@ -68,9 +79,30 @@ func _run() -> void:
 		check(voice.playing and voice.stream!=null and voice.stream.resource_path==PACKAGED
 			and voice.bus==&"Music" and engine.active_manual_title==TRACK,
 			"the actual selected resource plays through the ordinary music bus")
+		check(is_equal_approx(engine.voice_levels[engine.active],SCORE.LEVEL_DB-10.6),
+			"the louder electric master is trimmed to the same stage level")
+		voice.seek(47.0)
+		await real_wait_ms(150)
+		await process_frame
+		game._pause(false)
+		game._direct_frontier_score()
+		engine._process(1.0)
+		var frozen := voice.get_playback_position()
+		var retained: AudioStream = voice.stream
+		check(voice.stream_paused and frozen>40 and retained!=null,
+			"the actual pause menu holds a nonzero playhead and does not unload custom score")
+		await real_wait_ms(150)
+		check(absf(voice.get_playback_position()-frozen)<.12,"a long pause does not advance the recording")
+		game.play_button.pressed.emit()
+		game._apply_capture_state(.3,true)
+		game._direct_frontier_score()
+		engine._process(.1)
+		await real_wait_ms(150)
+		check(not voice.stream_paused and voice.stream==retained and voice.get_playback_position()>40,
+			"actual Resume keeps the same recording and playhead")
 	game._show_radio_picker()
 	game._choose_jukebox(0)
-	check(game._jukebox_ambience<0 and not game._utility_radio.tuned,"Off clears the selected instrumental")
+	check(game._jukebox_ambience<0 and not game._utility_radio.tuned,"Off clears the selected track")
 	if headless:
 		engine.queue_free()
 	game.queue_free()

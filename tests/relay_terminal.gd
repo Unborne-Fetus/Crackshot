@@ -3,6 +3,7 @@ const World:=preload("res://scripts/open_world.gd")
 const Towers:=preload("res://scripts/waypoint_towers.gd")
 const Player:=preload("res://scripts/player.gd")
 const Save:=preload("res://scripts/campaign_save.gd")
+const RelayHand:=preload("res://scripts/relay_hand.gd")
 const SignFit:=preload("res://scripts/physical_sign_fit.gd")
 var failures:=0
 var activated:Array[StringName]=[]
@@ -57,6 +58,7 @@ func _run() -> void:
 		"a grounded player cannot start hacking before defeating the guard")
 	_check(not towers.landing(id).is_finite(),"terminal interaction cannot fake or pre-unlock Atlas travel")
 	_check_terminal_caption(kiosk,"GUARD LOCK")
+	_check(not player.camera.has_node("RelayActionHand"),"rejected input cannot spawn an animation")
 	var deckwork:=roof.get_node_or_null("GhostlightFoundryDeckwork") as Node3D
 	_check(deckwork!=null and deckwork.get_child_count()>=50 and deckwork.find_children("*","CollisionObject3D",true,false).is_empty(),
 		"new forge rooftop uses fitted visible armor and floor markings but adds no traversal collision")
@@ -94,6 +96,7 @@ func _run() -> void:
 	await _frames(8)
 	_check(towers.terminal_prompt(player.global_position)=="Pick up security keycard" and towers.start_terminal(player) and towers.dropped_cards().is_empty(),
 		"the streamed physical card can be collected exactly once")
+	_check(not player.camera.has_node("RelayActionHand"),"collecting the physical card does not trigger a terminal swipe")
 	player.relocate_player(front)
 	await _frames(8)
 	_check(towers.terminal_prompt(front)=="Swipe security keycard","collected cards unlock the terminal swipe")
@@ -101,6 +104,19 @@ func _run() -> void:
 	towers.set_pending([id])
 	_check(towers.terminal_prompt(front)=="Swipe security keycard","old saves already pending do not require a retroactive pickup")
 	_check(towers.start_terminal(player),"post-fight action starts a timed visible terminal handshake")
+	var hand:=player.camera.get_node_or_null("RelayActionHand") as RelayHand
+	_check(hand!=null and hand.visible and hand._card.visible and hand._action==RelayHand.Action.SWIPE,"accepted swipe shows a view-space glove holding the card")
+	if hand!=null:
+		hand._pose(.35)
+		var from:=hand._hand.position.x
+		hand._pose(.60)
+		_check(hand._hand.position.x>from+.24,"the swipe visibly crosses the reader")
+		hand._elapsed=.2
+		_check(towers.start_terminal(player) and is_equal_approx(hand._elapsed,.2),"an early input doesn't restart the swipe")
+		player.set_report_pose_frozen(true)
+		hand._process(.10)
+		_check(is_equal_approx(hand._elapsed,.2),"report capture keeps the hand pose still")
+		player.set_report_pose_frozen(false)
 	await _frames(38)
 	_check_terminal_caption(kiosk,"VERIFYING LINK")
 	var animated:Dictionary=towers._terminals[id]
@@ -112,6 +128,7 @@ func _run() -> void:
 	await _frames(8)
 	_check(towers._hacking==&"" and id in towers.pending_ids() and id not in towers.unlocked_ids(),
 		"walking away cancels only the handshake and safely preserves the defeated guard")
+	_check(hand!=null and not hand.visible,"walking away leaves no lingering glove")
 	player.relocate_player(front)
 	await _frames(8)
 	_check(towers.start_terminal(player),"canceled handshake can be restarted")
@@ -120,12 +137,25 @@ func _run() -> void:
 		"first scan stops until addressed; idle or early inputs cannot unlock")
 	_check_terminal_caption(kiosk,"TUNE RELAY CHANNEL")
 	_check(towers.start_terminal(player),"interact tunes the prompted relay channel")
+	if hand!=null:
+		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TUNE,"tuning is visible without a redundant card")
+		hand._pose(.35)
+		var start_turn:=hand._hand.rotation.z
+		hand._pose(.60)
+		_check(hand._hand.rotation.z>start_turn+.65,"tuning has a distinct visible wrist turn")
 	await _frames(65)
 	_check(activated.is_empty() and towers.terminal_prompt(front)=="Transmit relay code",
 		"second scan requires a separate explicit transmission")
 	_check_terminal_caption(kiosk,"TRANSMIT RELAY CODE")
 	_check(towers.start_terminal(player),"interact transmits the pending code")
+	if hand!=null:
+		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TRANSMIT,"transmit has an independent glove cue")
+		hand._pose(.39)
+		var start_tap:=hand._hand.position.z
+		hand._pose(.47)
+		_check(hand._hand.position.z<start_tap-.04,"transmission taps forward then releases")
 	await _frames(60)
+	_check(hand!=null and not hand.visible and not hand.is_processing(),"the hand hides after the accepted gesture with no idle update")
 	_check(activated==[id] and id not in towers.pending_ids() and id in towers.unlocked_ids() and towers.landing(id).is_finite(),
 		"full physical handshake emits exactly one matching travel unlock")
 	_check(towers.terminal_prompt(front)=="Relay online" and not towers.start_terminal(player),"published online state is readable and cannot repeat rewards")
@@ -145,6 +175,38 @@ func _run() -> void:
 	var other:Node3D=towers._live[&"basin_relay_24"]
 	_check(other.has_node("RemnantCrestTooth") and other.has_node("RelayLadder") and other.get_node("BeaconLens").mesh.material.albedo_color==Towers.HOSTILE_RED,
 		"other locked towers read as hostile without changing their original climb")
+	var other_id:=&"basin_relay_24"
+	var other_roof:=towers._roofs[other_id] as Node3D
+	var other_kiosk:=other_roof.get_node("SummitLinkTerminal") as StaticBody3D
+	_check_terminal_caption(other_kiosk,"GUARD LOCK")
+	var ordinary_cabinet:=other_kiosk.get_node("SealedRelayCabinet") as MeshInstance3D
+	var desired_center:=ordinary_cabinet.global_position
+	var walkon:=towers._challenge_point(towers._items[other_id])
+	await _frames(2)
+	var space:=world.get_world_3d().direct_space_state
+	var front_ray:=PhysicsRayQueryParameters3D.create(desired_center+Vector3.BACK*2.,desired_center,1,[player.get_rid()])
+	_check(space.intersect_ray(front_ray).get("collider")==other_kiosk,
+		"ordinary relay control screen and actuator now belong to a grounded physical cabinet")
+	var fittings:=other_roof.get_node("RelayCrestDeckwork")
+	var authored_count:=0
+	for mesh:Node in fittings.get_children():
+		authored_count+=(mesh as MultiMeshInstance3D).multimesh.instance_count
+	_check(fittings.get_child_count()==7 and authored_count==60 and fittings.find_children("*","CollisionObject3D",true,false).is_empty(),
+		"60 roof fittings are batched in seven draws without collision inflation")
+	var pitch:=other_roof.to_global(Vector3(0,.75,16))
+	var lane:=PhysicsRayQueryParameters3D.create(walkon+Vector3.UP*.75,pitch,1,[player.get_rid()])
+	_check(space.intersect_ray(lane).is_empty(),"central arena lane retains the approach and ascent clearance")
+	var approach:=towers._access_point(towers._items[other_id])
+	var warning:=other.get_node("WarningIndicatorL") as MeshInstance3D
+	var labels:=other.find_children("PerimeterWarning*","Label3D",false,false)
+	var post_ray:=PhysicsRayQueryParameters3D.create(warning.global_position+Vector3(0,-.35,2.0),warning.global_position+Vector3(0,-.35,-.30),1,[player.get_rid()])
+	_check(space.intersect_ray(post_ray).get("collider")==other and labels.size()==2 and labels[0].text.contains("PERIMETER"),
+		"both grounded warning posts flank the marked climbing approach")
+	_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(approach+Vector3.UP*.7,approach+Vector3.DOWN*.4,1,[player.get_rid()])).get("collider")==other,
+		"the original apron access point stays grounded")
+	towers.set_unlocked([other_id])
+	_check(warning.mesh.material.albedo_color==Towers.MINT and labels[0].text=="LINKED",
+		"an allied relay visibly turns off its hostile perimeter warning")
 	Save.clear([saved])
 	if failures==0:
 		print("CRACKSHOT RELAY TERMINAL PASS: real boss gate, visible cancelable handshake, safe legacy progress, fitted summit architecture and sign")

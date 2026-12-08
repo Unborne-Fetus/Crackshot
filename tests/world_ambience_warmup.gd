@@ -11,6 +11,22 @@ func check(ok: bool,label: String) -> void:
 		failures += 1
 		printerr("AMBIENCE WARMUP FAIL: ",label)
 
+# The old mechanical brushing appeared as 20ms high-band bursts of
+# 5.5–6.9x the median. Preserve continuously audible texture, not that pulse.
+func _check_breeze_without_brush(clip: AudioStreamWAV) -> void:
+	var bins: Array[float] = []
+	var data := clip.data
+	const window := 240
+	for start in range(0,int(data.size()/2)-window,window):
+		var power := 0.0
+		for i in range(start+1,start+window):
+			var edge := float(data.decode_s16(i*2)-data.decode_s16((i-1)*2))/32768.0
+			power+=edge*edge
+		bins.append(sqrt(power/(window-1)))
+	bins.sort()
+	var median := bins[bins.size()>>1]
+	check(median>.003 and bins.back()<2.0*median,"breeze remains audible without the periodic high-band brush")
+
 func _run() -> void:
 	check(Ambience.SCORE_VOLUME_DB==-6.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.22),"quieter weather and stronger manual score have separate gain controls")
 	var bed := Ambience.new()
@@ -30,6 +46,7 @@ func _run() -> void:
 	var deck_clip: AudioStreamWAV = bed._clips.get(deck)
 	check(deck_clip!=null and deck_clip.data==Ambience.render_bed(deck).data and deck_clip.loop_mode==AudioStreamWAV.LOOP_FORWARD,
 		"budgeted deck output retains authored PCM and loop points")
+	_check_breeze_without_brush(deck_clip)
 	bed.set_scene(deck,true)
 	bed._process(DELTA)
 	check(bed._audible_scene==deck and bed._lanes[0].voice.stream==deck_clip,
@@ -93,6 +110,7 @@ func _run() -> void:
 	check(min_power>.98,"rapid three-room transition has no normalized mix dip (minimum %.3f)" % min_power)
 	check(bed._audible_scene==basin and bed._clips[basin].data==Ambience.render_bed(basin).data,
 		"the third zone gets the same loop with no blocking cold generation")
+	_check_breeze_without_brush(bed._clips[basin])
 	for pair: Array in [[basin,Ambience.Zone.BASIN_RADIO],[deck,Ambience.Zone.DECK_RADIO],[interior,Ambience.Zone.INTERIOR_RADIO]]:
 		var normal: int = pair[0]
 		var quiet: int = pair[1]
@@ -134,6 +152,15 @@ func _run() -> void:
 	check(is_equal_approx(bed._score.volume_db,Ambience.SCORE_VOLUME_DB) and bed._score.bus==&"Music","full manual score uses its increased Music-bus gain")
 	for lane: Dictionary in bed._lanes:
 		check(not lane.voice.playing,"score-only choice releases environmental playback")
+	bed.set_scene(basin,false)
+	for frame in 80:
+		bed._process(DELTA)
+	check(bed._score_held and bed._score.stream_paused and bed._score.stream==score
+		and is_equal_approx(bed._score_gain,1.0),"ordinary pause holds the selected Western score clip and gain")
+	bed.set_scene(basin,true)
+	bed._process(DELTA)
+	check(not bed._score_held and not bed._score.stream_paused and bed._score.stream==score,
+		"resume reuses the same Western score decoder")
 	bed.set_manual_selection(basin)
 	bed.set_scene(basin,true)
 	for frame in 64:

@@ -478,6 +478,38 @@ func _run() -> void:
 			var frame_bounds:AABB=cinema_display.transform*mesh_node.transform*mesh_node.get_aabb()
 			check(frame_bounds.position.x>=cinema_bounds.position.x and frame_bounds.end.x<=cinema_bounds.end.x
 				and frame_bounds.position.z>=cinema_bounds.position.z and frame_bounds.end.z<=cinema_bounds.end.z,"marquee stays within its shelf, clear of the aisle")
+	# All six static non-functional specimens now have mesh-fitted contact
+	# above the existing shelves. Sample live rays, not just body presence.
+	var utility_display:=hall.get_node("FieldUtilityExhibit") as Node3D
+	for target:Array in [
+		[cinema_display,"GoldMemorabilia",.40,.175],
+		[cinema_display,"FilmReferencePlaque",.70,0.0],
+		[cinema_display,"CowboyHatMemorabilia",.43,0.0],
+		[utility_display,"FlashlightExhibit",.456,0.0],
+		[utility_display,"OpticsExhibit",.40,.195],
+		[utility_display,"RadioExhibit",.55,0.0],
+	]:
+		var exhibit:Node3D=target[0].get_node(target[1])
+		var solid:=exhibit.get_node_or_null("FittedSpecimenContact") as StaticBody3D
+		check(solid!=null and solid.get_child_count()==1,"single fixed mesh collider for "+str(target[1]))
+		var start:=exhibit.to_global(Vector3(-1.78,target[2],target[3]))
+		var stop:=exhibit.to_global(Vector3(.93,target[2],target[3]))
+		var ray:=PhysicsRayQueryParameters3D.create(start,stop,1,[player.get_rid()])
+		var impact:=fixture_space.intersect_ray(ray)
+		check(solid!=null and impact.get("collider")==solid,"visible prop stops the live aisle-height approach "+str(target[1]))
+		if solid!=null:
+			var fitted:=solid.get_child(0) as CollisionShape3D
+			var faces:PackedVector3Array=fitted.shape.get_faces()
+			var plinth_name: StringName=&"PresentationPlinth" if target[0]==utility_display else &"CinemaPlinth"
+			var source_count:=0
+			for part:MeshInstance3D in exhibit.find_children("*","MeshInstance3D",true,false):
+				if part.name!=plinth_name and part.mesh!=null:
+					source_count+=part.mesh.get_faces().size()
+			check(faces.size()==source_count and source_count>0,"collision uses actual prop triangles rather than oversized boxes")
+	var gold_bay:=cinema_display.get_node("GoldMemorabilia") as Node3D
+	var open_gold_gap:=PhysicsRayQueryParameters3D.create(
+		gold_bay.to_global(Vector3(-1.78,.40,0)),gold_bay.to_global(Vector3(.93,.40,0)),1,[player.get_rid()])
+	check(fixture_space.intersect_ray(open_gold_gap).is_empty(),"the physical gap between the middle gold bars remains open")
 	for bay_name:String in ["GoldMemorabilia","FilmReferencePlaque","CowboyHatMemorabilia"]:
 		var bay:=cinema_display.get_node(bay_name) as Node3D
 		var plinth:=bay.get_node("CinemaPlinth") as MeshInstance3D
@@ -494,8 +526,9 @@ func _run() -> void:
 		# The fitted plinth is solid, but its collision must stay on the shelf.
 		var plinth_body:=bay.get_node_or_null("CinemaPlinthBody") as StaticBody3D
 		var bay_bodies:=bay.find_children("*","StaticBody3D",true,false)
-		check(plinth_body!=null and bay_bodies.size()==1 and bay_bodies[0]==plinth_body,
-			"only the fitted cinema plinth has collision; memorabilia are decorative")
+		check(plinth_body!=null and bay_bodies.size()==2 and bay_bodies.has(plinth_body)
+			and bay_bodies.has(bay.get_node_or_null("FittedSpecimenContact")),
+			"only the fitted plinth and actual static memorabilia surfaces have collision")
 		if plinth_body!=null:
 			var plinth_shape:=plinth_body.get_child(0) as CollisionShape3D
 			check(plinth_body.transform.is_equal_approx(plinth.transform)

@@ -16,6 +16,8 @@ const World := preload("res://scripts/open_world.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
 const CommandArena := preload("res://scripts/commander_arena.gd")
 const Commander := preload("res://scripts/commander.gd")
+const RelayHand := preload("res://scripts/relay_hand.gd")
+var _relay_hand: Node3D
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const RELAY_SIGN_AREA := Vector2(3.18,.70)
 const SUMMIT_SIGN_AREA := Vector2(5.18,.75)
@@ -602,6 +604,7 @@ func _build_tower(row: Dictionary) -> void:
 	else:
 		_build_relay_ladder(hub,summit)
 		_build_relay_crest_teeth(hub,summit)
+	_build_relay_approach(hub)
 	var roof := CommandArena.new()
 	roof.name = "SummitArena"
 	roof.seals_during_fight = row.id==GHOSTLIGHT
@@ -640,6 +643,28 @@ func _build_tower(row: Dictionary) -> void:
 	challenge.modulate = AMBER
 	hub.add_child(challenge)
 	_refresh_light(row.id)
+
+# Visible warning posts flank, rather than cross, the original ascent.
+func _build_relay_approach(hub:StaticBody3D) -> void:
+	for side:float in [-1.0,1.0]:
+		var x := side*2.42
+		_part(hub,"RemnantWarningPost",Vector3(.63,1.64,.45),Vector3(x,PAD_TOP+.82,9.12),HOSTILE_IRON,true)
+		_part(hub,"WarningPanelBacking",Vector3(.54,.86,.105),Vector3(x,PAD_TOP+1.09,9.36),HOSTILE_RUST)
+		_part(hub,"WarningIndicatorL" if side<0.0 else "WarningIndicatorR",Vector3(.40,.09,.040),Vector3(x,PAD_TOP+1.35,9.43),HOSTILE_RED,false,1.25)
+		var label := Label3D.new()
+		label.name = "PerimeterWarning"
+		label.position = Vector3(x,PAD_TOP+1.02,9.42)
+		label.pixel_size = .004
+		label.font_size = 27
+		label.outline_size = 3
+		label.modulate = Color("#f4be8d")
+		hub.add_child(label,true)
+	var tracks: Array[Transform3D] = []
+	for side:float in [-1.0,1.0]:
+		for strip in 5:
+			var x := side*(1.78+float(strip)*.17)
+			tracks.append(Transform3D(Basis(Vector3.UP,side*-.48),Vector3(x,PAD_TOP+.008,11.84)))
+	_repeat_boxes(hub,"PerimeterFloorHatching",Vector3(.066,.010,.35),HOSTILE_RUST,tracks,.13)
 
 func _build_relay_ladder(hub:StaticBody3D,summit:float) -> void:
 	# The ladder stands clear of the continuous outer shell. There are no
@@ -908,12 +933,23 @@ func _build_terminal(roof:Node3D,id:StringName) -> void:
 	if id==GHOSTLIGHT:
 		# A wall mount meets the barrier without obstructing the deck aisle.
 		_part(kiosk,"FoundryTerminalWallMount",Vector3(1.04,1.03,.43),Vector3(0,.71,-.592),HOSTILE_IRON)
+	else:
+		# Ordinary relay displays previously floated above the deck.
+		for x:float in [-.57,.57]:
+			for z:float in [-.30,.30]:
+				_part(kiosk,"AnchoredBoltFoot",Vector3(.20,.13,.18),Vector3(x,.064,z),Color("#6e5351"))
 	_part(kiosk,"AnchoredTerminalFoot",Vector3(1.62,.25,1.10),Vector3(0,.125,0),HOSTILE_IRON,true)
 	_part(kiosk,"SealedRelayCabinet",Vector3(1.29,1.15,.78),Vector3(0,.81,0),HOSTILE_IRON,true)
-	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST,false)
-	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.43,.040),Vector3(0,1.34,.475),TRACE_TINT,false)
-	_part(kiosk,"RelayHandContact",Vector3(.33,.11,.24),Vector3(.38,.89,.506),HOSTILE_RUST,false)
+	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST)
+	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.43,.040),Vector3(0,1.34,.475),TRACE_TINT)
+	_part(kiosk,"RelayHandContact",Vector3(.33,.11,.24),Vector3(.38,.89,.506),HOSTILE_RUST)
 	_part(kiosk,"SecurityCardReader",Vector3(.19,.070,.025),Vector3(.37,1.11,.518),AMBER,false,.6)
+	for x:float in [-.50,.50]:
+		_part(kiosk,"CabinetReinforcement",Vector3(.115,.43,.035),Vector3(x,.53,.404),Color("#674748"))
+	var vents: Array[Transform3D] = []
+	for i in 5:
+		vents.append(Transform3D(Basis.IDENTITY,Vector3(0,.39+float(i)*.062,.398)))
+	_repeat_boxes(kiosk,"CabinetCoolingSlots",Vector3(.52,.021,.018),Color("#15171d"),vents)
 	var lever:=_part(kiosk,"RelayHandshakeLever",Vector3(.14,.26,.16),Vector3(-.43,.96,.50),HOSTILE_IRON,false)
 	var status:=Label3D.new()
 	status.name="TerminalStatus"
@@ -1000,6 +1036,7 @@ func start_terminal(player:CharacterBody3D) -> bool:
 		return false
 	if _hacking==id:
 		if _terminal_waiting():
+			_show_relay_hand(player,RelayHand.Action.TUNE if _hack_gate==0 else RelayHand.Action.TRANSMIT)
 			_hack_gate+=1
 			_refresh_terminal(id)
 		return true
@@ -1007,7 +1044,19 @@ func start_terminal(player:CharacterBody3D) -> bool:
 	_hack_elapsed=0.0
 	_hack_gate=0
 	_refresh_terminal(id)
+	_show_relay_hand(player,RelayHand.Action.SWIPE)
 	return true
+
+func _show_relay_hand(player:CharacterBody3D,action:RelayHand.Action) -> void:
+	if not is_instance_valid(player.camera):
+		return
+	if not is_instance_valid(_relay_hand) or _relay_hand.get_parent()!=player.camera:
+		if is_instance_valid(_relay_hand):
+			_relay_hand.queue_free()
+		_relay_hand=RelayHand.new()
+		_relay_hand.name="RelayActionHand"
+		player.camera.add_child(_relay_hand)
+	_relay_hand.cue(player,action)
 
 func _cancel_terminal() -> void:
 	var old:=_hacking
@@ -1015,6 +1064,8 @@ func _cancel_terminal() -> void:
 	_hack_elapsed=0.0
 	_hack_gate=0
 	if old!=&"":
+		if is_instance_valid(_relay_hand):
+			_relay_hand.clear()
 		_refresh_terminal(old)
 
 func _terminal_waiting() -> bool:
@@ -1078,6 +1129,13 @@ func _refresh_light(id: StringName) -> void:
 	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
 	_refresh_terminal(id)
 	var tint := MINT if lit else HOSTILE_RED
+	for mesh:Node in hub.find_children("WarningIndicator*","MeshInstance3D",false,false):
+		(mesh as MeshInstance3D).mesh = _mesh(Vector3(.40,.09,.040),tint,1.25)
+	for warning:Node in hub.find_children("PerimeterWarning*","Label3D",false,false):
+		var label:=warning as Label3D
+		label.text = "LINKED" if lit else "GUARD\nPERIMETER"
+		label.modulate = MINT if lit else Color("#f4be8d")
+		SignFit.fit(label,Vector2(.46,.56))
 	var top := hub.get_node("BeaconLens") as MeshInstance3D
 	top.mesh = _mesh(Vector3(2.46,.69,1.28),tint,1.65)
 	if id==GHOSTLIGHT:

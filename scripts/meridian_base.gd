@@ -66,6 +66,10 @@ var _turrets: Array[Dictionary] = []
 var _active := false
 var _time := 0.0
 var _sentry_party_active:=false
+var _salute_previous_age := -1.0
+var _salute_number := 0
+var _salute_skip_streak := 0
+var _salute_selected := false
 var _pulse_elapsed := 0.0
 var _signal_mesh: BoxMesh
 var _built := false
@@ -1016,22 +1020,51 @@ func update_sentry_party(phase: float,strength: float) -> void:
 
 # A celebratory display only: no projectile, impact or combat pulse.
 func update_sentry_sky_salute(age: float) -> void:
+	if age>=0.0 and (_salute_previous_age<0.0 or age<_salute_previous_age-.10):
+		_salute_number += 1
+		# Select a varied subset of the authored beats. Latch the selection
+		# for the whole cue, always accept the first, and cap long gaps.
+		var variation := ((_salute_number*1103515245+12345)>>16)&7
+		_salute_selected = _salute_number==1 or _salute_skip_streak>=2 or variation>=3
+		_salute_skip_streak = 0 if _salute_selected else _salute_skip_streak+1
+	_salute_previous_age = age
+	var show_pair := age>=0.0 and _salute_selected
+	# A game-action visual has priority; avoid one dancing while the
+	# other drops out mid-cue. Neither physics rig is changed here.
 	for sentry: Dictionary in _turrets:
+		if sentry["beam"].visible:
+			show_pair = false
+	for i in _turrets.size():
+		var sentry := _turrets[i]
 		var flare: MeshInstance3D = sentry["sky_salute"]
-		if age<0.0 or sentry["beam"].visible:
+		if not show_pair:
 			flare.hide()
 			continue
+		var side := -1.0 if i==0 else 1.0
 		var model: Node3D = sentry["party_model"]
 		var t := clampf(age/.44,0.0,1.0)
-		var envelope := 1.0-smoothstep(.24,1.0,t)
+		var lift := smoothstep(0.0,.085,age)*(1.0-smoothstep(.385,.44,age))
+		var shoulder := (.08+.025*float(_salute_number%3))*lift
+		var roll := side*.19*lift
+		var lifted := Vector3(side*shoulder,.17*lift,-.05*lift)
+		var local_lift := model.get_parent_node_3d().basis.inverse()*lifted
+		model.position += local_lift
+		sentry["saddle"].position += local_lift
+		RampSentinel.pose_arm(sentry["articulated_arm"],lifted,roll)
 		var pose := model.rotation
-		pose.x = lerpf(pose.x,1.12,envelope)
+		pose.x = lerpf(pose.x,1.12,lift)
+		pose.z += roll
 		model.rotation=pose
+		# The burst becomes visible only after the readable lift beat.
+		# Every displayed burst has its pose freshly applied first.
+		if age<.085 or age>=.385:
+			flare.hide()
+			continue
 		var tip := to_local(model.to_global(Vector3(sentry["tip"])/RampSentinel.SCALE))
-		var length_m := lerpf(.55,3.4,sin(t*PI))
-		var center := tip+Vector3.UP*(t*11.5+length_m*.5)
-		flare.position=center
-		flare.scale=Vector3(1.0-t*.8,length_m,1.0-t*.8)
+		var bloom := clampf((t-.193)/.807,0.0,1.0)
+		var length_m := lerpf(2.10,3.4,sin(bloom*PI))
+		flare.position=tip+Vector3.UP*(bloom*11.5+length_m*.5+1.7)
+		flare.scale=Vector3(1.0-bloom*.8,length_m,1.0-bloom*.8)
 		flare.show()
 
 func _physics_process(delta: float) -> void:
@@ -1041,6 +1074,8 @@ func _physics_process(delta: float) -> void:
 	for turret: Dictionary in _turrets:
 		if turret["beam"].visible and _time >= float(turret["flash_to"]):
 			turret["beam"].hide()
+		if _active and not _sentry_party_active and turret.get("idle_motion",true):
+			_update_sentry_idle(turret,delta)
 	if not _active or not _enemy_provider.is_valid():
 		return
 	_pulse_elapsed += delta
@@ -1078,9 +1113,8 @@ func _physics_process(delta: float) -> void:
 			nearest = candidate
 			point = aim
 			d_best = d
-		if not is_instance_valid(nearest):
-			if not _sentry_party_active:
-				_update_sentry_idle(turret,step)
+		turret["idle_motion"] = not is_instance_valid(nearest)
+		if turret["idle_motion"]:
 			continue
 		var local := to_local(point)-to_local(pitch.global_position)
 		var run := Vector2(local.x,local.z).length()

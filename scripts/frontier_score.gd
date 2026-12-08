@@ -31,13 +31,16 @@ const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenad
 const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 # Jukebox requests only. Never enter either automatic shuffle bag.
 const FULL_BAND := "house_of_the_rising_sun_full_band"
-const MANUAL_ONLY := ["house_of_the_rising_sun", FULL_BAND]
+const MANUAL_ONLY := [FULL_BAND]
 const BLEND := 4.0 # Natural phrase overlap.
 const CONTEXT_BLEND := 0.8 # Intentional gameplay/menu changes.
 const FADE_OUT := 0.55 # Yield promptly to radio, pause, death and loading.
 const MENU_TITLE := "meridian_daybreak"
 const LEVEL_DB := -4.0 # Preserve title and explicitly selected music.
-const GAMEPLAY_LEVEL_DB := -8.0 # Foreground effects have room in the automatic mix.
+const GAMEPLAY_LEVEL_DB := -5.5 # Bring up roaming music without changing the saved Music slider.
+# Analysis of the full existing Vorbis master: -13.40 LUFS / -0.77 dBTP.
+# The staged original-score bank targets -24 LUFS; trim playback, not the master.
+const FULL_BAND_TRIM_DB := -10.6
 const SOFT_SCORE_BUS := &"FrontierScoreSoft"
 const SOFT_SCORE_TITLES := ["iron_horse_overdrive", "wire_over_arroyo", "the_salt_wire"]
 var voices: Array[AudioStreamPlayer] = []
@@ -58,6 +61,7 @@ var active_manual_title := ""
 var requested_menu := false
 var active_menu := false
 var _blend_seconds := BLEND
+var _manual_suspended := false
 
 func _ready() -> void:
 	_score_rng.randomize()
@@ -86,17 +90,15 @@ static func manual_title(index: int) -> String:
 	index-=1
 	if index==0:
 		return MANUAL_ONLY[0]
-	# Preserve the original manual row, then the restored ambient rows, then
-	# append any new manual-only recordings without renumbering saved choices.
-	if index<=EXTRA_AMBIENT.size():
-		return EXTRA_AMBIENT[index-1]
-	return MANUAL_ONLY[index-EXTRA_AMBIENT.size()]
+	# Reuse the retired arrangement’s slot for the only remaining version.
+	# Other catalogue entries keep their IDs and order.
+	return EXTRA_AMBIENT[index-1]
 
 static func manual_display_title(index: int) -> String:
 	var title := manual_title(index)
 	if title==FULL_BAND:
 		return "House of the Rising Sun (Full Electric Band)"
-	return "House of the Rising Sun (Instrumental)" if title=="house_of_the_rising_sun" else title.capitalize()
+	return title.capitalize()
 
 static func recording_path(title: String) -> String:
 	if title==FULL_BAND:
@@ -110,6 +112,28 @@ func direct(enabled: bool, mood: Mood, title: String = "", title_screen: bool = 
 	requested_menu = title_screen
 
 func _process(delta: float) -> void:
+	# Pause (including the report editor) is not an Off/track-change command.
+	# The main scene keeps the explicit request while it temporarily gates audio.
+	# Keep the same decoder, playhead and two-lane transition during suspension.
+	var held := active>=0 and not active_menu and not requested_menu and not audible \
+		and not requested_title.is_empty() and requested_title==active_manual_title and (voices[active].playing or voices[active].stream_paused)
+	if held!=_manual_suspended:
+		_manual_suspended=held
+		if held or (audible and requested_title==active_manual_title and not requested_menu):
+			for voice in voices:
+				if voice.playing or voice.stream_paused:
+					voice.stream_paused=held
+		else:
+			# A different request while paused discards the stale suspended
+			# mix. Never leak the rejected recording into the title/next track.
+			for i in voices.size():
+				voices[i].stop()
+				voices[i].stream_paused=false
+				voices[i].stream=null
+				gains[i]=0.0
+			active=-1
+	if held:
+		return
 	# A naturally ended or interrupted stream cannot contribute to the
 	# overlap. Drop its stale envelope before deciding whether a new
 	# request must wait for the other voice.
@@ -214,7 +238,7 @@ func _start(mood: Mood, reuse_active: bool = false) -> void:
 	current = mood
 	active_manual_title = requested_title
 	active_menu = requested_menu
-	voice_levels[active] = LEVEL_DB if requested_menu or not requested_title.is_empty() else GAMEPLAY_LEVEL_DB
+	voice_levels[active] = (LEVEL_DB if requested_menu or not requested_title.is_empty() else GAMEPLAY_LEVEL_DB) + (FULL_BAND_TRIM_DB if title==FULL_BAND else 0.0)
 	voices[active].bus = _bus_for_title(title)
 	voices[active].stream = stream
 	voices[active].volume_db = -80

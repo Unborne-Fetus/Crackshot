@@ -3,7 +3,7 @@ extends RefCounted
 const Atlas := preload("res://scripts/basin_atlas.gd")
 
 static func check_modal_fit(game: Node,check: Callable) -> void:
-	var panels: Array[Panel] = [game.graphics_card,game.options_card,game.menu_card,
+	var panels: Array[Panel] = [game.graphics_card,game.options_card,
 		game._jukebox_card,game._playtest_card,game._title_report_card,game.clear_card]
 	for optional: Panel in [game._playtest_stream_card,game._playtest_stream_clear_card]:
 		if is_instance_valid(optional):
@@ -22,6 +22,13 @@ static func check_modal_fit(game: Node,check: Callable) -> void:
 				str(panel.name)+": modal scales about its center")
 			check.call(panel.scale.x>0.0 and is_equal_approx(panel.scale.x,panel.scale.y),
 				str(panel.name)+": aspect ratio and visibility are preserved")
+		var rail: Panel = game.menu_card
+		var rail_extent := rail.size*rail.scale
+		check.call(rail.anchor_right==1.0 and rail.anchor_left==1.0
+			and rail.pivot_offset.is_equal_approx(Vector2(rail.size.x,rail.size.y*.5))
+			and rail_extent.x-rail.offset_right<=viewport_size.x+.1
+			and rail_extent.y<=viewport_size.y+.1,
+			"pause rail scales about its right edge and stays in the viewport")
 	game._layout_graphics_for(Vector2(1152,648))
 	for panel: Panel in panels:
 		if is_instance_valid(panel) and panel.size.x<=1152*.92 and panel.size.y<=648*.92:

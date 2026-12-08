@@ -50,8 +50,7 @@ def main():
         raise ValueError("Rendered score digest mismatch")
     if not args.verify_only:
         existing = {p.name for p in TARGET.glob("*.ogg")}
-        separate_manual_only = {"house_of_the_rising_sun.ogg"}
-        if existing != set(digests) | separate_manual_only:
+        if existing != set(digests):
             raise ValueError("Game score paths differ from generated titles")
         for filename in digests:
             shutil.copyfile(args.bank / filename, TARGET / filename)

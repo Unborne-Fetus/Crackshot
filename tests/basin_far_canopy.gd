@@ -25,49 +25,118 @@ func _drain(w:Node)->Vector2i:
 	return Vector2i(frames,peak)
 
 func _amount(w:Node,key:Vector2i)->int:
-	var n:=0
 	var layer:Node3D=w._far_canopy.groups[key].draw
 	if not is_instance_valid(layer): return 0
+	var owned: Dictionary = layer.get_meta(&"cell_draw_ranges",{})
+	var recorded: Dictionary = w._far_canopy.groups[key].drawn
+	check(owned.size()==recorded.size(),"every drawn cell has authored batch spans")
+	var expected:=0
+	var by_batch:Dictionary={}
+	for cell: Vector2i in owned:
+		check(recorded.has(cell),"live span belongs to a drawn cell")
+		for span: Array in owned[cell]:
+			var batch: MultiMesh = span[0]
+			var first: int = span[1]
+			var end: int = span[2]
+			check(first>=0 and end>first and end<=batch.instance_count,"mask span is within its batch")
+			expected+=end-first
+			var indices: Dictionary = by_batch.get_or_add(batch,{})
+			for i in range(first,end):
+				check(not indices.has(i),"no two drawn cells own the same instance")
+				indices[i]=true
 	for draw:MultiMeshInstance3D in layer.get_children():
 		check(draw.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"far layer does not cast shadows")
-		n+=draw.multimesh.instance_count
-	return n
+		# The headless dummy server never stores per-instance color writes.
+		# A real renderer must agree index-for-index with ownership.
+		if DisplayServer.get_name()!="headless":
+			var indices: Dictionary = by_batch.get(draw.multimesh,{})
+			var mismatches:=0
+			for i in draw.multimesh.instance_count:
+				mismatches+=int((draw.multimesh.get_instance_color(i).a>.5)!=indices.has(i))
+			check(mismatches==0,"rendered alpha matches canopy ownership at every index")
+	return expected
 
-func _check_habitat_palette() -> void:
+
+func _inside_triangle(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool:
+	if absf((b-a).cross(c-a))<1e-8: return false
+	var ab := (b-a).cross(p-a)
+	var bc := (c-b).cross(p-b)
+	var ca := (a-c).cross(p-c)
+	return (ab>=0.0 and bc>=0.0 and ca>=0.0) or (ab<=0.0 and bc<=0.0 and ca<=0.0)
+
+func _check_authored_silhouettes() -> void:
 	var canopy := FarCanopy.new()
-	var tops: Array[Color] = []
-	var undersides: Array[Color] = []
-	var nearest_top := INF
-	var nearest_bottom := INF
-	var species_count_ok := true
-	var per_species_identity_ok := true
-	for i in Flora.LARGE_NAMES.size():
-		var geometry: Array = canopy._shape(i).surface_get_arrays(0)
-		var colors: PackedColorArray = geometry[Mesh.ARRAY_COLOR]
-		# The reduced geometry still costs three pairs of trunk triangles
-		# and four pairs of leaf triangles; gains are material-only.
-		species_count_ok = species_count_ok and colors.size()==42
-		var top := colors[18]
-		var bottom := colors[21]
-		var expected: Color = Flora.TIP[i]
-		# Ignore absolute luminance: atmospheric perspective appropriately
-		# lightens these meshes, but warm/cool ordering must persist.
-		per_species_identity_ok = per_species_identity_ok and ((top.r>top.b)==(expected.r>expected.b))
-		for other: Color in tops:
-			nearest_top = minf(nearest_top, _delta(top,other))
-		for other: Color in undersides:
-			nearest_bottom = minf(nearest_bottom, _delta(bottom,other))
-		tops.append(top)
-		undersides.append(bottom)
-	print("FAR CANOPY PIGMENT: min pairwise max RGB separation top=",nearest_top," underside=",nearest_bottom)
-	check(species_count_ok and per_species_identity_ok and nearest_top>=.025 and nearest_bottom>=.025,
-		"all six distant silhouettes retain separate warm/cool habitat colors at the same mesh cost")
-
-func _delta(a: Color,b: Color) -> float:
-	return maxf(maxf(absf(a.r-b.r),absf(a.g-b.g)),absf(a.b-b.b))
+	var card := canopy._shape()
+	var card_points: PackedVector3Array = card.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	check(card_points.size()==6,"authored silhouette needs two triangles per instance instead of fourteen")
+	var atlas := load(FarCanopy.AUTHORED_VIEWS) as Texture2D
+	check(atlas!=null,"authored far canopy atlas is included by the normal export")
+	if atlas==null:
+		return
+	var image := atlas.get_image()
+	check(image!=null and image.get_size()==Vector2i(960,1440),"six species have 12 directions and three elevations each")
+	if image==null or image.get_size()!=Vector2i(960,1440):
+		return
+	var near := Flora.new()
+	var worst := 1.0
+	var pair_count := 0
+	var identities: Array[int] = []
+	for species in Flora.LARGE_NAMES.size():
+		var box: Vector4 = FarCanopy.VIEW_CROPS[species]
+		var missing := 0
+		for y in 80:
+			for x in 80:
+				if x>=int(box.x) and x<int(box.z) and y>=int(box.y) and y<int(box.w): continue
+				for row in 3:
+					for azimuth in 12:
+						missing+=int(image.get_pixel(azimuth*80+x,(species*3+row)*80+y).a>.02)
+		check(missing==0,"cropped render card contains every authored canopy silhouette")
+		var tree := near.canopy(species,null)
+		var faces := tree.get_faces()
+		for view: Vector2i in [Vector2i(0,1),Vector2i(5,2),Vector2i(9,0)]:
+			var angle := view.x*TAU/12.0
+			var pitch := deg_to_rad((view.y-1)*25.0)
+			var direction := Vector3(sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch))
+			var right := Vector3(cos(angle),0,-sin(angle))
+			var up := direction.cross(right)
+			var projected := PackedVector2Array()
+			projected.resize(faces.size())
+			for v in faces.size():
+				projected[v] = Vector2(faces[v].dot(right),faces[v].dot(up))
+			var intersection := 0
+			var silhouette_union := 0
+			var occupancy := PackedByteArray()
+			for y in range(1,80,4):
+				for x in range(1,80,4):
+					var coverage := 0
+					# Independently query raster coverage, not an exact pixel
+					# center which can be either side of a subpixel branch.
+					for sample: Vector2 in [Vector2(.25,.25),Vector2(.25,.75),Vector2(.75,.25),Vector2(.75,.75)]:
+						var p := FarCanopy.VIEW_OFFSET+FarCanopy.VIEW_SIZE*Vector2((x+sample.x)/80.0,1.0-(y+sample.y)/80.0)
+						for vertex in range(0,projected.size(),3):
+							if _inside_triangle(p,projected[vertex],projected[vertex+1],projected[vertex+2]):
+								coverage+=1
+								break
+					var source_solid := coverage>=2
+					var far_solid := image.get_pixel(view.x*80+x,(species*3+view.y)*80+y).a>=.45
+					intersection+=int(source_solid and far_solid)
+					silhouette_union+=int(source_solid or far_solid)
+					occupancy.append(int(far_solid))
+			if view==Vector2i(0,1):
+				identities.append(hash(occupancy))
+			worst=minf(worst,float(intersection)/maxi(1,silhouette_union))
+			pair_count+=1
+	var distinct := {}
+	for id: int in identities:
+		distinct[id]=true
+	print("FAR CANOPY AUTHORED SILHOUETTES: ",pair_count," projections, minimum mask IoU=",worst)
+	check(worst>.88 and distinct.size()==6,"six distinct far silhouettes hold actual near geometry through yaw and elevation")
 
 func _run()->void:
-	_check_habitat_palette()
+	_check_authored_silhouettes()
+	if "--projection-only" in OS.get_cmdline_user_args():
+		quit(mini(1,failures))
+		return
 	var render:bool="--render" in OS.get_cmdline_user_args()
 	var mode:=int("--expanded" in OS.get_cmdline_user_args())
 	var w:=World.new()
@@ -140,10 +209,17 @@ func _run()->void:
 		await _render_pair(w,g,focus,witness,mode)
 	var expected:=int(w._far_canopy.counts[w._far_canopy._id(witness)])
 	# Use the same world ownership hook as when optics streams a detailed tile.
+	var previous_draw: Node3D = group.draw
+	var previous_owners: Dictionary = group.drawn.duplicate()
 	w._ensure_chunk(witness)
 	w._flush_detail_transitions()
-	check(not group.picked.has(witness),"fine tile immediately owns this cell")
-	check(not is_instance_valid(group.draw),"coarse tree batch hidden before next frame")
+	check(not group.picked.has(witness) and not group.drawn.has(witness),"fine tile immediately owns this cell")
+	var expected_remaining := 0
+	for previous: Vector2i in previous_owners:
+		if group.picked.get(previous,-1)==previous_owners[previous]:
+			expected_remaining+=int(w._far_canopy.counts[w._far_canopy._id(previous)])
+	check(group.draw==previous_draw and _amount(w,g)==expected_remaining and expected_remaining>=amount*.75,
+		"claimed cell and changed neighbors are masked; unchanged trees stay visible during rebake")
 	_drain(w)
 	check(_amount(w,g)==amount-expected,"exact authored tree count removed on fine handoff")
 	w._forget_chunk(witness)

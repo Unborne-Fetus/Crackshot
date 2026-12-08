@@ -92,6 +92,79 @@ func _run() -> void:
 	radio.set_suspended(true)
 	base.update_sentry_sky_salute(radio.festival_accent_age())
 	expect(not left_rig.visible and not right_rig.visible,"audio suspension leaves no visible salute")
+	# On successive synthetic cue windows, both ornamental birds must
+	# pose before their flare; selection is not an every-N counter.
+	var emitted := PackedInt32Array()
+	var skipped := 0
+	var min_gap := 99
+	var max_gap := 0
+	for cue in 18:
+		base.update_sentry_party(0.0,0.0)
+		base.update_sentry_sky_salute(-1.0)
+		base.update_sentry_sky_salute(.025)
+		expect(not left_rig.visible and not right_rig.visible,"no flash in the anticipation frames")
+		base.update_sentry_party(0.0,0.0)
+		base.update_sentry_sky_salute(.12)
+		if left_rig.visible:
+			if not emitted.is_empty():
+				min_gap=mini(min_gap,cue-emitted[-1])
+				max_gap=maxi(max_gap,cue-emitted[-1])
+			emitted.append(cue)
+			expect(right_rig.visible and left.party_model.rotation.x>.85 and right.party_model.rotation.x>.85,
+				"every rendered cue has two articulated show poses")
+		else:
+			skipped += 1
+			expect(not right_rig.visible,"skip never gives a one-sided flash")
+	expect(skipped>0 and emitted.size()>5 and min_gap<max_gap and max_gap<=3,"cue spacing varies while avoiding long silent runs")
+	base.update_sentry_sky_salute(-1.0)
+	base.set_defense_active(true)
+	base._enemy_provider=func() -> Array: return []
+	var samples := 0
+	var largest_step := 0.0
+	for tick in 60:
+		var before: float = left.pivot.rotation.y
+		base._physics_process(1.0/60.0)
+		var step := absf(angle_difference(before,left.pivot.rotation.y))
+		if step>.00002:
+			samples += 1
+		largest_step = maxf(step,largest_step)
+	expect(samples>53 and largest_step<.014,"idle sweep advances smoothly at each physics tick, not the pulse cadence")
+	base.set_defense_active(false)
+	var hub: Node3D = base._new_hub
+	var installation: Node3D = hub._party_bloom
+	expect(installation.get_parent()==hub._party_ball.get_parent() and is_zero_approx(installation.position.x)
+		and is_zero_approx(installation.position.z) and not installation.visible,
+		"the low lighting display is centered on the real shared platform and hidden when idle")
+	expect(installation.find_children("*","CollisionObject3D",true,false).is_empty(),
+		"the automatic display does not alter footing or create a projectile")
+	for i in 125:
+		hub.set_underside_rainbow(true,.10,false)
+	var last_cue: int = installation.cue_count
+	expect(last_cue>0 and installation.visible and hub._party_ball.visible and hub._party_ball_solid.collision_layer==1,
+		"show starts itself on the deployed platform while leaving globe support intact")
+	var parked_age: float = installation._age
+	for i in 7:
+		hub.set_underside_rainbow(true,0.0,false)
+	expect(installation.cue_count==last_cue and is_equal_approx(parked_age,installation._age),
+		"paused show neither repeats nor advances a cue")
+	for i in 48:
+		hub.set_underside_rainbow(true,.10,false)
+	expect(installation.cue_count>last_cue,"the display cues recur without player input")
+	hub.set_underside_rainbow(false,.10,false)
+	expect(not installation.visible and not installation._effects.visible,"stopping the show clears the display immediately")
+	var before_swap: int = installation.cue_count
+	for i in 191:
+		hub.set_underside_rainbow(false,.10,true)
+	expect(installation.visible and installation.cue_count>before_swap and hub._kickstart_chopper.visible
+		and not hub._party_ball.visible,"the other music show uses the same display without overlapping payloads")
+	var fixture_count := 0
+	for head: MeshInstance3D in hub._party_beam_heads:
+		var etching := head.get_node_or_null("RecessedLensEtching") as MeshInstance3D
+		if etching!=null and etching.mesh!=null and head.get_node_or_null("SearchlightHeadBody") is StaticBody3D:
+			var bounds := etching.mesh.get_aabb()
+			if bounds.size.x<1.55 and bounds.size.z<1.55:
+				fixture_count+=1
+	expect(fixture_count==11,"all searchlights have attached optics within their existing heads")
 	# Release both buffered audio lanes before the test process exits.
 	# The Dummy mixer can still hold the imported stream after pause.
 	radio.stop_station()

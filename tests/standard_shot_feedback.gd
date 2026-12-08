@@ -105,8 +105,9 @@ func _run() -> void:
 			lines += int(fx.name==&"ShotTracer")
 			if fx.name==&"KineticStreak":
 				kinetic += 1
-				check(fx.scale.y<=2.651 and float(effect.opacity)<.4 and effect.has("velocity"),
-					"kinetic effects are faint, short, moving glints rather than full-length beams")
+				check(fx.scale.y<=3.201 and is_equal_approx(float(effect.opacity),.64) and effect.has("velocity")
+					and fx.mesh is CylinderMesh and fx.mesh.top_radius>=.013 and float(effect.life)<=.109,
+					"brighter kinetic streaks stay short, tapered and moving rather than becoming full-length beams")
 		check(flashes==1 and lines==(1 if role==1 else 0),"actual emitted effects keep a short flash and only the Gridline optic")
 		check(kinetic==(0 if role==1 else 1),"each standard kinetic trigger adds at most one streak")
 		check(arsenal._sidearm_cases.size()==case_count+(1 if role==0 else 0),"only Breakbeam ejects a decorative shell on discharge")

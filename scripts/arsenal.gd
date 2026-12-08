@@ -5,8 +5,8 @@ extends Node3D
 const SUPER_DURATION: float = 6.0
 const SUPER_CHARGE_MAX := 100
 const SUPER_PASSIVE_INTERVAL := 3.0 # One point per three active seconds; defeats charge much faster.
-const SUPER_KILL_CHARGE := 20
-const SUPER_COMMANDER_CHARGE := 50
+const SUPER_KILL_CHARGE := 10
+const SUPER_COMMANDER_CHARGE := 25
 const GRENADE_COOLDOWN: float = 3.0
 const GRENADE_TAP_MAX: float = 0.17
 const GRENADE_DOUBLE_WINDOW: float = 0.24
@@ -262,6 +262,8 @@ var _auto_cooling_delay := 0.0
 var _auto_overheated := false
 var long_range_obstruction: Callable
 var _empty_notice: float = 0.0
+const COMBAT_RESIDUE := preload("res://scripts/combat_residue.gd")
+var _combat_residue: Node3D
 var _actor: CharacterBody3D
 var _camera: Camera3D
 var _view: Node3D
@@ -297,6 +299,9 @@ var _sound_random := RandomNumberGenerator.new()
 
 func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_actor = player
+	_combat_residue = COMBAT_RESIDUE.new()
+	_combat_residue.name = &"CombatResidue"
+	add_child(_combat_residue)
 	if player.has_signal(&"traversal_motion"):
 		player.connect(&"traversal_motion",_play_traversal_motion)
 	_camera = camera
@@ -383,6 +388,8 @@ func get_status() -> Dictionary:
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
+	if is_instance_valid(_combat_residue):
+		_combat_residue.clear()
 	_breach_hand_time = 0.0
 	magazines.assign([SHOTGUN_CAPACITY, 40, int(WEAPONS[PISTOL_SLOT]["capacity"]), RIFLE_CAPACITY])
 	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
@@ -1612,10 +1619,15 @@ func _award_super_for_defeat(target: Node,before_health: float) -> void:
 		return
 	super_charge = mini(SUPER_CHARGE_MAX,super_charge+(SUPER_COMMANDER_CHARGE if target.has_method(&"commander_engaged") else SUPER_KILL_CHARGE))
 
-func _damage_player_target(target: Node,amount: float) -> void:
-	var before := float(target.get(&"health")) if "health" in target and target.has_meta(&"super_combat_credit") else 0.0
+func _damage_player_target(target: Node,amount: float,at := Vector3.INF,visual_direction := Vector3.ZERO) -> void:
+	var before := float(target.get(&"health")) if "health" in target else 0.0
 	target.call(&"take_damage",amount)
 	_award_super_for_defeat(target,before)
+	if before<=0.0 or not is_instance_valid(target) or not is_instance_valid(_combat_residue) or not at.is_finite() or not target is Node3D:
+		return
+	var after := float(target.get(&"health"))
+	if after<before:
+		_combat_residue.add_impact(target,at,visual_direction,after<=0.0)
 
 func _resolve_melee_hit() -> void:
 	if not is_instance_valid(_camera) or not is_instance_valid(_actor):
@@ -1841,7 +1853,7 @@ func _tick_commander_rockets(delta: float) -> void:
 					direct_damage = float(collider.call(&"scale_projectile_hit",direct_damage,4,direct_head))
 				elif direct_head:
 					direct_damage = LETHAL_HEAD_DAMAGE
-				_damage_player_target(collider,direct_damage)
+				_damage_player_target(collider,direct_damage,hit.position,r.dir)
 			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055,cues,r.origin)
 		elif float(r["remaining"])>0.0:
 			r["position"] = finish
@@ -1969,7 +1981,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
-			_damage_player_target(collider,effective_damage)
+			_damage_player_target(collider,effective_damage,point,-direction)
 			if was_alive:
 				if cues is Dictionary:
 					cues[collider.get_instance_id()] = [collider,point]
@@ -2599,7 +2611,7 @@ func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF,r
 			if damage<=0.0:
 				continue
 			_record_combat_cue(node,target,cues)
-			_damage_player_target(node,damage)
+			_damage_player_target(node,damage,target,target-origin)
 			hit_flash = 0.17
 	_flush_combat_cues(cues,shooter)
 	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):
@@ -2694,16 +2706,16 @@ func _kinetic_streak(muzzle: Vector3, hit: Vector3, aim: Vector3) -> void:
 	var ray := travel.normalized()
 	var reach := travel.length()
 	# One short warm glint per trigger pull, not a connected energy beam.
-	var length := minf(2.65,reach*.27)
+	var length := minf(3.2,reach*.29)
 	var leading := minf(reach-.025,12.0)
 	var midpoint := muzzle+ray*(leading-length*.5)
 	var streak := _impact_feedback.streak()
 	add_child(streak)
 	streak.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,ray)),midpoint)
 	streak.scale.y = length
-	var seconds := .070
+	var seconds := .108
 	_effects.append({"mesh":streak,"life":seconds,"total":seconds,"grow":0.0,
-		"opacity":.36,"velocity":ray*minf(21.0,maxf(0.0,reach-leading-.025)/seconds)})
+		"opacity":.64,"velocity":ray*minf(21.0,maxf(0.0,reach-leading-.025)/seconds)})
 
 func _tracer(from: Vector3, end: Vector3, life: float, radius: float) -> void:
 	var direction: Vector3 = end - from

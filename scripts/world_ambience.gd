@@ -20,6 +20,7 @@ var _score: AudioStreamPlayer
 var _score_pcm := PackedByteArray()
 var _score_cursor := 0
 var _score_gain := 0.0
+var _score_held := false
 const BAKE_SAMPLES_PER_FRAME := 4096
 var _lanes: Array[Dictionary] = []
 var _clips: Dictionary = {}
@@ -55,7 +56,7 @@ func set_playback_suspended(value: bool) -> void:
 	for lane: Dictionary in _lanes:
 		var voice: AudioStreamPlayer = lane.voice
 		voice.stream_paused=value
-	_score.stream_paused=value
+	_score.stream_paused=value or _score_held
 	if not value:
 		set_process(true)
 
@@ -166,17 +167,27 @@ func _process(delta: float) -> void:
 				voice.stop()
 		moving = moving or absf(float(lane.gain)-target)>.0001
 	var score_wanted := _wanted and _manual_selection==6
+	var held := not _wanted and _manual_selection==6 and (_score.playing or _score.stream_paused)
+	if held!=_score_held:
+		_score_held=held
+		if (_score.playing or _score.stream_paused) and (held or score_wanted):
+			_score.stream_paused=held
+		elif _score.playing or _score.stream_paused:
+			_score.stop()
+			_score.stream_paused=false
+			_score_gain=0.0
 	# Share the ambience bake budget: don't compete with a cold zone.
 	if not bed_work and _bakes.is_empty() and _score.stream == null:
 		_bake_score_slice()
 	if score_wanted and _score.stream != null and not _score.playing:
 		_score.play()
 		_score.stream_paused=_playback_suspended
-	_score_gain = move_toward(_score_gain,1.0 if score_wanted and _score.playing else 0.0,delta*(.8 if score_wanted else 2.4))
-	_score.volume_db = SCORE_VOLUME_DB + linear_to_db(maxf(.0008,_score_gain))
-	if not score_wanted and _score_gain <= .0008 and _score.playing:
-		_score.stop()
-	if not moving and _bakes.is_empty() and _score.stream != null and (not _score.playing or (score_wanted and is_equal_approx(_score_gain,1.0))):
+	if not _score_held:
+		_score_gain = move_toward(_score_gain,1.0 if score_wanted and _score.playing else 0.0,delta*(.8 if score_wanted else 2.4))
+		_score.volume_db = SCORE_VOLUME_DB + linear_to_db(maxf(.0008,_score_gain))
+		if not score_wanted and _score_gain <= .0008 and _score.playing:
+			_score.stop()
+	if not moving and _bakes.is_empty() and _score.stream != null and (not _score.playing or _score_held or (score_wanted and is_equal_approx(_score_gain,1.0))):
 		set_process(false)
 
 func _bake_score_slice() -> void:
@@ -198,12 +209,10 @@ func _bake_score_slice() -> void:
 		var bass: int = SCORE_BASS[mini(SCORE_BASS.size()-1,int(t/2.0))]
 		value += _pluck(bass,fmod(t,2.0))*.26
 		value += _pluck(bass+7,fmod(t+1.0,2.0))*.09
-		# Alternating offbeat brushed string and low, sparse shaker.
+		# Alternating picked strings and a sparse, soft wooden pulse.
 		var offbeat := fmod(t+.25,.5)
 		value += _pluck(bass+12+(7 if beat%4==2 else 0),offbeat)*(.07 if beat%2==0 else .035)
-		# Short woody tap and soft brush; avoid a continuous electronic beat.
-		var brush := sin(TAU*1439.0*t)*sin(TAU*937.0*t)*exp(-offbeat*39.0)
-		value += brush*smoothstep(0.0,.006,offbeat)*.012
+		# No fixed half-second brush transient over the musical notes.
 		var tap_age := fmod(t,2.0)
 		value += (sin(TAU*142.0*tap_age)+.31*sin(TAU*217.0*tap_age))*exp(-tap_age*30.0)*smoothstep(0.0,.004,tap_age)*.025
 		var seam := smoothstep(0.0,.04,t)*(1.0-smoothstep(float(SCORE_SECONDS)-.3,float(SCORE_SECONDS),t))
@@ -290,7 +299,9 @@ class BedBake extends RefCounted:
 			lower = lerpf(lower,low,.021)
 			var breath := _breath(time)
 			var distant := sin(TAU*(780.0*time+19.0*sin(TAU*.75*time)))*pow(maxf(0.0,sin(TAU*.50*time-.8)),22.0)*.028
-			var grit := (raw-hiss)*.065*pow(maxf(0.0,sin(TAU*1.25*time)),14.0)
+			# Keep the breeze diffuse; the old .8s high-frequency gust was
+			# an identical brushing beat across the whole deck and Basin.
+			var grit := (hiss-low)*.034*pow(maxf(0.0,breath-.22),1.5)
 			var gust := (hiss-low)*pow(maxf(0.0,cos(TAU*.25*time-1.8)),4.0)*.12
 			if base_scene == Zone.DECK:
 				var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031

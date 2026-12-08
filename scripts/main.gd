@@ -14,6 +14,7 @@ const WORLD_AMBIENCE = preload("res://scripts/world_ambience.gd")
 var ambience: Node
 const BASIN_WEATHER := preload("res://scripts/basin_weather.gd")
 var _basin_weather: Node3D
+var _keep_pause_weather := false
 var _held_rain_finish := preload("res://scripts/held_rain_finish.gd").new()
 
 const DAMAGE_FEEDBACK = preload("res://scripts/damage_feedback.gd")
@@ -138,6 +139,7 @@ var _bunk_rest_choice: Panel
 var _bunk_cancel: Button
 var _bunk_rest_target := ""
 var _lift_hint_text := ""
+var _interaction_joypad := false
 var arsenal
 var arena
 var current_range: int = ARENA.RangeId.ATRIUM
@@ -964,6 +966,9 @@ func _install_controls() -> void:
 	_physical(&"dash", KEY_Q)
 	_physical(&"atlas", KEY_M)
 	_physical(&"dispatch_relay", KEY_X)
+	var interact_button := InputEventJoypadButton.new()
+	interact_button.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"dispatch_relay",interact_button)
 	_physical(&"cycle_zoom",KEY_Z)
 	_physical(&"field_binoculars",KEY_H)
 	_physical(&"reward_cycle",KEY_B)
@@ -991,6 +996,10 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		_interaction_joypad = true
+	elif (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
+		_interaction_joypad = false
 	if _boot_report_busy:
 		if event is InputEventKey and not event.echo:
 			if event.physical_keycode==KEY_N:
@@ -2068,8 +2077,11 @@ func _process(delta: float) -> void:
 	var storm_song: bool=is_instance_valid(_utility_radio) and _utility_radio.storm_requested()
 	var kickstart_song: bool=is_instance_valid(_utility_radio) and _utility_radio.kickstart_show_requested()
 	var party_delta: float=delta if playing and capture_confirmed else 0.0
+	# The Pause overlay is still looking at the same world. Suspending
+	# audio must not momentarily switch that world to an indoor or dry sky.
+	var freeze_pause_weather := _keep_pause_weather and not capture_confirmed and not dead
 	if not _sidearm_time_stop.active:
-		arena.set_radio_environment(party_song,storm_song,party_delta,kickstart_song)
+		arena.set_radio_environment(party_song,storm_song or (freeze_pause_weather and arena._radio_storm),party_delta,kickstart_song)
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
 		var meridian: Node3D = arena.open_world.base
@@ -2088,7 +2100,7 @@ func _process(delta: float) -> void:
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
 		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
-		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active,party_song or kickstart_song)
+		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active or freeze_pause_weather,party_song or kickstart_song)
 		var body: Node3D = player.first_person_rig()
 		if playing and capture_confirmed and not editing and not _bunk_modal_active():
 			var rain_exposure: float = _basin_weather.intensity if outdoors else 0.0
@@ -2725,6 +2737,29 @@ func _end_bunk_rest(return_to_game: bool) -> void:
 	if _vr_departure:
 		_commit_vr_pod_exit(quarters)
 
+func _interact_glyph() -> String:
+	if touch_mode:
+		return "[ USE ]"
+	for event in InputMap.action_get_events(&"dispatch_relay"):
+		if _interaction_joypad and event is InputEventJoypadButton:
+			var glyphs := {JOY_BUTTON_A:"A",JOY_BUTTON_B:"B",JOY_BUTTON_X:"X",JOY_BUTTON_Y:"Y"}
+			if glyphs.has(event.button_index):
+				return "[ PAD %s ]" % glyphs[event.button_index]
+		elif not _interaction_joypad and event is InputEventKey:
+			var key: int = event.physical_keycode if event.physical_keycode!=0 else event.keycode
+			if key!=0:
+				return "[ %s ]" % OS.get_keycode_string(key).to_upper()
+	return "[ USE ]"
+
+func _interact_prompt(text: String) -> String:
+	return "%s   %s" % [_interact_glyph(),text]
+
+func _relay_prompt_actionable(prompt: String) -> bool:
+	for prefix in ["Hack","Tune relay","Transmit relay","Swipe security keycard","Pick up security keycard"]:
+		if prompt.begins_with(prefix):
+			return true
+	return false
+
 func _tick_lift_hint(delta: float) -> void:
 	_lift_poll-=delta
 	if not is_instance_valid(lift_hint) or _lift_poll>0.0:
@@ -2737,26 +2772,26 @@ func _tick_lift_hint(delta: float) -> void:
 	if playing and capture_confirmed and not atlas.visible and base.has_method(&"racetrack_lift_prompt"):
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
-			prompt=("USE / " if touch_mode else "X / ")+prompt
+			prompt=_interact_prompt(prompt)
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
 		prompt=waypoint_towers.terminal_prompt(player.global_position)
-		if prompt.begins_with("Hack") or prompt.begins_with("Tune relay") or prompt.begins_with("Transmit relay"):
-			prompt=("USE / " if touch_mode else "X / ")+prompt
+		if _relay_prompt_actionable(prompt):
+			prompt=_interact_prompt(prompt)
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
 		prompt=waypoint_towers.hoist_prompt(player.global_position)
 		if not prompt.is_empty() and not prompt.begins_with("Board"):
-			prompt=("USE / " if touch_mode else "X / ")+prompt
+			prompt=_interact_prompt(prompt)
 	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming:
 		if _sky_bloom.preview_clear:
 			prompt = "FIRE: SPARKS · USE: RIDE" if touch_mode else "FIRE: SPARKS   /   X: RIDE   /   ESC: CANCEL"
 		else:
 			prompt = "AIM DOWN THE LIT DECK"
 	elif prompt.is_empty() and _can_open_sky_bloom():
-		prompt = ("USE / " if touch_mode else "X / ")+"Sky Bloom arcade"
+		prompt = _interact_prompt("Sky Bloom arcade")
 	if prompt.is_empty() and _can_use_jukebox():
-		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
+		prompt = _interact_prompt("Meridian jukebox")
 	if prompt.is_empty() and _can_use_crew_bunk():
-		prompt = ("USE / " if touch_mode else "X / ")+"Rest in charging pod"
+		prompt = _interact_prompt("Rest in charging pod")
 	if _lift_hint_text!=prompt:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt
@@ -3900,6 +3935,7 @@ func _respawn_targets() -> void:
 	_update_score()
 
 func _return_to_title() -> void:
+	_keep_pause_weather = false
 	_clear_reward_notices()
 	if is_instance_valid(_surface_workshop):
 		var hub_visit := _workshop_hub_visit
@@ -3979,6 +4015,10 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	if on_death:
+		_keep_pause_weather = false
+	elif playing:
+		_keep_pause_weather = started and not is_instance_valid(_surface_workshop) and not is_instance_valid(_vr_intro)
 	if is_instance_valid(_hanna_boot):
 		_hanna_boot.get_child(0).set_suspended(true)
 	_close_sky_bloom()
@@ -5443,6 +5483,20 @@ func _fit_centered_card(panel: Panel,visible_size: Vector2,maximum: float = 1.0)
 	var limit := minf(visible_size.x*.92/panel.size.x,visible_size.y*.92/panel.size.y)
 	panel.scale = Vector2.ONE*clampf(limit,.001,maximum)
 
+func _layout_pause_overlay_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(menu_card):
+		return
+	const EXTENT := Vector2(500,532)
+	var margin := clampf(visible_size.x*.032,8.0,34.0)
+	var wide := visible_size.x>=visible_size.y
+	var available_width := visible_size.x*(.43 if wide else .92)
+	var factor := clampf(minf(available_width/EXTENT.x,(visible_size.y-2.0*margin)/EXTENT.y),.001,.84)
+	# Keep the game view open to the left. In a tall window the
+	# proportional size reduces naturally but the card still docks right.
+	_dock(menu_card,Vector2(1,.5),Vector2(-EXTENT.x-margin,-EXTENT.y*.5),EXTENT)
+	menu_card.pivot_offset = Vector2(EXTENT.x,EXTENT.y*.5)
+	menu_card.scale = Vector2.ONE*factor
+
 func _layout_graphics_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(graphics_card):
 		return
@@ -5456,8 +5510,8 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	# Keep both the entry points and every secondary fixed-size dialog
 	# inside the same safe area, including unusually short windows.
 	var entry_max := maxf(1.0,graphics_card.scale.x) if portrait else 1.0
-	for panel: Panel in [options_card,menu_card]:
-		_fit_centered_card(panel,visible_size,entry_max)
+	_fit_centered_card(options_card,visible_size,entry_max)
+	_layout_pause_overlay_for(visible_size)
 	for panel: Panel in [_jukebox_card,_playtest_card,_title_report_card,
 		_playtest_stream_card,_playtest_stream_clear_card,clear_card]:
 		_fit_centered_card(panel,visible_size)
@@ -5777,7 +5831,7 @@ func _build_ui() -> void:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.04, 0.055, 0.47)
+	shade.color = Color(0.02, 0.04, 0.055, 0.25)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(shade)
 	var front_backing := ColorRect.new()
@@ -5807,11 +5861,16 @@ func _build_ui() -> void:
 			front_backing.visible = not started and not dead and not is_instance_valid(_surface_workshop)
 	)
 	var card := Panel.new()
-	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
+	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f9"), Color("#517d82"), 12))
 	menu.add_child(card)
 	card.name = "MenuCard"
 	menu_card = card
-	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -266), Vector2(500, 532))
+	_layout_pause_overlay_for(get_viewport().get_visible_rect().size)
+	var edge := ColorRect.new()
+	edge.color = Color("#64b6ad")
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(edge)
+	_place(edge,Vector2(14,21),Vector2(3,490))
 	var field_test := version.get_slice(".",1)
 	var build_label := "FIELD TEST %s    /    v%s" % [field_test,version] if field_test.is_valid_int() else "BUILD    /    %s" % version
 	var build_stamp := _label(card,build_label,15,AQUA)

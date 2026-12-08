@@ -4,6 +4,15 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 724 (v0.724.0)
+
+- Move Pause to a right-side rail, leaving more of the world visible, and show the matching keyboard or controller prompt on nearby interactable doors and relay controls.
+- Keep the outdoor rain and sky state through Pause; keep selected custom songs at their existing playheads. Level the field-radio masters at playback, bring the ambient score forward, and keep the electric-band version of House of the Rising Sun.
+- Cap the charging-pod TV's rear, fit collision to six gallery displays, and add physical relay consoles and status-aware arena fixtures. Accepted relay actions now show card swipes, wrist turns and taps.
+- Add brighter short kinetic glints and stylized spray and glossy residue with different colors for robots and Basin species. Defeats now award 10% Super charge for a regular enemy and 25% for a commander.
+- Vary the Meridian's cosmetic beat salutes, pair them with a visible motion, detail the spotlight heads, and add repeating holographic fireworks to the high shared show platform.
+- Match faraway tree silhouettes to their actual near models, and render larger, loosely spaced ice and rocks in the Basin sky's planetary rings.
+
 ## Field Test 723 (v0.723.0)
 
 - Boot the first tutorial through a fast teal terminal with HANNA’s spoken introduction and synchronized green RESOLVED and red ERROR status cues. Skip Intro still takes you into practice, and pausing or reporting preserves the introduction’s place.

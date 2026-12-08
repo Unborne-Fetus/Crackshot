@@ -3,6 +3,7 @@ const Game := preload("res://main.tscn")
 const Utility := preload("res://scripts/field_utility.gd")
 const FieldRadio := preload("res://scripts/field_radio.gd")
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
+const Levels := preload("res://scripts/field_radio_levels.gd")
 const Score := preload("res://scripts/frontier_score.gd")
 var bad := 0
 
@@ -23,6 +24,21 @@ func key(game: Node,code: Key,down: bool = true) -> void:
 func frames(count: int) -> void:
 	for i in count:
 		await process_frame
+
+func _check_station_leveling() -> void:
+	check(Levels.STAGED_LUFS.size()==Catalogue.TRACKS.size() and Levels.STAGED_PEAK_DBTP.size()==Catalogue.TRACKS.size(),
+		"all packed songs have measured playback levels in catalogue order")
+	var quiet := INF
+	var loud := -INF
+	var peak := -INF
+	for i in Catalogue.TRACKS.size():
+		var trim := Levels.playback_trim_db(i)
+		var integrated: float = Levels.STAGED_LUFS[i]+trim
+		quiet=minf(quiet,integrated)
+		loud=maxf(loud,integrated)
+		peak=maxf(peak,Levels.STAGED_PEAK_DBTP[i]+trim)
+	check(loud-quiet<.2 and absf(loud-Levels.TARGET_LUFS)<.2 and peak<=Levels.SAFE_PEAK_DBTP,
+		"the offline recordings are consistently leveled without exceeding the peak ceiling")
 
 func _check_score_shuffle() -> void:
 	var score := Score.new()
@@ -89,7 +105,7 @@ func _check_score_fade() -> void:
 		var title := Score.manual_title(i)
 		check(not title.is_empty() and title not in titles and ResourceLoader.exists(Score.recording_path(title)),"every individual original score has a distinct packaged resource")
 		titles[title]=true
-	check(Score.manual_track_count()==35 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="house_of_the_rising_sun" and Score.manual_title(33)=="a_spur_in_the_dark" and Score.manual_title(34)=="house_of_the_rising_sun_full_band","existing selection IDs remain stable and all original cues are accessible")
+	check(Score.manual_track_count()==34 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)==Score.FULL_BAND and Score.manual_title(33)=="a_spur_in_the_dark","all original score cues and only the electric Rising Sun are accessible")
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
@@ -190,6 +206,7 @@ func _check_recomposed_bank() -> void:
 func _run() -> void:
 	_check_recomposed_bank()
 	_check_score_shuffle()
+	_check_station_leveling()
 	_check_score_fade()
 	_check_interrupted_score_fade()
 	_check_menu_and_context_score()
@@ -285,8 +302,8 @@ func _run() -> void:
 	await frames(3)
 	var speaker := AudioServer.get_bus_index(FieldRadio.SPEAKER_BUS)
 	check(radio.tuned and radio.is_audible() and radio.stream is AudioStreamOggVorbis and radio.bus==FieldRadio.SPEAKER_BUS
-		and radio.volume_db>=-7.0 and radio.volume_db<=-5.0,
-		"quick E starts the louder full recording with mixer headroom")
+		and is_equal_approx(radio.volume_db,FieldRadio.STATION_DB+Levels.playback_trim_db(radio.track_index)),
+		"quick E starts the complete approved recording with the measured mixer headroom")
 	check(speaker>0 and AudioServer.get_bus_send(speaker)==&"Music" and AudioServer.get_bus_effect_count(speaker)==3
 		and AudioServer.get_bus_effect(speaker,0) is AudioEffectHighPassFilter and AudioServer.get_bus_effect(speaker,1) is AudioEffectLowPassFilter
 		and AudioServer.get_bus_effect(speaker,2) is AudioEffectEQ6,
@@ -296,7 +313,7 @@ func _run() -> void:
 	var crackle: AudioStreamPlayer = radio._crackle
 	var noise: AudioStreamWAV = crackle.stream
 	check(crackle.playing and crackle.bus==FieldRadio.SPEAKER_BUS and AudioServer.get_bus_send(speaker)==&"Music"
-		and is_equal_approx(crackle.volume_db,FieldRadio.CRACKLE_DB) and crackle.volume_db<radio.volume_db-18.0,
+		and is_equal_approx(crackle.volume_db,FieldRadio.CRACKLE_DB+Levels.playback_trim_db(radio.track_index)) and crackle.volume_db<radio.volume_db-18.0,
 		"quiet crackle plays only as an extra signal through the same speaker bus, Music and Master")
 	var max_sample := 0
 	var floor_samples := 0
@@ -987,11 +1004,13 @@ func _run() -> void:
 	await frames(18)
 	radio.toggle_station()
 	await frames(2)
+	var normal_radio_gain: float=radio.volume_db
+	var normal_crackle_gain: float=crackle.volume_db
 	game._pause(true)
 	radio.set_process(false)
 	check(radio.playing and not radio.tuned and not radio.suppresses_ambient_weather() and not radio.is_audible(),"game-over releases radio controls immediately but retains a fading stream")
 	radio._process(FieldRadio.DEATH_FADE_SECONDS*.5)
-	check(radio.playing and radio.volume_db<FieldRadio.STATION_DB-4.0 and radio.volume_db>FieldRadio.STATION_DB-12.0 and crackle.volume_db<FieldRadio.CRACKLE_DB,"game-over gradually attenuates recording and receiver crackle")
+	check(radio.playing and radio.volume_db<normal_radio_gain-4.0 and radio.volume_db>normal_radio_gain-12.0 and crackle.volume_db<normal_crackle_gain,"game-over gradually attenuates recording and receiver crackle")
 	radio.finished.emit()
 	check(radio.track_index==-1 and not radio.loading,"fade cannot advance to another track")
 	radio._process(FieldRadio.DEATH_FADE_SECONDS*.5)

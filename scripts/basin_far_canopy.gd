@@ -1,6 +1,13 @@
 extends RefCounted
 ## Far visual layer. Terrain remains the sole owner of collision and seating.
-const Flora := preload("res://scripts/basin_flora.gd")
+const VIEW_SHADER := preload("res://shaders/basin_canopy_impostor.gdshader")
+const AUTHORED_VIEWS := "res://art/basin_canopy_impostors.png"
+const VIEW_SIZE := Vector2(1.72,1.85)
+const VIEW_OFFSET := Vector2(-.86,-.5)
+# Union of all 36 alpha silhouettes per species, padded by three texels.
+# The shader crops each card to avoid drawing transparent atlas margins.
+const VIEW_CROPS := [Vector4(7,10,73,67),Vector4(20,16,60,67),
+	Vector4(9,9,71,68),Vector4(13,8,67,67),Vector4(18,14,62,67),Vector4(10,11,70,67)]
 const STANDARD_RADIUS := 1995.0
 const WINDOWS_RADIUS := 3350.0
 var radius_squared := STANDARD_RADIUS * STANDARD_RADIUS
@@ -10,7 +17,7 @@ var size := Vector2i.ZERO
 var offsets := PackedInt32Array()
 var counts := PackedInt32Array()
 var mesh: Array[ArrayMesh] = []
-var material: StandardMaterial3D
+var materials: Array[ShaderMaterial] = []
 var groups: Dictionary = {}
 var queue: Array[Vector2i] = []
 var packet: Dictionary = {}
@@ -41,51 +48,35 @@ func load_asset(path:String, mode:int)->bool:
 		counts[i]=count
 	if cursor!=file.get_length(): return false
 	table=file
-	material=StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo=true
-	material.cull_mode=BaseMaterial3D.CULL_DISABLED
-	material.roughness=.95
+	var atlas := load(AUTHORED_VIEWS) as Texture2D
+	if atlas==null: return false
 	mesh.clear()
-	for i in 6: mesh.append(_shape(i))
+	materials.clear()
+	var card := _shape()
+	for i in 6:
+		var pigment := ShaderMaterial.new()
+		pigment.shader=VIEW_SHADER
+		pigment.set_shader_parameter(&"authored_views",atlas)
+		pigment.set_shader_parameter(&"species_row",float(i*3))
+		pigment.set_shader_parameter(&"view_crop",VIEW_CROPS[i])
+		materials.append(pigment)
+		mesh.append(card)
 	return true
 
-func _tri(s:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,tint:Color)->void:
-	s.set_color(tint)
-	s.add_vertex(a)
-	s.add_vertex(c)
-	s.add_vertex(b)
-
-func _shape(i:int)->ArrayMesh:
-	var s:=SurfaceTool.new()
-	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shoulder:float=[.70,.60,.81,.68,.56,.75][i]
-	var wide:float=[.51,.64,.40,.58,.61,.46][i]
-	var top:float=[1.,1.08,1.17,.98,.88,1.07][i]
-	var lean:=Vector3(float(i%3-1)*.09,0,float(i%2)*.12)
-	# Preserve habitat identity at the horizon. The reduced geometry uses
-	# the same plant pigments as the detailed meshes; a little neutral
-	# lift keeps the silhouettes readable under haze.
-	var bark := Color(.43,.40,.36).lerp(Flora.BARK[i],.67)
-	var crown := Color(.94,.97,.92).lerp(Flora.TIP[i],.79)
-	var underside := Color(.67,.71,.62).lerp(Flora.LEAF[i],.75)
-	for k in 3:
-		var alpha:=k*TAU/3.
-		var beta:=(k+1)*TAU/3.
-		var a:=Vector3(cos(alpha)*.095,0,sin(alpha)*.095)
-		var b:=Vector3(cos(beta)*.095,0,sin(beta)*.095)
-		var a2:=a*.55+Vector3.UP*shoulder+lean*.45
-		var b2:=b*.55+Vector3.UP*shoulder+lean*.45
-		_tri(s,a,b,b2,bark)
-		_tri(s,a,b2,a2,bark)
-	for k in 4:
-		var alpha:=k*TAU/4.
-		var beta:=(k+1)*TAU/4.
-		var a:=Vector3(cos(alpha)*wide,shoulder,sin(alpha)*wide*.79)+lean
-		var b:=Vector3(cos(beta)*wide,shoulder,sin(beta)*wide*.79)+lean
-		_tri(s,a,b,Vector3.UP*top+lean,crown)
-		_tri(s,b,a,Vector3.UP*(shoulder-.26)+lean*.35,underside)
-	s.generate_normals()
-	return s.commit()
+func _shape() -> ArrayMesh:
+	var card := SurfaceTool.new()
+	card.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var low:=VIEW_OFFSET
+	var high:=VIEW_OFFSET+VIEW_SIZE
+	for uv:Vector2 in [Vector2.ZERO,Vector2.DOWN,Vector2.RIGHT,Vector2.RIGHT,Vector2.DOWN,Vector2.ONE]:
+		card.set_uv(uv)
+		card.set_normal(Vector3.BACK)
+		card.add_vertex(Vector3(lerpf(low.x,high.x,uv.x),lerpf(high.y,low.y,uv.y),0))
+	var result:=card.commit()
+	# The shader turns and tilts the card about its actual terrain root.
+	# A conservative box covers all orientations without growing per cluster.
+	result.custom_aabb=AABB(Vector3(-1.62,-1.62,-1.62),Vector3(3.24,3.24,3.24))
+	return result
 
 func _id(cell:Vector2i)->int:
 	var p:=cell-lo
@@ -133,17 +124,28 @@ func _plan(world:Node,key:Vector2i)->void:
 				picked[cell]=int(group.owned[cell][0])
 	if picked==group.picked: return
 	group.picked=picked
-	# Filling an expanded view never revokes unchanged trees which are
-	# already visible. If a previously drawn cell was removed or has
-	# different seating geometry, hide immediately to avoid a duplicate
-	# near/far owner or a floating old tree.
-	for old: Vector2i in group.drawn:
-		if picked.get(old,-1)!=group.drawn[old]:
-			_hide(group)
-			break
+	# Don't blink the entire distant wood when a neighboring fine tile
+	# claims just one cell. Mask only the relinquished instances in the
+	# existing six batches while their replacement packet is prepared.
+	if picked.is_empty():
+		_hide(group)
+	else:
+		for old: Vector2i in group.drawn.keys():
+			if picked.get(old,-1)!=group.drawn[old]:
+				_mask_drawn_cell(group.draw,old)
+				group.drawn.erase(old)
 	queue.erase(key)
 	if packet.get("key")==key: packet.clear()
 	if not picked.is_empty() and picked!=group.drawn: queue.append(key)
+
+func _mask_drawn_cell(draw: Node3D, cell: Vector2i) -> void:
+	if not is_instance_valid(draw): return
+	var cells: Dictionary = draw.get_meta(&"cell_draw_ranges",{})
+	for span: Array in cells.get(cell,[]):
+		var batch: MultiMesh = span[0]
+		for instance in range(int(span[1]),int(span[2])):
+			batch.set_instance_color(instance,Color(1.0,1.0,1.0,0.0))
+	cells.erase(cell)
 
 func step(world:Node)->void:
 	if not enabled or table==null: return
@@ -222,27 +224,43 @@ func _decode(world:Node,cell:Vector2i,start:Vector2,land:Array,buckets:Array)->v
 		if not is_finite(seat): seat=_pick(a,b,vertices,indices,range(0,indices.size(),3))
 		if not is_finite(seat): continue
 		p.y=seat-.15
-		buckets[species].append([Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(w,h,w)),p),tint])
+		buckets[species].append([Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(w,h,w)),p),tint,cell])
 
 func _assemble(buckets:Array)->Node3D:
 	var holder:=Node3D.new()
 	holder.name="FarCanopy"
+	var cell_ranges:Dictionary = {}
 	for i in 6:
 		var items:Array=buckets[i]
 		if items.is_empty(): continue
 		var node:=MultiMeshInstance3D.new()
-		node.material_override=material
+		node.material_override=materials[i]
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		node.extra_cull_margin=24.0
 		var batch:=MultiMesh.new()
 		batch.transform_format=MultiMesh.TRANSFORM_3D
 		batch.use_colors=true
 		batch.mesh=mesh[i]
 		batch.instance_count=items.size()
+		var last_cell := Vector2i.MAX
+		var last_span: Array = []
 		for n in items.size():
 			batch.set_instance_transform(n,items[n][0])
-			batch.set_instance_color(n,items[n][1])
+			# In the placement table alpha is contact metadata, not opacity.
+			# Far batches reserve it for masking during the ownership handoff.
+			var pigment: Color = items[n][1]
+			pigment.a=1.0
+			batch.set_instance_color(n,pigment)
+			var cell: Vector2i = items[n][2]
+			if cell!=last_cell:
+				last_cell=cell
+				last_span=[batch,n,n+1]
+				cell_ranges.get_or_add(cell,[]).append(last_span)
+			else:
+				last_span[2]=n+1
 		node.multimesh=batch
 		holder.add_child(node)
+	holder.set_meta(&"cell_draw_ranges",cell_ranges)
 	return holder
 

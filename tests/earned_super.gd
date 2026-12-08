@@ -29,16 +29,19 @@ func _run() -> void:
 	assert(a.super_charge==0,"partial hits do not earn a defeat")
 	a._damage_player_target(target,100.0)
 	a._damage_player_target(target,100.0)
-	assert(a.super_charge==20 and not a.activate_super(),"a defeat credits once, not once per hit")
+	assert(a.super_charge==10 and not a.activate_super(),"one standard enemy earns 10% once, not per hit")
 	var boss := Boss.new()
 	root.add_child(boss)
 	boss.set_meta(&"super_combat_credit",true)
 	a._damage_player_target(boss,999.0)
-	assert(a.super_charge==70,"a defeated commander awards more charge")
-	for i in 2:
+	assert(a.super_charge==35,"a defeated commander adds 25%, half the previous 50%")
+	for i in 6:
 		target.health = 100.0
 		a._damage_player_target(target,100.0)
-	assert(a.super_charge==100,"meter caps at full")
+	assert(a.super_charge==95 and not a.activate_super(),"six more ordinary defeats do not fill the meter early")
+	target.health = 100.0
+	a._damage_player_target(target,100.0)
+	assert(a.super_charge==100,"the following ordinary defeat caps the meter at full")
 	assert(a.activate_super() and a.super_charge==0)
 	target.health = 100.0
 	a._damage_player_target(target,100.0)

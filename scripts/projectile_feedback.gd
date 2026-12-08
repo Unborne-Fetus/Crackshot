@@ -34,14 +34,14 @@ func streak() -> MeshInstance3D:
 	if _streak==null:
 		_streak = CylinderMesh.new()
 		_streak.height = 1.0
-		_streak.top_radius = .008
-		_streak.bottom_radius = .0018
+		_streak.top_radius = .014
+		_streak.bottom_radius = .003
 		_streak.radial_segments = 4
 		_streak.rings = 0
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color("#e5b9905c")
+	mat.albedo_color = Color("#ffd29fa3")
 	return _instance(&"KineticStreak",_streak,mat)
 
 func mark() -> MeshInstance3D:

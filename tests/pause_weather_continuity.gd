@@ -1,0 +1,61 @@
+extends SceneTree
+
+const GAME := preload("res://main.tscn")
+const ARENA := preload("res://scripts/arena.gd")
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var game := GAME.instantiate()
+	var path := "user://pause-weather-%d" % Time.get_ticks_usec()
+	game.campaign_save_path = path+".cfg"
+	game.reward_save_path = path+"-rewards.cfg"
+	game.audio_settings_path = path+"-audio.cfg"
+	root.add_child(game)
+	await process_frame
+	game._start(false)
+	var world: Node3D = game.arena.open_world
+	var base: Vector3 = world.spawn_at_base()
+	var place := Vector2(base.x+620.0,base.z+520.0)
+	game.player.relocate_player(Vector3(place.x,world.height_at(place)+.04,place.y))
+	game._apply_capture_state(1.0,true)
+	game._sync_zone()
+	assert(game.current_range==ARENA.RangeId.WORLD and game.arena._applied_outdoor_mix>.95)
+	game.arena._basin_clock = 380.0
+	game.arena._sync_basin_sky()
+	var weather: Node3D = game._basin_weather
+	weather.tick(2.0,game.player.camera.global_position,380.0,true,true)
+	for i in 48:
+		if is_instance_valid(weather._rain_voice) and weather._rain_voice.stream!=null:
+			break
+		weather.tick(.015,game.player.camera.global_position,380.0,true,true)
+	assert(weather.visible and weather.intensity>.9 and weather._rain_voice.playing)
+	game.arena.set_rain_overcast(weather.intensity)
+	game.arena._sync_basin_sky()
+	game._pause(false)
+	var start := Vector4(weather.intensity,weather.ground_wetness,weather.phase,game.arena._basin_clock)
+	var sky: Sky = game.arena._atmosphere.sky
+	var overcast: float = game.arena._basin_overcast_target
+	for i in 12:
+		await process_frame
+	var paused := Vector4(weather.intensity,weather.ground_wetness,weather.phase,game.arena._basin_clock)
+	assert(start.is_equal_approx(paused) and weather.visible and weather._rain_voice.stream_paused,"real Pause keeps rain visible, preserves the exact sky clock, and suspends rain audio")
+	assert(game.arena._atmosphere.sky==sky and is_equal_approx(game.arena._basin_overcast_target,overcast))
+	game._start(false)
+	# A first frame can precede capture confirmation; that frame cannot clear the shower.
+	game._process(0.016)
+	assert(weather.visible and weather.intensity>.9,"waiting for mouse capture doesn't reset the shower")
+	game._apply_capture_state(1.0,true)
+	for i in 3:
+		await process_frame
+	assert(weather.visible and weather.phase>start.z and not weather._rain_voice.stream_paused,"resume continues the existing shower")
+	game._pause(false)
+	game._return_to_title()
+	for i in 4:
+		await process_frame
+	assert(not weather.visible and not weather._rain_voice.playing,"returning to the title clears scene-local weather")
+	game.queue_free()
+	await process_frame
+	print("CRACKSHOT PAUSE WEATHER PASS: real pause, sky and rain continuity, and return to title cleanup")
+	quit()

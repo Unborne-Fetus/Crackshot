@@ -38,7 +38,10 @@ func _check_layout(game: Node, label: String) -> void:
 	_check(hud.get_node_or_null("ControlsPanel") == null and hud.get_node_or_null("StatusPanel") == null, label + ": no top-left panel or controls list")
 	_check(weapon.size.x <= 260.0 and weapon.size.y <= 75.0, label + ": weapon panel stays compact")
 	_check(absf(hud.size.y - weapon.get_rect().end.y - 19.0) < 0.1, label + ": weapon must stay bottom-left")
-	_check(absf(card.get_rect().get_center().x - game.menu.size.x * 0.5) < 0.1, label + ": menu must be horizontally centered")
+	var pause_bounds := card.get_global_rect()
+	_check(card.anchor_right==1.0 and pause_bounds.get_center().x>game.menu.size.x*.5
+		and Rect2(Vector2.ZERO,game.menu.size).encloses(pause_bounds),
+		label + ": pause overlay is right-docked inside the viewport")
 	_check(game.crosshair.size.is_equal_approx(hud.size), label + ": centered crosshair tracks the full screen")
 	_check(game.wheel_overlay.size.is_equal_approx(hud.size), label + ": selector covers the full screen")
 

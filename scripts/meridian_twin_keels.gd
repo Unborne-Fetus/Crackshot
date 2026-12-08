@@ -96,6 +96,8 @@ const EXHAUST_PHASE_PERIOD := TAU*10.0 # Exact common period of 2.1 and 1.6 rad/
 const EXHAUST_ROOT_Y := -.76
 var _exhaust_phase := 0.0
 var _party_spots: Array[SpotLight3D] = []
+const ShowBloom := preload("res://scripts/meridian_show_bloom.gd")
+var _party_bloom: Node3D
 var _party_beams: Array[MeshInstance3D] = []
 var _party_beam_origins: Array[Vector3] = []
 const PARTY_SWEEP_PERIOD := TAU*10000.0 # Speed and harmonics each have two decimal places.
@@ -556,6 +558,12 @@ func _build_party_beams() -> void:
 	# reached into the clear walking space alongside the deck fixtures.
 	var searchlight_contact:=searchlight_housing.create_convex_shape(true,false)
 	var searchlight_yoke:=_searchlight_yoke()
+	var searchlight_detail:=_searchlight_detail()
+	_party_bloom=ShowBloom.new()
+	_party_bloom.name="SharedPlatformBloom"
+	_party_bloom.position=Vector3(0,TRACK_Y+PARTY_GLOBE_CLEARANCE*.46,0)
+	n.add_child(_party_bloom)
+	_party_bloom.hide()
 	# Broaden the eight hull pools and add four bridge/bowl pools to
 	# fill the gap between keels without changing ordinary scene lighting.
 	for x:float in [-91.0,0.0,91.0]:
@@ -605,6 +613,11 @@ func _build_party_beams() -> void:
 			head.mesh=searchlight_housing
 			head.position=origin
 			n.add_child(head,true)
+			var optics:=MeshInstance3D.new()
+			optics.name="RecessedLensEtching"
+			optics.mesh=searchlight_detail
+			optics.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			head.add_child(optics)
 			# Keep the actual convex housing attached to the articulated
 			# node so its contact follows the same parked and active poses.
 			var solid:=_body(head,"SearchlightHeadBody")
@@ -884,6 +897,31 @@ func set_party_view_distance(clip:float) -> void:
 
 # Meridian's permanent searchlight: a sealed optics pod with a recessed
 # glass face and a visible pivot cradle. Build once and reuse for every head.
+# A raised optical pattern, separate from the unchanged swept housing.
+# Batch all eleven lamps from the same small mesh.
+func _searchlight_detail() -> ArrayMesh:
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for radius: float in [.25,.46,.66]:
+		var ring:=TorusMesh.new()
+		ring.inner_radius=radius-.014
+		ring.outer_radius=radius+.014
+		ring.rings=24
+		ring.ring_segments=5
+		_searchlight_part(surface,ring,Transform3D(Basis.from_scale(Vector3(1,.34,1)),Vector3(0,.570,0)),Color("#99c4c6"))
+	var slot:=BoxMesh.new()
+	slot.size=Vector3(.12,.018,.035)
+	for i in 8:
+		var angle:=float(i)*TAU/8.0
+		var location:=Vector3(cos(angle)*.70,.569,sin(angle)*.70)
+		_searchlight_part(surface,slot,Transform3D(Basis(Vector3.UP,-angle),location),Color("#d6b7a0"))
+	var material:=StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo=true
+	material.roughness=.38
+	material.metallic=.24
+	surface.set_material(material)
+	return surface.commit()
+
 func _searchlight_housing() -> ArrayMesh:
 	var shell:=SurfaceTool.new()
 	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1946,6 +1984,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		caption.position=Vector3(-1.396,.20,0)
 		caption.rotation.y=-PI*.5
 		SignFit.fit(caption,Vector2(1.40,.22))
+		_add_gallery_specimen_contact(bay,&"CinemaPlinth")
 
 # Ring profile in display-local space: elevation, fore/aft half-length,
 # width and rolled-side height. Crown rings lean into the center dent.
@@ -2042,6 +2081,31 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		# Each bay is only 1.52 metres wide. Keep all three captions
 		# within the plinth face even with a replacement font.
 		SignFit.fit(caption,Vector2(1.40,.22))
+		_add_gallery_specimen_contact(bay,&"PresentationPlinth")
+
+func _add_gallery_specimen_contact(bay: Node3D, plinth_name: StringName) -> void:
+	# Each stationary specimen group shares one fixed collider. Real mesh
+	# triangles keep the sculpted overhangs and gaps, so no empty space
+	# becomes impassable and the existing aisle/plinth solids are unchanged.
+	var faces := PackedVector3Array()
+	var in_bay := bay.global_transform.affine_inverse()
+	for part: MeshInstance3D in bay.find_children("*","MeshInstance3D",true,false):
+		if part.name==plinth_name or part.mesh==null:
+			continue
+		var transform := in_bay*part.global_transform
+		for point: Vector3 in part.mesh.get_faces():
+			faces.append(transform*point)
+	if faces.is_empty():
+		return
+	var collision := ConcavePolygonShape3D.new()
+	collision.set_faces(faces)
+	# Include thin trim sheets and the rolled brim on either exposed side.
+	collision.backface_collision=true
+	var body := _body(bay,"FittedSpecimenContact")
+	var shape := CollisionShape3D.new()
+	shape.shape=collision
+	body.add_child(shape)
+
 
 func _build_exhibit_flashlight(bay:Node3D) -> void:
 	# Separate machined surfaces are legible even under red station lighting.
@@ -3277,6 +3341,8 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			mat.set_shader_parameter(&"show_gain",blend*beat)
 			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
 	_update_party_ball(enabled,delta,kickstart)
+	if is_instance_valid(_party_bloom):
+		_party_bloom.tick((enabled or kickstart) and _party_ball_rise>.96,dt)
 	var shared_extent:=0.0
 	var shared_anchor:=Vector3.ZERO
 	if is_instance_valid(_kickstart_chopper):

@@ -240,27 +240,39 @@ void sky() {
 				float grains = cos(ring_r*1217.0+0.58*sin(313.0*ring_r));
 				grains += cos(ring_r*733.0)*0.53;
 				float resolved = planet_detail_strength*(1.0-smoothstep(0.00035,0.0017,pixel_angle));
-			float narrow_gap = smoothstep(.197,.198,ring_r)*(1.0-smoothstep(.200,.202,ring_r));
-			float fine_lane = cos(ring_r*1783.0+cos(ring_r*157.0)*.4);
-			band += resolved*(.115*grains+.037*fine_lane-.11*narrow_gap);
-			vec2 debris_uv=ring_plane*570.0;
-			vec2 debris_cell=floor(debris_uv);
-			float seed=sky_hash(debris_cell+18.0);
-			vec2 jitter=vec2(sky_hash(debris_cell+71.0),sky_hash(debris_cell-37.0))-.5;
-			vec2 at=fract(debris_uv)-vec2(.5)-jitter*.20;
-			float angle=seed*6.2831853;
-			vec2 stone=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*at;
-			bool frozen=seed>.43;
-			stone.x*=frozen ? 1.30 : .89;
-			float cluster=sky_noise(ring_plane*45.0+vec2(3.8,8.4));
-			float grain_radius=mix(.075,.26,seed)*mix(.60,1.16,cluster);
-			float facet=max(abs(stone.x)*.93,abs(stone.y)*.80+abs(stone.x)*.40);
-			float pebble=1.0-smoothstep(grain_radius*.68,grain_radius,facet);
-			debris_strength=pebble*resolved*.78*smoothstep(.20,.70,cluster);
-			float face_light=.70+.44*smoothstep(-.12,.14,-stone.x+stone.y);
-			float frost_glint=1.0-smoothstep(.025,.12,abs(stone.x+stone.y*.45));
-			debris_color=mix(vec3(.34,.28,.24),vec3(.87,.95,1.0),float(frozen))*face_light;
-			debris_color+=vec3(.14,.18,.22)*frost_glint*float(frozen)*resolved;
+				float narrow_gap = smoothstep(.197,.198,ring_r)*(1.0-smoothstep(.200,.202,ring_r));
+				float fine_lane = cos(ring_r*1783.0+cos(ring_r*157.0)*.4);
+				band += resolved*(.115*grains+.037*fine_lane-.11*narrow_gap);
+				// Larger silhouettes share a warped ring-plane lattice. Skipped
+				// cells and staggered rows keep it from reading as a dotted grid.
+				float cluster=sky_noise(ring_plane*45.0+vec2(3.8,8.4));
+				vec2 debris_uv=ring_plane*265.0 + vec2(arc-.5,radial_density-.5)*1.8;
+				debris_uv.x+=.83*sky_hash(vec2(floor(debris_uv.y),17.1));
+				vec2 debris_cell=floor(debris_uv);
+				float seed=sky_hash(debris_cell+18.0);
+				vec2 jitter=vec2(sky_hash(debris_cell+71.0),sky_hash(debris_cell-37.0))-.5;
+				vec2 at=fract(debris_uv)-vec2(.5)-jitter*.34;
+				float angle=seed*6.2831853;
+				vec2 stone=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*at;
+				bool frozen=seed>.43;
+				stone.x*=mix(.84,1.28,abs(jitter.y)*2.0);
+				float grain_radius=mix(.10,.26,abs(jitter.x)*2.0)*mix(.78,1.05,cluster);
+				// Non-opposing cuts give the ice shards and rock wedges distinct
+				// asymmetric outlines without adding a neighboring-cell search.
+				float facet=max(abs(stone.x),abs(stone.y)*1.04);
+				facet=max(facet,length(at)*.88); // Keep outlines inside their cell after jitter.
+				facet=max(facet,abs(stone.x+stone.y*.92)*mix(.69,1.14,seed));
+				facet=max(facet,(stone.y-stone.x*.78)*mix(.85,1.55,abs(jitter.y)*2.0));
+				facet=max(facet,-stone.y+stone.x*mix(.10,.75,seed));
+				float edge=clamp(pixel_angle*150.0,.018,.085);
+				float pebble=1.0-smoothstep(grain_radius-edge,grain_radius,facet);
+				float debris_resolved=detail*(1.0-smoothstep(.00082,.00245,pixel_angle));
+				float occupancy=smoothstep(.19,.38,abs(jitter.y)*2.0+cluster*.34);
+				debris_strength=pebble*debris_resolved*.92*occupancy*smoothstep(.17,.57,cluster);
+				float face_light=.67+.52*smoothstep(-.07,.09,-stone.x+stone.y);
+				float frost_glint=1.0-smoothstep(.019,.075,abs(stone.x+stone.y*.45));
+				debris_color=mix(vec3(.27,.22,.19),vec3(.91,.97,1.0),float(frozen))*face_light;
+				debris_color+=vec3(.16,.20,.24)*frost_glint*float(frozen)*debris_resolved;
 			}
 			float shadow_depth = -dot(ring_at, planet_light);
 			float shade = 1.0 - smoothstep(radius - 0.013, radius + 0.012, length(ring_at + max(0.0, shadow_depth) * planet_light));
