@@ -11,6 +11,66 @@ func expect(ok: bool, why: String) -> void:
 		failures+=1
 		printerr("FRONTIER SCORE COMFORT FAIL: ",why)
 
+# Read the playback voices' actual dB gains, normalized to their existing
+# individual trims; an equal-power handoff stays at unity across both lanes.
+func mix_power(score: Node) -> float:
+	var power := 0.0
+	for i in score.voices.size():
+		var voice: AudioStreamPlayer = score.voices[i]
+		if voice.playing:
+			power += pow(db_to_linear(voice.volume_db-float(score.voice_levels[i])),2.0)
+	return power
+
+func check_selection_timing(score: Node) -> void:
+	score.direct(true,Score.Mood.ROAM,"meridian_daybreak")
+	score._process(Score.BLEND)
+	var first: int=score.active
+	score.direct(true,Score.Mood.ROAM,"the_salt_wire")
+	score._process(Score.CONTEXT_BLEND*.5)
+	var second: int=score.active
+	expect(second!=first and score.voices[second].playing and score.active_manual_title=="the_salt_wire"
+		and is_equal_approx(score.gains[second],.5) and is_equal_approx(score.gains[first],.5),
+		"manual selection reaches both equal-power midpoints within 0.4 seconds")
+	expect(absf(mix_power(score)-1.0)<.001,"manual crossfade has no envelope dip or boost")
+	score._process(Score.CONTEXT_BLEND*.5)
+	expect(is_equal_approx(score.gains[second],1.0) and score.voices[first].stream==null,
+		"manual selection reaches full level and frees the old stream within 0.8 seconds")
+	score.direct(true,Score.Mood.ROAM,"")
+	score._process(Score.BLEND)
+	var automatic: int=score.active
+	# Invoke the same start path used at an automatic track's phrase ending.
+	score._start(Score.Mood.ROAM)
+	score._process(1.0)
+	var incoming: int=score.active
+	expect(score._blend_seconds==Score.BLEND and is_equal_approx(score.gains[incoming],.25)
+		and is_equal_approx(score.gains[automatic],.75) and absf(mix_power(score)-1.0)<.001,
+		"uninterrupted automatic phrase overlap is still four seconds at equal power")
+	var oldest: AudioStream=score.voices[automatic].stream
+	score.direct(true,Score.Mood.ROAM,"copper_mile")
+	score._process(Score.CONTEXT_BLEND*.25)
+	expect(score.active==incoming and score.voices[automatic].stream==oldest and score.voices[automatic].playing
+		and absf(mix_power(score)-1.0)<.001,"waiting for a lane does not cut or amplify the existing mix")
+	score._process(Score.CONTEXT_BLEND*.50)
+	expect(score.voices[automatic].stream==null and is_equal_approx(score.gains[incoming],1.0),
+		"queued manual selection retires the older recording within the short fade")
+	score._process(Score.CONTEXT_BLEND*.125)
+	expect(score.active==automatic and score.voices[automatic].playing and score.active_manual_title=="copper_mile"
+		and score.voices[automatic].stream.resource_path==Score.recording_path("copper_mile")
+		and score.gains[automatic]>0.0 and absf(mix_power(score)-1.0)<.001,
+		"queued physical recording starts within 0.7 seconds, at an intact mix envelope")
+	score.direct(false,Score.Mood.ROAM,"copper_mile")
+	score._process(.1)
+	expect(score.voices[automatic].stream_paused,"manual playback still retains its stream when paused")
+	score.direct(false,Score.Mood.ROAM,"the_fiddlers_fare")
+	score._process(.1)
+	expect(score.active==-1 and not score.voices[automatic].playing,"a changed selection stays silent while the cabinet is open")
+	score.direct(true,Score.Mood.ROAM,"the_fiddlers_fare")
+	score._process(Score.CONTEXT_BLEND*.5)
+	expect(score.active>=0 and score.voices[score.active].playing and is_equal_approx(score.gains[score.active],.5),
+		"when the cabinet closes, the new recording fades in promptly instead of taking four seconds")
+	score.direct(false,Score.Mood.ROAM)
+	score._process(Score.BLEND)
+
 func _run() -> void:
 	var music := AudioServer.get_bus_index(&"Music")
 	expect(music>=0,"project loads the real Music bus")
@@ -63,7 +123,7 @@ func _run() -> void:
 	score.voices[first].stop()
 	score._process(.1)
 	expect(score.active==first and score.active_manual_title=="the_salt_wire" and score.voices[first].playing,"ended outgoing voice releases lane immediately for queued track")
-	expect(score.gains[first]>0.0 and score.gains[first]<.1,"reused silent lane begins with a fresh envelope")
+	expect(score.gains[first]>0.0 and score.gains[first]<.2,"reused silent lane begins with a fresh envelope")
 	var surviving_stream := score.voices[second].stream
 	var surviving_gain: float = score.gains[second]
 	score.voices[first].stop()
@@ -73,13 +133,16 @@ func _run() -> void:
 		"interrupted incoming lane can immediately restart without waiting for outgoing silence")
 	expect(score.voices[second].playing and score.voices[second].stream==surviving_stream and score.gains[second]>0.0
 		and score.gains[second]<surviving_gain,"the still-audible outgoing lane retains its recording and continues fading")
-	expect(is_equal_approx(score.gains[first],.05/Score.BLEND),"interrupted incoming lane starts with a fresh envelope")
+	expect(is_equal_approx(score.gains[first],.05/Score.CONTEXT_BLEND),"interrupted incoming lane starts with a fresh envelope")
 	score.direct(false,Score.Mood.ROAM)
 	score._process(Score.BLEND)
 	expect(score.active==-1 and score.gains==[0.0,0.0] and score.voices[0].stream==null and score.voices[1].stream==null,"disabling score releases both streams")
 	score.direct(true,Score.Mood.ROAM,"meridian_daybreak")
 	score._process(.25)
 	expect(score.active>=0 and score.active_manual_title=="meridian_daybreak" and score.voices[score.active].playing,"reenabling starts a fresh audible selection")
+	score.direct(false,Score.Mood.ROAM)
+	score._process(Score.BLEND)
+	check_selection_timing(score)
 	for voice in score.voices:
 		voice.stop()
 		voice.stream=null

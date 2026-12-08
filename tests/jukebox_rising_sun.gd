@@ -100,6 +100,28 @@ func _run() -> void:
 		await real_wait_ms(150)
 		check(not voice.stream_paused and voice.stream==retained and voice.get_playback_position()>40,
 			"actual Resume keeps the same recording and playhead")
+	# The real cabinet pauses the old stream. A different recording must
+	# stay silent until close, then reach a useful level without a four-second ramp.
+	engine.set_process(false)
+	game._open_jukebox()
+	game._direct_frontier_score()
+	engine._process(.05)
+	var replacement := SCORE.manual_title(0)
+	picker.item_selected.emit(picker.get_item_index(200))
+	game._direct_frontier_score()
+	engine._process(.05)
+	check(game._jukebox_card.visible and engine.active<0,"changed recording is silent until the actual cabinet closes")
+	game._close_jukebox()
+	game._apply_capture_state(.3,true)
+	game._direct_frontier_score()
+	engine._process(SCORE.CONTEXT_BLEND*.5)
+	var new_voice: AudioStreamPlayer = engine.voices[engine.active] if engine.active>=0 else null
+	check(new_voice!=null and new_voice.playing and new_voice.stream.resource_path==SCORE.recording_path(replacement)
+		and is_equal_approx(engine.gains[engine.active],.5),"cabinet replacement is playing at its mid-fade gain within 0.4 seconds")
+	await real_wait_ms(130)
+	check(new_voice!=null and new_voice.get_playback_position()>.02,"the replacement decoder advances after the cabinet closes")
+	engine._process(SCORE.CONTEXT_BLEND*.5)
+	check(new_voice!=null and is_equal_approx(new_voice.volume_db,SCORE.LEVEL_DB),"cabinet replacement reaches the existing authored level within 0.8 seconds")
 	game._show_radio_picker()
 	game._choose_jukebox(0)
 	check(game._jukebox_ambience<0 and not game._utility_radio.tuned,"Off clears the selected track")
