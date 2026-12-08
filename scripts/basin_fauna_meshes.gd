@@ -865,7 +865,12 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 				var angle := float(i)*TAU/float(7 if kind==14 else 5)
 				var arm := Vector3(sin(angle)*w*.71,base-.05,cos(angle)*l*.27)
 				var end := arm+Vector3(sin(angle)*w*.66,-h*(.54 if kind==14 else .26),cos(angle)*l*.19)
-				_loft(body,[arm,arm.lerp(end,.63)+Vector3(0,-h*.08,.033),end],
+				var seat := arm
+				# The Orchid's two forward roots clear the tapered underside.
+				# Sink only those caps into the thorax; preserve the bend and tip.
+				if kind==19 and i in [2,3]:
+					seat += Vector3(-arm.x*.14,.075,.045*l)
+				_loft(body,[seat,arm.lerp(end,.63)+Vector3(0,-h*.08,.033),end],
 					[w*.15,w*.102,.006],[h*.11,h*.071,.006],flash.lerp(skin,.36),dark,7,.070,i)
 		_:
 			pass

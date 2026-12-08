@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 737 (v0.737.0)
+
+- Reattach the Orchid Siphon's two forward tendrils at the body. Their bends, tips, and motion stay in place.
+
 ## Field Test 736 (v0.736.0)
 
 - Make tracks chosen at the jukebox come in promptly. Keep the slower blends between automatically chosen tracks, and preserve playback when the menu pauses the same song.
