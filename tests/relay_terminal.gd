@@ -21,10 +21,24 @@ func _check_terminal_caption(kiosk:Node3D,expected:String) -> void:
 	var panel:=kiosk.get_node("RecessedTerminalScreen") as MeshInstance3D
 	var extent:=SignFit.dimensions(status)
 	var bounds:=panel.get_aabb()
-	_check(status.text==expected and extent.x<=1.001 and extent.y<=.171,"fitted terminal status: "+expected)
+	_check(status.text==expected and extent.x<=1.001 and extent.y<=(.331 if "\n" in expected else .171),"fitted terminal status: "+expected)
 	_check(absf(status.position.x-panel.position.x)+extent.x*.5<bounds.size.x*.5 and
 		absf(status.position.y-panel.position.y)+extent.y*.5<bounds.size.y*.5 and
 		status.position.z>panel.position.z+bounds.end.z,"terminal caption remains inside and in front of its screen")
+
+	if "\n" in expected:
+		var drawn := status.get_aabb()
+		var stroke := status.outline_size*status.pixel_size
+		var cells_top := -INF
+		for cell: Node in kiosk.find_children("HandshakeCell*","MeshInstance3D",false,false):
+			cells_top=maxf(cells_top,cell.position.y+cell.get_aabb().end.y)
+		_check(drawn.size.y>.16 and status.pixel_size>=.00315 and status.pixel_size<=.00401,
+			"two-line 34 px glyphs %s at pitch %.6f must retain readable height" % [drawn.size,status.pixel_size])
+		_check(status.position.x+drawn.position.x-stroke>=panel.position.x+bounds.position.x+.02
+			and status.position.x+drawn.end.x+stroke<=panel.position.x+bounds.end.x-.02
+			and status.position.y+drawn.position.y-stroke>=cells_top+.015
+			and status.position.y+drawn.end.y+stroke<=panel.position.y+bounds.end.y-.015,
+			"shaped action glyphs and outline fit actual screen above handshake cells")
 
 func _frames(count:int) -> void:
 	for _i in count:
@@ -135,7 +149,8 @@ func _run() -> void:
 	await _frames(62)
 	_check(activated.is_empty() and towers.terminal_prompt(front)=="Tune relay channel",
 		"first scan stops until addressed; idle or early inputs cannot unlock")
-	_check_terminal_caption(kiosk,"TUNE RELAY CHANNEL")
+	await process_frame
+	_check_terminal_caption(kiosk,"TUNE RELAY\nCHANNEL")
 	_check(towers.start_terminal(player),"interact tunes the prompted relay channel")
 	if hand!=null:
 		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TUNE,"tuning is visible without a redundant card")
@@ -146,7 +161,8 @@ func _run() -> void:
 	await _frames(65)
 	_check(activated.is_empty() and towers.terminal_prompt(front)=="Transmit relay code",
 		"second scan requires a separate explicit transmission")
-	_check_terminal_caption(kiosk,"TRANSMIT RELAY CODE")
+	await process_frame
+	_check_terminal_caption(kiosk,"TRANSMIT\nRELAY CODE")
 	_check(towers.start_terminal(player),"interact transmits the pending code")
 	if hand!=null:
 		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TRANSMIT,"transmit has an independent glove cue")

@@ -243,6 +243,7 @@ jobs:
                 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
                 'blistered_sea_alluvium|CRACKSHOT BLISTERED SEA ALLUVIUM PASS'
                 'terrain_collision_reuse|CRACKSHOT TERRAIN COLLISION REUSE PASS'
+                'terrain_atlas_handoff|CRACKSHOT ATLAS TERRAIN HANDOFF PASS'
                 'terrain_horizon_stitch_cache|CRACKSHOT HORIZON STITCH CACHE PASS'
                 'meridian_twin_skybridge|CRACKSHOT TWIN KEELS BRIDGE PASS'
                 'meridian_markup_layout|CRACKSHOT MERIDIAN MARKUP PASS'
@@ -263,6 +264,7 @@ jobs:
                 'weapon_handling|CRACKSHOT WEAPON HANDLING PASS'
                 'viewmodel_scenery_clearance|CRACKSHOT VIEWMODEL SCENERY PASS'
                 'earned_super|CRACKSHOT EARNED SUPER PASS'
+                'commander_hopping|CRACKSHOT COMMANDER HOPPING PASS'
                 'combat_residue|CRACKSHOT COMBAT RESIDUE PASS'
                 'pause_weather_continuity|CRACKSHOT PAUSE WEATHER PASS'
                 'pause_interaction_overlay|CRACKSHOT PAUSE INTERACTION PASS'
@@ -992,6 +994,17 @@ jobs:
           for shot in 01-basin-v109 02-basin-clear 03-depth-witness 04-ripple-a 05-ripple-b 06-western-coast; do
             test -s "build/water-render/$shot.png"
           done
+      - name: Verify Basin color separation on actual terrain
+        if: matrix.lane == 'world'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          timeout 95s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 840x480 --fixed-fps 60 --script res://tests/basin_lowland_palette.gd 2>&1 | tee /tmp/crackshot-basin-palette.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-basin-palette.log
+          grep -F 'CRACKSHOT BASIN LOWLAND PALETTE PASS' /tmp/crackshot-basin-palette.log
+
       - name: Verify catalog finishes on the live terrain
         if: matrix.lane == 'world'
         shell: bash

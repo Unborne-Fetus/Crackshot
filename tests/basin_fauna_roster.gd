@@ -96,6 +96,54 @@ func _check_dorsal_shell(actor: Node3D,body: Mesh) -> void:
 		_check(found_contact and rooted and present and tip.y>root.y+.026,
 			"modeled relief attaches to the actual body and raises its silhouette: "+actor.species_name)
 
+func _check_lateral_relief(actor: Node3D, body: Mesh) -> void:
+	var seats: PackedVector3Array = body.get_meta(&"flank_seats",PackedVector3Array())
+	var shell_faces := int(body.get_meta(&"flank_skin_triangles",0))*3
+	var faces := body.get_faces()
+	var gait: int = Species.info(actor.species)[2]
+	var stride := 90 if gait in [Species.Gait.STALK,Species.Gait.BOUND] else 108
+	var requested := 2*(3+int(actor.species)%3)
+	_check(seats.size()==requested and shell_faces>0,"every authored lateral detail is fitted: "+actor.species_name)
+	var start := faces.size()-seats.size()*stride
+	for i in seats.size():
+		var p := seats[i]
+		var axis := Vector3.RIGHT*signf(p.x)
+		var witness := p+axis
+		var skin_hit := false
+		for face in range(0,shell_faces,3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(witness,-axis,faces[face],faces[face+1],faces[face+2])
+			skin_hit = skin_hit or (hit is Vector3 and p.distance_to(hit)<.001)
+		var inset := false
+		var relief := false
+		for face in range(start+i*stride,start+(i+1)*stride,3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(witness,-axis,faces[face],faces[face+1],faces[face+2])
+			if hit is Vector3:
+				var depth: float = (hit-p).dot(axis)
+				inset = inset or depth<-.001
+				relief = relief or depth>.001
+		_check(skin_hit and inset and relief,"raised flank has real skin overlap on both sides: %s rib %d" % [actor.species_name,i])
+
+func _check_mire_hip_motion(actor: Node3D, body: Mesh) -> void:
+	var roots: PackedVector3Array = body.get_meta(&"leg_roots")
+	var faces := body.get_faces()
+	var sk: Skeleton3D = actor._skeleton
+	var worst := INF
+	for frame in 480:
+		var speed := 5.8*(.33 if frame<160 else (1.0 if frame<320 else .68))
+		actor._update_rig(1./60.,speed,Vector2(.65,-.7).rotated(float(frame)*.04))
+		for j in roots.size():
+			var p := sk.get_bone_global_pose(j*2)*sk.get_bone_global_rest(j*2).affine_inverse()*roots[j]
+			for side: float in [-1.,1.]:
+				var axis := Vector3.RIGHT*side
+				var margin := -INF
+				for face in range(0,faces.size(),3):
+					var hit: Variant = Geometry3D.ray_intersects_triangle(p+axis*2.,-axis,faces[face],faces[face+1],faces[face+2])
+					if hit is Vector3:
+						margin=maxf(margin,(hit-p).dot(axis))
+				worst=minf(worst,margin)
+	print("MIRE SKIPPER HIP OVERLAP: 1920 poses across walk, bound and turn; minimum %.3f m" % worst)
+	_check(worst>.012,"Mire Skipper hips stay under the real torso throughout native gait")
+
 func _run() -> void:
 	var names := {}
 	var forms := {}
@@ -152,6 +200,10 @@ func _run() -> void:
 				draws+=1
 				var mesh_arrays: Array = node.mesh.surface_get_arrays(surface)
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
+		if i>=3:
+			_check_lateral_relief(actor,body)
+		if i==7:
+			_check_mire_hip_motion(actor,body)
 		if i>0:
 			var eye_mesh: Mesh = actor._signal_mesh.mesh
 			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())

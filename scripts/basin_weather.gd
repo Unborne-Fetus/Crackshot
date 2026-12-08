@@ -13,6 +13,7 @@ const WETTING_RATE := .16
 const DRYING_RATE := .025
 var phase := 0.0
 var _rain_voice: AudioStreamPlayer
+var _rain_clip: AudioStreamWAV
 var _rain_bake: RainBake
 const RAIN_VOLUME_DB := -21.0
 const RAIN_MUSIC_ATTENUATION_DB := 9.0
@@ -70,6 +71,9 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 		if is_instance_valid(_rain_voice):
 			_rain_voice.stream_paused=true
 		return
+	# Prepare the short loop even on a dry tick, not after rain is visible.
+	# There is no playback voice or mixer work until there is rain.
+	_warm_rain_audio()
 	if not outside:
 		intensity=0.0
 		_stop_rain_audio()
@@ -101,23 +105,29 @@ func _stop_rain_audio() -> void:
 		_rain_voice.stream_paused=false
 		_rain_voice.volume_db=-60.0
 
+func _warm_rain_audio() -> void:
+	if _rain_clip!=null:
+		return
+	if _rain_bake==null:
+		_rain_bake=RainBake.new()
+	if _rain_bake.advance(4096):
+		_rain_clip=_rain_bake.clip()
+		_rain_bake=null
+
 func _update_rain_audio(song: bool) -> void:
+	if _rain_clip==null:
+		return
 	if not is_instance_valid(_rain_voice):
 		_rain_voice=AudioStreamPlayer.new()
 		_rain_voice.name="BasinRainAudio"
 		_rain_voice.bus=&"SFX"
 		_rain_voice.volume_db=-60.0
+		_rain_voice.stream=_rain_clip
 		add_child(_rain_voice)
-		_rain_bake=RainBake.new()
-	if _rain_voice.stream==null and _rain_bake!=null:
-		if _rain_bake.advance(4096):
-			_rain_voice.stream=_rain_bake.clip()
-			_rain_bake=null
-	if _rain_voice.stream!=null:
-		if not _rain_voice.playing:
-			_rain_voice.play()
-		_rain_voice.stream_paused=false
-		_rain_voice.volume_db=RAIN_VOLUME_DB+linear_to_db(maxf(.001,intensity))-(RAIN_MUSIC_ATTENUATION_DB if song else 0.0)
+	if not _rain_voice.playing:
+		_rain_voice.play()
+	_rain_voice.stream_paused=false
+	_rain_voice.volume_db=RAIN_VOLUME_DB+linear_to_db(maxf(.001,intensity))-(RAIN_MUSIC_ATTENUATION_DB if song else 0.0)
 
 ## Original, deterministic filtered noise and short irregular droplet taps.
 ## Generate in bounded slices; never load or reproduce a music recording.

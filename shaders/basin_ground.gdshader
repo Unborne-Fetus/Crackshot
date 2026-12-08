@@ -25,6 +25,7 @@ uniform bool use_region_surfaces = false;
 uniform float uplift_weathering : hint_range(0.0,1.0) = 1.0;
 uniform float north_peak_crust : hint_range(0.0,1.0) = 1.0;
 uniform float escarpment_strata : hint_range(0.0,1.0) = 1.0;
+uniform float lowland_mineral_color : hint_range(0.0,1.0) = 1.0;
 uniform float surface_variation : hint_range(0.0,1.0) = 1.0;
 uniform int region_surface_ids[12];
 
@@ -455,6 +456,17 @@ void fragment() {
 			NORMAL = surface_book_normal(NORMAL,sand_u,sand_v,sand.normal_xy,sand_detail*.46);
 		}
 	}
+	// Express dry foothill soil at the scale between an individual pore
+	// and the six province colors. Reuse the existing clay and dust fields;
+	// this remains visible after the near scan fades, without new fetches.
+	// Keep the luma of the fully composited ground, including its atlas.
+	float dry_foot = (1.0-smoothstep(.035,.17,COLOR.a))
+		* smoothstep(-.5,2.5,ground_pos.y) * (1.0-smoothstep(84.0,156.0,ground_pos.y))
+		* smoothstep(.68,.95,axis.y);
+	float local_mineral = (mineral_patch-.5)*.73+(dusty_patch-.32)*.36;
+	const vec3 luma = vec3(.2126,.7152,.0722);
+	vec3 tint = ALBEDO*vec3(.30,-.067,-.34);
+	ALBEDO += (tint-vec3(dot(tint,luma)))*(local_mineral*dry_foot*lowland_mineral_color);
 	// Rain darkens porous ground and increases highlights in sheltered
 	// depressions. The baked lake mask and depth suppress rainfall on
 	// submerged sediment, with a gradual transition across the waterline.

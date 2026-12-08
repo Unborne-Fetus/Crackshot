@@ -27,6 +27,29 @@ func _run() -> void:
 			world._ensure_chunk(key)
 	await process_frame
 	await process_frame
+	# Stream the actual registered tower designs, not font-only fixtures.
+	var towers: Node3D = game.waypoint_towers
+	for row: Dictionary in towers._records:
+		if not towers._live.has(row.id):
+			towers._build_tower(row)
+	await process_frame
+	await process_frame
+	var faces := 0
+	for hub: Node in towers._live.values():
+		faces += _check_face(hub.get_node("SummitChallenge"),hub.get_node("SummitSignBack"))
+		if hub.has_node("RelaySign"):
+			faces += _check_face(hub.get_node("RelaySign"),hub.get_node("RelaySignBack"))
+		var kiosk := hub.get_node("SummitArena/SummitLinkTerminal")
+		faces += _check_face(kiosk.get_node("TerminalStatus"),kiosk.get_node("RecessedTerminalScreen"))
+	var base: Node3D = world.base
+	var keels := base.get_node("MeridianTwinKeels")
+	var bridge := keels.find_child("BridgeRouteBoard",true,false)
+	if bridge!=null:
+		for face_name: String in ["BridgePortDestination","BridgeStarboardDestination"]:
+			faces += _check_face(bridge.get_parent().get_node(face_name),bridge)
+	if faces<towers._records.size()*3+1:
+		bad += 1
+		printerr("WORLD PLAQUE FAIL: missing real backing checks ",faces)
 	var counts := {"Meridian":0,"Basin":0}
 	for n: Label3D in game.find_children("*","Label3D",true,false):
 		if not n.has_meta(&"sign_safe_area") or n.text.is_empty():
@@ -47,5 +70,16 @@ func _run() -> void:
 		printerr("WORLD PLAQUE FAIL: missing sampled locations ",counts)
 	game.free()
 	if bad==0:
-		print("CRACKSHOT WORLD PLAQUE BOUNDS PASS: ",counts)
+		print("CRACKSHOT WORLD PLAQUE BOUNDS PASS: ",counts,"; real backing faces ",faces)
 	quit(int(bad>0))
+
+
+func _check_face(n: Label3D,plate: MeshInstance3D) -> int:
+	var ink := n.get_aabb().grow(float(n.outline_size)*n.pixel_size)
+	var relative := n.global_transform.affine_inverse()*plate.global_transform
+	var surface := relative*plate.get_aabb()
+	if ink.size.x<.01 or ink.size.y<.01 or ink.position.x<surface.position.x+.006 or ink.end.x>surface.end.x-.006 \
+			or ink.position.y<surface.position.y+.006 or ink.end.y>surface.end.y-.006 or not surface.end.z<-.001:
+		bad += 1
+		printerr("WORLD PLAQUE FAIL: ",n.get_path()," ink ",ink," outside physical face ",surface)
+	return 1

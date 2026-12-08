@@ -11,6 +11,10 @@ const GHOSTLIGHT_TERMINAL_SITE:=Vector3(3.8,0,-31.20)
 const TERMINAL_SECONDS:=2.30
 const TERMINAL_GATES:= [.78,1.56]
 const TERMINAL_ACTIONS:= ["Tune relay channel","Transmit relay code"]
+# The screen copy is laid out separately from the interaction prompt.
+const TERMINAL_SCREEN_ACTIONS:= ["TUNE RELAY\nCHANNEL","TRANSMIT\nRELAY CODE"]
+const TERMINAL_SCREEN_SINGLE := Vector2(1.00,.17)
+const TERMINAL_SCREEN_STACK := Vector2(1.00,.33)
 const TERMINAL_SEGMENTS:=8
 const World := preload("res://scripts/open_world.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
@@ -941,7 +945,7 @@ func _build_terminal(roof:Node3D,id:StringName) -> void:
 	_part(kiosk,"AnchoredTerminalFoot",Vector3(1.62,.25,1.10),Vector3(0,.125,0),HOSTILE_IRON,true)
 	_part(kiosk,"SealedRelayCabinet",Vector3(1.29,1.15,.78),Vector3(0,.81,0),HOSTILE_IRON,true)
 	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST)
-	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.43,.040),Vector3(0,1.34,.475),TRACE_TINT)
+	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.51,.040),Vector3(0,1.35,.475),TRACE_TINT)
 	_part(kiosk,"RelayHandContact",Vector3(.33,.11,.24),Vector3(.38,.89,.506),HOSTILE_RUST)
 	_part(kiosk,"SecurityCardReader",Vector3(.19,.070,.025),Vector3(.37,1.11,.518),AMBER,false,.6)
 	for x:float in [-.50,.50]:
@@ -1103,12 +1107,17 @@ func _refresh_terminal(id:StringName) -> void:
 	var tint:=MINT if linked else (AMBER if ready else Color("#e26546"))
 	var status:Label3D=terminal.status
 	var next:="LINKED" if linked else ("VERIFYING LINK" if running else (("CARD REQUIRED" if _dropped_cards.has(id) else "SWIPE CARD") if ready else "GUARD LOCK"))
-	if running and _terminal_waiting():
-		next = TERMINAL_ACTIONS[_hack_gate].to_upper()
+	var waiting := running and _terminal_waiting()
+	if waiting:
+		next = TERMINAL_SCREEN_ACTIONS[_hack_gate]
 	if status.text!=next:
 		status.text=next
 		status.modulate=tint
-		SignFit.fit(status,Vector2(1.00,.17))
+		# The two long actions use the screen space above the progress
+		# cells rather than squeezing the whole command into one row.
+		status.position.y = 1.415 if waiting else 1.37
+		status.line_spacing = -3.0 if waiting else 0.0
+		SignFit.fit(status,TERMINAL_SCREEN_STACK if waiting else TERMINAL_SCREEN_SINGLE)
 	var amount:=1.0 if linked else (_hack_elapsed/TERMINAL_SECONDS if running else 0.0)
 	var lever:MeshInstance3D=terminal.lever
 	lever.rotation.x=-.64*smoothstep(0.0,.17,amount)*(1.0-smoothstep(.83,1.0,amount))

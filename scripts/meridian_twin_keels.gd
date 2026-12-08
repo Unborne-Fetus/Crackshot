@@ -97,6 +97,7 @@ const EXHAUST_ROOT_Y := -.76
 var _exhaust_phase := 0.0
 var _party_spots: Array[SpotLight3D] = []
 const ShowBloom := preload("res://scripts/meridian_show_bloom.gd")
+const PARTY_BLOOM_COLLAR_STAGE := 9
 var _party_bloom: Node3D
 var _party_beams: Array[MeshInstance3D] = []
 var _party_beam_origins: Array[Vector3] = []
@@ -559,11 +560,6 @@ func _build_party_beams() -> void:
 	var searchlight_contact:=searchlight_housing.create_convex_shape(true,false)
 	var searchlight_yoke:=_searchlight_yoke()
 	var searchlight_detail:=_searchlight_detail()
-	_party_bloom=ShowBloom.new()
-	_party_bloom.name="SharedPlatformBloom"
-	_party_bloom.position=Vector3(0,TRACK_Y+PARTY_GLOBE_CLEARANCE*.46,0)
-	n.add_child(_party_bloom)
-	_party_bloom.hide()
 	# Broaden the eight hull pools and add four bridge/bowl pools to
 	# fill the gap between keels without changing ordinary scene lighting.
 	for x:float in [-91.0,0.0,91.0]:
@@ -695,6 +691,14 @@ func _build_party_beams() -> void:
 		support.shape=cylinder
 		support.position.y=datum+float(i)*stage+(stage-overlap)*.5
 		_party_pedestal_solid.add_child(support)
+	# Parent the show ornament to a real moving collar of the shared
+	# payload lift. A separate node at that height looked disconnected.
+	var bloom_collar:=_party_pole_collars[PARTY_BLOOM_COLLAR_STAGE]
+	_party_bloom=ShowBloom.new()
+	_party_bloom.name="SharedPlatformBloom"
+	_party_bloom.mount_radius=bloom_collar.mesh.get_aabb().size.x*.5
+	bloom_collar.add_child(_party_bloom)
+	_party_bloom.hide()
 	_party_pedestal=_party_pole_sleeves[0]
 	_party_pedestal_solid.collision_layer=0
 	for i in 12:

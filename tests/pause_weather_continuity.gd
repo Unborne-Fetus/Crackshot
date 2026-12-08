@@ -7,6 +7,18 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	# Just under a second of ordinary dry weather is sufficient to prepare
+	# the clip without creating a playing voice. A cold first shower is
+	# no longer visible for 42 frames before the rain can make a sound.
+	var dry_weather := preload("res://scripts/basin_weather.gd").new()
+	root.add_child(dry_weather)
+	for i in 48:
+		dry_weather.tick(1.0/60.0,Vector3.ZERO,260.0,true,false)
+	assert(not is_instance_valid(dry_weather._rain_voice),"dry prewarm does not allocate any voice")
+	dry_weather.tick(0.25,Vector3.ZERO,350.0,true,false)
+	assert(dry_weather.visible and is_instance_valid(dry_weather._rain_voice) and dry_weather._rain_voice.playing,"first natural shower starts the prepared rain stream on the same tick as the visual")
+	dry_weather.queue_free()
+	await process_frame
 	var game := GAME.instantiate()
 	var path := "user://pause-weather-%d" % Time.get_ticks_usec()
 	game.campaign_save_path = path+".cfg"

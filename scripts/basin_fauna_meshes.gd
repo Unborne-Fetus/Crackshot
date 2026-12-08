@@ -422,27 +422,15 @@ static func _new_species(kind: int) -> Dictionary:
 	var face_mesh: ArrayMesh
 	var dorsal:=Species.dorsal_colors(kind)
 	var eye_center := head_point
-	var flank_torso := PackedVector3Array()
-	var dorsal_torso := PackedVector3Array()
+	var torso_surface := _surface()
+	_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
+	var authored_torso := _finish(torso_surface)
+	var torso_faces := authored_torso.get_faces()
+	_append_body_geometry(body,authored_torso)
 	if kind in [12,14,19]:
-		var torso_surface := _surface()
-		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
-		face_mesh = _finish(torso_surface)
-		_append_body_geometry(body,face_mesh)
-		eye_center=Vector3(points[3])
+		face_mesh = authored_torso
+		eye_center = Vector3(points[3])
 	else:
-		if kind in [3,5,8,9,15,17]:
-			# Witness the true narrow flank independently of the armor.
-			var flank_surface := _surface()
-			_loft(flank_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
-			var torso := _finish(flank_surface)
-			if kind in [3,8,17]:
-				flank_torso = torso.get_faces()
-			else:
-				dorsal_torso = torso.get_faces()
-			_append_body_geometry(body,torso)
-		else:
-			_loft(body,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
 		var throat: Vector3 = head_point+Vector3(0,-.04*h,.22*l)
 		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
 		var head_surface := _surface()
@@ -456,11 +444,24 @@ static func _new_species(kind: int) -> Dictionary:
 	var chains: Array = []
 	var facial_roots: Array[Vector3] = []
 	var leg_roots:=PackedVector3Array()
-	var dorsal_contacts := _fit_dorsal_shell(body,kind,profile,skin,dark,flash,dorsal_torso)
+	var dorsal_contacts := _fit_dorsal_shell(body,kind,profile,skin,dark,flash,torso_faces) if kind in [5,9,15] else PackedVector3Array()
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
-	if not flank_torso.is_empty():
+	var flank_torso := torso_faces.duplicate()
+	if face_mesh!=authored_torso:
 		flank_torso.append_array(face_mesh.get_faces())
-	_species_detail(body,kind,profile,mat_center,skin,dark,flash,flank_torso)
+	if kind==7:
+		# Mire Skipper's front legs retract across a very thin chest.
+		# Fit shared pectoral tissue under it, in the torso surface, so
+		# the rolling upper-leg cap stays hidden throughout the bound.
+		for side:float in [-1.,1.]:
+			var pigment := skin.lerp(flash,.15)
+			_loft(body,[Vector3(side*w*.12,mat_center+h*.23,-.18*l),
+				Vector3(side*w*.17,mat_center+h*.17,-.29*l),
+				Vector3(side*w*.18,mat_center+h*.16,-.36*l),
+				Vector3(side*w*.15,mat_center+h*.12,-.45*l)],
+				[w*.10,w*.28,w*.29,w*.14],[h*.06,h*.12,h*.11,h*.065],
+				pigment,dark,8,.055,kind)
+	var flank_seats := _species_detail(body,kind,profile,mat_center,skin,dark,flash,flank_torso,points)
 	if Species.flight(gait):
 		_new_species_wings(limbs,kind,profile,points,span,skin,dark,flash)
 	elif gait==Species.Gait.UNDULATE:
@@ -516,10 +517,12 @@ static func _new_species(kind: int) -> Dictionary:
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
 	art.light.set_meta(&"eye_seats",eye_seats)
 	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
+	art.body.set_meta(&"flank_seats",flank_seats)
+	art.body.set_meta(&"flank_skin_triangles",flank_torso.size()/3)
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
 	if not dorsal_contacts.is_empty():
 		art.body.set_meta(&"dorsal_shell_contacts",dorsal_contacts)
-		art.body.set_meta(&"dorsal_shell_skin",dorsal_torso)
+		art.body.set_meta(&"dorsal_shell_skin",torso_faces)
 	if not chains.is_empty():
 		art.chains = chains
 		art.body.set_meta(&"leg_roots",leg_roots)
@@ -605,43 +608,52 @@ static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 	return seat
 
 # Integrated surface relief adds detail without new materials or draw calls.
+# Fit every exposed flank ridge to the actual body. Longitudinal taper
+# varies considerably by species, so nominal percentage-of-width positions
+# can leave entire ornaments hovering a quarter metre outside the torso.
+static func _flank_seat(shell: PackedVector3Array, point: Vector3, side: float, spine: Array) -> Vector3:
+	var axis := Vector3.RIGHT*side
+	for probe in 2:
+		var edge := -INF
+		for vi in range(0,shell.size(),3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(point+axis*2.0,-axis,shell[vi],shell[vi+1],shell[vi+2])
+			if hit is Vector3:
+				edge = maxf(edge,Vector3(hit).dot(axis))
+		if is_finite(edge):
+			return Vector3(edge*side,point.y,point.z)
+		point.y = _spine_height(spine,point.z)
+	return Vector3(INF,INF,INF)
+
 static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
-		flank_shell: PackedVector3Array) -> void:
+		flank_shell: PackedVector3Array,spine: Array) -> PackedVector3Array:
 	var w := p.x
 	var h := p.y
 	var l := p.z
 	var gait: int = Species.info(kind)[2]
 	var count := 3+kind%3
+	var seats := PackedVector3Array()
 	for side: float in [-1.,1.]:
 		for i in count:
 			var t := float(i)/maxf(1.,float(count-1))
-			var rib := Vector3(side*w*(.76+.10*sin(t*PI)),base+h*(.02+.055*sin(t*PI)),l*(.25-.49*t))
-			if not flank_shell.is_empty():
-				# Seat each shallow rib into the underlying torso/head taper
-				# rather than copying a constant percentage of belly width.
-				var axis := Vector3.RIGHT*side
-				var origin := Vector3(side*(w+1.0),rib.y,rib.z)
-				var outer := -INF
-				for vertex:int in range(0,flank_shell.size(),3):
-					var contact:Variant = Geometry3D.ray_intersects_triangle(origin,-axis,
-						flank_shell[vertex],flank_shell[vertex+1],flank_shell[vertex+2])
-					if contact is Vector3:
-						outer = maxf(outer,contact.dot(axis))
-				if is_finite(outer):
-					rib.x = (outer-w*.021)*side
+			var nominal := Vector3(side*w*(.76+.10*sin(t*PI)),base+h*(.02+.055*sin(t*PI)),l*(.25-.49*t))
+			var seat := _flank_seat(flank_shell,nominal,side,spine)
+			if not seat.is_finite(): continue
+			seats.append(seat)
+			var rib := seat-Vector3.RIGHT*side*w*.021
 			match gait:
 				Species.Gait.GRAZE, Species.Gait.SCUTTLE:
-					_loft(body,[rib+Vector3(0,0,.065*l),rib+Vector3(side*w*.065,h*.045,0),rib+Vector3(0,-h*.025,-.054*l)],
+					_loft(body,[rib+Vector3(-side*w*.06,0,.065*l),rib+Vector3(side*w*.065,h*.045,0),rib+Vector3(-side*w*.06,-h*.025,-.054*l)],
 						[w*.085,w*.14,.008],[h*.045,h*.065,.008],skin.lerp(flash,.25),dark,6,.05,kind+i)
 				Species.Gait.STALK, Species.Gait.BOUND:
-					_loft(body,[rib+Vector3(0,h*.05,.06*l),rib,rib+Vector3(-side*w*.08,-h*.07,-.05*l)],
+					_loft(body,[rib+Vector3(-side*w*.03,h*.05,.06*l),rib,rib+Vector3(-side*w*.08,-h*.07,-.05*l)],
 						[w*.045,w*.067,.006],[h*.034,h*.04,.006],skin.lightened(.11),dark,5,.04,kind+i)
 				Species.Gait.GLIDE, Species.Gait.HOVER:
-					_loft(body,[rib+Vector3(-side*w*.07,0,.05*l),rib,rib+Vector3(-side*w*.03,-h*.02,-.04*l)],
+					_loft(body,[rib+Vector3(-side*w*.07,0,.05*l),rib,rib+Vector3(-side*w*.06,-h*.02,-.04*l)],
 						[w*.10,w*.13,.008],[h*.035,h*.042,.006],skin.lerp(flash,.37),dark,6,.04,kind+i)
 				_:
 					_loft(body,[rib+Vector3(-side*w*.09,0,.065*l),rib,rib+Vector3(-side*w*.07,-h*.04,-.052*l)],
 						[w*.09,w*.14,.009],[h*.05,h*.055,.007],skin.lerp(flash,.18),dark,6,.05,kind+i)
+	return seats
 
 # Seat the ornament's original root axis against the true closed face.
 # Keep an inward cap, so the surface intersects the skin rather than

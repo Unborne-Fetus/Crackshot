@@ -86,6 +86,12 @@ var _arena_center := Vector3.INF
 var _arena_last_feet := Vector3.INF
 var _arena_drift := Vector3.ZERO
 var _arena_prev_motion := Vector3.ZERO
+const ARENA_LIFT_HEIGHT := 9.0
+const ARENA_LIFT_RADIUS := 4.6
+const ARENA_LIFT_WARNING := 1.40
+const ARENA_JUMP_HISTORY := 3.4
+var _arena_recent_launches: Array[float] = []
+var _arena_previous_vertical_speed := 0.0
 var _arena_turn_rate := 0.0
 var _arena_orbit_range := INF
 var _arena_orbit_repeat := 0
@@ -380,6 +386,8 @@ func _reset_arena_motion() -> void:
 	_arena_turn_rate = 0.0
 	_arena_orbit_range = INF
 	_arena_orbit_repeat = 0
+	_arena_recent_launches.clear()
+	_arena_previous_vertical_speed = 0.0
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
@@ -627,6 +635,13 @@ func _show_pattern_impact(wave: Dictionary) -> void:
 		var beam := _box(_impact_field,Vector3(radius*.9,radius*.9,source.distance_to(visible_end)),Vector3.ZERO,mat)
 		beam.top_level = true
 		beam.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),source.lerp(visible_end,.5))
+	elif kind=="arena_lift_field":
+		var ring:=_make_ring(_impact_field,.89,1.0,Color.WHITE)
+		ring.material_override=mat
+		ring.top_level=true
+		ring.global_position=target+Vector3.UP*.075
+		ring.scale=Vector3(radius,1.0,radius)
+		_draw_lift_field(ring,Color("#fff4d4"),.64)
 	elif kind=="arena_orbit_band":
 		var band := _make_ring(_impact_field,float(wave.inner_radius),radius,Color.WHITE)
 		band.material_override = mat
@@ -670,6 +685,7 @@ func _clear_impact_visual() -> void:
 	_impact_left = 0.0
 
 func _tick_arena_cycle(delta: float) -> void:
+	_track_arena_launches(delta)
 	var feet: Vector3 = player.global_position
 	var motion := (feet-_arena_last_feet)/maxf(delta,.001) if _arena_last_feet.is_finite() else Vector3.ZERO
 	motion.y = 0.0
@@ -718,6 +734,21 @@ func _tick_arena_cycle(delta: float) -> void:
 	_arena_volley_in_flight = not _events.is_empty()
 	if not _arena_volley_in_flight:
 		_arena_volley_wait = .25
+
+func _track_arena_launches(delta: float) -> void:
+	for i in range(_arena_recent_launches.size()-1,-1,-1):
+		_arena_recent_launches[i]-=delta
+		if _arena_recent_launches[i]<=0.0:
+			_arena_recent_launches.remove_at(i)
+	if player is CharacterBody3D:
+		var vertical:float=player.velocity.y
+		# Read the actual grounded/air jump impulse, not altitude: falling
+		# from cover, a single jump, and standing on a prop aren't spam.
+		if vertical>5.0 and vertical-_arena_previous_vertical_speed>5.0:
+			if _arena_recent_launches.size()>=3:
+				_arena_recent_launches.pop_front()
+			_arena_recent_launches.append(ARENA_JUMP_HISTORY)
+		_arena_previous_vertical_speed=vertical
 
 func _valid_target() -> bool:
 	return is_instance_valid(player) and player.get(&"active")==true and player.has_method(&"take_damage") and (not ("health" in player) or float(player.get(&"health"))>0.0)
@@ -792,7 +823,11 @@ func _shoot(destination: Vector3) -> void:
 			(replaced.marker as Node3D).queue_free()
 		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
 		var fixed_range := _remember_arena_orbit(feet,intercept)
-		if intercept and (_sequence%3==0 or fixed_range) and _queue_arena_orbit_band(feet):
+		if _arena_recent_launches.size()>=3:
+			_queue_zone(feet,ARENA_LIFT_WARNING,ARENA_LIFT_RADIUS,32.0+8.0*float(_arena_stage),"arena_lift_field")
+			_promote_latest_pattern(ARENA_LIFT_WARNING)
+			commander_telegraph += " / LIFT FIELD: MOVE SIDEWAYS OUT OF THE RING"
+		elif intercept and (_sequence%3==0 or fixed_range) and _queue_arena_orbit_band(feet):
 			commander_telegraph += " / STEP INSIDE OR OUTSIDE THE BAND"
 		elif intercept:
 			# Integrate a projected turn, not just the current tangent: a
@@ -904,7 +939,7 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 	var ignored: Array[RID] = [get_rid()]
 	if player is CollisionObject3D:
 		ignored.append((player as CollisionObject3D).get_rid())
-	var is_ground_emitter := is_finite(_arena_floor) and kind in ["arena_pulse","arena_intercept","arena_break","aftershock"]
+	var is_ground_emitter := is_finite(_arena_floor) and kind in ["arena_pulse","arena_intercept","arena_break","aftershock","arena_lift_field"]
 	var target := Vector3(at.x,_arena_floor,at.z)
 	if not is_ground_emitter:
 		var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.38,at-Vector3.UP*4.0,1,ignored)
@@ -912,11 +947,27 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 		if floor_hit.is_empty():
 			return
 		target = floor_hit.position
-	var mark := _make_ring(self,0.89 if kind=="aftershock" else 0.96,1.0,commander_color.lightened(.45) if kind in ["aftershock","arena_intercept"] else commander_color)
+	var tint := Color("#ffcf6a") if kind=="arena_lift_field" else (commander_color.lightened(.45) if kind in ["aftershock","arena_intercept"] else commander_color)
+	var mark := _make_ring(self,0.89 if kind in ["aftershock","arena_lift_field"] else 0.96,1.0,tint)
 	mark.top_level = true
 	mark.global_position = target+Vector3.UP*.075
 	mark.scale = Vector3(radius,1,radius)
+	if kind=="arena_lift_field":
+		_draw_lift_field(mark,tint,.33)
 	_append_pattern({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
+
+func _draw_lift_field(mark:MeshInstance3D,tint:Color,opacity:float) -> void:
+	var filament:=_mat(Color(tint,opacity),1.25,0.0)
+	filament.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	filament.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 8:
+		var bearing:=TAU*float(i)/8.0
+		var foot:=Vector3(cos(bearing)*.975,0,sin(bearing)*.975)
+		var post:=_box(mark,Vector3(.016,ARENA_LIFT_HEIGHT,.016),foot+Vector3.UP*ARENA_LIFT_HEIGHT*.5,filament)
+		post.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var air_ring:=_make_ring(mark,.97,1.0,tint)
+	air_ring.material_override=filament
+	air_ring.position.y=ARENA_LIFT_HEIGHT
 
 func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: float,kind: String="line") -> void:
 	var line := end-start
@@ -935,7 +986,14 @@ func _apply_pattern(wave: Dictionary) -> void:
 	var radius: float = wave.radius
 	var kind: String = wave.kind
 	var aim := _player_center()
-	if kind=="arena_orbit_band":
+	if kind=="arena_lift_field":
+		var offset:Vector3=player.global_position-target
+		if Vector2(offset.x,offset.z).length()>radius or offset.y<-.2 or offset.y>ARENA_LIFT_HEIGHT:
+			return
+		from=target+Vector3.UP*.25
+		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
+			return
+	elif kind=="arena_orbit_band":
 		var feet: Vector3 = player.global_position
 		var horizontal := Vector2(feet.x-target.x,feet.z-target.z).length()
 		if horizontal < float(wave.inner_radius) or horizontal > radius or absf(feet.y-target.y)>1.40:
@@ -972,7 +1030,7 @@ func _apply_pattern(wave: Dictionary) -> void:
 		var horizontal := Vector2(aim.x-target.x,aim.z-target.z).length()
 		if horizontal>radius or ((kind=="ring" and horizontal<2.5) or (kind=="aftershock" and horizontal<6.0)) or absf(player.global_position.y-target.y)>1.40:
 			return
-		if kind not in ["arena_pulse","arena_intercept","arena_break","aftershock"] and not _ray_reaches_player(_sight_origin(),aim):
+		if kind not in ["arena_pulse","arena_intercept","arena_break","aftershock","arena_lift_field"] and not _ray_reaches_player(_sight_origin(),aim):
 			return
 		if from.distance_squared_to(aim)>0.01 and not _ray_reaches_player(from,aim):
 			return

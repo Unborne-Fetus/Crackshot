@@ -132,9 +132,17 @@ func _run() -> void:
 	base.set_defense_active(false)
 	var hub: Node3D = base._new_hub
 	var installation: Node3D = hub._party_bloom
-	expect(installation.get_parent()==hub._party_ball.get_parent() and is_zero_approx(installation.position.x)
-		and is_zero_approx(installation.position.z) and not installation.visible,
-		"the low lighting display is centered on the real shared platform and hidden when idle")
+	var collar: MeshInstance3D = hub._party_pole_collars[hub.PARTY_BLOOM_COLLAR_STAGE]
+	expect(installation.get_parent()==collar and installation.position.is_zero_approx() and not installation.visible,
+		"the display is attached to a real lifting collar and hidden when idle")
+	var skirt := installation.get_node("FacetedDarkSkirt") as MeshInstance3D
+	var collar_width := collar.mesh.get_aabb().size.x
+	var shell := skirt.mesh as TorusMesh
+	var silhouette := shell.get_aabb().size * skirt.scale
+	expect(is_equal_approx(installation.mount_radius,collar_width*.5)
+		and absf(shell.inner_radius-collar_width*.5)<.04 and silhouette.x>10.0
+		and silhouette.x>silhouette.y*8.0 and shell.rings==8,
+		"wide, low, faceted skirt meets the actual outside edge of its support")
 	expect(installation.find_children("*","CollisionObject3D",true,false).is_empty(),
 		"the automatic display does not alter footing or create a projectile")
 	for i in 125:
@@ -142,6 +150,9 @@ func _run() -> void:
 	var last_cue: int = installation.cue_count
 	expect(last_cue>0 and installation.visible and hub._party_ball.visible and hub._party_ball_solid.collision_layer==1,
 		"show starts itself on the deployed platform while leaving globe support intact")
+	expect(collar.visible and installation.global_position.is_equal_approx(collar.global_position)
+		and installation.position.y<.01 and installation.global_position.y>hub.global_position.y+hub.TRACK_Y+30.0,
+		"the show housing rides the deployed common lift instead of crossing the deck")
 	var parked_age: float = installation._age
 	for i in 7:
 		hub.set_underside_rainbow(true,0.0,false)

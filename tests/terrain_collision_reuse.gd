@@ -4,6 +4,12 @@ const WORLD := preload("res://scripts/open_world.gd")
 const MARKED := Vector3(-819.6,5.09,-5608.67)
 var failures := 0
 
+class CountedWorld extends WORLD:
+	var height_calls := 0
+	func _height_sample(p: Vector2,key: Vector2i) -> float:
+		height_calls += 1
+		return super(p,key)
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -20,7 +26,7 @@ func _ray(world: Node3D, at: Vector3) -> Dictionary:
 		PhysicsRayQueryParameters3D.create(at+Vector3.UP*.6,at-Vector3.UP*.6,1))
 
 func _run() -> void:
-	var world := WORLD.new()
+	var world := CountedWorld.new()
 	world.expansion_mode = int("--standard" not in OS.get_cmdline_user_args())
 	root.add_child(world)
 	world.update_view(MARKED,false,true)
@@ -120,6 +126,34 @@ func _run() -> void:
 			world._set_collision(key,false)
 			budget_total+=1
 		check(budget_total>9 and pool.size()==9,"only the latest nine dormant tiles survive a larger release batch")
+	# Adjacent standalone streamed tiles reuse some actual expensive
+	# height probes, without altering berth, wetness or collision geometry.
+	var probe_tile: Vector2i = center+Vector2i(2,2)
+	var next_tile := probe_tile+Vector2i.RIGHT
+	world._fine_edge_heights.clear()
+	world._ensure_chunk(probe_tile)
+	world.height_calls = 0
+	world._ensure_chunk(next_tile)
+	var reusable_calls := world.height_calls
+	var reused_holder: Node3D = world.chunks[next_tile]
+	var reused_layout: Array = reused_holder.get_node("Terrain").mesh.surface_get_arrays(0)
+	world._set_collision(next_tile,true)
+	var reused_faces := _fitted(world.colliders[next_tile]).get_faces()
+	world._forget_chunk(next_tile)
+	world._fine_edge_heights.clear()
+	world.height_calls = 0
+	world._ensure_chunk(next_tile)
+	var direct_calls := world.height_calls
+	var direct_holder: Node3D = world.chunks[next_tile]
+	world._set_collision(next_tile,true)
+	check(reusable_calls<direct_calls and reused_layout==direct_holder.get_node("Terrain").mesh.surface_get_arrays(0)
+		and reused_faces==_fitted(world.colliders[next_tile]).get_faces(),
+		"cold neighboring tile evaluates fewer height samples with identical complete mesh and collision faces")
+	for i in WORLD.FINE_EDGE_CACHE_TILES+2:
+		world._recent_fine_edge_height_bin(Vector2i(900+i,900))
+	check(world._fine_edge_heights.size()==WORLD.FINE_EDGE_CACHE_TILES,
+		"the recent edge cache evicts old entries independently of the resident collision pool")
+	print("TERRAIN EDGE HEAT: direct %d height queries; neighboring tile %d; immutable mesh and collision"%[direct_calls,reusable_calls])
 	print("TERRAIN COLLISION REUSE tile samples: raw shape median %d us; warm full activation median %d us; %d release candidates" % [
 		cold[8],warm[8],budget_total])
 	if failures==0:

@@ -50,6 +50,7 @@ const COARSE_BAKE_CELLS_PER_STEP := 18
 const HORIZON_HEIGHTS_PER_GROUP := 3072
 const COARSE_BAKE_SAMPLE_CAP := 4096
 const COARSE_ISOLATED_GROUP := &"isolated_horizon_group"
+const COARSE_ATLAS_OWNERSHIP := &"atlas_horizon_ownership"
 const COARSE_RADIUS := 2
 const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
@@ -315,6 +316,11 @@ var colliders: Dictionary = {}
 const DORMANT_TERRAIN_TILE_LIMIT := 9
 var _dormant_terrain: Dictionary[Vector2i, ConcavePolygonShape3D] = {}
 var _terrain_samples: Dictionary = {}
+# Padded fine grids overlap by three rows along each ordinary tile seam.
+# Keep only edge samples from a small run of recently baked walking tiles;
+# never cache a mesh, active collider, RNG result, or the whole loaded grid.
+const FINE_EDGE_CACHE_TILES := 12
+var _fine_edge_heights: Dictionary[Vector2i,Dictionary] = {}
 var _flora_collision: Dictionary = {}
 # Only dormant shapes count toward this cache; active bodies still own their
 # original shapes. The packed face budget excludes physics backend overhead.
@@ -788,10 +794,81 @@ func prepare_travel_ground(at: Vector3, keep_going: Callable, include_defenders 
 		_set_collision(key,true)
 		_set_flora_collision(key,true)
 	var staged_guards: Array[String] = []
-	if include_defenders and not await prewarm_fortress_checkpoint(at,keep_going,staged_guards):
-		_cancel_travel_staging(staged,staged_guards)
-		return false
+	if include_defenders:
+		if not await prewarm_fortress_checkpoint(at,keep_going,staged_guards) or \
+				not await _prepare_atlas_horizon(center,keep_going):
+			_cancel_travel_staging(staged,staged_guards)
+			return false
 	return true
+
+## A distant Atlas jump releases many fine tiles together. Precompute
+## the variants that will fill the old cutouts while the Atlas is still
+## up, without changing the current meshes or the destination ready gate.
+func _prepare_atlas_horizon(center: Vector2i,keep_going: Callable) -> bool:
+	if not windows_expansion_enabled():
+		return keep_going.call()
+	const ATLAS_HORIZON_CELLS := COARSE_ALTERNATE_CAP+(VIEW_RADIUS*2+1)*(VIEW_RADIUS*2+1)
+	var target_group := _coarse_key(center)
+	var horizon := _effective_horizon_radius()
+	var owned := {}
+	var affected := _dirty_coarse.duplicate()
+	for tile: Vector2i in chunks:
+		var distance := (tile-center).abs()
+		if maxi(distance.x,distance.y)<=VIEW_RADIUS+1 or tile in _optics_cells:
+			owned[tile] = true
+			continue
+		for dy in range(-1,2):
+			for dx in range(-1,2):
+				var group := _coarse_key(tile+Vector2i(dx,dy))
+				if _coarse.has(group):
+					affected[group] = true
+	var pending: Array[Vector3i] = []
+	for group: Vector2i in affected:
+		var offset := (group-target_group).abs()
+		if maxi(offset.x,offset.y)>horizon or not _coarse.has(group):
+			continue
+		var existing: Dictionary = _coarse_cell_cache.get(group,{})
+		var base_cell := group*COARSE_GROUP_SIZE
+		for y in COARSE_GROUP_SIZE:
+			for x in COARSE_GROUP_SIZE:
+				var key := base_cell+Vector2i(x,y)
+				if owned.has(key) or not _valid_cell(key):
+					continue
+				var mask := _coarse_ownership_mask(key,owned)
+				var lookup := Vector3i(key.x,key.y,mask)
+				var payload: Array = existing.get(key,[])
+				if (payload.is_empty() or payload[0]!=mask) and not _coarse_alternate.has(lookup):
+					pending.append(lookup)
+	var cursor := 0
+	var budget := mini(pending.size(),ATLAS_HORIZON_CELLS)
+	var last_group := Vector2i(-999,-999)
+	var samples: Dictionary = {}
+	while cursor<budget:
+		await get_tree().process_frame
+		if not keep_going.call():
+			return false
+		var began := Time.get_ticks_usec()
+		for _i in COARSE_BAKE_CELLS_PER_STEP:
+			var lookup := pending[cursor]
+			var key := Vector2i(lookup.x,lookup.y)
+			var group := _coarse_key(key)
+			if group!=last_group:
+				last_group = group
+				samples = {COARSE_ATLAS_OWNERSHIP:owned}
+			var entry := _bake_coarse_cell(key,_origin(group*COARSE_GROUP_SIZE),lookup.z,samples)
+			if chunks.has(key):
+				# The fine tile still covers this cutout. Its unused slot
+				# in the existing group's 64-cell cache can hold the
+				# prepared variant without changing a visible surface.
+				var cache: Dictionary = _coarse_cell_cache.get_or_add(group,{})
+				cache[key] = entry
+			else:
+				# A visible coarse cell keeps its current cached variant.
+				_remember_coarse_alternate(lookup,entry)
+			cursor += 1
+			if cursor>=budget or Time.get_ticks_usec()-began>=COARSE_BAKE_BUDGET_USEC:
+				break
+	return keep_going.call()
 
 func _cancel_travel_staging(staged: Array[Vector2i], staged_guards: Array[String]) -> void:
 	# Roll back only actors and tiles this uncommitted travel set up. A
@@ -3165,14 +3242,18 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	if _far_canopy!=null:
 		_far_canopy.sync_group(self,key,node,owned)
 
-func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_cache: Dictionary) -> Array:
-	# Base terrain is immutable. Only a nearby detail ownership change
-	# can alter a coarse cell's samples, contours or road clipping.
+func _coarse_ownership_mask(cell: Vector2i,fine: Dictionary) -> int:
 	var mask := 0
 	for y in range(-1,2):
 		for x in range(-1,2):
-			if chunks.has(cell+Vector2i(x,y)):
+			if fine.has(cell+Vector2i(x,y)):
 				mask |= 1 << ((y+1)*3+x+1)
+	return mask
+
+func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_cache: Dictionary) -> Array:
+	# Base terrain is immutable. Only a nearby detail ownership change
+	# can alter a coarse cell's samples, contours or road clipping.
+	var mask := _coarse_ownership_mask(cell,chunks)
 	var entry: Array = cache.get(cell,[])
 	if entry.is_empty() or entry[0]!=mask:
 		var alternate_key := Vector3i(cell.x,cell.y,mask)
@@ -3411,7 +3492,8 @@ func _baked_height(p: Vector2,cache: Dictionary,fine := false) -> float:
 	# Only the choice of lattice changes with chunk ownership. Each source
 	# sample is immutable, and is safe to reuse across horizon-tile rebuilds.
 	var cell := _cell(p)
-	var use_fine := fine or (not bool(cache.get(COARSE_ISOLATED_GROUP,false)) and _horizon_shared(p))
+	var use_fine := fine or (not bool(cache.get(COARSE_ISOLATED_GROUP,false)) and \
+		_horizon_shared_for(p,cache.get(COARSE_ATLAS_OWNERSHIP,chunks)))
 	var source_key := Vector3(p.x,p.y,1.0 if use_fine else 0.0)
 	var group := _coarse_key(cell)
 	var history: Dictionary = _horizon_height_cache.get_or_add(group,{})
@@ -3442,18 +3524,21 @@ func _invalidate_detail_lod(key: Vector2i) -> void:
 		_dirty_proxy_groups[own] = true
 
 func _horizon_shared(q: Vector2) -> bool:
+	return _horizon_shared_for(q,chunks)
+
+func _horizon_shared_for(q: Vector2,fine: Dictionary) -> bool:
 	# Four taps, but usually all taps are in a single cell. Cell coordinates
 	# are separable, so the two extreme keys also encode both mixed corners.
 	const TAP := Vector2(.14,.14)
 	var low := _cell(q-TAP)
-	if chunks.has(low):
+	if fine.has(low):
 		return true
 	var high := _cell(q+TAP)
 	if low == high:
 		return false
-	if chunks.has(high):
+	if fine.has(high):
 		return true
-	return low.x!=high.x and low.y!=high.y and (chunks.has(Vector2i(low.x,high.y)) or chunks.has(Vector2i(high.x,low.y)))
+	return low.x!=high.x and low.y!=high.y and (fine.has(Vector2i(low.x,high.y)) or fine.has(Vector2i(high.x,low.y)))
 
 func _horizon_height(q: Vector2) -> float:
 	return height_at(q) if _horizon_shared(q) else maxf(_roadbed_height(q,_uncut_height(q,_cell(q),true)),WATER_LEVEL)
@@ -3485,6 +3570,24 @@ static func _fine_terrain_indices() -> PackedInt32Array:
 				_fine_index_cache[i+4] = v+r+1
 				_fine_index_cache[i+5] = v+1
 	return _fine_index_cache
+
+func _recent_fine_edge_height_bin(key: Vector2i) -> Dictionary:
+	if _fine_edge_heights.has(key):
+		var previous: Dictionary = _fine_edge_heights[key]
+		_fine_edge_heights.erase(key)
+		_fine_edge_heights[key] = previous
+		return previous
+	if _fine_edge_heights.size()>=FINE_EDGE_CACHE_TILES:
+		_fine_edge_heights.erase(_fine_edge_heights.keys()[0])
+	var bin: Dictionary = {}
+	_fine_edge_heights[key] = bin
+	return bin
+
+func _reuse_fine_edge_height(point: Vector2,neighbors: Array[Dictionary]) -> float:
+	for other: Dictionary in neighbors:
+		if other.has(point):
+			return other[point]
+	return NAN
 
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):
@@ -3523,10 +3626,33 @@ func _ensure_chunk(key: Vector2i) -> void:
 	var padded_width := r+2
 	var padded := PackedFloat32Array()
 	padded.resize(padded_width*padded_width)
+	var edge_heights: Dictionary = _recent_fine_edge_height_bin(key)
+	# A neighboring tile can already own any overlapping padded sample.
+	# Test these fixed neighbors once per tile, not every lattice point.
+	var neighbors: Array[Dictionary] = []
+	for dy in range(-1,2):
+		for dx in range(-1,2):
+			if dx==0 and dy==0:
+				continue
+			var near := key+Vector2i(dx,dy)
+			if _fine_edge_heights.has(near):
+				neighbors.append(_fine_edge_heights[near])
 	for z in padded_width:
 		for x in padded_width:
 			var sample := p+Vector2((x-1)*step_x,(z-1)*step_y)
-			padded[z*padded_width+x] = _height_sample(sample,_cell(sample))
+			var edge := x<3 or z<3 or x>=padded_width-3 or z>=padded_width-3
+			var height := NAN
+			if edge:
+				height = edge_heights.get(sample,NAN)
+				if is_nan(height):
+					height = _reuse_fine_edge_height(sample,neighbors)
+			if is_nan(height):
+				height = _height_sample(sample,_cell(sample))
+			# Retain the original float evaluation. The eventual terrain
+			# grid still rounds every sample exactly once when stored.
+			if edge:
+				edge_heights[sample] = height
+			padded[z*padded_width+x] = height
 	for y in r:
 		for x in r:
 			var delta := Vector2(x * step_x, y * step_y)

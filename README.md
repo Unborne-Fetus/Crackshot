@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 725 (v0.725.0)
+
+- Seat the Basin creatures' flank ridges against their shells and keep the Mire Skipper's hips joined through its full gait. Add clearer close-up tissue and shell detail without changing gait or collision.
+- Reflow relay instructions into two larger lines that fit their physical screens without moving the underlying interaction.
+- Prepare rain audio in advance so the first visible drops do not arrive in silence. Dry weather does not start a rain voice.
+- Reuse exact ground-height samples between adjacent terrain tiles and prepare Atlas horizon changes while the travel screen is still covered. Terrain meshes, wetness and collision are unchanged.
+- Separate dusty foothill layers with restrained color contrast and refine the shared show platform sculpture. Repeated stationary hopping now triggers a readable Lift Field in virtual boss arenas; ordinary jumps and sideways dodges remain viable.
+
 ## Field Test 724 (v0.724.0)
 
 - Move Pause to a right-side rail, leaving more of the world visible, and show the matching keyboard or controller prompt on nearby interactable doors and relay controls.

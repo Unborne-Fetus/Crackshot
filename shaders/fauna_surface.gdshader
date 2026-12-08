@@ -45,8 +45,13 @@ void fragment() {
 	if (patina_weight>.001) {
 		patina = mix(.5,weather(grain_at*7.2+vec3(3.2,12.9,-4.1)),patina_weight);
 	}
-	ALBEDO = COLOR.rgb * (.91+patina*.17-pore*skin_profile.w);
-	ROUGHNESS = clamp(skin_profile.z+(patina-.5)*.16+pore*.06,.43,.99);
+	// Below the pore scale, let patch density follow the existing species
+	// coating profile. Reuse the same filtered field for pigment, sheen and
+	// shallow hide relief; no extra texture reads or fragment-noise samples.
+	float coating = clamp((skin_profile.z-.53)*1.5+(skin_profile.w-.055)*2.0,.08,.68);
+	float mottling = patina-.5;
+	ALBEDO = COLOR.rgb * (.995+mottling*(.17+coating*.24)-pore*skin_profile.w);
+	ROUGHNESS = clamp(skin_profile.z+mottling*(.16+coating*.19)+pore*.06,.43,.99);
 	// Derive a shallow surface gradient from the same resolved pore field.
 	// View-space position derivatives keep the relief attached to the
 	// articulated mesh, with no extra texture fetch or polygon.
@@ -58,10 +63,12 @@ void fragment() {
 	float determinant = dot(px,tx);
 	// Constant average pigment contributes no bump. Retain only the
 	// resolved variation in the shallow relief gradient.
-	float height = -(resolved_pore-pore_mean)*fine_weight*skin_profile.w*.018;
+	float macro_weight = 1.0-smoothstep(12.0,37.0,length(VERTEX));
+	float height = -(resolved_pore-pore_mean)*fine_weight*fine_weight*skin_profile.w*.018
+		+ mottling*macro_weight*(.002+coating*.004);
 	vec3 gradient = (tx*dFdx(height)+ty*dFdy(height))*sign(determinant)/max(abs(determinant),1e-7);
 	float magnitude = length(gradient);
 	gradient *= min(1.0,.23/max(magnitude,1e-6));
-	NORMAL = normalize(base_normal-gradient*micro_relief*fine_weight);
+	NORMAL = normalize(base_normal-gradient*micro_relief);
 	SPECULAR = .32;
 }
