@@ -118,7 +118,14 @@ func _run() -> void:
 	check(game.playing and game.player.global_position.distance_to(entry)<.6,"normal title Continue started at authored approach")
 	var heading := point(data,first+1.0)-point(data,first)
 	game.player.rotation.y=atan2(-heading.x,-heading.z)
-	await frame_count(65)
+	# Choose the real natural shower plateau (no radio or soundtrack).
+	game.arena._basin_clock=374.0
+	await frame_count(85)
+	var weather = game._basin_weather
+	check(weather.visible and is_instance_valid(weather._rain_voice) and weather._rain_voice.playing
+		and weather.intensity>.3 and weather.ground_wetness>0.0,"open approach presents a natural shower and audible rain")
+	var weather_clip: AudioStreamWAV = weather._rain_clip
+	var initial_wetness: float = weather.ground_wetness
 	check(game.current_range==game.ARENA.RangeId.WORLD and bed_settled(bed,Bed.Zone.BASIN),"open approach plays full Basin")
 	var outside := await capture(witness,"approach")
 	await walk(game,data,first+10.0,&"move_forward")
@@ -128,15 +135,21 @@ func _run() -> void:
 	var ceiling:Dictionary=game.player.get_world_3d().direct_space_state.intersect_ray(query)
 	check(not ceiling.is_empty() and "MountainBore" in String(ceiling.collider.name),"solid authored roof covers actual listener")
 	check(game.current_range==game.ARENA.RangeId.WORLD and bed_settled(bed,Bed.Zone.BASIN_RADIO),"walking under the roof keeps only existing quiet Basin cavity")
+	check(not weather.visible and not weather._rain_voice.playing,"a real roof excludes local rain spray and rain audio")
+	check(weather.intensity>.3 and weather.ground_wetness>=initial_wetness,
+		"the exterior shower and wet ground continue under cover")
 	var sheltered := await capture(witness,"inside after crossing")
 	await walk(game,data,first-4.0,&"move_back")
 	await frame_count(65)
 	check(bed_settled(bed,Bed.Zone.BASIN),"walking out restores outdoor wind")
+	check(weather.visible and weather._rain_voice.playing and weather._rain_voice.stream==weather_clip,
+		"emerging under the same shower restores the original rain loop")
 	# Cover the exact geometric midpoint independently of the portal crossing.
 	game.player.relocate_player(point(data,middle,.8))
 	world.update_view(game.player.global_position,false,true)
 	await frame_count(65)
 	check(bed_settled(bed,Bed.Zone.BASIN_RADIO),"middle of the real covered structure remains quiet")
+	check(not weather.visible and not weather._rain_voice.playing,"saved relocation deep into a bore also excludes rain")
 	var deep := await capture(witness,"literal midpoint")
 	var mid_point := point(data,middle,1.6)
 	var shoulder_offset: Vector2 = data.cross*(Tunnel.WIDTH*.5+2.0)

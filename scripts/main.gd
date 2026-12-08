@@ -2045,7 +2045,7 @@ func _direct_frontier_score() -> void:
 	var suspended: bool = is_instance_valid(ambience) and ambience._playback_suspended
 	frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not suspended,mood,individual_score)
 
-func _tick_world_ambience() -> void:
+func _tick_world_ambience(in_bore: bool) -> void:
 	if not is_instance_valid(ambience):
 		return
 	var bed := WORLD_AMBIENCE.Zone.INTERIOR
@@ -2060,8 +2060,6 @@ func _tick_world_ambience() -> void:
 		_jukebox_ambience=-1
 	ambience.set_manual_selection(_jukebox_ambience if _jukebox_ambience<100 else -1)
 	var wanted := playing and capture_confirmed and not dead
-	var in_bore: bool = wanted and bed==WORLD_AMBIENCE.Zone.BASIN and current_range==ARENA.RangeId.WORLD \
-		and is_instance_valid(arena.open_world) and arena.open_world.listener_under_bore_roof(player.camera.global_position)
 	ambience.set_scene(bed,wanted,_utility_radio.suppresses_ambient_weather(),in_bore)
 
 func _process(delta: float) -> void:
@@ -2100,14 +2098,17 @@ func _process(delta: float) -> void:
 			meridian.update_sentry_sky_salute(-1.0)
 		if is_instance_valid(hub) and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
 			_surface_workshop.update_map_show(hub)
+	var in_bore: bool = playing and capture_confirmed and not dead and current_range==ARENA.RangeId.WORLD \
+		and not is_instance_valid(_surface_workshop) and is_instance_valid(arena.open_world) \
+		and arena.open_world.listener_under_bore_roof(player.camera.global_position)
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
 		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
-		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active or freeze_pause_weather,party_song or kickstart_song)
+		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active or freeze_pause_weather,party_song or kickstart_song,in_bore)
 		var body: Node3D = player.first_person_rig()
 		if playing and capture_confirmed and not editing and not _bunk_modal_active():
-			var rain_exposure: float = _basin_weather.intensity if outdoors else 0.0
+			var rain_exposure: float = _basin_weather.intensity if outdoors and not in_bore else 0.0
 			if is_instance_valid(body):
 				body.update_rain_finish(delta,rain_exposure)
 			_held_rain_finish.update(delta,rain_exposure)
@@ -2159,7 +2160,7 @@ func _process(delta: float) -> void:
 		return
 	if playing and not _workshop_directory_open():
 		_update_capture(delta)
-	_tick_world_ambience()
+	_tick_world_ambience(in_bore)
 	if is_instance_valid(_surface_workshop):
 		if playing:
 			_tick_surface_workshop()

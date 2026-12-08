@@ -57,7 +57,7 @@ func _build() -> void:
 	_batch.material_override=_material
 	add_child(_batch)
 
-func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, frozen: bool=false, clear: bool=false) -> void:
+func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, frozen: bool=false, clear: bool=false, sheltered: bool=false) -> void:
 	# Clear-sky song selection takes precedence even if opening an editor
 	# would otherwise freeze the last shower on screen.
 	if clear:
@@ -85,7 +85,9 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 	# the last exterior condition instead of instantly resetting it.
 	var rate := WETTING_RATE if intensity>ground_wetness else DRYING_RATE
 	ground_wetness=move_toward(ground_wetness,intensity,maxf(delta,0.0)*rate)
-	if intensity<=.001:
+	# The shower, overcast and outdoor wetness still evolve behind a
+	# roof. Only presentation and direct exposure at the listener stop.
+	if sheltered or intensity<=.001:
 		_stop_rain_audio()
 		hide()
 		return

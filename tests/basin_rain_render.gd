@@ -74,6 +74,14 @@ func _run() -> void:
 	check(weather.intensity==0.0 and not weather.visible and _changed(clear,party_clear)<=2,"party overrides even forced rain on the actual renderer")
 	weather.tick(2.,camera.position,0.,true,true,false,false)
 	check(weather.intensity>.95 and weather.visible,"storm can resume after party")
+	var wet_before: float = weather.ground_wetness
+	weather.tick(.2,camera.position,0.,true,true,false,false,true)
+	var protected := await _capture()
+	check(weather.intensity>.95 and weather.ground_wetness>=wet_before and _changed(clear,protected)<=2,
+		"solid cover removes every local streak without drying or clearing the outdoor shower")
+	weather.tick(.2,camera.position,0.,true,true)
+	var resumed := await _capture()
+	check(weather.visible and _changed(clear,resumed)>=12,"leaving cover restores visible rain without waiting for a new storm")
 	print("BASIN RAIN PIXELS: visible=%d moving=%d frozen=%d indoors=%d"%[count,moving,paused,indoor])
 	check(count>=12 and moving>=12,"visible rain moves on the real renderer")
 	check(paused<=2 and indoor<=2,"paused image stays still and indoor rain disappears")
