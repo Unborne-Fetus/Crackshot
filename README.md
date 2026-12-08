@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 730 (v0.730.0)
+
+- Keep Ghostlight's duel active while the player climbs inside the sealed arena. Leaving the actual room still ends the encounter normally.
+- Give each of the seven Windows frontier settlements its own muted pavilion colors and nearby surface details. Layout, signage and collision are unchanged.
+- Blend slide sounds over pavement-to-clay transitions. A brief ground-contact gap no longer introduces a third sound.
+
 ## Field Test 729 (v0.729.0)
 
 - Move the Meridian fireworks sculpture onto the shared Earth and Harley lift. The wider, lower fixture now starts its own light bursts during the show while the existing fireworks and Sky Bloom arcade stay intact.

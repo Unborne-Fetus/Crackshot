@@ -528,6 +528,11 @@ func _record_ghostlight_close_impact(impulse: float) -> void:
 func _in_live_duel() -> bool:
 	if not enabled or not active or not _arena_center.is_finite() or not is_finite(_arena_floor) or not _valid_target():
 		return false
+	# A sealed relay rooftop is taller than an enclosed arena. Use the
+	# physical room's exact bounds so a legal climb cannot reset a volley.
+	var room := get_parent() as CommandArena
+	if is_instance_valid(room) and room.global_position.is_equal_approx(_arena_center):
+		return room.contains_feet(player.global_position)
 	var at := player.global_position-_arena_center
 	return absf(at.x)<=CommandArena.HALF_WIDTH and absf(at.z)<=CommandArena.HALF_LENGTH and at.y>=-.45 and at.y<=CommandArena.CEILING
 

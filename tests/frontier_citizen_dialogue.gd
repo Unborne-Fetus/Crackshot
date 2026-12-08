@@ -19,6 +19,8 @@ func _run() -> void:
 	var checked_glyphs: Array[Label3D] = []
 	var previous_deck: MeshInstance3D
 	var previous_post: MeshInstance3D
+	var cached_deck: Mesh
+	var cached_finish: Material
 	for row: Dictionary in SETTLEMENT.sites():
 		SETTLEMENT.new()._build(fixture,row.position,flat_ground,row)
 		var authored := fixture.get_child(-1) as Node3D
@@ -32,7 +34,13 @@ func _run() -> void:
 			var material := part.material_override as ShaderMaterial
 			assert(material!=null and material.shader==SETTLEMENT.FIELD_FINISH,"structural surfaces use world material")
 			var spec: Array = SETTLEMENT.STRUCTURAL_FINISHES[profile]
-			assert(material.get_shader_parameter(&"surface_material_id")==SURFACES.id(spec[0]),"atlas profile is applied")
+			var regional: Array = SETTLEMENT.SITE_FINISHES[row.id]
+			var atlas: StringName = spec[0]
+			match profile:
+				&"deck": atlas = regional[3]
+				&"wall": atlas = regional[4]
+				&"roof": atlas = regional[5]
+			assert(material.get_shader_parameter(&"surface_material_id")==SURFACES.id(atlas),"regional or shared atlas profile is applied")
 			assert(is_equal_approx(float(material.get_shader_parameter(&"surface_material_mix")),float(spec[3])),"authored mix retained")
 			if shared.has(profile):
 				assert(shared[profile]==material,"repeated structural surfaces share a material")
@@ -40,11 +48,14 @@ func _run() -> void:
 			profiles[profile]=int(profiles.get(profile,0))+1
 			if profile==&"deck":
 				if is_instance_valid(previous_deck):
-					assert(part.mesh==previous_deck.mesh and material==previous_deck.material_override,"decks share immutable geometry and finish across sites")
+					assert(part.mesh==previous_deck.mesh and material!=previous_deck.material_override,"decks share immutable geometry and keep distinct regional finishes")
+				if cached_deck==null:
+					cached_deck=part.mesh
+					cached_finish=part.material_override
 				previous_deck=part
 			if profile==&"post":
-				if is_instance_valid(previous_post):
-					assert(part.mesh==previous_post.mesh and material==previous_post.material_override,"posts share immutable geometry and finish across sites")
+				if is_instance_valid(previous_post) and previous_post.get_parent()!=authored:
+					assert(part.mesh==previous_post.mesh and material!=previous_post.material_override,"posts share immutable geometry and keep distinct regional casts")
 				previous_post=part
 		assert(profiles=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},"all sixteen architectural pieces use the intended profiles")
 		if row.id=="lantern":
@@ -92,8 +103,6 @@ func _run() -> void:
 		if sign.name==&"PavilionMessage" and actual.size.y>ThemeDB.fallback_font.get_height(sign.font_size)*sign.pixel_size*1.4:
 			wrapped_messages+=1
 	assert(wrapped_messages>=2,"long live messages use the public wall space for two lines")
-	var cached_deck := previous_deck.mesh
-	var cached_finish := previous_deck.material_override
 	fixture.free()
 	var reload_fixture := Node3D.new()
 	root.add_child(reload_fixture)

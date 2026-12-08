@@ -78,6 +78,7 @@ const SHIELD_DURATION := 4.0
 const VIEW_CLEARANCE := 0.095
 const WALK_STRIDE := 2.60
 const SLIDE_AUDIO_RELEASE_DB_PER_SECOND := 420.0
+const SLIDE_AUDIO_SURFACE_BLEND_SECONDS := .080
 const SPRINT_STRIDE := 3.35
 const CROUCH_STRIDE := 2.15
 const WALK_BOB_HEIGHT := 0.026
@@ -225,6 +226,8 @@ var _bob_strength := 0.0
 var _step_distance := 0.0
 var _step_audio: AudioStreamPlayer
 var _slide_audio: AudioStreamPlayer
+var _slide_audio_outgoing: AudioStreamPlayer
+var _slide_audio_blend := 1.0
 var _landing_audio: AudioStreamPlayer
 var _step_index := 0
 var _sprint_recovery := 0.0
@@ -487,25 +490,75 @@ func _tick_slide_audio(delta: float = 1.0/60.0) -> void:
 	var can_play := active and not motorcycle_active and not is_swimming and not _finisher_locked and not directional_input_suspended
 	var sliding_now := can_play and is_sliding and is_on_floor() and speed>.15
 	if not sliding_now:
-		# A normal slide exit releases its noisy loop rather than cutting a
-		# loud sample on one frame. Interruptions still silence it immediately.
-		if can_play and _slide_audio.playing:
-			_slide_audio.volume_db=move_toward(_slide_audio.volume_db,-60.0,SLIDE_AUDIO_RELEASE_DB_PER_SECOND*maxf(0.0,delta))
-			if _slide_audio.volume_db>-60.0:
-				return
-		_slide_audio.stop()
-		_slide_audio.volume_db=-60.0
+		# Release both lanes if the slide ends mid-seam. Pause, swim,
+		# riding and finishers must still silence both immediately.
+		_release_slide_voice(_slide_audio,can_play,delta)
+		_release_slide_voice(_slide_audio_outgoing,can_play,delta)
 		return
-	var loop := SURFACE_ACOUSTICS.slide_loop(_underfoot_material())
-	if _slide_audio.stream!=loop:
-		# Retain the loop phase when moving between acoustic surface families.
-		var phase := _slide_audio.get_playback_position() if _slide_audio.playing else 0.0
-		_slide_audio.stream=loop
-		_slide_audio.play(phase)
-	_slide_audio.pitch_scale=lerpf(.78,1.25,clampf(speed/18.0,0.0,1.0))
-	_slide_audio.volume_db=lerpf(-28.0,-13.0,clampf(speed/18.0,0.0,1.0))
+	# A narrow collider seam can stay grounded for a physics tick without
+	# a fresh slide collision. Don't introduce a third, invented surface.
+	var contact := _floor_audio_contact()
+	var loop := _slide_audio.stream as AudioStreamWAV if contact==null and _slide_audio.playing else null
+	if loop==null:
+		var surface := -1 if contact==null else _contact_surface_id(contact.get_collider(),
+			contact.get_position(),contact.get_collider_shape_index(),contact.get_normal())
+		loop=SURFACE_ACOUSTICS.slide_loop(surface)
+	var speed_mix := clampf(speed/18.0,0.0,1.0)
+	var gain := lerpf(-28.0,-13.0,speed_mix)
+	var pitch := lerpf(.78,1.25,speed_mix)
+	_mix_slide_surface(loop,gain,pitch,delta)
+
+func _mix_slide_surface(loop: AudioStreamWAV,gain: float,pitch: float,delta: float) -> void:
+	var lanes_changed := false
 	if not _slide_audio.playing:
+		_slide_audio.stream=loop
+		_slide_audio.volume_db=gain
+		_slide_audio.pitch_scale=pitch
 		_slide_audio.play()
+		_slide_audio_blend=1.0
+		_release_slide_voice(_slide_audio_outgoing,false,0.0)
+	elif _slide_audio.stream!=loop:
+		if _slide_audio_outgoing.playing and _slide_audio_outgoing.stream==loop:
+			var old_in := _slide_audio
+			_slide_audio=_slide_audio_outgoing
+			_slide_audio_outgoing=old_in
+			_slide_audio_blend=1.0-_slide_audio_blend
+			lanes_changed=true
+		elif not _slide_audio_outgoing.playing:
+			# Equal timestamps are not equal sample amplitudes in two
+			# different surface loops. Keep the old signal alive while
+			# the new one starts quiet, without another material lookup.
+			var spare := _slide_audio_outgoing
+			_slide_audio_outgoing=_slide_audio
+			_slide_audio=spare
+			_slide_audio_blend=0.0
+			lanes_changed=true
+			_slide_audio.stream=loop
+			_slide_audio.volume_db=-60.0
+			_slide_audio.pitch_scale=pitch
+			_slide_audio.play(_slide_audio_outgoing.get_playback_position())
+		# When a third material falls inside one short fade, keep both
+		# existing signals until a slot is silent, then take live contact.
+	if _slide_audio_outgoing.playing:
+		if not lanes_changed:
+			_slide_audio_blend=move_toward(_slide_audio_blend,1.0,maxf(0.0,delta)/SLIDE_AUDIO_SURFACE_BLEND_SECONDS)
+		var phase := _slide_audio_blend*PI*.5
+		_slide_audio_outgoing.pitch_scale=pitch
+		_slide_audio_outgoing.volume_db=gain+linear_to_db(maxf(.0008,cos(phase)))
+		_slide_audio.volume_db=gain+linear_to_db(maxf(.0008,sin(phase)))
+		if phase>=PI*.5-.0001:
+			_release_slide_voice(_slide_audio_outgoing,false,0.0)
+	else:
+		_slide_audio.volume_db=gain
+	_slide_audio.pitch_scale=pitch
+
+func _release_slide_voice(voice: AudioStreamPlayer, fade: bool, delta: float) -> void:
+	if fade and voice.playing:
+		voice.volume_db=move_toward(voice.volume_db,-60.0,SLIDE_AUDIO_RELEASE_DB_PER_SECOND*maxf(0.0,delta))
+		if voice.volume_db>-60.0:
+			return
+	voice.stop()
+	voice.volume_db=-60.0
 
 func _tick_swim_presentation(delta: float) -> void:
 	var showing := active and is_swimming and not motorcycle_active and not _finisher_locked
@@ -1686,6 +1739,11 @@ func _make_footsteps() -> void:
 	_slide_audio.bus=&"SFX"
 	_slide_audio.volume_db=-60.0
 	add_child(_slide_audio)
+	_slide_audio_outgoing=AudioStreamPlayer.new()
+	_slide_audio_outgoing.name="SlideFoleyAlternate"
+	_slide_audio_outgoing.bus=&"SFX"
+	_slide_audio_outgoing.volume_db=-60.0
+	add_child(_slide_audio_outgoing)
 	_landing_audio = AudioStreamPlayer.new()
 	_landing_audio.bus = &"SFX"
 	_landing_audio.name = "LandingAudio"

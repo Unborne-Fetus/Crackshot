@@ -12,6 +12,19 @@ const STRUCTURAL_FINISHES := {
 	&"wall": [&"meridian_enamel",0,.32,.55,.65],
 	&"plaque": [&"meridian_steel",0,.10,.40,.72],
 }
+# Local repair materials on the existing destination-sign architecture.
+# Structural parts stay at the same coordinates and use the shared field
+# shader; paint is broad enough to read independently of the close atlas.
+# [deck paint, back wall paint, structural post paint, deck, wall, canopy atlas]
+const SITE_FINISHES := {
+	"coppercross": [Color("#766255"),Color("#896252"),Color("#594541"),&"rose_ash_terrazite",&"patinated_bronze",&"chipped_enamel"],
+	"lantern": [Color("#586e68"),Color("#5b8175"),Color("#41534b"),&"cobble_dry",&"painted_wood",&"slate_shingles"],
+	"rainwell": [Color("#677257"),Color("#527c65"),Color("#485e48"),&"cobble_mossed",&"celadon_enamel_tile",&"verdigris_copper"],
+	"mossbell": [Color("#77745a"),Color("#80734e"),Color("#575941"),&"streaked_slabs",&"knotty_timber",&"dry_thatch"],
+	"windlace": [Color("#5c6e82"),Color("#506f90"),Color("#40596e"),&"concrete",&"meridian_enamel",&"weld_tint_steel"],
+	"brasswater": [Color("#786959"),Color("#846b55"),Color("#604e44"),&"road_aggregate",&"cracked_iron_clay",&"patinated_bronze"],
+	"stoneweft": [Color("#6d6375"),Color("#806c88"),Color("#584b60"),&"veined_stone",&"milled_steel",&"slate_shingles"],
+}
 const DIALOGUE_SIGN_AREA := Vector2(5.96,.80)
 const ARRIVAL_SIGN_AREA := Vector2(5.36,1.32)
 ## Windows frontier settlements. World coordinates stay on the legacy atlas grid.
@@ -29,7 +42,6 @@ const SITES := [
 const RADIUS := 34.0
 const STEEL := Color("#596263")
 const DARK := Color("#2a3738")
-const DECK := Color("#69716a")
 const LIGHT := Color("#ebe1c4")
 
 static func sites() -> Array:
@@ -101,7 +113,8 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	site.position = Vector3(p.x-origin.x,h+0.45,origin.y-p.y)
 	var accent: Color = row["accent"]
 	var canopy: Color = row["canopy"]
-	_box(site,Vector3(0,-0.18,0),Vector3(22.5,0.35,14.5),DECK,true,false,&"deck")
+	var finish: Array = SITE_FINISHES[row["id"]]
+	_box(site,Vector3(0,-0.18,0),Vector3(22.5,0.35,14.5),finish[0],true,false,&"deck",finish[3])
 	for x: float in [-10.5,10.5]:
 		for z: float in [-6.6,6.6]:
 			var base := float(ground.call(p+Vector2(x,-z))) - site.position.y
@@ -118,9 +131,9 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	# Open-sided pavilion, signage readable on both approaches, plus local landmark.
 	for x: float in [-7.0,-1.0]:
 		for z: float in [-5.0,0.0]:
-			_box(site,Vector3(x,1.5,z),Vector3(0.26,3.0,0.26),DARK,true,false,&"post")
-	_box(site,Vector3(-4,3,-2.5),Vector3(6.9,0.22,5.9),canopy,true,false,&"roof")
-	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),STEEL,true,false,&"wall")
+			_box(site,Vector3(x,1.5,z),Vector3(0.26,3.0,0.26),finish[2],true,false,&"post")
+	_box(site,Vector3(-4,3,-2.5),Vector3(6.9,0.22,5.9),canopy,true,false,&"roof",finish[5])
+	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),finish[1],true,false,&"wall",finish[4])
 	# The canopy name is now mounted to a shallow fascia under the front
 	# roof edge, not suspended in the open pavilion.
 	var fascia := _box(site,Vector3(-4,2.56,.39),Vector3(5.66,.66,.16),DARK)
@@ -226,8 +239,8 @@ func _mesh(parent: Node3D, at: Vector3, shape: PrimitiveMesh, color: Color, lit:
 	mi.position = at
 	return mi
 
-func _structure_material(color: Color, profile: StringName) -> ShaderMaterial:
-	var key := "%s/%s"%[profile,color.to_html()]
+func _structure_material(color: Color, profile: StringName, variant: StringName) -> ShaderMaterial:
+	var key := "%s/%s/%s"%[profile,variant,color.to_html()]
 	if not _materials.has(key):
 		var spec: Array = STRUCTURAL_FINISHES[profile]
 		var material := ShaderMaterial.new()
@@ -235,11 +248,11 @@ func _structure_material(color: Color, profile: StringName) -> ShaderMaterial:
 		material.set_shader_parameter(&"paint",color)
 		material.set_shader_parameter(&"finish",int(spec[1]))
 		material.set_shader_parameter(&"architectural_scale",float(spec[2]))
-		SURFACES.finish(material,spec[0],float(spec[3]),float(spec[4]))
+		SURFACES.finish(material,spec[0] if variant==&"" else variant,float(spec[3]),float(spec[4]))
 		_materials[key]=material
 	return _materials[key] as ShaderMaterial
 
-func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bool = false, lit: bool = false, profile: StringName = &"") -> MeshInstance3D:
+func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bool = false, lit: bool = false, profile: StringName = &"", variant: StringName = &"") -> MeshInstance3D:
 	var shape := _box_geometry(size)
 	# Avoid constructing a plain fallback material before replacing it.
 	var mi: MeshInstance3D
@@ -252,7 +265,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bo
 	else:
 		mi = _mesh(parent,at,shape,color,lit)
 	if STRUCTURAL_FINISHES.has(profile) and not lit:
-		mi.material_override=_structure_material(color,profile)
+		mi.material_override=_structure_material(color,profile,variant)
 		mi.set_meta(&"structure_finish",profile)
 	if collides:
 		var body := StaticBody3D.new()
