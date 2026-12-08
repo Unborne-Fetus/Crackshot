@@ -866,9 +866,12 @@ func site_map(index: int) -> Vector2:
 	return layout_site(index,windows_expansion_enabled())
 
 func _legacy_fort_at(p: Vector2) -> int:
+	return _legacy_fort_in_cell(p,_cell(p)) if not _legacy_fort_bins.is_empty() else -1
+
+func _legacy_fort_in_cell(p: Vector2,key: Vector2i) -> int:
 	if _legacy_fort_bins.is_empty():
 		return -1
-	for index: int in _legacy_fort_bins.get(_cell(p),_empty):
+	for index: int in _legacy_fort_bins.get(key,_empty):
 		var offset: Vector2 = (p-Vector2(POIS[index][1])).abs()
 		if maxf(offset.x,offset.y)<=FORT_HALF:
 			return index
@@ -2531,9 +2534,9 @@ func _height_sample(p: Vector2,key: Vector2i) -> float:
 			smoothstep(0.0,160.0,p.distance_to(edge)))
 		# Outer-band routes must grade the same surface used by the streamed
 		# visibility lattice and terrain collision, not only draw asphalt.
-		return _roadbed_height(p,expanded_ground) if fort_index_at(p)<0 else expanded_ground
+		return _roadbed_height(p,expanded_ground) if _fort_index_in_cell(p,key)<0 else expanded_ground
 	var h := _uncut_height(p,key,true)
-	if fort_index_at(p)<0 and _legacy_fort_at(p)<0:
+	if _fort_index_in_cell(p,key)<0 and _legacy_fort_in_cell(p,key)<0:
 		h = _roadbed_height(p,h)
 	var strength := 0.0
 	var best: Dictionary = {}
@@ -2729,7 +2732,9 @@ func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> fl
 	return h
 
 func biome_at(p: Vector2) -> int:
-	var warped_y := p.y+sin(p.x*0.0022)*240.0
+	return _biome_from_warped_y(p.y+sin(p.x*0.0022)*240.0)
+
+static func _biome_from_warped_y(warped_y: float) -> int:
 	if warped_y > 8500.0:
 		return 5
 	if warped_y > 6500.0:
@@ -2749,8 +2754,8 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var mottled := _noise.get_noise_2d(p.x*1.45,p.y*1.45)*0.5+0.5
 	var drift := _noise.get_noise_2d(p.x*0.32+37.0,p.y*0.37-148.0)*0.5+0.5
 	var shade := clampf(0.35+drift*0.22+mottled*0.075+smoothstep(95.0,420.0,h)*0.09,0.0,1.0)
-	var province := biome_at(p)
 	var warped_y := p.y+sin(p.x*.0022)*240.0
+	var province := _biome_from_warped_y(warped_y)
 	var color: Color = BIOME_BASE[province].lerp(BIOME_HIGH[province],shade)
 	const EDGES := [600.0,2290.0,4240.0,6500.0,8500.0]
 	for j in EDGES.size():
@@ -3608,6 +3613,14 @@ func _ensure_chunk(key: Vector2i) -> void:
 			var near := key+Vector2i(dx,dy)
 			if _fine_edge_heights.has(near):
 				neighbors.append(_fine_edge_heights[near])
+	# Cell axes are separable. Preserve the same Vector2 rounding used by
+	# the samples, including clipped extension tiles and padded borders.
+	var x_cells := PackedInt32Array()
+	var y_cells := PackedInt32Array()
+	for i in padded_width:
+		var axis := p+Vector2((i-1)*step_x,(i-1)*step_y)
+		x_cells.append(_axis_cell(axis.x+HALF))
+		y_cells.append(_axis_cell(axis.y))
 	for z in padded_width:
 		for x in padded_width:
 			var sample := p+Vector2((x-1)*step_x,(z-1)*step_y)
@@ -3618,7 +3631,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 				if is_nan(height):
 					height = _reuse_fine_edge_height(sample,neighbors)
 			if is_nan(height):
-				height = _height_sample(sample,_cell(sample))
+				height = _height_sample(sample,Vector2i(x_cells[x],y_cells[z]))
 			# Retain the original float evaluation. The eventual terrain
 			# grid still rounds every sample exactly once when stored.
 			if edge:
@@ -3631,7 +3644,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 			var center := (y+1)*padded_width+x+1
 			var h := padded[center]
 			tile_heights[y*r+x] = h
-			var cell := _cell(q)
+			var cell := Vector2i(x_cells[x+1],y_cells[y+1])
 			if h < WATER_LEVEL and _water_depth(q,cell) > 0.0 and not _in_tunnel(q,18.0):
 				contains_water = true
 				wet_samples[y*r+x] = 1

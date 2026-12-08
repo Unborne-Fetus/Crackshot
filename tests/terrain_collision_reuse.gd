@@ -153,6 +153,25 @@ func _run() -> void:
 		world._recent_fine_edge_height_bin(Vector2i(900+i,900))
 	check(world._fine_edge_heights.size()==WORLD.FINE_EDGE_CACHE_TILES,
 		"the recent edge cache evicts old entries independently of the resident collision pool")
+	# The cached axes must match individual map-to-cell conversion at both
+	# authored seams and clipped outer corners, even with padded normals.
+	var lo := world._grid_min()
+	var hi := world._grid_max()
+	var verified := 0
+	for key: Vector2i in [Vector2i(0,0),Vector2i(hi,hi),Vector2i(lo,hi),Vector2i(hi,lo)]:
+		world._fine_edge_heights.clear()
+		world._ensure_chunk(key)
+		var origin := world._origin(key)
+		var step := world._cell_extent(key)/WORLD.SUBDIVISIONS
+		var samples: PackedFloat32Array = world._terrain_samples[key]
+		var original := PackedFloat32Array()
+		for y in row:
+			for x in row:
+				var sample := origin+Vector2(x*step.x,y*step.y)
+				original.append(world.height_at(sample))
+		check(samples==original,"boundary grid heights match the direct sampler")
+		verified+=original.size()
+	print("TERRAIN AXIS REUSE: %d boundary vertices match direct sampling"%verified)
 	print("TERRAIN EDGE HEAT: direct %d height queries; neighboring tile %d; immutable mesh and collision"%[direct_calls,reusable_calls])
 	print("TERRAIN COLLISION REUSE tile samples: raw shape median %d us; warm full activation median %d us; %d release candidates" % [
 		cold[8],warm[8],budget_total])
