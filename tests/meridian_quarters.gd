@@ -338,6 +338,17 @@ func _run() -> void:
 	for y: float in [.15,1.55,1.95]:
 		check(ray(base,pod+Vector3(0,y,-2.0),pod+Vector3(0,y,.55)).is_empty(),
 			"open pod has walk-in clearance from foot to head")
+	# The thick padded charger stands in front of the structural rear plate.
+	# Aim through its visible faces but deliberately stop short of that plate.
+	for x: float in [-.55,0.0,.55]:
+		for y: float in [.48,1.36,2.2]:
+			var contact:=ray(base,pod+Vector3(x,y,.70),pod+Vector3(x,y,1.01))
+			check(not contact.is_empty() and String(contact.collider.name)=="StandingChargerBody"
+				and absf(rooms.to_local(contact.position).z-pod.z-.925)<.004,
+				"standing charger makes contact at its visible padded face")
+	for x: float in [-.77,.77]:
+		check(ray(base,pod+Vector3(x,1.36,.70),pod+Vector3(x,1.36,1.01)).is_empty(),
+			"charging pod keeps the original clearance beside the backrest")
 	check(rooms.can_rest(base._quarters.to_global(pod+Vector3(0,0,-2.2)))
 		and not rooms.can_rest(base._quarters.to_global(pod+Vector3(0,0,2.0))),
 		"approach can open the door, not through the rear housing")

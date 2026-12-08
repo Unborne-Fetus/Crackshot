@@ -306,10 +306,157 @@ func take_damage(amount: float) -> void:
 			if species in [RUST_DREDGER,CINDER_KESTREL]:
 				_animate_species_defeat()
 			else:
-				_defeat_tween.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-				_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
+				_animate_ordinary_defeat()
 			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
 		return
+# Layer onto the actual pose at defeat, not a canonical rest pose. This is
+# render-only; the actor has already stopped, emitted defeat, and dropped
+# its collision. The original .42-second settle and .80-second hold remain.
+# A compact set of true mesh extrema, not a collider that could change
+# hit detection. Cache the sample on the shared mesh; each leaf keeps its
+# live skin weights so a tucked foot can support the belly when it lands.
+func _defeat_support_points() -> Array:
+	var result := []
+	for node in _rig.get_children():
+		if not node is MeshInstance3D or node==_signal_mesh:
+			continue
+		var mesh: Mesh = node.mesh
+		if not mesh.has_meta(&"defeat_witnesses"):
+			var arrays := mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var samples: Dictionary = {}
+			var bones: PackedInt32Array = [] if node.skin==null else arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = [] if node.skin==null else arrays[Mesh.ARRAY_WEIGHTS]
+			var floor_basis := [Vector3.UP,Vector3(-.65,1,0),Vector3(.65,1,0),Vector3(0,1,-.7),Vector3(0,1,.7)]
+			for i in points.size():
+				var bone := -1 if bones.is_empty() else bones[i*4+int(weights[i*4+1]>.51)]
+				for j in floor_basis.size():
+					var tilt: Vector3 = floor_basis[j]
+					var key := Vector2i(bone,j)
+					var previous: int = samples.get(key,-1)
+					if previous<0 or points[i].dot(tilt)<points[previous].dot(tilt):
+						samples[key]=i
+			var list := []
+			for i: int in samples.values():
+				if bones.is_empty():
+					list.append([points[i],-1,-1,0.0])
+				else:
+					list.append([points[i],bones[4*i],bones[4*i+1],weights[4*i+1]])
+			mesh.set_meta(&"defeat_witnesses",list)
+		result.append([node,mesh.get_meta(&"defeat_witnesses")])
+	return result
+
+func _defeat_support_depth(samples: Array, normal: Vector3) -> float:
+	var floor := INF
+	var skin: Array[Transform3D] = []
+	if is_instance_valid(_skeleton):
+		for i in _skeleton.get_bone_count():
+			skin.append(_skeleton.get_bone_global_pose(i)*_skeleton.get_bone_global_rest(i).affine_inverse())
+	for entry: Array in samples:
+		var member: Node3D = entry[0]
+		var basis := _rig.transform*member.transform
+		for sample: Array in entry[1]:
+			var point: Vector3 = sample[0]
+			if int(sample[1])>=0:
+				point = (skin[int(sample[1])]*point).lerp(skin[int(sample[2])]*point,float(sample[3]))
+			floor=minf(floor,(basis*point).dot(normal))
+	return floor
+
+func _raise_defeat_support(t: float,support: Array) -> void:
+	var normal: Vector3 = support[1]
+	var depth := _defeat_support_depth(support[0],normal)
+	if is_finite(depth):
+		var safe := lerpf(minf(-.025,float(support[2])),-.025,smoothstep(0.0,.40,t))
+		# Ordinary grass and slope seams should not swallow the silhouette.
+		# Cap compensation so authored animation never jumps into the air.
+		var raise := clampf((safe-depth)/maxf(.7,normal.y),0.0,.38*smoothstep(0.0,.32,t))
+		_rig.position.y += raise
+
+func _animate_ordinary_defeat() -> void:
+	var start := _rig.transform
+	var witnesses := _defeat_support_points()
+	var floor := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
+	var support := [witnesses,floor,_defeat_support_depth(witnesses,floor)]
+	if _leg_chains.is_empty():
+		var appendages: Array[Vector3] = []
+		for limb in _limbs:
+			appendages.append(limb.rotation)
+		_defeat_tween.tween_method(_pose_soft_defeat.bind(start,appendages,support),0.0,1.0,.42)
+		return
+	# Ground patterns carry weight differently: a tall grazer first catches
+	# its fall, a stalker folds at the shoulders, a bounder compresses on
+	# the forelegs, and scuttlers lose alternating pairs under the shell.
+	var profile := Vector4(.23,.31,.55,.16) # sink, roll, first movement, pair lag
+	match _gait:
+		Species.Gait.GRAZE: profile = Vector4(.27,.22,.61,.20)
+		Species.Gait.STALK: profile = Vector4(.31,.30,.47,.15)
+		Species.Gait.BOUND: profile = Vector4(.19,.21,.34,.19)
+		Species.Gait.SCUTTLE: profile = Vector4(.18,.23,.35,.12)
+	var live: Array[Quaternion] = []
+	var settled: Array[Quaternion] = []
+	for i in _skeleton.get_bone_count():
+		live.append(_skeleton.get_bone_pose_rotation(i))
+	for j in _leg_chains.size():
+		var chain: Array = _leg_chains[j]
+		var foot: Vector3 = chain[2]
+		foot.x *= .74 if _gait==Species.Gait.GRAZE else .64
+		foot.z *= .82 if _gait==Species.Gait.BOUND else .72
+		foot.y += profile.x*(1.42 if _gait==Species.Gait.GRAZE else .85)
+		_pose_leg(j,foot)
+	for i in live.size():
+		settled.append(_skeleton.get_bone_pose_rotation(i))
+		_skeleton.set_bone_pose_rotation(i,live[i])
+	_defeat_tween.tween_method(_pose_ground_defeat.bind(start,live,settled,profile,support),0.0,1.0,.42)
+
+func _pose_ground_defeat(t: float,start: Transform3D,live: Array[Quaternion],
+		settled: Array[Quaternion],profile: Vector4,support: Array) -> void:
+	var soften := smoothstep(.0,profile.z*.70,t)
+	var weight := smoothstep(profile.z*.40,.96,t)
+	var angles := start.basis.get_euler()
+	var side := -1.0 if species%2==0 else 1.0
+	var catch_load := soften*(1.0-weight)
+	_rig.position = start.origin+Vector3(side*.055*weight,-profile.x*weight,.055*weight-.066*catch_load)
+	var pitch := .10 if _gait==Species.Gait.GRAZE else .21
+	_rig.rotation = angles+Vector3(pitch*weight-.13*catch_load,side*.10*weight,side*(profile.y*weight-.045*catch_load))
+	for i in _leg_chains.size():
+		var chain: Array = _leg_chains[i]
+		var bias := .0 if float(chain[0].z)<0.0 else profile.w
+		bias += .048 if float(chain[3])==side else 0.0
+		var fold := smoothstep(bias,.73+bias,t)
+		for j in 2:
+			var index := i*2+j
+			_skeleton.set_bone_pose_rotation(index,live[index].slerp(settled[index],fold))
+	_raise_defeat_support(t,support)
+
+func _pose_soft_defeat(t: float,start: Transform3D,appendages: Array[Vector3],support: Array) -> void:
+	var angles := start.basis.get_euler()
+	var side := -1.0 if species%2==0 else 1.0
+	if _gait==Species.Gait.UNDULATE:
+		var brace := sin(PI*smoothstep(.0,.66,t))
+		var coil := smoothstep(.13,.98,t)
+		var heavy := species==4
+		_rig.position = start.origin+Vector3(side*.073*coil,-.09*coil,.085*coil)
+		_rig.rotation = Vector3(angles.x+.13*coil,angles.y+side*.20*coil,lerpf(angles.z,side*(.15 if heavy else .19),coil))
+		for i in appendages.size():
+			var fold := smoothstep(.11+float(i)*.12,.76+float(i)*.11,t)
+			_limbs[i].rotation = appendages[i]+Vector3(.14+float(i)*.047,side*.34,side*.16)*fold
+			_limbs[i].rotation.z += side*.15*brace*(1.0-fold)
+		_raise_defeat_support(t,support)
+		return
+	var hover := _gait==Species.Gait.HOVER or species==PASSIVE
+	var flutter := sin(PI*smoothstep(0.0,.59,t))
+	var drop := smoothstep(.07 if hover else .17,.95,t)
+	_rig.position = start.origin.lerp(Vector3(start.origin.x+side*.075,.015,start.origin.z-(.09 if hover else .26)),drop)
+	_rig.rotation = angles+Vector3(.23*drop-.12*flutter,side*.13*drop,side*(.36*drop+.11*flutter))
+	for i in appendages.size():
+		var wing := -1.0 if i%2==0 else 1.0
+		var lag := float(i >> 1)*.08+(.045 if wing==side else 0.0)
+		var fold := smoothstep(.19+lag,.85+lag,t)
+		var rest := Vector3(-.12,-wing*(.87 if hover else 1.03),wing*(.20 if hover else .31))
+		_limbs[i].rotation = appendages[i].lerp(rest,fold)
+		_limbs[i].rotation.z += wing*.30*flutter*(1.0-fold)
+	_raise_defeat_support(t,support)
+
 func _animate_species_defeat() -> void:
 	var start_position := _rig.position
 	var start_rotation := _rig.rotation

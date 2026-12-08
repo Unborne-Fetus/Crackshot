@@ -32,8 +32,31 @@ const COVER := [
 	Vector3(-7,0,14),Vector3(7,0,14),
 ]
 
+# Ordinary rooftop covers share a dependable east refuge but present
+# different central lanes, opposed sightlines and paths around the next bay.
+# x, z, width, depth, height, yaw (degrees); no changes to boundaries.
+const RELAY_COVER_PLANS := [
+	[[-11,-12,5.6,2.4,3.6,-27],[10,-11,4.8,2.4,3.6,24],[-14,2,5.4,2.2,3.3,57],
+	 [15,0,4.9,2.4,3.6,0],[-6,10,4.2,2.2,2.6,-27],[8,13,4.0,2.4,3.4,37]],
+	[[-8,-14,5.1,2.4,3.6,12],[12,-10,4.7,2.4,3.6,-45],[-6,-1,3.2,5.6,3.1,0],
+	 [15,0,4.9,2.4,3.6,0],[-12,11,4.4,2.4,3.6,20],[6,10,3.4,3.2,2.6,0]],
+	[[-14,-8,4.3,3.4,3.6,33],[9,-13,5.4,2.4,3.6,5],[5,2,4.8,2.5,3.5,-36],
+	 [15,0,4.9,2.4,3.6,0],[-10,8,4.8,2.5,3.3,32],[9,13,3.7,2.3,2.6,-27]],
+]
+var _cover_plan:Array[Array]=[]
 
-func build(title: String,tint: Color,rooftop := false) -> void:
+func _choose_cover_plan(plan:int) -> void:
+	_cover_plan.clear()
+	if plan>=0:
+		_cover_plan.assign(RELAY_COVER_PLANS[plan%RELAY_COVER_PLANS.size()])
+		return
+	for i in COVER.size():
+		_cover_plan.append([COVER[i].x,COVER[i].z,4.9 if i<4 else 3.7,2.4,3.6,0])
+
+
+func build(title: String,tint: Color,rooftop := false,relay_plan := -1) -> void:
+	var ordinary_plan := relay_plan if rooftop and not ghostlight_foundry else -1
+	_choose_cover_plan(ordinary_plan)
 	var steel := _material(Color("#273343"),.26,.53)
 	var floor := _material(Color("#3b434c"),.32,.44)
 	var cover := _material(Color("#505864"),.35,.47)
@@ -54,17 +77,20 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 		_slab("FloorGuide",Vector3(.12,.018,52),Vector3(side*25,.012,0),glow_strip,false)
 	if rooftop:
 		_slab("RearBarrier",Vector3(60,barrier_height,1),Vector3(0,barrier_height*.5,-HALF_LENGTH-.5),steel)
-	for i in COVER.size():
-		var at: Vector3 = COVER[i]
-		var width := 4.9 if i<4 else 3.7
-		_slab("BlastCover",Vector3(width,3.6,2.4),at+Vector3.UP*1.8,cover)
-		_slab("CoverBand",Vector3(width+.02,.10,2.42),at+Vector3.UP*2.75,glow_strip,false)
+	for spec:Array in _cover_plan:
+		var at:=Vector3(spec[0],0,spec[1])
+		var size:=Vector3(spec[2],spec[4],spec[3])
+		var facing:=Basis(Vector3.UP,deg_to_rad(spec[5]))
+		_slab("BlastCover",size,at+Vector3.UP*size.y*.5,cover,true,self,facing)
+		_slab("CoverBand",Vector3(size.x+.02,.10,size.z+.02),at+Vector3.UP*(size.y-.85),glow_strip,false,self,facing)
 	if rooftop:
 		_slab("WalkOnThreshold",Vector3(4.0,.024,.25),Vector3(0,.015,ENTRY.z-.8),glow_strip,false)
 		_fit_crest_deck(tint)
 		if ghostlight_foundry:
 			_skin_ghostlight_rooftop()
 			_build_phase_cover()
+		elif ordinary_plan>=0:
+			_build_relay_return_marks()
 		return
 	_slab("LiftThreshold",Vector3(7,.024,.32),ENTRY+Vector3(0,-.08,-2),glow_strip,false)
 	var plaque := _material(Color("#17232c"),.14,.48)
@@ -104,8 +130,7 @@ func _crest_batch(parent:Node3D,label:String,size:Vector3,mat:Material,poses:Arr
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(visual)
 
-# Keep the former arena physics: skin the deck itself and its existing
-# cover rather than introducing travel blockers near the ladder or entry.
+# Fit deck surfaces to the authored cover; markings have no collision.
 func _fit_crest_deck(tint:Color) -> void:
 	var finish := Node3D.new()
 	finish.name = "RelayCrestDeckwork"
@@ -129,24 +154,47 @@ func _fit_crest_deck(tint:Color) -> void:
 		for i in range(5):
 			var point := Vector3(side*(2.82+float(i)*.45),.013,24.88)
 			hatches.append(Transform3D(Basis(Vector3.UP,side*.55),point))
-	for i in COVER.size():
-		var at:Vector3 = COVER[i]
-		var width := 4.9 if i<4 else 3.7
-		# Inlaid frames define the barrier's real shape, not fake collision.
+	for i in _cover_plan.size():
+		var spec:=_cover_plan[i]
+		var at:=Vector3(spec[0],0,spec[1])
+		var width:=float(spec[2])
+		var depth:=float(spec[3])
+		var facing:=Basis(Vector3.UP,deg_to_rad(spec[5]))
 		for face:float in [-1.0,1.0]:
+			var scaled:=facing.scaled_local(Vector3(width-.10,1,1))
+			var fitted:=Transform3D(scaled,at+facing*Vector3(0,.17,face*(depth*.5+.005)))
 			if i<4:
-				wide_frames.append(Transform3D(Basis.IDENTITY,at+Vector3(0,.17,face*1.205)))
+				wide_frames.append(fitted)
 			else:
-				narrow_frames.append(Transform3D(Basis.IDENTITY,at+Vector3(0,.17,face*1.205)))
+				narrow_frames.append(fitted)
 			for side:float in [-1.0,1.0]:
-				tags.append(Transform3D(Basis.IDENTITY,at+Vector3(side*(width*.5-.18),.48,face*1.208)))
+				tags.append(Transform3D(facing,at+facing*Vector3(side*(width*.5-.18),.48,face*(depth*.5+.008))))
 	_crest_batch(finish,"EdgeServiceLane",Vector3(5.68,.018,59.8),slate,lanes)
 	_crest_batch(finish,"InlaidServiceBoundary",Vector3(.095,.012,59.8),inlay,boundaries)
 	_crest_batch(finish,"RailKeys",Vector3(.048,.88,3.80),rail,keys)
 	_crest_batch(finish,"EntryHazardHatch",Vector3(.16,.018,.84),oxide,hatches)
-	_crest_batch(finish,"WideCoverBaseFrame",Vector3(4.80,.29,.042),slate,wide_frames)
-	_crest_batch(finish,"NarrowCoverBaseFrame",Vector3(3.60,.29,.042),slate,narrow_frames)
+	_crest_batch(finish,"WideCoverBaseFrame",Vector3(1,.29,.042),slate,wide_frames)
+	_crest_batch(finish,"NarrowCoverBaseFrame",Vector3(1,.29,.042),slate,narrow_frames)
 	_crest_batch(finish,"CoverCornerTags",Vector3(.16,.54,.052),rail,tags)
+
+# Restrict signs to the return wall and floor so the ladder mouth and
+# cabinet remain reachable by the same approach, even during the fight.
+func _build_relay_return_marks() -> void:
+	var plate:=_material(Color("#1a252d"),.16,.40)
+	var exit_tint:=Color("#b8f0e8")
+	var link_tint:=Color("#f9ce85")
+	_slab("RelayReturnBack",Vector3(5.7,.69,.10),Vector3(5.2,1.78,31.95),plate,false)
+	_label("RelayReturnLabel","LADDER  >",Vector3(5.2,1.78,31.88),exit_tint,62,.011,Vector2(5.34,.50),PI)
+	_slab("RelayLinkBack",Vector3(6.1,.69,.10),Vector3(-19.8,1.78,31.95),plate,false)
+	_label("RelayLinkLabel","LINK TERMINAL",Vector3(-19.8,1.78,31.88),link_tint,62,.011,Vector2(5.7,.50),PI)
+	var guide:=_material(exit_tint,.46,.16)
+	for z:float in [24.5,27.2,29.9]:
+		for side:float in [-1.0,1.0]:
+			_slab("LadderReturnChevron",Vector3(.13,.022,1.24),Vector3(side*.45,.02,z),guide,false,self,Basis(Vector3.UP,-side*.71))
+	var link:=_material(link_tint,.40,.16)
+	for x:float in [-5.2,-8.9,-12.6,-16.3,-20.0]:
+		for side:float in [-1.0,1.0]:
+			_slab("LinkTerminalChevron",Vector3(.13,.022,1.24),Vector3(x,.02,23.0+side*.45),link,false,self,Basis(Vector3.UP,PI*.5-side*.71))
 
 # The one reported relay has an open summit. Raise a visible lock field
 # only during this fight, with a physical cap so extra jumps cannot bypass it.
@@ -290,7 +338,7 @@ func _material(color: Color,emission: float,metal: float) -> StandardMaterial3D:
 	mat.emission_energy_multiplier = emission
 	return mat
 
-func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,parent: Node3D=null) -> void:
+func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,parent: Node3D=null,facing:=Basis.IDENTITY) -> void:
 	if not is_instance_valid(parent):
 		parent = self
 	var visual := MeshInstance3D.new()
@@ -305,6 +353,7 @@ func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,p
 		var body := StaticBody3D.new()
 		body.name = label
 		body.position = at
+		body.basis = facing
 		body.collision_layer = 1
 		body.collision_mask = 0
 		var shape := CollisionShape3D.new()
@@ -316,6 +365,7 @@ func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,p
 		parent.add_child(body,true)
 	else:
 		visual.position = at
+		visual.basis = facing
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(visual,true)
 

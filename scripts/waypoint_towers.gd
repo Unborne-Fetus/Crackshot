@@ -288,9 +288,20 @@ func recover_interior_checkpoint(at: Vector3) -> Vector3:
 	for row in _records:
 		var center := _center(row)
 		var local := at-center
-		if local.y>PAD_TOP+.3 and local.y<summit_height(row)-.15 and absf(local.x)<5.8 and local.z>-8.7 and local.z<11.7:
+		var height:=summit_height(row)
+		if local.y>PAD_TOP+.3 and local.y<height-.15 and absf(local.x)<5.8 and local.z>-8.7 and local.z<11.7:
 			return _access_point(row)+Vector3.UP*.04
+		if row.id!=GHOSTLIGHT and absf(local.x)<CommandArena.HALF_WIDTH and absf(local.z-ARENA_ORIGIN_Z)<CommandArena.HALF_LENGTH and local.y>=height-.15 and local.y<height+3.8:
+			var feet:=local-Vector3(0,height,ARENA_ORIGIN_Z)
+			var plan:Array=CommandArena.RELAY_COVER_PLANS[_ordinary_roof_plan(row.id)]
+			for spec:Array in plan:
+				var offset:=(feet-Vector3(spec[0],0,spec[1])).rotated(Vector3.UP,-deg_to_rad(spec[5]))
+				if feet.y<float(spec[4])-.035 and absf(offset.x)<float(spec[2])*.5+.43 and absf(offset.z)<float(spec[3])*.5+.43:
+					return _challenge_point(row)+Vector3.UP*.12
 	return at
+
+func _ordinary_roof_plan(id:StringName) -> int:
+	return posmod(String(id).hash(),CommandArena.RELAY_COVER_PLANS.size())
 
 func _center(row: Dictionary) -> Vector3:
 	var at: Vector2 = row.map
@@ -615,7 +626,8 @@ func _build_tower(row: Dictionary) -> void:
 	roof.ghostlight_foundry = row.id==GHOSTLIGHT
 	roof.position = Vector3(0,summit,ARENA_ORIGIN_Z)
 	hub.add_child(roof)
-	roof.build(String(row.title).to_upper(),Commander.PROFILES[int(row.profile)][2],true)
+	roof.build(String(row.title).to_upper(),Commander.PROFILES[int(row.profile)][2],true,
+		_ordinary_roof_plan(row.id))
 	_roofs[row.id] = roof
 	_build_terminal(roof,row.id)
 	# Terrain-lit rear lens and support frame are outside the clear crest.

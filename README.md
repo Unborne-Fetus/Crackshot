@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 726 (v0.726.0)
+
+- Redesign ordinary relay rooftops with three cover layouts, open flanks, and clear walkable routes to the terminal and ladder. Existing relay unlocks and Ghostlight's enclosed fight stay intact.
+- Give 18 Basin species their own articulated defeat reactions and grounded settling poses, preserving encounter timing and collision.
+- Fit collision to the Meridian charging pod’s padded backrest without narrowing standing access or either side clearance.
+
 ## Field Test 725 (v0.725.0)
 
 - Seat the Basin creatures' flank ridges against their shells and keep the Mire Skipper's hips joined through its full gait. Add clearer close-up tissue and shell detail without changing gait or collision.

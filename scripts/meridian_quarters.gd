@@ -398,7 +398,17 @@ func _build_bunk() -> void:
 		for y: float in [.33,.49,.65]:
 			_part(bunk,"HeatVent",Vector3(face*1.192,y,.49),Vector3(.027,.083,.62),_glass,.010)
 	_part(bunk,"ReactorBackplate",Vector3(0,1.35,1.15),Vector3(2.25,2.66,.25),_frame,.13)
-	_part(bunk,"StandingCharger",Vector3(0,1.36,1.00),Vector3(1.40,2.13,.15),_rubber,.05)
+	# The padded contact face projects in front of the rear shell. Fit only
+	# the visible backrest, preserving the full passage beside and before it.
+	var pad := _part(bunk,"StandingCharger",Vector3(0,1.36,1.00),Vector3(1.40,2.13,.15),_rubber,.05)
+	var contact := StaticBody3D.new()
+	contact.name = "StandingChargerBody"
+	contact.collision_mask = 0
+	bunk.add_child(contact)
+	contact.transform = pad.transform
+	var collider := CollisionShape3D.new()
+	collider.shape = pad.mesh.create_convex_shape(true,false)
+	contact.add_child(collider)
 	_part(bunk,"CoreStatus",Vector3(0,1.98,.91),Vector3(.52,.09,.035),_charge_lens,.012)
 	for side: float in [-1.,1.]:
 		_part(bunk,"BackrestSeam",Vector3(side*.63,1.36,.917),Vector3(.036,1.92,.016),_accent,.008)
