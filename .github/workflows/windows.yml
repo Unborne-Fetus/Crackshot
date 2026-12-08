@@ -221,6 +221,7 @@ jobs:
                 'fauna_species_defeat|CRACKSHOT FAUNA DEFEAT PASS'
                 'relay_rooftop_plan|CRACKSHOT RELAY ROOFTOP PLAN PASS'
                 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS'
+                'surface_workshop_entry|CRACKSHOT WORKSHOP ENTRY PASS'
                 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS'
                 'world_ambience_warmup|CRACKSHOT AMBIENCE WARMUP PASS'
                 'workshop_ambience|CRACKSHOT WORKSHOP AMBIENCE PASS'

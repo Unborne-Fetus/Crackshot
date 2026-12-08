@@ -42,6 +42,44 @@ func _fitted_exit_sign(room: Workshop) -> bool:
 		return false
 	return true
 
+func _check_return_frame(room: Workshop, walker: CharacterBody3D) -> bool:
+	var spaces:=room.get_world_3d().direct_space_state
+	var ok:=true
+	for side: int in [-1,1]:
+		var tag:="ReturnPortalPost"+str(side)
+		var post:=room.get_node(tag) as MeshInstance3D
+		var face:float=(post.mesh as BoxMesh).size.z*.5
+		# Approach each leg along both lateral routes. The rear wall is
+		# closer than a player diameter, so use rays for back-face contact.
+		for direction: float in [-1.0,1.0]:
+			var local_start:=post.position+Vector3(-direction*.70,.07-post.position.y,0.0)
+			var pose:=Transform3D(walker.global_basis,room.to_global(local_start))
+			var contact:=KinematicCollision3D.new()
+			if not walker.test_move(pose,room.global_basis.x*(direction*1.40),contact,.002) or String(contact.get_collider().name)!=tag+"Body":
+				printerr("WORKSHOP RETURN CONTACT FAIL: player walks through ",tag," direction ",direction)
+				ok=false
+			var ray_z:=post.position.z-direction*.35
+			var motion:=room.global_basis.z*(direction*.70)
+			for y: float in [.45,1.40,2.6]:
+				var a:=room.to_global(Vector3(post.position.x,y,ray_z))
+				var hit:=spaces.intersect_ray(PhysicsRayQueryParameters3D.create(a,a+motion,1,[walker.get_rid()]))
+				if hit.is_empty() or String(hit.collider.name)!=tag+"Body" or absf(room.to_local(hit.position).z-(post.position.z-direction*face))>.003:
+					printerr("WORKSHOP RETURN CONTACT FAIL: no visible post-face contact at ",y," / ",direction)
+					ok=false
+	var header:=room.get_node("ReturnPortalHeader") as MeshInstance3D
+	for x: float in [-2.8,0.0,2.8]:
+		var base:=Vector3(x,0.0,header.position.z)
+		var hit:=spaces.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(base+Vector3.UP*2.78),room.to_global(base+Vector3.UP*3.18),1,[walker.get_rid()]))
+		if hit.is_empty() or String(hit.collider.name)!="ReturnPortalHeaderBody" or absf(room.to_local(hit.position).y-3.0)>.003:
+			printerr("WORKSHOP RETURN CONTACT FAIL: header lacks its visible underside at ",x)
+			ok=false
+		for direction: float in [-1.0,1.0]:
+			var pose:=Transform3D(walker.global_basis,room.to_global(base+Vector3(0.0,.07,-direction*.25)))
+			if walker.test_move(pose,room.global_basis.z*(direction*.50),null,.002):
+				printerr("WORKSHOP RETURN CONTACT FAIL: clear doorway is obstructed at ",x)
+				ok=false
+	return ok
+
 func _run() -> void:
 	assert(Save.clear([State,State+".rewards"]))
 	var game: Node3D = Game.instantiate()
@@ -77,7 +115,7 @@ func _run() -> void:
 	game._tick_surface_workshop()
 	assert(game._workshop_optics_model.visible and not game.arsenal._view.visible)
 	var room: Workshop = game._surface_workshop
-	if not _fitted_exit_sign(room):
+	if not _fitted_exit_sign(room) or not _check_return_frame(room,game.player):
 		quit(1)
 		return
 	var bounds := room.get_world_3d().direct_space_state

@@ -445,7 +445,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var facial_roots: Array[Vector3] = []
 	var leg_roots:=PackedVector3Array()
 	var dorsal_contacts := _fit_dorsal_shell(body,kind,profile,skin,dark,flash,torso_faces) if kind in [5,9,15] else PackedVector3Array()
-	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
+	var mantle_fit := _new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots,torso_faces)
 	var flank_torso := torso_faces.duplicate()
 	if face_mesh!=authored_torso:
 		flank_torso.append_array(face_mesh.get_faces())
@@ -525,6 +525,8 @@ static func _new_species(kind: int) -> Dictionary:
 	art.body.set_meta(&"flank_seats",flank_seats)
 	art.body.set_meta(&"flank_skin_triangles",flank_torso.size()/3)
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
+	if not mantle_fit.is_empty():
+		art.body.set_meta(&"dorsal_mantle_fit",mantle_fit)
 	if not dorsal_contacts.is_empty():
 		art.body.set_meta(&"dorsal_shell_contacts",dorsal_contacts)
 		art.body.set_meta(&"dorsal_shell_skin",torso_faces)
@@ -616,14 +618,14 @@ static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 # The original broad Mire back and the crest between the Vesper petals
 # were unbroken smooth loft faces at close range. Seat shallow dermal
 # nodules / membranes on their real shell rather than laying on a decal.
-static func _dorsal_seat(shell: PackedVector3Array, xz: Vector2) -> Vector3:
+static func _dorsal_seat(shell: PackedVector3Array, xz: Vector2, underside: bool=false) -> Vector3:
 	var start := Vector3(xz.x,3.0,xz.y)
-	var highest := -INF
+	var height := INF if underside else -INF
 	for i in range(0,shell.size(),3):
 		var contact: Variant = Geometry3D.ray_intersects_triangle(start,Vector3.DOWN,shell[i],shell[i+1],shell[i+2])
 		if contact is Vector3:
-			highest = maxf(highest,contact.y)
-	return Vector3(xz.x,highest,xz.y)
+			height = minf(height,contact.y) if underside else maxf(height,contact.y)
+	return Vector3(xz.x,height,xz.y)
 
 static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: PackedVector3Array,skin: Color,dark: Color,
 		flash: Color) -> PackedVector3Array:
@@ -767,7 +769,8 @@ static func _fitted_ornament_root(face: ArrayMesh,center: Vector3,target: Vector
 	return anchor
 
 static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
-		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3]) -> void:
+		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3],torso: PackedVector3Array) -> PackedVector3Array:
+	var mantle_fit := PackedVector3Array()
 	var w := p.x
 	var h := p.y
 	var l := p.z
@@ -780,8 +783,13 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			_loft(body,[Vector3(0,base,.38*l),Vector3(0,base+h*.26,.60*l),Vector3(0,base+h*.14,.92*l)],
 				[w*.24,w*.12,.014],[h*.12,h*.075,.008],skin.lerp(flash,.45),dark,8,.08,kind)
 		4,15: # Broad dorsal shield or high crystalline dome.
-			_loft(body,[Vector3(0,base+.05,.60*l),Vector3(0,base+h*.45,.28*l),Vector3(0,base+h*.54,-.07*l),Vector3(0,base+.02,-.51*l)],
+			var cap := _surface() if kind==4 else body
+			_loft(cap,[Vector3(0,base+.05,.60*l),Vector3(0,base+h*.45,.28*l),Vector3(0,base+h*.54,-.07*l),Vector3(0,base+.02,-.51*l)],
 				[w*.13,w*.90,w*.90,w*.18],[h*.13,h*.28,h*.27,h*.062],skin.lerp(flash,.42),dark,10,.14,kind)
+			if kind==4:
+				var shell := _finish(cap)
+				_append_body_geometry(body,shell)
+				mantle_fit = _fit_ash_mantle(body,torso,shell.get_faces(),p,skin,dark,flash)
 			for side: float in [-1.0,1.0]:
 				for i in (3 if kind==4 else 2):
 					var at := Vector3(side*w*(.41+.17*i),base+h*(.55-.09*i),(.26-i*.20)*l)
@@ -861,6 +869,52 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 					[w*.15,w*.102,.006],[h*.11,h*.071,.006],flash.lerp(skin,.36),dark,7,.070,i)
 		_:
 			pass
+	return mantle_fit
+
+# Ash Roller's free shell lip had a window through to sky at its rear.
+# A supple mantle closes the real void without thickening the exterior
+# armor, filling the existing underside into the adjacent torso surface.
+static func _fit_ash_mantle(body: SurfaceTool,torso: PackedVector3Array,cover: PackedVector3Array,p: Vector3,
+		skin: Color,dark: Color,flash: Color) -> PackedVector3Array:
+	var proof := PackedVector3Array()
+	var previous: Array[Vector3] = []
+	for station: Vector2 in [Vector2(.115,.34),Vector2(.23,.40),Vector2(.29,.39),Vector2(.35,.30),
+		Vector2(.41,.23),Vector2(.45,.16),Vector2(.49,.053),Vector2(.51,.034),Vector2(.53,.011)]:
+		var ring: Array[Vector3] = []
+		for side: float in [-1.0,1.0]:
+			var at := Vector2(p.x*station.y*side,p.z*station.x)
+			var lower := _dorsal_seat(torso,at)
+			var upper := _dorsal_seat(cover,at,true)
+			if not (upper.is_finite() and lower.is_finite()):
+				continue
+			var foot := lower-Vector3.UP*.013
+			var rim := Vector3(at.x,maxf(upper.y+.016,lower.y+.007),at.y)
+			ring.append(foot)
+			ring.append(rim)
+			proof.append_array(PackedVector3Array([lower,upper,foot,rim]))
+		if ring.size()!=4: continue
+		if previous.is_empty():
+			_mantle_panel(body,ring[2],ring[0],ring[3],ring[1],skin,dark,flash)
+		else:
+			_mantle_panel(body,previous[0],ring[0],previous[1],ring[1],skin,dark,flash)
+			_mantle_panel(body,ring[2],previous[2],ring[3],previous[3],skin,dark,flash)
+		previous=ring
+	if not previous.is_empty():
+		_mantle_panel(body,previous[0],previous[2],previous[1],previous[3],skin,dark,flash)
+	return proof
+
+static func _mantle_panel(body: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,skin: Color,dark: Color,flash: Color) -> void:
+	var shoulder: Vector3 = a.lerp(c,.53)
+	var rib: Vector3 = b.lerp(d,.53)
+	var shade := skin.lerp(dark,.23)
+	var edge := skin.lerp(flash,.25)
+	var normal := (b-a).cross(c-a).normalized()
+	# One continuous floor-to-lip gradient. The middle tissue remains
+	# subdued so the existing shell still leads the silhouette.
+	for pair: Array in [[a,shade],[b,shade],[shoulder,skin],[shoulder,skin],[b,shade],[rib,skin],
+		[shoulder,skin],[rib,skin],[c,edge],[c,edge],[rib,skin],[d,edge]]:
+		_vertex(body,pair[0],normal,pair[1])
+
 
 # Cinder Kestrel's tapered wing spars carry layered organic primaries,
 # not one broad five-triangle fan. Everything stays on the two original

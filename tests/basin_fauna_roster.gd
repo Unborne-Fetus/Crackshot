@@ -150,6 +150,52 @@ func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
 			"dorsal skin relief has a drawable peak and a true recessed root: "+actor.species_name)
 	print("FAUNA DORSAL SKIN RELIEF: ",actor.species_name," ",evidence.size()/3," raised, skin-fitted features")
 
+# Independent ray test through the original soft torso and dorsal cap.
+# The new strip must be both visibly present and joined to both originals.
+func _check_ash_mantle(actor: Node3D, body: Mesh) -> void:
+	var fit: PackedVector3Array = body.get_meta(&"dorsal_mantle_fit",PackedVector3Array())
+	var all_faces := body.get_faces()
+	var torso := all_faces.slice(0,504)
+	var cover := all_faces.slice(504,744)
+	var points: PackedVector3Array = body.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var joins := 0
+	var largest_gap := 0.0
+	_check(fit.size()==72,"all nine, bilaterally fitted Ash Roller shell joins are present")
+	for i in range(0,fit.size(),4):
+		var belly := fit[i]
+		var cap := fit[i+1]
+		var bottom := fit[i+2]
+		var top := fit[i+3]
+		var b_hit := _ash_face_height(torso,belly,false)
+		var c_hit := _ash_face_height(cover,cap,true)
+		var closest_bottom := INF
+		var closest_top := INF
+		for p: Vector3 in points:
+			closest_bottom=minf(closest_bottom,p.distance_squared_to(bottom))
+			closest_top=minf(closest_top,p.distance_squared_to(top))
+		var gap := c_hit-b_hit
+		largest_gap = maxf(largest_gap,gap)
+		joins += int(gap>.025)
+		_check(absf(b_hit-belly.y)<.0001 and absf(c_hit-cap.y)<.0001 and
+			bottom.y<belly.y-.009 and top.y>cap.y+.010 and closest_bottom<1e-8 and closest_top<1e-8,
+			"real Ash Roller mantle starts within its torso and reaches inside the shell")
+	if fit.size()>=4:
+		var start := actor._rig.transform as Transform3D
+		for i in 120:
+			actor._update_rig(1./60.,4.0)
+			_check(actor._rig.get_node("Body").mesh==body,"body and mantle share the same animated mesh")
+		_check(not actor._rig.transform.is_equal_approx(start),"shell connection checked after a real movement pose")
+	print("ASH ROLLER MANTLE: ",joins," open contacts fitted, maximum original gap ",largest_gap," m")
+	_check(joins>=8 and largest_gap>.07,"the old exposed shell void has substantially fitted real tissue")
+
+func _ash_face_height(faces: PackedVector3Array,at: Vector3,bottom: bool) -> float:
+	var result := INF if bottom else -INF
+	for i in range(0,faces.size(),3):
+		var contact: Variant = Geometry3D.ray_intersects_triangle(at+Vector3.UP*3.,-Vector3.UP,faces[i],faces[i+1],faces[i+2])
+		if contact is Vector3:
+			result=minf(result,contact.y) if bottom else maxf(result,contact.y)
+	return result
+
 func _check_mire_hip_motion(actor: Node3D, body: Mesh) -> void:
 	var roots: PackedVector3Array = body.get_meta(&"leg_roots")
 	var faces := body.get_faces()
@@ -231,6 +277,8 @@ func _run() -> void:
 			_check_lateral_relief(actor,body)
 		if i in [7,14]:
 			_check_dorsal_skin_detail(actor,body)
+		if i==4:
+			_check_ash_mantle(actor,body)
 		if i==7:
 			_check_mire_hip_motion(actor,body)
 		if i>0:

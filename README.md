@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 732 (v0.732.0)
+
+- Match collision to the Workshop's steel return doorway. Both posts and the top beam are solid, while the center walkway stays clear.
+- Join the rear shell to the Ash Roller's body without changing its silhouette, movement, or collision.
+
 ## Field Test 731 (v0.731.0)
 
 - Split distant, non-colliding ground cover preparation into small steps in the expanded Windows world. The game still finishes plants before they enter view, with identical placements and unchanged footing.

@@ -275,9 +275,11 @@ func _finish_hall_frame() -> void:
 			lamp.light_color = Color("#c6e7f5") if i%2==0 else Color("#ffead0")
 			lamp.light_energy = .90
 			add_child(lamp)
+	# The fixed steel portal is solid only where its visible frame sits.
+	# Keep the central return lane and the separate alcove unaltered.
 	for side: int in [-1,1]:
-		_box(Vector3(side*4.05,1.55,28.75),Vector3(.17,3.1,.39),rib,"ReturnPortalPost"+str(side))
-	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader")
+		_box(Vector3(side*4.05,1.55,28.75),Vector3(.17,3.1,.39),rib,"ReturnPortalPost"+str(side),true)
+	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader",true)
 	_box(Vector3(0.,3.41,28.53),Vector3(8.10,.74,.10),directory_back,"MuseumExitWayfindingBack")
 	_exit_wayfinding = _cloth_label("MERIDIAN / PAUSE TO LEAVE WORKSHOP",Vector3(0.,3.41,28.463),Color("#e9b978"),.012,20.)
 	_exit_wayfinding.name="MuseumExitWayfinding"
