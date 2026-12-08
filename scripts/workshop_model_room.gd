@@ -282,9 +282,10 @@ func build() -> void:
 				_distant.set_item_name(id,row.id)
 				_distant.set_item_mesh(id,baked)
 		var specimen_mesh := _distant.get_item_mesh(id)
-		# Cloth dimensions changed after the shipped preview library was made.
-		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"polisher",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or row.source==&"turret":
+		# The Warden exhibit's carry loop is taller than the shipped proxy.
+		# Refresh only that reward display; its live asset is unchanged.
+		var updated_warden: bool = row.id=="warden_rotor"
+		if updated_warden or row.source in [&"cloth",&"polisher",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or row.source==&"turret":
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.

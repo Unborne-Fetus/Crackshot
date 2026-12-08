@@ -48,6 +48,8 @@ const COARSE_GROUP_SIZE := 8
 const COARSE_BAKE_BUDGET_USEC := 3700
 const COARSE_BAKE_CELLS_PER_STEP := 18
 const HORIZON_HEIGHTS_PER_GROUP := 3072
+const COARSE_BAKE_SAMPLE_CAP := 4096
+const COARSE_ISOLATED_GROUP := &"isolated_horizon_group"
 const COARSE_RADIUS := 2
 const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
@@ -336,6 +338,9 @@ var _coarse_alternate_bytes := 0
 var _horizon_height_cache: Dictionary[Vector2i,Dictionary] = {}
 var _coarse_road_cache: Dictionary = {}
 var _coarse_pending_steps: Dictionary = {}
+# Only the group currently being sliced keeps temporary lattice samples.
+var _coarse_bake_group := Vector2i(-999,-999)
+var _coarse_bake_samples: Dictionary = {}
 var _dirty_coarse: Dictionary = {}
 var _dirty_proxy_groups: Dictionary = {}
 var _coarse_focus := Vector2i(-999,-999)
@@ -2992,6 +2997,7 @@ func set_graphics_horizon(groups: int) -> void:
 	if _focus!=Vector2i(-999,-999):
 		_prune_coarse(_coarse_key(_focus),_graphics_horizon)
 	_coarse_queue.clear()
+	_coarse_bake_samples.clear()
 	_coarse_focus = Vector2i(-999,-999)
 
 func set_far_canopy_allowed(allowed: bool) -> void:
@@ -3050,19 +3056,31 @@ func _step_coarse(center: Vector2i) -> void:
 			_build_coarse(pending)
 
 func _prepare_coarse(key: Vector2i) -> bool:
+	var begin := Time.get_ticks_usec()
 	var cursor := int(_coarse_pending_steps.get(key,0))
 	var base_cell := key*COARSE_GROUP_SIZE
 	var start := _origin(base_cell)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
-	var bake_cache: Dictionary = {}
-	var begin := Time.get_ticks_usec()
+	if _coarse_bake_group!=key or _coarse_bake_samples.is_empty():
+		_coarse_bake_group = key
+		_coarse_bake_samples.clear()
+		var isolated := true
+		# A gradient tap is at most 32 m outside the group. One fine
+		# cell of padding covers the tap and the shared-edge tolerance.
+		for detailed: Vector2i in chunks:
+			var local := detailed-base_cell
+			if local.x>=-1 and local.y>=-1 and local.x<=COARSE_GROUP_SIZE and local.y<=COARSE_GROUP_SIZE:
+				isolated = false
+				break
+		_coarse_bake_samples[COARSE_ISOLATED_GROUP] = isolated
 	for batch in COARSE_BAKE_CELLS_PER_STEP:
 		@warning_ignore("integer_division")
 		var cell := base_cell+Vector2i(cursor%COARSE_GROUP_SIZE,cursor/COARSE_GROUP_SIZE)
 		if _valid_cell(cell) and not chunks.has(cell):
-			_cached_coarse_cell(cache,cell,start,bake_cache)
+			_cached_coarse_cell(cache,cell,start,_coarse_bake_samples)
 		cursor += 1
 		if cursor>=COARSE_GROUP_SIZE*COARSE_GROUP_SIZE:
+			_coarse_bake_samples.clear()
 			return true
 		if Time.get_ticks_usec()-begin>=COARSE_BAKE_BUDGET_USEC:
 			break
@@ -3208,51 +3226,79 @@ func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
 
+static var _regular_coarse_indices := PackedInt32Array()
+
+static func _coarse_indices() -> PackedInt32Array:
+	if _regular_coarse_indices.is_empty():
+		const STRIDE := COARSE_RESOLUTION+1
+		_regular_coarse_indices.resize(COARSE_RESOLUTION*COARSE_RESOLUTION*6)
+		var cursor := 0
+		for y in COARSE_RESOLUTION:
+			for x in COARSE_RESOLUTION:
+				var a := y*STRIDE+x
+				for index: int in [0,STRIDE,1,STRIDE,STRIDE+1,1]:
+					_regular_coarse_indices[cursor] = a+index
+					cursor += 1
+	return _regular_coarse_indices
+
 func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,bake_cache: Dictionary) -> Array:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var roads := SurfaceTool.new()
-	roads.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var road_count := [0]
 	var origin := _origin(cell)
-	var local := origin-start
 	var step := _cell_extent(cell)/COARSE_RESOLUTION
 	var borders := [bool(mask & (1 << 3)),bool(mask & (1 << 5)),
 		bool(mask & (1 << 1)),bool(mask & (1 << 7))]
 	var strips := _coarse_road_strips(cell)
+	var roads: SurfaceTool
+	if not strips.is_empty():
+		roads = SurfaceTool.new()
+		roads.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var road_count := [0]
+	var terrain := []
 	if true in borders:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var emit_road := Callable()
-		if not strips.is_empty():
+		if roads!=null:
 			var edge_flags := _road_edge_flags(cell,strips)
 			emit_road = func(points: PackedVector2Array,levels: Vector3) -> void:
 				road_count[0] += _stitch_road_triangle(roads,strips,points,levels,start,edge_flags)
 		_stitch_coarse_cell(surface,origin,start,step,borders,0,bake_cache,emit_road)
+		terrain = surface.commit_to_arrays()
 	else:
-		for y in COARSE_RESOLUTION + 1:
-			for x in COARSE_RESOLUTION + 1:
+		# Ordinary coarse tiles share one immutable index lattice. Write
+		# each vertex attribute once instead of staging through SurfaceTool.
+		var local := origin-start
+		const STRIDE := COARSE_RESOLUTION+1
+		var positions := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var colors := PackedColorArray()
+		positions.resize(STRIDE*STRIDE)
+		normals.resize(STRIDE*STRIDE)
+		colors.resize(STRIDE*STRIDE)
+		for y in STRIDE:
+			for x in STRIDE:
+				var idx := y*STRIDE+x
 				var delta := Vector2(x,y)*step
-				var q := origin + delta
+				var q := origin+delta
 				var h := _baked_height(q,bake_cache)
 				var tint := _ground_color(q,h,cell,false)
-				if h <= WATER_LEVEL:
+				if h<=WATER_LEVEL:
 					var water := smoothstep(0.03,2.80,WATER_LEVEL-_raw_height(q))
 					tint = tint.lerp(Color("#487b88"),water*.70)
-				surface.set_color(tint)
-				surface.set_normal(_horizon_normal(q,bake_cache))
-				surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))
-		var stride := COARSE_RESOLUTION + 1
-		for y in COARSE_RESOLUTION:
-			for x in COARSE_RESOLUTION:
-				var a := y*stride+x
-				for index: int in [0,stride,1,stride,stride+1,1]:
-					surface.add_index(a+index)
-		if not strips.is_empty():
+				colors[idx] = tint
+				normals[idx] = _horizon_normal(q,bake_cache)
+				positions[idx] = Vector3(local.x+delta.x,h,-local.y-delta.y)
+		terrain.resize(Mesh.ARRAY_MAX)
+		terrain[Mesh.ARRAY_VERTEX] = positions
+		terrain[Mesh.ARRAY_NORMAL] = normals
+		terrain[Mesh.ARRAY_COLOR] = colors
+		terrain[Mesh.ARRAY_INDEX] = _coarse_indices()
+		if roads!=null:
 			road_count[0] = _road_on_regular_cell(roads,cell,origin,start,strips,COARSE_RESOLUTION,true,bake_cache)
 	var road_arrays := []
 	if road_count[0]>0:
 		roads.generate_normals()
 		road_arrays = roads.commit_to_arrays()
-	return [mask,surface.commit_to_arrays(),road_arrays]
+	return [mask,terrain,road_arrays]
 
 # Stitch the full fine edge into the adjacent coarse tile instead of
 # covering gaps with a vertical curtain. Shared positions use the real terrain,
@@ -3350,7 +3396,8 @@ func _horizon_normal(p: Vector2, cache: Dictionary, fine := false) -> Vector3:
 	var dx := _baked_height(p+x,cache,fine)-_baked_height(p-x,cache,fine)
 	var dz := _baked_height(p+z,cache,fine)-_baked_height(p-z,cache,fine)
 	var normal := Vector3(-dx,2.0*d,dz).normalized()
-	cache[sample_key] = normal
+	if cache.size()<COARSE_BAKE_SAMPLE_CAP:
+		cache[sample_key] = normal
 	return normal
 
 # A chunk can affect the T-junctions in a neighboring coarse group,
@@ -3363,21 +3410,28 @@ func _baked_height(p: Vector2,cache: Dictionary,fine := false) -> float:
 		return cache[sample_key]
 	# Only the choice of lattice changes with chunk ownership. Each source
 	# sample is immutable, and is safe to reuse across horizon-tile rebuilds.
-	var use_fine := fine or _horizon_shared(p)
+	var cell := _cell(p)
+	var use_fine := fine or (not bool(cache.get(COARSE_ISOLATED_GROUP,false)) and _horizon_shared(p))
 	var source_key := Vector3(p.x,p.y,1.0 if use_fine else 0.0)
-	var group := _coarse_key(_cell(p))
+	var group := _coarse_key(cell)
 	var history: Dictionary = _horizon_height_cache.get_or_add(group,{})
 	var height: float
 	if history.has(source_key):
 		height = history[source_key]
 	else:
-		height = height_at(p) if use_fine else maxf(_roadbed_height(p,_uncut_height(p,_cell(p),true)),WATER_LEVEL)
+		height = height_at(p) if use_fine else maxf(_roadbed_height(p,_uncut_height(p,cell,true)),WATER_LEVEL)
 		if history.size()<HORIZON_HEIGHTS_PER_GROUP:
 			history[source_key] = height
-	cache[sample_key] = height
+	if cache.size()<COARSE_BAKE_SAMPLE_CAP:
+		cache[sample_key] = height
 	return height
 
 func _invalidate_detail_lod(key: Vector2i) -> void:
+	var local := key-_coarse_bake_group*COARSE_GROUP_SIZE
+	if local.x>=-1 and local.y>=-1 and local.x<=COARSE_GROUP_SIZE and local.y<=COARSE_GROUP_SIZE:
+		# Drop only transient samples. Completed cells still check the
+		# fine-neighbor mask and ownership before they can be published.
+		_coarse_bake_samples.clear()
 	for y in range(-1,2):
 		for x in range(-1,2):
 			var group := _coarse_key(key+Vector2i(x,y))

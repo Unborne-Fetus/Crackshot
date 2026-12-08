@@ -67,6 +67,34 @@ func _run() -> void:
 						"road clip receives the same terrain coordinates and heights in the same order")
 			tested += 1
 			road_triangles += record.size()
+		# A cold batch holds only one bounded lattice across budget slices.
+		# Drive a real detail handoff partway through, then compare against
+		# a fresh sample with the same fine ownership.
+		var cold := world._coarse_key(key)+Vector2i(2,0)
+		var base_cell := cold*World.COARSE_GROUP_SIZE
+		var probe := base_cell+Vector2i.ONE
+		var cold_origin := world._origin(base_cell)
+		_expect(not world._prepare_coarse(cold) and world._coarse_bake_group==cold and
+			bool(world._coarse_bake_samples.get(World.COARSE_ISOLATED_GROUP,false)) and
+			world._coarse_bake_samples.size()>1 and world._coarse_bake_samples.size()<=World.COARSE_BAKE_SAMPLE_CAP,
+			"a cold horizon has one bounded reusable scratch lattice and is not published before the bake finishes")
+		var neighbor_tile := base_cell
+		world._ensure_chunk(neighbor_tile)
+		_expect(world._coarse_bake_samples.is_empty(),"fine ownership invalidates the partially prepared horizon lattice")
+		var complete := false
+		for _i in World.COARSE_GROUP_SIZE*World.COARSE_GROUP_SIZE:
+			complete = world._prepare_coarse(cold)
+			if complete:
+				break
+		_expect(complete and world._coarse_bake_samples.is_empty(),
+			"completed horizon preparation releases its scratch lattice")
+		world._coarse_pending_steps.erase(cold)
+		world._build_coarse(cold)
+		var matching: Array = world._coarse_cell_cache[cold][probe]
+		var exact: Array = world._bake_coarse_cell(probe,cold_origin,matching[0],{})
+		_expect(matching==exact,"prepared payload is identical to a new bake after fine ownership changes")
+		world._forget_chunk(neighbor_tile)
+		world._flush_detail_transitions()
 		# Crossing out and back uses the real streaming ownership and
 		# restores its exact grade data, not just a test-constructed mesh.
 		var group := world._coarse_key(key)

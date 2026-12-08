@@ -478,6 +478,14 @@ func _run() -> void:
 			assert(bounds.size.distance_to(authored.size*ratio)<.025,"detail does not jump scale "+str(entry.id)+" live="+str(bounds.size)+" baked="+str(authored.size*ratio))
 		if entry.id=="dummy":
 			assert(is_equal_approx(authored.size.y,room._factory.PlayerHeight.STAND_HEIGHT) and absf(bounds.size.y-1.82)<.025,"museum dummy follows standing player reference")
+		if entry.id=="warden_rotor":
+			var proxy: Mesh = room._static_specimens[id].mesh
+			assert(proxy==Room.PreviewBake.build(room._factory,room,entry) and proxy==room._distant.get_item_mesh(id),
+				"Warden distant mesh comes from the current display and shares its bounds")
+			assert(proxy.surface_get_array_index_len(0)>0 and proxy.surface_get_array_index_len(0)<=1500,
+				"the refreshed exhibit retains the existing distant triangle budget")
+			assert(authored.size.is_equal_approx(bounds.size/ratio),
+				"current Warden carry-loop envelope matches the detail at the switch")
 		if entry.id=="hub_polisher":
 			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),
 				"distant Cleaning Spray uses the current model, not the retired Polisher")
