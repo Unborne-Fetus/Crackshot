@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 728 (v0.728.0)
+
+- Break cold Atlas relief sampling into smaller steps so opening the map is less likely to hitch, with no changes to its terrain colors, roads, or symbols.
+- Smooth stationary Basin wildlife motion at refresh rates above the physics tick, without changing movement, collisions, or defeat reactions.
+- Verify the physical lettering pass across all 37 named Basin sites and all seven Windows-only settlements, including relay action messages on their real screens.
+
 ## Field Test 727 (v0.727.0)
 
 - Match the Meridian motorcycle berth’s collision to its visible steel bevels and raised rubber surface. Its corners no longer catch the player on invisible footing.

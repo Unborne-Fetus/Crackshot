@@ -10,6 +10,7 @@ const Fog = preload("res://scripts/atlas_fog.gd")
 var _fog := Fog.new()
 const MAP_SIZE := 96
 const MAP_SAMPLE_BUDGET_US := 2600
+const MAP_SAMPLE_BLOCK := 8
 const INK := Color("#ece9fd")
 const BOSS_INK := Color("#ffc45c")
 const AQUA := Color("#8ef4de")
@@ -29,6 +30,7 @@ var actor: Node3D
 var _survey: Image
 var _texture: ImageTexture
 var _row := 0
+var _column := 0
 var _shaded_row := 0
 var _elevation := PackedFloat32Array()
 var _water := PackedByteArray()
@@ -454,39 +456,52 @@ func _process(_delta: float) -> void:
 	# Sample each grid point only once. Paint rows as soon as their southern
 	# neighbor exists so the tactile relief fills in progressively on Web.
 	if _row < MAP_SIZE:
-		var until := Time.get_ticks_usec()+MAP_SAMPLE_BUDGET_US
-		var bounds := _map_bounds()
-		for y in range(_row,mini(_row+6,MAP_SIZE)):
-			for x in MAP_SIZE:
-				var p := bounds.position+Vector2(float(x)/(MAP_SIZE-1),1.0-float(y)/(MAP_SIZE-1))*bounds.size
-				var pixel := y*MAP_SIZE+x
-				var h: float = terrain.height_at(p)
-				_elevation[pixel] = h
-				_biomes[pixel] = terrain.biome_at(p)
-				# Low dry valleys used to be painted as bright, false ponds.
-				_water[pixel] = int(h<World.WATER_LEVEL and terrain._water_depth(p,terrain._cell(p))>0.0)
-			_row = y+1
-			if Time.get_ticks_usec()>=until:
-				break
+		_sample_survey(Time.get_ticks_usec()+MAP_SAMPLE_BUDGET_US)
 		var shade_through := MAP_SIZE if _row==MAP_SIZE else _row-1
-		for y in range(_shaded_row,shade_through):
-			for x in MAP_SIZE:
-				var pixel := y*MAP_SIZE+x
-				var h := _elevation[pixel]
-				var n := _ground_elevation(x,y-1,h)
-				var s := _ground_elevation(x,y+1,h)
-				var e := _ground_elevation(x+1,y,h)
-				var w := _ground_elevation(x-1,y,h)
-				var adjacent_n := _biomes[maxi(y-1,0)*MAP_SIZE+x]
-				var adjacent_s := _biomes[mini(y+1,MAP_SIZE-1)*MAP_SIZE+x]
-				_survey.set_pixel(x,y,_survey_ink(h,_biomes[pixel],_water[pixel]>0,n,s,e,w,adjacent_n,adjacent_s))
-		_shaded_row = shade_through
-		_texture.update(_survey)
-		queue_redraw()
-	elif is_instance_valid(actor) and (actor.global_position.distance_squared_to(_last_draw_position)>4.0
+		if shade_through>_shaded_row:
+			for y in range(_shaded_row,shade_through):
+				for x in MAP_SIZE:
+					var pixel := y*MAP_SIZE+x
+					var h := _elevation[pixel]
+					var n := _ground_elevation(x,y-1,h)
+					var s := _ground_elevation(x,y+1,h)
+					var e := _ground_elevation(x+1,y,h)
+					var w := _ground_elevation(x-1,y,h)
+					var adjacent_n := _biomes[maxi(y-1,0)*MAP_SIZE+x]
+					var adjacent_s := _biomes[mini(y+1,MAP_SIZE-1)*MAP_SIZE+x]
+					_survey.set_pixel(x,y,_survey_ink(h,_biomes[pixel],_water[pixel]>0,n,s,e,w,adjacent_n,adjacent_s))
+			_shaded_row = shade_through
+			_texture.update(_survey)
+			queue_redraw()
+			return
+	if is_instance_valid(actor) and (actor.global_position.distance_squared_to(_last_draw_position)>4.0
 			or actor.global_basis.z.distance_squared_to(_last_draw_forward)>.0025
 			or _indexed_route_count!=terrain._road_courseways.size()):
 		queue_redraw()
+
+func _sample_survey(until: int) -> void:
+	# A row may span many expensive relief cells. Retain the column cursor
+	# and check the wall-clock budget between small blocks, not whole rows.
+	# Only completed rows may be shaded because the southern neighbor is
+	# used for relief and biome feathering.
+	var bounds := _map_bounds()
+	var last_row := mini(_row+6,MAP_SIZE)
+	while _row<last_row:
+		var stop_column := mini(_column+MAP_SAMPLE_BLOCK,MAP_SIZE)
+		while _column<stop_column:
+			var p := bounds.position+Vector2(float(_column)/(MAP_SIZE-1),1.0-float(_row)/(MAP_SIZE-1))*bounds.size
+			var pixel := _row*MAP_SIZE+_column
+			var h: float = terrain.height_at(p)
+			_elevation[pixel] = h
+			_biomes[pixel] = terrain.biome_at(p)
+			# Low dry valleys used to be painted as bright, false ponds.
+			_water[pixel] = int(h<World.WATER_LEVEL and terrain._water_depth(p,terrain._cell(p))>0.0)
+			_column += 1
+		if _column==MAP_SIZE:
+			_row += 1
+			_column = 0
+		if Time.get_ticks_usec()>=until:
+			break
 
 func _ground_elevation(x: int,y: int,fallback: float) -> float:
 	var pixel := clampi(y,0,MAP_SIZE-1)*MAP_SIZE+clampi(x,0,MAP_SIZE-1)

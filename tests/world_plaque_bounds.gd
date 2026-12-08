@@ -1,30 +1,44 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const World := preload("res://scripts/open_world.gd")
+const Frontier := preload("res://scripts/friendly_frontier.gd")
+const Relays := preload("res://scripts/waypoint_towers.gd")
 var bad := 0
 
 func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var total := Vector3i.ZERO
+	for mode in [0,1]:
+		total += await _survey_layout(mode)
+		if bad>0:
+			quit(1)
+			return
+	print("CRACKSHOT WORLD PLAQUE BOUNDS PASS: ",total.x," Meridian and ",total.y," Basin labels; ",total.z," actual panel checks on both layouts")
+	quit(0)
+
+func _survey_layout(mode: int) -> Vector3i:
 	var game := Game.instantiate()
 	var fixture := "user://plaque-bounds-"+str(Time.get_ticks_usec())
 	game.campaign_save_path = fixture+".cfg"
 	game.reward_save_path = fixture+".rewards"
 	game.audio_settings_path = fixture+".audio"
 	game.graphics_settings_path = fixture+".graphics"
+	game._world_layout_override = mode
 	root.add_child(game)
 	await process_frame
 	game.set_process(false)
 	game.arena.set_physics_process(false)
 	game.player.set_physics_process(false)
 	var world: Node3D = game.arena.open_world
-	# Exercise ordinary generated core settlements and fortress contact
-	# areas in the live game, alongside the already assembled Meridian.
-	for i: int in [0,1,3,4,6,8,10,12,14,15,16,18,20,23,25,28,33,36,38]:
-		if i<World.POIS.size():
-			var key: Vector2i = world._cell(world.site_map(i))
-			world._ensure_chunk(key)
+	# Load the real authored tile for each point of interest rather than a
+	# rotating sample. Include the Windows-only friendly outer shelf.
+	for i: int in World.POIS.size():
+		world._ensure_chunk(world._cell(world.site_map(i)))
+	if mode==1:
+		for site: Dictionary in Frontier.SITES:
+			world._ensure_chunk(world._cell(site.position))
 	await process_frame
 	await process_frame
 	# Stream the actual registered tower designs, not font-only fixtures.
@@ -35,19 +49,58 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var faces := 0
-	for hub: Node in towers._live.values():
+	for id: StringName in towers._live:
+		var hub: Node = towers._live[id]
 		faces += _check_face(hub.get_node("SummitChallenge"),hub.get_node("SummitSignBack"))
 		if hub.has_node("RelaySign"):
 			faces += _check_face(hub.get_node("RelaySign"),hub.get_node("RelaySignBack"))
 		var kiosk := hub.get_node("SummitArena/SummitLinkTerminal")
 		faces += _check_face(kiosk.get_node("TerminalStatus"),kiosk.get_node("RecessedTerminalScreen"))
+		# Exercise the full text footprint, not just the idle line.
+		var screen := kiosk.get_node("RecessedTerminalScreen") as MeshInstance3D
+		var status := kiosk.get_node("TerminalStatus") as Label3D
+		towers._hacking = id
+		for gate: int in Relays.TERMINAL_GATES.size():
+			towers._hack_gate = gate
+			towers._hack_elapsed = Relays.TERMINAL_GATES[gate]
+			towers._refresh_terminal(id)
+			if status.text!=Relays.TERMINAL_SCREEN_ACTIONS[gate]:
+				bad += 1
+				printerr("WORLD PLAQUE FAIL: skipped a real relay action state for ",id)
+			faces += _check_face(status,screen)
+		towers._hacking = &""
+		towers._hack_gate = 0
+		towers._hack_elapsed = 0.0
+		towers._refresh_terminal(id)
+
 	var base: Node3D = world.base
 	var keels := base.get_node("MeridianTwinKeels")
 	var bridge := keels.find_child("BridgeRouteBoard",true,false)
 	if bridge!=null:
 		for face_name: String in ["BridgePortDestination","BridgeStarboardDestination"]:
 			faces += _check_face(bridge.get_parent().get_node(face_name),bridge)
-	if faces<towers._records.size()*3+1:
+	if mode==1:
+		for row: Dictionary in Frontier.SITES:
+			var place := world.chunks[world._cell(row.position)].find_child(row.id,false,false) as Node3D
+			if place==null:
+				bad += 1
+				printerr("WORLD PLAQUE FAIL: unsurveyed outer settlement ",row.id)
+				continue
+			var front := place.get_node("ArrivalName") as Label3D
+			var nameplate: MeshInstance3D
+			var message_wall: MeshInstance3D
+			for part: MeshInstance3D in place.find_children("*","MeshInstance3D",false,false):
+				match part.get_meta(&"structure_finish",&""):
+					&"plaque": nameplate = part
+					&"wall": message_wall = part
+			if nameplate==null or message_wall==null:
+				bad += 1
+				printerr("WORLD PLAQUE FAIL: missing settlement face at ",row.id)
+				continue
+			faces += _check_face(place.get_node("PavilionName"),place.get_node("PavilionFascia"))
+			faces += _check_face(front,nameplate)
+			faces += _check_face(place.get_node("PavilionMessage"),message_wall)
+	if faces<towers._records.size()*5:
 		bad += 1
 		printerr("WORLD PLAQUE FAIL: missing real backing checks ",faces)
 	var counts := {"Meridian":0,"Basin":0}
@@ -65,13 +118,12 @@ func _run() -> void:
 		if a.size.x<.01 or a.size.y<.01 or extent.x>area.x*.5+.002 or extent.y>area.y*.5+.002:
 			bad += 1
 			printerr("WORLD PLAQUE FAIL: ",n.get_path()," rendered ",extent," exceeds ",area*.5)
-	if counts.Meridian<25 or counts.Basin<5:
+	if counts.Meridian<40 or counts.Basin<(300 if mode==1 else 200):
 		bad += 1
 		printerr("WORLD PLAQUE FAIL: missing sampled locations ",counts)
 	game.free()
-	if bad==0:
-		print("CRACKSHOT WORLD PLAQUE BOUNDS PASS: ",counts,"; real backing faces ",faces)
-	quit(int(bad>0))
+	print("WORLD PLAQUE SURVEY layout=",mode,": ",World.POIS.size()," named sites; ",counts,"; ",faces," physical face checks")
+	return Vector3i(counts.Meridian,counts.Basin,faces)
 
 
 func _check_face(n: Label3D,plate: MeshInstance3D) -> int:

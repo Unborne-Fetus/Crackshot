@@ -193,6 +193,7 @@ func preview_idle(delta: float, _variant: int = 0) -> void:
 		remaining-=step
 
 func _ready() -> void:
+	set_process(false)
 	collision_layer = 2
 	collision_mask = 1 | ROOF_GUARD_MASK
 	floor_snap_length = .22
@@ -260,6 +261,7 @@ func set_simulating(value: bool) -> void:
 	if is_node_ready() and _is_configured:
 		set_physics_process(enabled and value and not _habitat_paused)
 	if not value:
+		set_process(false)
 		velocity = Vector3.ZERO
 		_windup = 0.0
 		_visible = false
@@ -269,6 +271,8 @@ func set_habitat_paused(value: bool) -> void:
 	if _habitat_paused==value:
 		return
 	_habitat_paused = value
+	if value:
+		set_process(false)
 	if is_node_ready() and _is_configured:
 		set_physics_process(enabled and _simulating and not value)
 	if _defeat_tween!=null and _defeat_tween.is_valid():
@@ -300,6 +304,7 @@ func take_damage(amount: float) -> void:
 		collision_layer = 0
 		collision_mask = 0
 		set_physics_process(false)
+		set_process(false)
 		defeated.emit()
 		if is_instance_valid(_rig) and not is_queued_for_deletion():
 			_defeat_tween = create_tween().set_parallel(true)
@@ -668,7 +673,22 @@ func _physics_process(delta: float) -> void:
 		# terrain. Drive the feet from resolved travel, not that facing.
 		var local := global_basis.inverse()*traveled
 		direction = Vector2(local.x,local.z).normalized()
-	_update_rig(delta,speed_now,direction)
+	# A genuinely stationary, unalerted animal has no foot contacts to
+	# follow from tick to tick. Present its idle at the display rate (60 Hz
+	# physics repeated every other frame on a 120 Hz desktop). Moving, alert
+	# and defeated poses still use their original physics or tween clocks.
+	var rendered_idle := behavior_state==State.ROAM and _alert_time<=0.0 and speed_now<=.06
+	set_process(rendered_idle)
+	if not rendered_idle:
+		_update_rig(delta,speed_now,direction)
+
+func _process(delta: float) -> void:
+	if not enabled or not is_physics_processing() or not _simulating or _habitat_paused:
+		set_process(false)
+		return
+	# Reuse the real actor's bounded visual stepping. A stalled desktop
+	# frame doesn't replay the entire interruption in a single jump.
+	preview_idle(delta)
 
 func _sample_kestrel_flanks() -> Vector2:
 	# A wide bird can clear a center ray and still clip a wing into rock.

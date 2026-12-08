@@ -152,7 +152,85 @@ func check_wings(animal: Node3D) -> void:
 	expect(maximum-minimum>1.15 and glided and flapped and animal._rig.position.y>.31,
 		"Lumawing alternates obvious wingbeats and glides above its collider")
 
+func check_stationary_idle_clock() -> void:
+	var animal := spawn(7,Vector3(-180,.08,-130),null)
+	animal._roam_at = 60.0
+	await frames(35)
+	var phase: float = animal._phase
+	var origin: Vector3 = animal.global_position
+	var stride: float = animal._stride_phase
+	expect(animal.is_processing() and animal.is_on_floor(),"stationary wildlife presents its idle on the render clock")
+	for frame in 8:
+		await process_frame
+	expect(animal._phase>phase and origin.is_equal_approx(animal.global_position) and is_equal_approx(stride,animal._stride_phase),
+		"render idle advances breathing without walking or moving the collision body")
+	animal.set_habitat_paused(true)
+	phase = animal._phase
+	await frames(6)
+	expect(not animal.is_processing() and phase==animal._phase,"habitat pause freezes the render clock")
+	animal.set_habitat_paused(false)
+	await frames(4)
+	expect(animal.is_processing() and animal._phase>phase,"unpausing restores the idle clock")
+	animal.react_to_disturbance(animal.global_position+Vector3.RIGHT*2.0,false)
+	await frames(3)
+	expect(not animal.is_processing(),"alert animation retains its existing physics clock")
+	animal.set_simulating(false)
+	await frames(3)
+	expect(not animal.is_processing(),"disabled simulation cannot idle in the distance")
+	animal.free()
+
+# Run with Compatibility and --fixed-fps 120 to witness the original 60 Hz
+# duplicate-pose bug on actual frames, not just in a manual clock test.
+func check_desktop_idle_render() -> void:
+	block(Vector3(0,-.5,0),Vector3(60,1,60))
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color("#304354")
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color("#d7ecfb")
+	env.environment.ambient_light_energy = .51
+	root.add_child(env)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-43.,-26.,0.)
+	root.add_child(light)
+	var eye := Camera3D.new()
+	eye.position = Vector3(3.3,1.5,-2.8)
+	eye.fov = 37.0
+	root.add_child(eye)
+	eye.look_at(Vector3(0.,.58,0.))
+	eye.current = true
+	var animal := spawn(7,Vector3.ZERO,null)
+	animal._roam_at = 60.0
+	await frames(35)
+	var origin: Vector3 = animal.global_position
+	var retained: Transform3D = animal._rig.transform
+	var before := root.get_texture().get_image().get_data()
+	var held := 0
+	var repeated := 0
+	var travel := 0.0
+	for i in 96:
+		await RenderingServer.frame_post_draw
+		var sample: Transform3D = animal._rig.transform
+		travel += retained.origin.distance_to(sample.origin)
+		held += int(sample.is_equal_approx(retained))
+		retained = sample
+		var pixels := root.get_texture().get_image().get_data()
+		repeated += int(pixels==before)
+		before = pixels
+	print("BASIN IDLE RENDER: 96 draws, ",held," frozen poses, ",repeated," duplicate frames; ",travel," m authored excursion")
+	expect(animal.is_on_floor() and origin.is_equal_approx(animal.global_position),"native idle does not move the physics body")
+	expect(held<=2 and repeated<=6 and travel>.04 and travel<.10,"display-rate idle remains continuous over two frames per physics tick")
+
 func _run() -> void:
+	if "--idle-render" in OS.get_cmdline_user_args():
+		if DisplayServer.get_name()=="headless":
+			printerr("BASIN IDLE RENDER requires a native desktop renderer")
+			quit(1)
+			return
+		await check_desktop_idle_render()
+		quit(1 if failures else 0)
+		return
 	block(Vector3(0,-.5,0),Vector3(520,1,410))
 	var actor := Actor.new()
 	var fit := CollisionShape3D.new()
@@ -288,6 +366,7 @@ func _run() -> void:
 	var edge := spawn(Fauna.PASSIVE,Vector3(0,.08,237),actor)
 	await frames(180)
 	expect(edge.global_position.y>-.15 and edge.global_position.z<240.1,"floor probes steer a fleeing animal away from an actual ledge")
+	await check_stationary_idle_clock()
 	if failures==0:
 		print("CRACKSHOT FAUNA ACTOR PASS: three distinct silhouettes, hostile LOS, defensive provocation, passive flight, and safe footing")
 	quit(1 if failures else 0)

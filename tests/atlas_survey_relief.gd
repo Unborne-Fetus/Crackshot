@@ -22,6 +22,22 @@ func _run() -> void:
 	atlas.terrain = world
 	root.add_child(atlas)
 	atlas.set_process(false)
+	# An expired slice should finish only one small block and leave the
+	# row unpainted until its southern neighbor is complete. No sleep or
+	# machine-dependent timing threshold is needed to exercise this path.
+	for block in 2:
+		atlas._sample_survey(0)
+		if atlas._row!=0 or atlas._column!=(block+1)*Atlas.MAP_SAMPLE_BLOCK or atlas._shaded_row!=0:
+			printerr("ATLAS SURVEY FAIL: an expired slice did not retain its partial row")
+			quit(1)
+			return
+	var bounds: Rect2 = atlas._map_bounds()
+	for x in atlas._column:
+		var p := bounds.position+Vector2(float(x)/(Atlas.MAP_SIZE-1),1.0)*bounds.size
+		if not is_equal_approx(atlas._elevation[x],world.height_at(p)) or atlas._biomes[x]!=world.biome_at(p):
+			printerr("ATLAS SURVEY FAIL: partial row skipped or shifted a terrain sample")
+			quit(1)
+			return
 	var idle_ticks := 0
 	var maximum := 0
 	var started := Time.get_ticks_usec()
