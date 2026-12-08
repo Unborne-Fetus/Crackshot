@@ -4203,6 +4203,7 @@ func _add_natural_formation(holder: Node3D,origin: Vector2,at: Vector2,height: f
 	holder.add_child(body)
 	var model := MeshInstance3D.new()
 	model.mesh=mesh
+	model.material_override=Nature.world_finish()
 	model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(model)
 	var shape := CollisionShape3D.new()

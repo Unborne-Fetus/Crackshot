@@ -28,6 +28,15 @@ const ROWS := [
 static var _cache: Dictionary = {}
 static var _collision_cache: Dictionary[int,ConcavePolygonShape3D] = {}
 static var _paint: StandardMaterial3D
+static var _world_finish: ShaderMaterial
+
+## Keep the workshop specimens on their original neutral lighting material.
+static func world_finish() -> ShaderMaterial:
+	if _world_finish==null:
+		_world_finish=ShaderMaterial.new()
+		_world_finish.shader=preload("res://shaders/basin_formation.gdshader")
+		_world_finish.set_shader_parameter(&"fractured_scan",Geology.BASALT_SCAN)
+	return _world_finish
 
 static func _material() -> StandardMaterial3D:
 	if _paint==null:

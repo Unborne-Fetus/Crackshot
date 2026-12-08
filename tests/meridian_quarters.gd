@@ -326,6 +326,18 @@ func _run() -> void:
 	check(ray(base,Vector3(Q.ARMORY_X,10,Q.ARMORY_Z-1.1),Vector3(Q.ARMORY_X,10,Q.ARMORY_Z+.5)).get("collider")==rooms._rack,
 		"armory still matches its fitted physical footprint")
 	var pod := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
+	# The unearned berth is still an accessible walkable platform.
+	var empty_berth := rooms.to_local(rooms._park.global_position)
+	for x: float in [-1.7,0.,1.7]:
+		for z: float in [-.5,0.,.5]:
+			var inset := ray(base,empty_berth+Vector3(x,.42,z),empty_berth+Vector3(x,.12,z))
+			check(not inset.is_empty() and absf(rooms.to_local(inset.position).y-empty_berth.y-.2325)<.002,
+				"motorcycle berth feet contact the raised rubber inset instead of sinking to the steel base")
+	for sx: float in [-1.,1.]:
+		for sz: float in [-1.,1.]:
+			var corner := Vector3(sx*2.356,0,sz*1.056)
+			check(ray(base,empty_berth+corner+Vector3.UP*.25,empty_berth+corner+Vector3.UP*.16).is_empty(),
+				"berth clipped steel corners do not support feet in open air")
 	var roof := ray(base,pod+Vector3(0,3.2,.50),pod+Vector3(0,2.2,.50))
 	check(roof.get("collider")==rooms._rack and rooms.to_local(roof.position).y>Q.DECK_Y+2.65,
 		"upright charging pod has a solid roof above head height")

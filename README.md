@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 727 (v0.727.0)
+
+- Match the Meridian motorcycle berth’s collision to its visible steel bevels and raised rubber surface. Its corners no longer catch the player on invisible footing.
+- Keep the utility displays solid without blocking the aisle. The Web workshop regression now checks that all three display colliders follow the actual meshes.
+- Give Basin formations close-up grain and small relief without changing their silhouettes, collision, or distant color.
+
 ## Field Test 726 (v0.726.0)
 
 - Redesign ordinary relay rooftops with three cover layouts, open flanks, and clear walkable routes to the terminal and ladder. Existing relay unlocks and Ghostlight's enclosed fight stay intact.

@@ -614,13 +614,24 @@ func _build_bike_berth() -> void:
 	# Keep the displayed bike clear of the taller rebuilt arrival jamb.
 	var p := Vector3(BIKE_X,DECK_Y,-3.0 if _rebuilt_layout else WALL_Z-.20)
 	_park = _zone("MotorcycleBerth",p)
-	_part(_park,"Platform",Vector3(0,.11,0),Vector3(4.72,.22,2.12),_frame,.052)
-	_part(_park,"DeckInset",Vector3(0,.217,0),Vector3(4.52,.031,1.94),_rubber,.014)
+	var platform := _part(_park,"Platform",Vector3(0,.11,0),Vector3(4.72,.22,2.12),_frame,.052)
+	var inset := _part(_park,"DeckInset",Vector3(0,.217,0),Vector3(4.52,.031,1.94),_rubber,.014)
 	for z in [-.83,.83]:
 		_part(_park,"BerthStripes",Vector3(0,.237,z),Vector3(4.26,.022,.07),_accent,.009)
 		for i in 7:
 			_part(_park,"TieDown",Vector3(-1.95+float(i)*.65,.247,z),Vector3(.12,.026,.105),_metal,.012)
-	_solid(p+Vector3(0,.11,0),Vector3(4.72,.22,2.12))
+	# Match the visible step: the old rectangular collider bridged the
+	# chamfered corners and ended below the walkable rubber insert.
+	# Painted stripes and tie-down trim do not alter that walking surface.
+	var contact := StaticBody3D.new()
+	contact.name = "BerthPlatformBody"
+	contact.collision_mask = 0
+	_park.add_child(contact)
+	for part: MeshInstance3D in [platform,inset]:
+		var collider := CollisionShape3D.new()
+		collider.transform = part.transform
+		collider.shape = part.mesh.create_convex_shape(true,false)
+		contact.add_child(collider)
 
 func _build_parked_collision(bike: Node3D) -> void:
 	# The display is solid; the player's mounted bike never receives these

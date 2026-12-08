@@ -67,6 +67,9 @@ func _run() -> void:
 	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible and is_instance_valid(game._workshop_optics_model))
 	assert(game._workshop_optics_model.visible)
 	_check_utility_exhibit(game)
+	if not _check_fitted_utility_collision(game):
+		quit(1)
+		return
 	game._toggle_binoculars()
 	game._tick_surface_workshop()
 	assert(game._binoculars_active and not game._workshop_optics_model.visible and not game.arsenal._view.visible)
@@ -223,14 +226,6 @@ func _check_utility_exhibit(game: Node3D) -> void:
 	for part: String in ["RadioBackPlate","RadioFaceFastener","RadioDisplayInset","RadioLevelBar",
 		   "RadioTunerTick","RadioAntennaBase","RadioAntennaTip","RadioHandleFoot"]:
 		assert(radio.has_node(part),"field radio display includes modeled detail: "+part)
-	for bay: Node in [flash,exhibit.get_node("OpticsExhibit"),radio]:
-		var plinth := bay.get_node("PresentationPlinth") as MeshInstance3D
-		var body := bay.get_node("PresentationPlinthBody") as StaticBody3D
-		var bodies := bay.find_children("*","StaticBody3D",true,false)
-		var shape := body.get_child(0) as CollisionShape3D
-		assert(bodies.size()==1 and bodies[0]==body and body.transform.is_equal_approx(plinth.transform)
-			and shape.shape is BoxShape3D and shape.shape.size.is_equal_approx((plinth.mesh as BoxMesh).size),
-			"only the matching display plinth is solid; instruments add no aisle collision")
 	for bay: Node in [flash,radio]:
 		var meshes := bay.find_children("*","MeshInstance3D",true,false)
 		assert(meshes.size()-1<=45,"instrument mesh budget excludes the single fitted caption plaque")
@@ -242,3 +237,51 @@ func _check_utility_exhibit(game: Node3D) -> void:
 				"the actual shape stays within the display plinth footprint")
 			assert(child.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 				"small cosmetic display parts don't add shadow draws")
+
+func _check_fitted_utility_collision(game: Node3D) -> bool:
+	var display := game.arena.open_world.base.find_child("FieldUtilityExhibit",true,false) as Node3D
+	if display==null:
+		printerr("WORKSHOP EXHIBIT COLLISION FAIL: missing live display")
+		return false
+	var specimen_vertices := 0
+	var bay_count := 0
+	for bay: Node3D in display.find_children("*Exhibit","Node3D",false,false):
+		var plinth := bay.get_node("PresentationPlinth") as MeshInstance3D
+		var body := bay.get_node("PresentationPlinthBody") as StaticBody3D
+		var contact := bay.get_node_or_null("FittedSpecimenContact") as StaticBody3D
+		var bodies := bay.find_children("*","StaticBody3D",true,false)
+		var base_shape := body.get_child(0) as CollisionShape3D
+		if not (bodies.size()==2 and bodies.has(body) and bodies.has(contact)
+				and body.transform.is_equal_approx(plinth.transform) and base_shape.shape is BoxShape3D
+				and base_shape.shape.size.is_equal_approx((plinth.mesh as BoxMesh).size)
+				and contact.transform.is_equal_approx(Transform3D.IDENTITY) and contact.get_child_count()==1):
+			printerr("WORKSHOP EXHIBIT COLLISION FAIL: unmatched plinth or extra solid ",bay.name)
+			return false
+		var shape_node := contact.get_child(0) as CollisionShape3D
+		var shell := shape_node.shape as ConcavePolygonShape3D
+		if shell==null or not shape_node.transform.is_equal_approx(Transform3D.IDENTITY):
+			printerr("WORKSHOP EXHIBIT COLLISION FAIL: specimen contact is not fitted ",bay.name)
+			return false
+		var actual := shell.get_faces()
+		var offset := 0
+		var from_world := bay.global_transform.affine_inverse()
+		for part: MeshInstance3D in bay.find_children("*","MeshInstance3D",true,false):
+			if part==plinth:
+				continue
+			var from_part := from_world*part.global_transform
+			for vertex: Vector3 in part.mesh.get_faces():
+				var point := from_part*vertex
+				if offset>=actual.size() or actual[offset].distance_to(point)>.0002 or actual[offset].x< -1.40:
+					printerr("WORKSHOP EXHIBIT COLLISION FAIL: extra or misplaced triangle ",part.name)
+					return false
+				offset+=1
+		if offset==0 or offset!=actual.size():
+			printerr("WORKSHOP EXHIBIT COLLISION FAIL: missing or additional triangles ",bay.name)
+			return false
+		specimen_vertices+=offset
+		bay_count+=1
+	if bay_count!=3:
+		printerr("WORKSHOP EXHIBIT COLLISION FAIL: expected all three utility bays, found ",bay_count)
+		return false
+	print("WORKSHOP EXHIBIT CONTACT: ",specimen_vertices," exact vertices within ",bay_count," display bays and clear of the walkway")
+	return true
