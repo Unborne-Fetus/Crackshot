@@ -167,7 +167,21 @@ func _run() -> void:
 			actor._set_motorcycle_active(false)
 	var port_guard:=hub.get_node("PortArrival/PortRoadGuard") as MeshInstance3D
 	var starboard_guard:=hub.get_node("StarboardArrival/RoadGuard") as MeshInstance3D
-	_expect(port_guard.material_override==starboard_guard.material_override,"both access rails use the same exposed steel finish")
+	var port_finish := port_guard.material_override as ShaderMaterial
+	var starboard_finish := starboard_guard.material_override as ShaderMaterial
+	_expect(port_finish != null and starboard_finish != null and port_finish.shader == starboard_finish.shader,
+		"both access rails use the same exposed steel shader")
+	if port_finish != null and starboard_finish != null:
+		for parameter: Dictionary in port_finish.shader.get_shader_uniform_list():
+			var key := StringName(parameter["name"])
+			if key != &"station_arrival_rail_end":
+				_expect(port_finish.get_shader_parameter(key) == starboard_finish.get_shader_parameter(key),
+					"both access rails retain the same exposed steel recipe: "+String(key))
+		var port_taper: Variant = port_finish.get_shader_parameter(&"station_arrival_rail_end")
+		var starboard_taper: Variant = starboard_finish.get_shader_parameter(&"station_arrival_rail_end")
+		_expect((port_taper == null or is_zero_approx(float(port_taper)))
+			and starboard_taper is float and is_equal_approx(starboard_taper,starboard_guard.get_aabb().size.y*.5),
+			"only the marked starboard rail tapers to charcoal at its upper endpoint")
 	var port_shape:=hub.get_node("PortArrival/PortRoadGuardBody").get_child(0) as CollisionShape3D
 	var starboard_shape:=hub.get_node("StarboardArrival/RoadGuardBody").get_child(0) as CollisionShape3D
 	_expect(port_shape.get_meta(&"crackshot_surface_id",-1)==starboard_shape.get_meta(&"crackshot_surface_id",-2),"both rail solids use the same surface identity")

@@ -3282,7 +3282,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 				arrival_rail.set_shader_parameter(&"station_arrival_rail_end",mesh.get_aabb().size.y*.5)
 				charcoal_shaders.append(arrival_rail)
 			mesh.material_override=arrival_rail
-		elif (label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
+		elif (label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
 		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang","IntegratedBowSoffit"] and game.has(&"cladding"):
 			mesh.material_override=game[&"cladding"]
