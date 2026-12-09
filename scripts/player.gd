@@ -131,6 +131,8 @@ var active := true:
 				_landing_audio.stop()
 			if is_instance_valid(_climb_audio):
 				_climb_audio.stop()
+			if is_instance_valid(_swim_audio):
+				_swim_audio.stop()
 			_climb_contact_progress = 1.0
 			if is_instance_valid(_lower_suit) and not _report_pose_frozen:
 				_lower_suit.hide_for_action()
@@ -208,6 +210,8 @@ var _last_climb_surface_id := -1
 var _head: Node3D
 var _lower_suit: Node3D
 var _swim_art: Node3D
+var _swim_audio: AudioStreamPlayer
+var _swim_stroke_take := 0
 var _suit_feet_previous := Vector3.ZERO
 var _suit_feet_current := Vector3.ZERO
 var _body_shape: CollisionShape3D
@@ -565,8 +569,33 @@ func _tick_swim_presentation(delta: float) -> void:
 	if showing and not is_instance_valid(_swim_art):
 		_swim_art=SWIM_ART.new()
 		camera.add_child(_swim_art)
-	if is_instance_valid(_swim_art):
-		_swim_art.tick(delta,showing,Vector2(velocity.x,velocity.z).length()/SWIM_SPEED)
+	if not is_instance_valid(_swim_art):
+		return
+	var pace := clampf(Vector2(velocity.x,velocity.z).length()/SWIM_SPEED,0.0,1.0)
+	var phase_before: float = _swim_art.phase
+	_swim_art.tick(delta,showing,pace)
+	if not is_instance_valid(_swim_audio):
+		return
+	if not showing or directional_input_suspended:
+		if _swim_audio.playing:
+			_swim_audio.stop()
+		return
+	var traveled := get_real_velocity()
+	var traveled_pace := clampf(Vector2(traveled.x,traveled.z).length()/SWIM_SPEED,0.0,1.0)
+	if minf(traveled_pace,pace)<.22:
+		return
+	# Each hand starts pulling back at phase PI/2 of its own stroke.
+	# Observe the actual animation phase, including wrap; never queue a
+	# backlog after a hitch or emit splashes for stationary treading.
+	var phase_after: float = _swim_art.phase
+	var advanced := fposmod(phase_after-phase_before,TAU)
+	var until_pull := fposmod(PI*.5-phase_before,PI)
+	if until_pull<=0.0 or until_pull>advanced:
+		return
+	_swim_audio.stream = FIELD_AUDIO.sample(&"swim_stroke",_swim_stroke_take%4)
+	_swim_audio.volume_db = lerpf(-25.0,-17.0,traveled_pace)
+	_swim_stroke_take += 1
+	_swim_audio.play()
 
 func set_report_pose_frozen(enabled: bool) -> void:
 	_report_pose_frozen=enabled
@@ -1748,6 +1777,10 @@ func _make_footsteps() -> void:
 	_landing_audio.bus = &"SFX"
 	_landing_audio.name = "LandingAudio"
 	add_child(_landing_audio)
+	_swim_audio = AudioStreamPlayer.new()
+	_swim_audio.bus = &"SFX"
+	_swim_audio.name = "SwimStrokeFoley"
+	add_child(_swim_audio)
 	_climb_audio = AudioStreamPlayer.new()
 	_climb_audio.bus = &"SFX"
 	_climb_audio.name = "ClimbSurfaceAudio"
@@ -1886,6 +1919,8 @@ func reset_player(at: Vector3) -> void:
 	is_crouched = false
 	movement_state = "READY"
 	is_swimming = false
+	if is_instance_valid(_swim_audio):
+		_swim_audio.stop()
 	floor_snap_length = .32
 	if is_instance_valid(_capsule):
 		_capsule.height = STAND_HEIGHT
@@ -1911,6 +1946,8 @@ func relocate_player(at: Vector3) -> void:
 	_wall_climb_blocked = false
 	set_traversal_mode(traversal_mode)
 	is_swimming = false
+	if is_instance_valid(_swim_audio):
+		_swim_audio.stop()
 	floor_snap_length = .32
 	# An evac does not refill health, magazines, or movement/shield resources.
 	global_position = at

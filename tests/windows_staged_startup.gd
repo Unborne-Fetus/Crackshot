@@ -24,6 +24,7 @@ func _run() -> void:
 	check(Save.write(fixture,{"position":checkpoint,"health":79.0}),"fresh isolated checkpoint")
 	var game := Game.instantiate()
 	game._force_desktop_boot_staging = true
+	game._force_world_entry_cover_for_test = true
 	game._world_layout_override = 1
 	game.campaign_save_path = fixture
 	game.reward_save_path = fixture+".rewards"
@@ -61,9 +62,29 @@ func _run() -> void:
 				present += 1
 	check(present==(2*World.WALK_RADIUS+1)**2,"entire walking ring collides before the title is released")
 	button.pressed.emit()
+	var entry_cover: CanvasLayer = game.get_node_or_null("DesktopWorldEntry")
+	check(game._world_entry_loading and is_instance_valid(entry_cover) and not game.playing
+		and not root.disable_3d and game._loading_report_context()=="World Entry / Loading",
+		"Continue presents an opaque independent cover before changing the player")
+	button.pressed.emit()
+	check(game.get_node_or_null("DesktopWorldEntry")==entry_cover,"a second click never creates another entry")
+	var entry_frames := 0
+	var drew_destination_under_cover := false
+	for i in 120:
+		if not game._world_entry_loading:
+			break
+		if game.playing:
+			drew_destination_under_cover = true
+			check(not game.player.active and not game.capture_confirmed and not root.disable_3d,
+				"covered deployment holds player controls but keeps the renderer alive")
+		entry_frames += 1
+		await process_frame
+	check(entry_frames>=5 and drew_destination_under_cover and not game._world_entry_loading
+		and not game._boot_report_busy and not is_instance_valid(game._desktop_boot_layer),
+		"destination draws under cover and normal reporting and control resume")
 	check(game.playing and game.player.global_position.distance_to(checkpoint)<.09 and game.player.health==79.,
 		"real Continue restores exact position and health")
-	print("WINDOWS STAGED STARTUP: first cover usec=",initial_usec," stages=",stages.keys()," shown frames=",sample_count," colliding tiles=",present)
+	print("WINDOWS STAGED STARTUP: first cover usec=",initial_usec," stages=",stages.keys()," shown frames=",sample_count," colliding tiles=",present," world-entry frames=",entry_frames)
 	game.free()
 	Save.clear([fixture,fixture+".rewards",fixture+".audio",fixture+".graphics"])
 	if bad==0:

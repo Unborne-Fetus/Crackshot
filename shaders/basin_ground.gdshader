@@ -27,6 +27,7 @@ uniform float north_peak_crust : hint_range(0.0,1.0) = 1.0;
 uniform float escarpment_strata : hint_range(0.0,1.0) = 1.0;
 uniform float lowland_mineral_color : hint_range(0.0,1.0) = 1.0;
 uniform float horizon_province_color : hint_range(0.0,1.0) = 1.0;
+uniform float upland_province_color : hint_range(0.0,1.0) = 1.0;
 uniform float surface_variation : hint_range(0.0,1.0) = 1.0;
 uniform int region_surface_ids[12];
 
@@ -131,6 +132,15 @@ vec3 province_pigment(float zone) {
 	pigment = mix(pigment,vec3(.12,-.15,.34),smoothstep(4055.0,4425.0,zone)); // Aubergine: mauve
 	pigment = mix(pigment,vec3(.44,-.10,-.22),smoothstep(6315.0,6685.0,zone)); // Blistered Sea: rust
 	return mix(pigment,vec3(-.14,-.025,.38),smoothstep(8315.0,8685.0,zone)); // Halo: slate blue
+}
+
+// The same regional palette continues into exposed parent rock. Ground
+// weight follows elevation, slope and moisture instead of camera distance.
+float ridge_province_weight(float elevation, float incline, float water, float bed) {
+	float high = smoothstep(112.0,187.0,elevation);
+	float face = smoothstep(.085,.39,incline);
+	float exposed_dry = 1.0-smoothstep(.025,.18,water);
+	return high*face*exposed_dry*mix(.43,1.0,bed);
 }
 
 void vertex() {
@@ -487,6 +497,16 @@ void fragment() {
 	if (regional && broad_pigment > .001) {
 		vec3 accent = ALBEDO * province_pigment(zone);
 		ALBEDO += (accent-vec3(dot(accent,luma))) * broad_pigment;
+	}
+	// Keep a trace of each province on high faces after their close scan
+	// fades: iron-rich rock warms the Blistered Sea; cool slate persists
+	// in the Reef and Halo. Soft mineral beds keep this from reading like
+	// painted bands. No texture taps or camera-dependent hue.
+	if (regional && upland_province_color > .001 && ground_pos.y > 112.0 && incline > .085) {
+		float bed = smoothstep(.19,.78,deposit*.40+mineral_beds*.39+gully*.21);
+		float pigment_weight = ridge_province_weight(ground_pos.y,incline,COLOR.a,bed) * upland_province_color;
+		vec3 accent = ALBEDO * province_pigment(zone);
+		ALBEDO += (accent-vec3(dot(accent,luma))) * pigment_weight;
 	}
 	// Rain darkens porous ground and increases highlights in sheltered
 	// depressions. The baked lake mask and depth suppress rainfall on

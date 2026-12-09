@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 757 (v0.757.0)
+
+- On Windows, show a loading screen while entering a saved world or leaving the opening practice for Meridian. Give nearby terrain and the first world renders time to prepare before handing over control.
+- Remove a double-rendered floor seam at both Skybridge landings without changing footing or collision.
+- Correct the facing of the Vesper Jelly’s raised crown panels. Shape and model budget are unchanged.
+- Add quiet swimming strokes timed to moving hands, with no sound for stationary treading.
+- Carry Basin province colors into exposed upland rock faces without changing water or terrain geometry.
+
 ## Field Test 756 (v0.756.0)
 
 - Round the exposed steel edges around Meridian’s Skyway lift, including the moving cabin and door trims. Glass, collision, and boarding clearance stay unchanged.

@@ -390,6 +390,9 @@ var _force_desktop_boot_staging := false
 var _world_layout_override := -1
 var _desktop_boot_layer: CanvasLayer
 var _desktop_boot_status: Label
+var _world_entry_loading := false
+var _world_entry_lost_focus := false
+var _force_world_entry_cover_for_test := false
 
 
 func _ready() -> void:
@@ -567,9 +570,9 @@ func _ready() -> void:
 		if _boot_report_requested:
 			_open_context_report("Startup / Loading",true,_boot_report_photo)
 
-func _create_desktop_boot_cover() -> void:
+func _create_desktop_boot_cover(layer_name := "DesktopStartup") -> void:
 	_desktop_boot_layer = CanvasLayer.new()
-	_desktop_boot_layer.name = "DesktopStartup"
+	_desktop_boot_layer.name = layer_name
 	_desktop_boot_layer.layer = 64
 	add_child(_desktop_boot_layer)
 	var cover := ColorRect.new()
@@ -996,6 +999,10 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 	return (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE) \
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
+func _loading_report_context() -> String:
+	return "World Entry / Loading" if _world_entry_loading else "Startup / Loading"
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		_interaction_joypad = true
@@ -1005,14 +1012,16 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and not event.echo:
 			if event.physical_keycode==KEY_N:
 				if event.pressed:
-					_mark_report_screen("Startup / Loading")
+					_mark_report_screen(_loading_report_context())
 				else:
 					_screen_report_press = -1
 				get_viewport().set_input_as_handled()
 			elif event.physical_keycode==KEY_F8 and event.pressed:
-				_mark_report_screen("Startup / Loading")
+				_mark_report_screen(_loading_report_context())
 				_open_held_screen_report(_screen_report_generation)
 				get_viewport().set_input_as_handled()
+		if _world_entry_loading:
+			get_viewport().set_input_as_handled()
 		return
 	if _handle_report_shortcut(event):
 		get_viewport().set_input_as_handled()
@@ -2063,7 +2072,7 @@ func _tick_world_ambience(in_bore: bool) -> void:
 	ambience.set_scene(bed,wanted,_utility_radio.suppresses_ambient_weather(),in_bore)
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(arsenal):
+	if _world_entry_loading or not is_instance_valid(arsenal):
 		return
 	_direct_frontier_score()
 	if is_instance_valid(_vr_intro) and playing:
@@ -2608,6 +2617,8 @@ func _passive_super_allowed() -> bool:
 		and not arena.open_world.command_arena_active()
 
 func _physics_process(delta: float) -> void:
+	if _world_entry_loading:
+		return
 	if is_instance_valid(arsenal):
 		arsenal.tick_passive_super(delta,_passive_super_allowed())
 	_tick_sky_bloom(delta)
@@ -3295,13 +3306,16 @@ func _checkpoint_in_meridian_hull(feet: Vector3) -> bool:
 			return true
 	return false
 
+func _resolved_campaign_landing() -> Vector3:
+	var landing: Vector3 = waypoint_towers.recover_interior_checkpoint(_campaign_landing())
+	return arena.open_world.spawn_at_base() if _checkpoint_in_meridian_hull(landing) else landing
+
+
 func _load_campaign_player() -> bool:
 	if _campaign.is_empty():
 		return false
 	_prepare_relocation()
-	var landing: Vector3 = waypoint_towers.recover_interior_checkpoint(_campaign_landing())
-	if _checkpoint_in_meridian_hull(landing):
-		landing = arena.open_world.spawn_at_base()
+	var landing := _resolved_campaign_landing()
 	arena.open_world.update_view(landing,false,true)
 	waypoint_towers.update_view(landing,true)
 	player.relocate_player(landing+Vector3.UP*0.06)
@@ -3470,7 +3484,7 @@ func _player_died() -> void:
 	_pause(true)
 
 func _start_campaign_from_title() -> void:
-	if _clearing_save:
+	if _clearing_save or _world_entry_loading:
 		return
 	if not started and _campaign.is_empty():
 		_vr_intro=VR_PRACTICE.new()
@@ -3483,7 +3497,52 @@ func _start_campaign_from_title() -> void:
 		if DisplayServer.get_name()!="headless" or _force_hanna_boot_for_test:
 			_show_hanna_boot()
 		return
-	_start()
+	if not started and _has_world_entry_cover():
+		await _cover_world_entry(_resolved_campaign_landing(),func() -> void: _start())
+	else:
+		_start()
+
+
+func _has_world_entry_cover() -> bool:
+	return _force_world_entry_cover_for_test or (OS.has_feature("windows") and DisplayServer.get_name()!="headless")
+
+
+func _cover_world_entry(landing: Vector3, enter: Callable, from_vr := false) -> void:
+	if _world_entry_loading:
+		return
+	_world_entry_loading = true
+	_world_entry_lost_focus = false
+	_boot_report_busy = true
+	var previously_active: bool = player.active
+	player.active = false
+	_create_desktop_boot_cover("DesktopWorldEntry")
+	_startup_stage("Preparing the world")
+	# Leave 3D enabled behind the opaque cover so the first actual world
+	# draws land before control is handed over.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await arena.open_world.prepare_travel_ground(landing,func() -> bool: return is_inside_tree() and _world_entry_loading)
+	_startup_stage("Entering the world")
+	enter.call()
+	# Advance nearby scenery without exposing the initial hitch or
+	# running player simulation. Don't wait for the entire horizon.
+	for i in 5:
+		await get_tree().process_frame
+		arena.open_world.update_view(landing,false)
+	await get_tree().process_frame
+	_desktop_boot_layer.hide()
+	_desktop_boot_layer.queue_free()
+	_desktop_boot_layer = null
+	_desktop_boot_status = null
+	_boot_report_busy = false
+	_world_entry_loading = false
+	if _world_entry_lost_focus and playing:
+		_pause(false)
+	elif from_vr and playing and capture_confirmed:
+		player.active = previously_active
+	if _boot_report_requested:
+		_open_context_report("World Entry / Loading",true,_boot_report_photo)
+
 
 func _show_hanna_boot() -> void:
 	# reset_player() makes the actor active; the terminal owns entry instead.
@@ -3532,6 +3591,15 @@ func _discard_vr_practice() -> void:
 	_vr_intro = null
 
 func _begin_vr_pod_departure() -> void:
+	if _has_world_entry_cover():
+		var quarters := _crew_quarters()
+		var landing: Vector3 = quarters.first_wake_feet() if is_instance_valid(quarters) else arena.open_world.spawn_at_base()
+		await _cover_world_entry(landing,_depart_vr_to_pod,true)
+	else:
+		_depart_vr_to_pod()
+
+
+func _depart_vr_to_pod() -> void:
 	_discard_vr_practice()
 	var quarters := _crew_quarters()
 	if not is_instance_valid(quarters):
@@ -3654,8 +3722,13 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arsenal.active = not is_instance_valid(_vr_intro) and not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
 
 func _notification(what: int) -> void:
+	if _world_entry_loading and what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
+		_world_entry_lost_focus = false
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_screen_report_press = -1
+		if _world_entry_loading:
+			_world_entry_lost_focus = true
+			return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing and not _context_report_open:
 		_pause(false)
 	elif what==NOTIFICATION_WM_CLOSE_REQUEST and playing and not dead:

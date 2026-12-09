@@ -93,6 +93,29 @@ func _run() -> void:
 	game._pause(false)
 	game._return_to_title()
 	_check(not is_instance_valid(game._hanna_boot) and not is_instance_valid(game._vr_intro),"return to title discards the first-run session")
+	# Exercise the first-world handoff separately from HANNA’s skip.
+	game._force_world_entry_cover_for_test = true
+	game._title_screen.buttons["PlayCampaign"].pressed.emit()
+	game._hanna_boot.get_child(0)._skip.pressed.emit()
+	for i in 3:
+		await physics_frame
+		await process_frame
+	var pre_pod: Vector3 = game.player.global_position
+	game._begin_vr_pod_departure()
+	_check(game._world_entry_loading and game.has_node("DesktopWorldEntry") and not game.player.active
+		and game.player.global_position.distance_to(pre_pod)<.1,
+		"world-entry cover appears before the player leaves practice")
+	var covered_meridian := false
+	for i in 100:
+		if not game._world_entry_loading:
+			break
+		if game._vr_departure:
+			covered_meridian = true
+			_check(not root.disable_3d and not game.player.active and game._bunk_entry_phase==4,
+				"Meridian is rendered without advancing the first pod exit behind the cover")
+		await process_frame
+	_check(covered_meridian and not game._world_entry_loading and not is_instance_valid(game._vr_intro)
+		and game._vr_departure,"the real first wake departure is available after the cover")
 	game.queue_free()
 	await process_frame
 	for ending in ["",".pending",".previous"]:

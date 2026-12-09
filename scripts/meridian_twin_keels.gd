@@ -1452,7 +1452,13 @@ func _arrival_bench(parent: Node3D,center: Vector3,orientation: Basis,inward: Ve
 
 func _bridge() -> void:
 	var n:=_parent("SkybridgeBelowTrack")
-	_box(n,"BridgeDeck",Vector3(0,DECK_Y-.46,0),Vector3(132.3,.92,8.76),"frame",true)
+	var deck:=_box(n,"BridgeDeck",Vector3(0,DECK_Y-.46,0),Vector3(132.3,.92,8.76),"frame",true)
+	# Keep the original overlapping floor collider over both dock seams.
+	# Draw only to the edge of each flight deck so the level top faces
+	# don't compete for the same pixels at either end.
+	var visible_deck:=BoxMesh.new()
+	visible_deck.size=Vector3(INNER_X*2.0,.92,8.76)
+	deck.mesh=visible_deck
 	_box(n,"BridgeRoof",Vector3(0,DECK_Y+5.22,0),Vector3(132.04,.55,9.0),"panel",true)
 	# Close the daylight slit where the lower bridge returns to the port keel.
 	# The transom sits above the original 5 m clear opening.

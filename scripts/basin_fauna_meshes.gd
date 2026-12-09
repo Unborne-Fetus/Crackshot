@@ -793,12 +793,15 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 # Soften normals at the low jelly ridges; preserve actual highlight
 # movement without sharp facets that read like machined metal.
 static func _relief_face(body: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ca: Color,cb: Color,cc: Color) -> void:
-	var normal := (b-a).cross(c-a).normalized()
-	if normal.y<0.0: normal = -normal
+	# Godot treats clockwise triangles as front-facing. Biased vertex
+	# normals alone cannot correct back-facing panels on the crown.
+	var normal := (c-a).cross(b-a).normalized()
+	var flip := normal.y<0.0
+	if flip: normal = -normal
 	normal = normal.lerp(Vector3.UP,.28).normalized()
 	_vertex(body,a,normal,ca)
-	_vertex(body,b,normal,cb)
-	_vertex(body,c,normal,cc)
+	_vertex(body,c if flip else b,normal,cc if flip else cb)
+	_vertex(body,b if flip else c,normal,cb if flip else cc)
 
 # Fit every exposed flank ridge to the actual body. Longitudinal taper
 # varies considerably by species, so nominal percentage-of-width positions
