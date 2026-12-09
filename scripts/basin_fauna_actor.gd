@@ -11,6 +11,7 @@ const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
 const GLINTWEAVER := Species.FIRST + 2
+const MIRE_SKIPPER := Species.FIRST + 4
 const CINDER_KESTREL := Species.FIRST + 10
 const RUST_DREDGER := Species.FIRST + 6
 const DREDGER_WALK_OFFSETS := [0.00,.47,.19,.68,.36,.85]
@@ -131,6 +132,7 @@ var _moving_mix := 0.0
 var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
 var _ember_motion_speed := 0.0
+var _mire_stride_speed := 0.0
 var _ground_tell_pose := Vector3.ZERO
 var _ground_landing := 0.0
 var _weaver_run_mix := 0.0
@@ -153,6 +155,7 @@ var _signal_mesh: MeshInstance3D
 var _limbs: Array[MeshInstance3D] = []
 
 func _configure_profile(kind: int) -> void:
+	_mire_stride_speed = 0.0
 	_visual_glide_rate = -1.0
 	species = clampi(kind,TERRITORIAL,Species.FIRST+Species.ROWS.size()-1)
 	if species<Species.FIRST:
@@ -884,6 +887,11 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 		strike = pow(_ember_strike_pose,.25)
 	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,gait_speed))*float(motion[0])
 	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
+	if species==MIRE_SKIPPER:
+		# The stretch of an ongoing bound eases back as translation slows;
+		# its phase still advances only with the original resolved travel.
+		_mire_stride_speed = lerpf(_mire_stride_speed,actual_speed,1.0-exp(-9.0*delta))
+		stride = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,_mire_stride_speed))*float(motion[0])
 	var gait := TAU*_stride_phase
 	var tell := Vector3(-.25*pow(strike,5.0),0,-.13*_alert_mix+.27*pow(strike,4.0)) if species==TERRITORIAL else _ground_tell(delta,strike)
 	var compression := (.036 if dredger else .053)*_ground_landing
