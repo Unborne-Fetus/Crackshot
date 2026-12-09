@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 790 (v0.790.0)
+
+- Stop distant Atlas pin pulses while Time Stop holds the Basin clock. Verify an active outdoor patrol holds position and pose and resumes normally.
+- Add optional Port Tutorial feedback for opening the equipment wheel, aiming, and inspecting. Existing controls, animations, drill enemies, and exits are unchanged.
+
 ## Field Test 789 (v0.789.0)
 
 - Give all eleven outpost commanders an outdoor command tower. The existing lifts go to the summit, and the Atlas unlocks each tower after its commander is beaten. Existing wins carry over; active fights cannot be skipped, and cold Continue uses the safe ground checkpoint.

@@ -111,6 +111,8 @@ var _tutorial_practice_flags := 0
 var _tutorial_practice: Label3D
 var _tutorial_field_flags := 0
 var _tutorial_field_practice: Label3D
+var _tutorial_controls_flags := 0
+var _tutorial_controls_practice: Label3D
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
@@ -244,6 +246,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_build_port_tutorial_guide()
 	_build_port_tutorial_practice()
 	_build_port_tutorial_field_practice()
+	_build_port_tutorial_controls_practice()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -363,6 +366,31 @@ func _update_port_tutorial_field_practice() -> void:
 	_tutorial_field_practice.text = "FIELD LAB  /  "+"     ".join(entries)
 	SignFit.fit(_tutorial_field_practice,Vector2(8.35,.46))
 
+
+func _build_port_tutorial_controls_practice() -> void:
+	var at := Vector3(9.31,3.55,-9.70)
+	_trim(Vector3(7.52,.70,.10),at,"dark")
+	_tutorial_controls_practice = _label("",at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(7.22,.46))
+	_tutorial_controls_practice.name = "PortControlsPractice"
+	_update_port_tutorial_controls_practice()
+
+func record_port_controls_practice(at: Vector3,flags: int) -> void:
+	if flags==0 or _tutorial_controls_flags==7 or zone_at(at)!=RangeId.TUTORIAL:
+		return
+	var next := _tutorial_controls_flags | (flags & 7)
+	if next!=_tutorial_controls_flags:
+		_tutorial_controls_flags=next
+		_update_port_tutorial_controls_practice()
+
+func _update_port_tutorial_controls_practice() -> void:
+	if not is_instance_valid(_tutorial_controls_practice):
+		return
+	var entries := PackedStringArray()
+	var labels := ["WHEEL", "AIM", "INSPECT"]
+	for i in labels.size():
+		entries.append(("%s ✓" if (_tutorial_controls_flags & (1<<i))!=0 else "%s ○") % labels[i])
+	_tutorial_controls_practice.text = "HANDLING  /  "+"     ".join(entries)
+	SignFit.fit(_tutorial_controls_practice,Vector2(7.22,.46))
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
 	var mount := Node3D.new()
@@ -1169,6 +1197,8 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_tutorial_field_flags = 0
 		_update_port_tutorial_practice()
 		_update_port_tutorial_field_practice()
+		_tutorial_controls_flags = 0
+		_update_port_tutorial_controls_practice()
 		for plate in tutorial_targets:
 			plate.call("restore")
 		for bot in tutorial_enemies:

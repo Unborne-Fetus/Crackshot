@@ -152,9 +152,31 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await process_frame
 	_check(field!=null and field.text.contains("TOOLS ✓"),"the real field-tools picker completes the optional field lab")
 	g._close_utility(false)
+	var handling := room.get_node_or_null("PortControlsPractice") as Label3D
+	_check(handling!=null and handling.text.contains("WHEEL ○"),"the third practice board starts empty")
+	arena.record_port_controls_practice(arena.spawn_point,7)
+	_check(arena._tutorial_controls_flags==0,"handling outside the tutorial cannot count")
+	g._begin_wheel_press(1_000)
+	g._update_wheel_hold(2_000)
+	await process_frame
+	await process_frame
+	_check(handling!=null and handling.text.contains("WHEEL ✓"),"ordinary equipment wheel opens and credits the handling board")
+	g._close_weapon_wheel(false)
+	Input.action_press("aim")
+	for i in 5:
+		await process_frame
+	Input.action_release("aim")
+	await process_frame
+	await process_frame
+	_check(handling!=null and handling.text.contains("AIM ✓"),"live aim credits the handling board")
+	_check(g.arsenal.inspect_weapon(),"ordinary inspect can start in the tutorial")
+	await process_frame
+	await process_frame
+	_check(handling!=null and handling.text.contains("INSPECT ✓") and arena._tutorial_controls_flags==7,
+		"independent inspection practice completes the board without clearing the drill")
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
-	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
+	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
 
 func _run() -> void:
 	var g := Game.instantiate()

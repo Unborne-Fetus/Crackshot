@@ -2144,6 +2144,9 @@ func _process(delta: float) -> void:
 		# turn this optional practice into another tutorial exit condition.
 		var practiced := int(atlas.visible) | (int(gear_wheel.visible)<<1) | (int(utility_wheel.visible)<<2) | (int(_binoculars_active)<<3)
 		arena.record_port_field_practice(player.global_position,practiced)
+		if capture_confirmed:
+			var handled := int(wheel_open) | (int(aimed)<<1) | (int(arsenal.is_inspecting())<<2)
+			arena.record_port_controls_practice(player.global_position,handled)
 	_tick_frontier_dialogue(delta)
 	_tick_reward_notice(delta)
 

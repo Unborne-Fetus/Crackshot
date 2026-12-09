@@ -18,6 +18,7 @@ func _box_weight(half_span: float) -> float:
 func _verify_pulse_filter() -> void:
 	var code: String=preload("res://shaders/atlas_beacon.gdshader").code
 	_test(code.contains("box_wave_weight(dFdx(phase)*.5)*box_wave_weight(dFdy(phase)*.5)"),"pulse uses both pixel axes before mixing brightness")
+	_test(code.contains("height*39.0-crackshot_basin_motion_seconds*3.7"),"phase follows the frozen Basin clock, not the render clock")
 	for footprint: Vector2 in [Vector2.ZERO,Vector2(.4,-.8),Vector2(2.0,1.5),Vector2(TAU,0.0),Vector2(9.0,-5.0)]:
 		for phase: float in [.0,.72,1.8,4.4]:
 			var expected := sin(phase)*_box_weight(footprint.x*.5)*_box_weight(footprint.y*.5)

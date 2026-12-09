@@ -2,6 +2,7 @@ extends SceneTree
 
 const GAME := preload("res://main.tscn")
 const ARSENAL := preload("res://scripts/arsenal.gd")
+const ARENA := preload("res://scripts/arena.gd")
 const SAVE := preload("res://scripts/campaign_save.gd")
 var failures := 0
 
@@ -89,8 +90,57 @@ func _run() -> void:
 	await frames(4)
 	check(not arsenal.get_status()["time_stop"] and game.arena.process_mode==original_mode and Engine.time_scale==original_scale,
 		"expiry restores the original world mode and rate")
+	await _check_distant_basin(game,arsenal)
 	game.free()
 	SAVE.clear([profile,profile+".rewards"])
 	if failures==0:
 		print("CRACKSHOT SIDEARM TIME STOP PASS: frozen world, movement, ordinary aimed shots, reload, swapping, pause and expiry")
 	quit(int(failures>0))
+
+func _check_distant_basin(game: Node, arsenal: ARSENAL) -> void:
+	# Let the normal terrain and encounter streamer activate an authored
+	# outdoor band at a repeatable distance on both world layouts.
+	var world: Node3D = game.arena.open_world
+	var key: Vector2i = world.FRONTIER_BAND_CELLS.keys()[0]
+	var roster: Array = world._frontier_patrol_for(key)
+	var sockets: PackedVector2Array = roster[1]
+	var site := sockets[0] + Vector2(65.0,0.0)
+	game.player.relocate_player(world._world(site,world._rendered_height(site)+.17))
+	game.arena.set_ai_active(true)
+	await frames(95)
+	check(game.current_range==ARENA.RangeId.WORLD and game.player.is_on_floor(),"reach the outdoor patrol on its real terrain")
+	var patrol: CharacterBody3D
+	for guard: CharacterBody3D in world.enemies:
+		var gap: float = game.player.global_position.distance_to(guard.global_position)
+		if guard.active and guard.enabled and gap>=50.0 and gap<=143.0:
+			patrol = guard
+			break
+	check(is_instance_valid(patrol),"a real streamed patrol is already active at distance")
+	if not is_instance_valid(patrol):
+		return
+	var warm_phase: float = patrol.phase
+	await frames(18)
+	check(not is_equal_approx(patrol.phase,warm_phase),"distant patrol is actually animating before the Super")
+	var pin := site + Vector2(420.0,0.0)
+	game.atlas.restore_pin({"map":pin})
+	await frames(4)
+	var beacon: MeshInstance3D = game._atlas_beacon
+	check(is_instance_valid(beacon) and beacon.visible,"pin beacon is visible over 400 m away")
+	var warm_clock: float = game.arena._environment_motion_seconds
+	await frames(15)
+	check(game.arena._environment_motion_seconds>warm_clock,"outdoor material clock advances first")
+	arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
+	check(arsenal.activate_super(),"start Time Stop in the Basin")
+	await frames(4)
+	var frozen_clock: float = game.arena._environment_motion_seconds
+	var frozen_pose: float = patrol.phase
+	var frozen_at := patrol.global_position
+	await frames(60)
+	check(game._sidearm_time_stop.active and patrol.active and not patrol.can_process() and
+		patrol.global_position.is_equal_approx(frozen_at) and is_equal_approx(patrol.phase,frozen_pose),
+		"live distant patrol holds world transform and animation while stopped")
+	check(is_equal_approx(game.arena._environment_motion_seconds,frozen_clock),"distant world materials hold their phase too")
+	arsenal.tick_timers(arsenal.super_remaining+.02)
+	await frames(17)
+	check(patrol.can_process() and not is_equal_approx(patrol.phase,frozen_pose)
+		and game.arena._environment_motion_seconds>frozen_clock,"distant actors and materials resume from the held state")
