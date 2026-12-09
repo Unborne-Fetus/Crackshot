@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 778 (v0.778.0)
+
+- Crossfade to indoor ambience under Providence 3's closed racetrack dome. The outdoor approach and open roof keep their wind.
+
 ## Field Test 777 (v0.777.0)
 
 - Smooth the Mire Skipper's foot placement when an obstacle interrupts a bound, without changing its movement or collision.

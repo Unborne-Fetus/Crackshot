@@ -2120,6 +2120,11 @@ func _tick_world_ambience(in_bore: bool) -> void:
 			bed = WORLD_AMBIENCE.Zone.DECK
 		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 			bed = WORLD_AMBIENCE.Zone.BASIN
+			if current_range==ARENA.RangeId.RACETRACK and is_instance_valid(arena.open_world):
+				var carrier: Node3D = arena.open_world.base
+				var hub: Node3D = carrier._new_hub if is_instance_valid(carrier) else null
+				if is_instance_valid(hub) and hub.track_canopy_covers(player.camera.global_position):
+					bed = WORLD_AMBIENCE.Zone.INTERIOR
 	if _utility_radio.tuned and _jukebox_ambience>=0:
 		_jukebox_ambience=-1
 	ambience.set_manual_selection(_jukebox_ambience if _jukebox_ambience<100 else -1)

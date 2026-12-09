@@ -3,6 +3,7 @@ const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
 const Store := preload("res://scripts/campaign_save.gd")
 const Sounds := preload("res://scripts/field_audio.gd")
+const Ambience := preload("res://scripts/world_ambience.gd")
 var misses := 0
 
 func _initialize() -> void:
@@ -22,6 +23,99 @@ func tap(game: Node,key: Key) -> void:
 func settle(frames: int) -> void:
 	for i in frames:
 		await physics_frame
+
+func _bed_audible(bed: Ambience, scene: int, minimum: float) -> bool:
+	for lane: Dictionary in bed._lanes:
+		if lane.scene==scene and lane.voice.playing and lane.voice.stream==bed._clips.get(scene) and lane.gain>minimum:
+			return true
+	return false
+
+func _roof_contact(player: CharacterBody3D) -> Object:
+	var eye: Vector3 = player.camera.global_position
+	var cast := PhysicsRayQueryParameters3D.create(eye,eye+Vector3.UP*36.0,1,[player.get_rid()])
+	return player.get_world_3d().direct_space_state.intersect_ray(cast).get("collider")
+
+func _track_walk_bed(game: Node3D, hub: Node3D, bed: Ambience, towards_cover: bool) -> void:
+	var player: CharacterBody3D = game.player
+	player.rotation.y=hub.global_rotation.y
+	var action := &"move_right" if towards_cover else &"move_left"
+	var target := -56.0 if towards_cover else -69.0
+	var overlap_ticks := 0
+	var audible := true
+	var walking := true
+	var settle_ticks := 0
+	Input.action_press(action)
+	for i in 225:
+		await physics_frame
+		var outside := _bed_audible(bed,Ambience.Zone.BASIN,.16)
+		var indoor := _bed_audible(bed,Ambience.Zone.INTERIOR,.16)
+		audible=audible and (outside or indoor)
+		overlap_ticks+=int(outside and indoor)
+		var x: float = hub.to_local(player.global_position).x
+		if walking and ((x>=target if towards_cover else x<=target) or i>=179):
+			Input.action_release(action)
+			walking=false
+		if not walking:
+			settle_ticks+=1
+			# Include cold indoor preparation after movement stops: the old
+			# ambience must carry until the new voice actually starts.
+			if settle_ticks>=45:
+				break
+	Input.action_release(action)
+	print("TRACK PORTAL MIX: towards cover=",towards_cover,", overlap ticks=",overlap_ticks,", uninterrupted=",audible)
+	check(overlap_ticks>0 and audible,"walking the open portal crossfades two live voices rather than dropping the old bed")
+	check(player.is_on_floor() and game.current_range==Arena.RangeId.RACETRACK,"walking the portal stays grounded in the actual track zone")
+
+func _check_track_ambience(game: Node3D, hub: Node3D) -> void:
+	if not is_instance_valid(game.ambience):
+		game.ambience=Ambience.new()
+		game.add_child(game.ambience)
+	var bed: Ambience = game.ambience
+	var rider: CharacterBody3D = game.player
+	var dome: StaticBody3D = hub._track_dome_body
+	var approach: Vector3 = hub.to_global(Vector3(-71.0,hub.TRACK_Y+.1,0.0))
+	rider.relocate_player(approach)
+	game._sync_zone()
+	await settle(60)
+	check(_roof_contact(rider)!=dome and _bed_audible(bed,Ambience.Zone.BASIN,.98),"uncovered approach still plays original Basin wind")
+	await _track_walk_bed(game,hub,bed,true)
+	print("TRACK AMBIENCE: roof=",_roof_contact(rider)==dome,", lane=",bed._audible_scene,", outside gain present=",_bed_audible(bed,Ambience.Zone.BASIN,.98))
+	check(_roof_contact(rider)==dome and _bed_audible(bed,Ambience.Zone.INTERIOR,.98)
+		and not _bed_audible(bed,Ambience.Zone.BASIN,0.0),"closed glazed roof uses the indoor loop, not outside Basin wind")
+	# Temporarily drive just the ordinary mixer entry point: main's show
+	# clock otherwise closes the manually retracted roof on the next tick.
+	# No song/score is started just to supply an open collision state.
+	game.set_process(false)
+	hub._update_track_dome(1.0)
+	game._tick_world_ambience(false)
+	await settle(60)
+	check(_roof_contact(rider)!=dome and _bed_audible(bed,Ambience.Zone.BASIN,.98),"retracted canopy at the same physical lane restores full Basin wind")
+	hub._update_track_dome(0.0)
+	game.set_process(true)
+	await settle(60)
+	check(_roof_contact(rider)==dome and _bed_audible(bed,Ambience.Zone.INTERIOR,.98),"reclosing the same canopy restores the indoor loop")
+	game._jukebox_ambience=Ambience.Zone.BASIN
+	await settle(60)
+	check(_bed_audible(bed,Ambience.Zone.BASIN,.98),"explicit environmental selection still overrides the indoor automatic bed")
+	var selected_voice: AudioStreamPlayer
+	for lane: Dictionary in bed._lanes:
+		if lane.scene==Ambience.Zone.BASIN and lane.voice.playing:
+			selected_voice=lane.voice
+	game._playtest.set_enabled(true)
+	game._begin_playtest_marker()
+	var marked: int = game._playtest_marker_pressed
+	game._tick_playtest_marker_hold(marked+game.MARKER_HOLD_MS)
+	await settle(4)
+	check(game._playtest_marker_editor.visible and is_instance_valid(selected_voice) and selected_voice.stream_paused,
+		"the normal report editor freezes the already-active environmental voice")
+	game._finish_playtest_marker("",true,true)
+	game._playtest.set_enabled(false)
+	game._jukebox_ambience=-1
+	await settle(60)
+	check(_bed_audible(bed,Ambience.Zone.INTERIOR,.98),"closing the report restores the correct automatic bed")
+	await _track_walk_bed(game,hub,bed,false)
+	check(_roof_contact(rider)!=dome and _bed_audible(bed,Ambience.Zone.BASIN,.98)
+		and not _bed_audible(bed,Ambience.Zone.INTERIOR,0.0),"returning to the real uncovered apron restores only Basin wind")
 
 func _run() -> void:
 	var file := "user://qa_twin_keel_ride_%d.cfg" % Time.get_ticks_usec()
@@ -187,6 +281,7 @@ func _run() -> void:
 	await settle(24)
 	check(not game.bike_view.visible and game.bike_view._assembly.scale.is_equal_approx(Vector3.ONE),
 		"motorcycle reveal resets after dismount")
+	await _check_track_ambience(game,hub)
 	rider.relocate_player(upper_on_car+Vector3.UP*.04)
 	await settle(12)
 	game._sync_zone()

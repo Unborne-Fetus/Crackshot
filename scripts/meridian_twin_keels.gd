@@ -1739,6 +1739,26 @@ func _update_track_dome(opening:float) -> void:
 	(_track_dome.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
 	(_track_dome_trim.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
 
+## Sound cover follows the closed inner dome and its authored boarding
+## aperture. Just a local-space calculation; no per-frame collision rays.
+func track_canopy_covers(listener: Vector3) -> bool:
+	if not is_instance_valid(_track_dome_body) or _track_dome_body.collision_layer==0:
+		return false
+	var point := to_local(listener)
+	var radial := Vector2(point.x,point.z).length()/ROAD_OUTER
+	if point.y<TRACK_Y-.55 or radial>=1.0:
+		return false
+	var latitude := acos(radial)
+	if point.y>=TRACK_Y+TRACK_BARRIER_HEIGHT+TRACK_DOME_HEIGHT*sin(latitude):
+		return false
+	# Only the negative-X approach has missing panels. Reuse the very
+	# same division and gap selector as the rendered shell and collider.
+	if point.x>=0.0:
+		return true
+	var sector := mini(127,floori(fposmod(atan2(point.z,point.x),TAU)*128.0/TAU))
+	var band := mini(11,floori(latitude*24.0/PI))
+	return not _dome_portal_gap(sector,band)
+
 func _track_entry_throat(segment: int) -> bool:
 	var a:=TAU*posmod(segment,128)/128.0
 	var b:=a+TAU/128.0
