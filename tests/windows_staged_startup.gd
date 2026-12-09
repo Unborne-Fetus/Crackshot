@@ -44,7 +44,7 @@ func _run() -> void:
 			stages[game._desktop_boot_status.text] = true
 		sample_count += 1
 		await process_frame
-	check(sample_count>=8 and stages.has("Building Meridian") and stages.has("Streaming the landing area"),
+	check(sample_count>=8 and stages.has("Building Providence 3") and stages.has("Streaming the landing area"),
 		"native window receives frame boundaries during actual staged loading")
 	check(not is_instance_valid(game._desktop_boot_layer) and game.is_processing() and game.is_physics_processing()
 		and not root.disable_3d,"progress cover removed and normal rendering and input restored")
