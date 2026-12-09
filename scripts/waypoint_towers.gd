@@ -57,6 +57,8 @@ const HOIST_MAX_RISER := .22
 const HOIST_POCKET_REAR := 9.29
 const HOIST_POCKET_FRONT := 11.67
 const HOIST_POCKET_SIDE := .96
+const HOIST_CRADLE_TOP := PAD_TOP-HOIST_SIZE.y-.025
+const HOIST_CRADLE_DEPTH := 3.4
 const HOSTILE_VIEW_RANGE := 2200.0
 const HOSTILE_IRON := Color("#2b2325")
 const HOSTILE_RUST := Color("#913f2e")
@@ -308,6 +310,8 @@ func recover_interior_checkpoint(at: Vector3) -> Vector3:
 		var center := _center(row)
 		var local := at-center
 		var height:=summit_height(row)
+		if row.id==GHOSTLIGHT and _below_hoist_cradle(local):
+			return _access_point(row)+Vector3.UP*.04
 		if local.y>PAD_TOP+.3 and local.y<height-.15 and absf(local.x)<5.8 and local.z>-8.7 and local.z<11.7:
 			return _access_point(row)+Vector3.UP*.04
 		if row.id!=GHOSTLIGHT and absf(local.x)<CommandArena.HALF_WIDTH and absf(local.z-ARENA_ORIGIN_Z)<CommandArena.HALF_LENGTH and local.y>=height-.15 and local.y<height+3.8:
@@ -411,6 +415,7 @@ func _physics_process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as CharacterBody3D
 	if not is_instance_valid(player):
 		return
+	_recover_ghost_hoist_pocket(player)
 	_step_hoist(delta)
 	_tick_terminal(delta,player)
 	if not _roofs.is_empty():
@@ -612,6 +617,12 @@ func _build_tower(row: Dictionary) -> void:
 		_hoist_apron_piece(hub,"ApronFront",-HOIST_APRON_WIDTH*.5,HOIST_APRON_WIDTH*.5,HOIST_POCKET_FRONT,HOIST_APRON_END)
 		_hoist_apron_piece(hub,"ApronLeft",-HOIST_APRON_WIDTH*.5,-HOIST_POCKET_SIDE,HOIST_POCKET_REAR,HOIST_POCKET_FRONT)
 		_hoist_apron_piece(hub,"ApronRight",HOIST_POCKET_SIDE,HOIST_APRON_WIDTH*.5,HOIST_POCKET_REAR,HOIST_POCKET_FRONT)
+		# The dock recess only needs to clear the cage's 23 cm floor.
+		# A solid cradle below the entire swept car footprint prevents
+		# a player from falling to raw terrain between the apron walls.
+		_part(hub,"LowerHoistCradle",
+			Vector3(HOIST_POCKET_SIDE*2.0,HOIST_CRADLE_DEPTH,HOIST_POCKET_FRONT-HOIST_POCKET_REAR),
+			Vector3(0,HOIST_CRADLE_TOP-HOIST_CRADLE_DEPTH*.5,HOIST_Z),HOSTILE_IRON,true)
 	else:
 		_part(hub,"Apron",Vector3(10.3,3.4,24.2),Vector3(0,PAD_TOP-1.70,0),TRACE_TINT,true)
 		_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
@@ -784,6 +795,22 @@ func _build_ghost_apron_stairs(hub:StaticBody3D,row:Dictionary) -> void:
 		var top:=lerpf(toe,PAD_TOP,float(i+1)/float(count))
 		var z:=toe_z-(float(i)+.5)*depth
 		_part(hub,"FoundryApronTread%02d"%i,Vector3(HOIST_APRON_WIDTH,1.3,depth),Vector3(0,top-.65,z),TRACE_TINT,true)
+
+static func _below_hoist_cradle(local:Vector3) -> bool:
+	# This is the historic under-floor pocket, not the walkable apron
+	# or the live cage. Limit recovery to the exact lower excavation.
+	return absf(local.x)<HOIST_POCKET_SIDE and local.z>HOIST_POCKET_REAR \
+		and local.z<HOIST_POCKET_FRONT and local.y<HOIST_CRADLE_TOP-.055 \
+		and local.y>HOIST_CRADLE_TOP-HOIST_CRADLE_DEPTH
+
+
+func _recover_ghost_hoist_pocket(actor:CharacterBody3D) -> void:
+	if _ghost_hoist.is_empty() or not actor.active or actor.lift_passenger or actor.motorcycle_active:
+		return
+	var hub:Node3D=_ghost_hoist.hub
+	if _below_hoist_cradle(hub.to_local(actor.global_position)):
+		actor.relocate_player(_access_point(_items[GHOSTLIGHT])+Vector3.UP*.04)
+
 
 func _hoist_apron_piece(hub:StaticBody3D,label:String,x0:float,x1:float,z0:float,z1:float) -> void:
 	_part(hub,label,Vector3(x1-x0,3.4,z1-z0),Vector3((x0+x1)*.5,PAD_TOP-1.70,(z0+z1)*.5),TRACE_TINT,true)

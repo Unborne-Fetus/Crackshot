@@ -481,6 +481,28 @@ func _run() -> void:
 	_check(cast(extension-side_offset,extension+side_offset).get("collider")==transom_body,"marked pane now occupies the old open band above the walk-through")
 	_check(absf((transom.position.y+transom.get_aabb().end.y)-17.85)<.001 and absf(rail.position.y-14.30)<.001,
 		"only the lower pane edge and fitted rail move; the upper roof joint stays fixed")
+	# The reported camera line crosses the first quarter of the port return.
+	# That edge must reach the deck without taking away the central passage.
+	var lower_pane := arrival.get_node_or_null("PortPortalTransomFloorPane") as MeshInstance3D
+	var lower_body := arrival.get_node_or_null("PortPortalTransomFloorPaneBody") as StaticBody3D
+	var report_eye := Vector3(74.81,12.65,86.1774)
+	var report_forward := Vector3(sin(deg_to_rad(142.6)),0.0,cos(deg_to_rad(142.6)))
+	var marked_hit := cast(report_eye,report_eye+report_forward*5.0)
+	_check(lower_body!=null and marked_hit.get("collider")==lower_body,
+		"marked v721 view crosses the full-height port return infill")
+	if lower_pane!=null and lower_body!=null:
+		_check(lower_pane.transform.is_equal_approx(lower_body.transform)
+			and absf(lower_pane.position.y+lower_pane.get_aabb().position.y-n.DECK_Y)<.001
+			and absf(lower_pane.position.y+lower_pane.get_aabb().end.y-14.30)<.001,
+			"new glass and collision span exactly from deck to the old transom")
+		for y:float in [11.06,12.3,14.17]:
+			var at:=Vector3(lower_pane.position.x,y,lower_pane.position.z)
+			_check(cast(at-side_offset,at+side_offset).get("collider")==lower_body,
+				"port return infill remains solid down to the deck")
+		for shift:float in [0.0,1.2,2.4]:
+			var at:=lower+transom.basis.z*shift
+			_check(cast(at-side_offset,at+side_offset).is_empty(),
+				"quarters walk-through stays clear beside the fitted pane")
 	var museum:=n.get_node("StarboardPanoramicMuseum")
 	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
 	# The solid crown now covers the upper glazing. Verify its exposed

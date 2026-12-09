@@ -272,6 +272,7 @@ jobs:
                 'fortress_boundary_attention|CRACKSHOT FORTRESS BOUNDARY ATTENTION PASS'
                 'rural_pursuit_retention|CRACKSHOT RURAL PURSUIT RETENTION PASS'
                 'ghostlight_ore_hoist|CRACKSHOT GHOSTLIGHT ORE HOIST PASS'
+                'ghostlight_ore_pocket_recovery|CRACKSHOT GHOSTLIGHT ORE POCKET PASS'
                 'relay_terminal|CRACKSHOT RELAY TERMINAL PASS'
                 'basin_leaf_brush|CRACKSHOT LEAF BRUSH PASS'
                 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'

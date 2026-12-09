@@ -1422,6 +1422,13 @@ func _arrival() -> void:
 			_box(n,"PortPortalTransom",Vector3(return_mid.x,(TRANSOM_TOP+TRANSOM_BOTTOM)*.5,return_mid.z),
 				Vector3(.24,TRANSOM_TOP-TRANSOM_BOTTOM,return_axis.length()+.22),"glass",true,return_basis)
 			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",true,return_basis)
+			# Extend only the marked end of the infill. The remaining eight
+			# metres of the return stay open below the existing upper rail.
+			var return_normal:=return_axis.normalized().cross(Vector3.UP)
+			var lower_tip:=pane_end+return_axis.normalized()*3.4
+			_bow_frame_span(n,"PortPortalTransomFloorPane",pane_end,lower_tip,
+				header_corner,return_normal,true,true,(TRANSOM_BOTTOM+DECK_Y)*.5,
+				.24,TRANSOM_BOTTOM-DECK_Y,true,"glass")
 		else:
 			# The full-height glazing shares the same miter as its two
 			# frame runs. No coplanar overlap or transparent internal end cap.
