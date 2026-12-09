@@ -228,6 +228,43 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	_check(g._campaign==campaign and g.atlas.checkpoint_pin()==pin and g.waypoint_towers.unlocked_ids()==unlocked
 		and player.global_position.distance_to(before)<.20,"atlas practice never travels, pins, unlocks, or saves")
 
+func _check_port_ladder(g: Node,room: Node3D) -> void:
+	var arena: Node3D = g.arena
+	var player: CharacterBody3D = g.player
+	var foot := Arena.PORT_LADDER_AT
+	for side: float in [-1.0,1.0]:
+		player.relocate_player(room.to_global(foot+Vector3(side*1.45,0,.95)))
+		player.rotation.y = 0
+		for i in 6:
+			await physics_frame
+		Input.action_press(&"move_forward")
+		var ordinary := true
+		for i in 25:
+			await physics_frame
+			ordinary = ordinary and player.relay_ladder_for_pose()==null
+		Input.action_release(&"move_forward")
+		_check(ordinary and player.is_on_floor(),"neighboring walking lanes do not attach to the practice ladder")
+	player.relocate_player(room.to_global(foot+Vector3(0,0,.95)))
+	player.rotation.y = 0
+	for i in 7:
+		await physics_frame
+	g._autosave_elapsed = 0.0
+	var campaign: Dictionary = g._campaign.duplicate(true)
+	var climbed := false
+	var exited := false
+	Input.action_press(&"move_forward")
+	for i in 174:
+		await physics_frame
+		climbed = climbed or player.relay_ladder_for_pose()==arena._port_ladder
+		exited = exited or player.is_relay_ladder_exiting()
+		if arena._port_ladder_stage==2:
+			break
+	Input.action_release(&"move_forward")
+	_check(climbed and exited and player.is_on_floor() and arena._port_ladder_stage==2,
+		"ordinary movement mounts the real ladder and dismounts onto its solid top")
+	_check(g._campaign==campaign and arena._port_ladder_caption.text=="LANDING REACHED","ladder practice completes without a save, test-mode shortcut, or unlock")
+
+
 func _check_practice_board(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
@@ -334,6 +371,7 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await _check_tutorial_relay(g,room)
 	await _check_tutorial_light(g,room)
 	await _check_tutorial_atlas(g,room)
+	await _check_port_ladder(g,room)
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
 	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
@@ -344,6 +382,8 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 		"normal tutorial reset re-arms the flashlight exercise")
 	_check(arena._tutorial_atlas_stage==0 and room.get_node("PortAtlasPracticeDisplay").text=="HIGHLIGHT A WAYPOINT",
 		"normal tutorial reset restarts the Atlas exercise")
+	_check(arena._port_ladder_stage==0 and arena._port_ladder_caption.text.contains("HOLD FORWARD"),
+		"normal tutorial reset re-arms optional ladder practice")
 
 func _run() -> void:
 	var g := Game.instantiate()

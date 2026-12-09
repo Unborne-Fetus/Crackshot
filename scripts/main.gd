@@ -2174,14 +2174,14 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
 		var meridian: Node3D = arena.open_world.base
-		var salute: float = _utility_radio.festival_accent_age()
 		if is_instance_valid(hub) and not _sidearm_time_stop.active:
+			var salute: float = _utility_radio.festival_accent_age()
 			hub.set_underside_rainbow(party_song,party_delta,kickstart_song)
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
 			meridian.update_sentry_sky_salute(salute)
 			hub.set_party_view_distance(player.camera.far)
 			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far,player.camera.global_position)
-		else:
+		elif not _sidearm_time_stop.active:
 			meridian.update_sentry_sky_salute(-1.0)
 		if is_instance_valid(hub) and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
 			_surface_workshop.update_map_show(hub)

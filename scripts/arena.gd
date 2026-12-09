@@ -125,6 +125,11 @@ var _tutorial_light_display: Label3D
 const TUTORIAL_ATLAS_PANEL := Vector3(-6.0,1.17,-9.60)
 var _tutorial_atlas_stage := 0
 var _tutorial_atlas_display: Label3D
+const PORT_LADDER_AT := Vector3(-9.8,.04,6.75)
+const PORT_LADDER_RISE := 1.75
+var _port_ladder: Marker3D
+var _port_ladder_caption: Label3D
+var _port_ladder_stage := 0
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
@@ -262,6 +267,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_build_port_tutorial_relay_practice()
 	_build_port_tutorial_light_practice()
 	_build_port_tutorial_atlas_practice()
+	_build_port_ladder()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -543,6 +549,57 @@ func _update_port_tutorial_atlas_practice() -> void:
 		return
 	_tutorial_atlas_display.text = ["HIGHLIGHT A WAYPOINT", "M CLOSE  /  NO TRAVEL NEEDED", "WAYPOINT FOUND"][clampi(_tutorial_atlas_stage,0,2)]
 	SignFit.fit(_tutorial_atlas_display,Vector2(3.02,.20))
+
+
+func _build_port_ladder() -> void:
+	_solid("PortLadderLanding",Vector3(1.80,.24,2.44),PORT_LADDER_AT+Vector3(0,PORT_LADDER_RISE-.12,-1.63),"slate")
+	for side: float in [-1.0,1.0]:
+		_trim(Vector3(.066,2.0,.078),PORT_LADDER_AT+Vector3(.44*side,1.0,-.16),"dark")
+		for brace: float in [.39,1.42]:
+			_trim(Vector3(.10,.075,.33),PORT_LADDER_AT+Vector3(.44*side,brace,-.28),"dark")
+	for i in 8:
+		_trim(Vector3(.86,.044,.086),PORT_LADDER_AT+Vector3(0,.26+float(i)*.27,-.16),"foundation")
+	for side: float in [-1.0,1.0]:
+		_trim(Vector3(.06,.12,2.13),PORT_LADDER_AT+Vector3(.84*side,PORT_LADDER_RISE,-1.64),"foundation")
+	_port_ladder = Marker3D.new()
+	_port_ladder.name = "PortPracticeLadder"
+	_port_ladder.position = PORT_LADDER_AT
+	_port_ladder.set_meta(&"rise",PORT_LADDER_RISE)
+	_port_ladder.set_meta(&"north_approach_only",true)
+	_port_ladder.set_meta(&"mount_half_width",.46)
+	_port_ladder.set_meta(&"rung_origin",Vector3(0,.26,-.16))
+	_port_ladder.set_meta(&"rung_spacing",.27)
+	_port_ladder.set_meta(&"rung_count",8)
+	tutorial_room.add_child(_port_ladder)
+	_port_ladder.add_to_group(&"relay_ladder")
+	_port_ladder_caption = _label("",PORT_LADDER_AT+Vector3(0,2.55,-.39),"#defff3",28,.012,Vector2(2.68,.24))
+	_port_ladder_caption.name = "PortLadderPracticeCaption"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_update_port_ladder_caption()
+
+func _update_port_ladder_caption() -> void:
+	if not is_instance_valid(_port_ladder_caption):
+		return
+	_port_ladder_caption.text = "LANDING REACHED" if _port_ladder_stage==2 else "LADDER PRACTICE  /  HOLD FORWARD"
+	SignFit.fit(_port_ladder_caption,Vector2(2.68,.24))
+
+func _track_port_ladder(at: Vector3,zone: int) -> void:
+	if _port_ladder_stage>=2 or not is_instance_valid(_port_ladder) or not _player.has_method(&"relay_ladder_for_pose"):
+		return
+	if zone!=RangeId.TUTORIAL or not bool(_player.get(&"active")) or bool(_player.get(&"motorcycle_active")):
+		_port_ladder_stage = 0
+		return
+	var mount: Marker3D = _player.call(&"relay_ladder_for_pose")
+	if mount==_port_ladder:
+		_port_ladder_stage = 1
+	elif _port_ladder_stage==1 and not bool(_player.get(&"is_ladder_climbing")) and (_player as CharacterBody3D).is_on_floor():
+		var local := tutorial_room.to_local(at)-PORT_LADDER_AT
+		if absf(local.y-PORT_LADDER_RISE)<.14 and absf(local.x)<.76 and local.z<-.60 and local.z>-2.65:
+			_port_ladder_stage = 2
+			_update_port_ladder_caption()
+		elif local.y<.28 or absf(local.x)>1.1 or local.z<-2.95 or local.z>.85:
+			_port_ladder_stage = 0
 
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
@@ -1289,6 +1346,7 @@ func _physics_process(delta: float) -> void:
 		open_world.update_water_disturbance(delta,at,_player.motorcycle_active,_player.active)
 	var zone := zone_at(at)
 	_track_port_tutorial_practice(at,zone)
+	_track_port_ladder(at,zone)
 	if zone==RangeId.PLATES and _environment_motion_active:
 		_tick_pressure_runners(delta)
 	var foundry_active := _ai_requested and zone == RangeId.ROBOTS
@@ -1355,6 +1413,8 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_tutorial_relay_stage = 0
 		_update_port_tutorial_relay_practice()
 		_tutorial_light_focus = 0.0
+		_port_ladder_stage = 0
+		_update_port_ladder_caption()
 		_tutorial_atlas_stage = 0
 		_update_port_tutorial_atlas_practice()
 		_tutorial_light_done = false

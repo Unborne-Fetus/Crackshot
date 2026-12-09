@@ -314,7 +314,7 @@ func _check_shard_tortoise_crystals(body: Mesh) -> void:
 	_check(signed_sides.size()==2,"distinct exposed formations on both shell flanks")
 
 
-func _check_mire_hip_motion(actor: Node3D, body: Mesh) -> void:
+func _check_hip_motion(actor: Node3D, body: Mesh) -> void:
 	var roots: PackedVector3Array = body.get_meta(&"leg_roots")
 	var faces := body.get_faces()
 	var sk: Skeleton3D = actor._skeleton
@@ -332,8 +332,8 @@ func _check_mire_hip_motion(actor: Node3D, body: Mesh) -> void:
 					if hit is Vector3:
 						margin=maxf(margin,(hit-p).dot(axis))
 				worst=minf(worst,margin)
-	print("MIRE SKIPPER HIP OVERLAP: 1920 poses across walk, bound and turn; minimum %.3f m" % worst)
-	_check(worst>.012,"Mire Skipper hips stay under the real torso throughout native gait")
+	print("%s HIP OVERLAP: %d samples across walk, bound and turn; minimum %.3f m" % [actor.species_name,480*roots.size()*2,worst])
+	_check(worst>.012,actor.species_name+" hips stay under the real torso throughout native gait")
 
 func _run() -> void:
 	var names := {}
@@ -410,8 +410,8 @@ func _run() -> void:
 			_check_ash_mantle(actor,body)
 		if i==15:
 			_check_shard_tortoise_crystals(body)
-		if i==7:
-			_check_mire_hip_motion(actor,body)
+		if i in [3,7]:
+			_check_hip_motion(actor,body)
 		if i>0:
 			var eye_mesh: Mesh = actor._signal_mesh.mesh
 			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())

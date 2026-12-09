@@ -173,7 +173,7 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	if _profile not in [0,1,2,4,5,8,10,GHOSTLIGHT_PROFILE]:
+	if _profile not in [0,1,2,3,4,5,8,10,GHOSTLIGHT_PROFILE]:
 		var silhouette: Array = SILHOUETTES[_profile]
 		var crown_count: int = silhouette[0]
 		var crown_radius: float = silhouette[1]
@@ -222,7 +222,7 @@ func _ready() -> void:
 		_build_ghostlight_protection()
 	elif _profile==GHOSTLIGHT_PROFILE:
 		_build_ghostlight_observatory_shell()
-	elif _profile in [0,1,2,4,5,8,10]:
+	elif _profile in [0,1,2,3,4,5,8,10]:
 		_build_summit_persona_shell()
 
 # The rooftop Justicar reads as a walking observatory: one open back ring,
@@ -365,6 +365,31 @@ func _build_summit_persona_shell() -> void:
 					_box(spine,Vector3(.029,.017,.029),Vector3(0,.085+j*.113,.096),accent)
 			_shell(frame,Vector3(.548,.125,.11),Vector3(0,.622,.224),paint,.018)
 			_box(frame,Vector3(.162,.026,.021),Vector3(0,.602,.283),accent)
+		3:
+			frame.name = "DriftingSpurCrosswind"
+			paint = _mat(Color("#8f5132"),.04,.33)
+			var edge := _mat(Color("#e2b17a"),.08,.23)
+			_loft(helm,"LowCrosswindProw",Vector3.ZERO,[
+				Vector4(-.029,.084,.083,.025),Vector4(.033,.134,.127,.014),
+				Vector4(.116,.212,.152,.012),Vector4(.172,.174,.101,.057)],paint,6,1)
+			_shell(helm,Vector3(.271,.045,.047),Vector3(.018,.110,-.106),ink,.010)
+			_box(helm,Vector3(.172,.015,.022),Vector3(.044,.112,-.139),accent)
+			_loft(frame,"TaperedCrosswindCarapace",Vector3.ZERO,[
+				Vector4(.022,.073,.080,.036),Vector4(.173,.165,.116,.012),
+				Vector4(.343,.238,.163,.048),Vector4(.458,.189,.131,.077)],ink,6,1)
+			# One long sweep and one counterweight read from either side.
+			for j in 2:
+				var vane := _pivot(frame,"CrosswindVane%d"%j,Vector3(-.26-.047*j,.375-.121*j,.221+.034*j))
+				vane.rotation.z=.98+.24*j
+				var tip := .69-.15*j
+				_loft(vane,"CopperSweep",Vector3.ZERO,[
+					Vector4(-.065,.090,.074,.018),Vector4(.090,.139,.110,.024),
+					Vector4(tip*.62,.093,.092,.062),Vector4(tip,.029,.048,.117)],paint,6,1)
+				_shell(vane,Vector3(.047,tip*.49,.029),Vector3(0,tip*.34,-.066),edge,.009)
+				_shell(vane,Vector3(.042,tip*.39,.029),Vector3(0,tip*.32,.157),edge,.009)
+			_box(frame,Vector3(.172,.030,.042),Vector3(.231,.433,-.038),accent)
+			_shell(frame,Vector3(.265,.197,.263),Vector3(.243,.340,.111),paint,.028)
+			_shell(frame,Vector3(.104,.089,.170),Vector3(.320,.368,.211),edge,.014)
 		4:
 			frame.name = "LongWakeHydrofoil"
 			paint = _mat(Color("#498b9d"),.047,.29)
@@ -490,6 +515,12 @@ func _build_summit_persona_shell() -> void:
 				Vector4(-.47,.054,.057,.039),Vector4(-.38,.099,.079,.035),
 				Vector4(-.125,.107,.095,.025),Vector4(-.021,.064,.061,.011)],paint,6,1)
 			_shell(shell,Vector3(.047,.200,.028),Vector3(0,-.232,-.081),accent,.008)
+		elif _profile==3:
+			var reach := .43 if side<0.0 else .33
+			_loft(shell,"CrosswindTaperGreave",Vector3.ZERO,[
+				Vector4(-reach,.042,.050,.056),Vector4(-reach+.071,.120,.089,.036),
+				Vector4(-.111,.090,.090,.014),Vector4(-.029,.056,.055,.008)],paint,6,1)
+			_shell(shell,Vector3(.058,.133,.026),Vector3(side*.022,-reach+.111,-.058),accent,.007)
 		elif _profile==5:
 			_loft(shell,"FurnaceClinkerSkirt",Vector3.ZERO,[
 				Vector4(-.38,.066,.060,.024),Vector4(-.27,.135,.097,.014),

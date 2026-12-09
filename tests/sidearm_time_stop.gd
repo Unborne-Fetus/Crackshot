@@ -92,6 +92,7 @@ func _run() -> void:
 	await frames(4)
 	check(not arsenal.get_status()["time_stop"] and game.arena.process_mode==original_mode and Engine.time_scale==original_scale,
 		"expiry restores the original world mode and rate")
+	await _check_held_salute(game,arsenal)
 	_check_world_render_clocks(game)
 	await _check_distant_basin(game,arsenal)
 	await _check_marked_fort_surface_age(game,arsenal)
@@ -244,3 +245,32 @@ func _check_world_render_clocks(game: Node) -> void:
 		check(source.contains("global uniform float crackshot_basin_motion_seconds")
 			and source.count("crackshot_basin_motion_seconds")>=2 and not source.contains("TIME"),
 			"outpost indicators and ship plumes consume the world clock rather than renderer time")
+
+func _check_held_salute(game: Node,arsenal: ARSENAL) -> void:
+	var ship: Node3D = game.arena.open_world.base
+	var flares: Array[MeshInstance3D] = []
+	for display: Dictionary in ship._turrets:
+		flares.append(display.sky_salute)
+		display.beam.hide()
+	check(flares.size()==2,"Providence 3 has its two normal decorative displays")
+	if flares.size()!=2:
+		return
+	arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
+	check(arsenal.activate_super(),"start Time Stop while a real salute is about to hold")
+	game._sync_sidearm_time_stop()
+	# Present an ordinary cue on the real ship, independent of audio
+	# transport timing. Now the regular game update owns its lifetime.
+	ship._salute_number = 0
+	ship.update_sentry_sky_salute(-1.0)
+	ship.update_sentry_party(0.0,0.0)
+	ship.update_sentry_sky_salute(.12)
+	var left := flares[0].transform
+	var right := flares[1].transform
+	check(flares[0].visible and flares[1].visible,"the actual paired cue is visible before checking the hold")
+	await frames(28)
+	check(game._sidearm_time_stop.active and flares[0].visible and flares[1].visible
+		and flares[0].transform.is_equal_approx(left) and flares[1].transform.is_equal_approx(right)
+		and is_equal_approx(ship._salute_previous_age,.12),"paired flares hold instead of disappearing during Time Stop")
+	arsenal.tick_timers(arsenal.super_remaining+.02)
+	await frames(4)
+	check(not flares[0].visible and not flares[1].visible,"after resume the idle radio clears both decorative flares")

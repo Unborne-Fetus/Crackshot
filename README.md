@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 797 (v0.797.0)
+
+- Hold Providence 3's decorative sky salutes in place during Time Stop. Normal presentation resumes afterward.
+- Add an optional Port Tutorial ladder station. Practice mounting and stepping onto a real landing without changing the campaign.
+- Give Drifting Spur an asymmetric copper crosswind silhouette while preserving movement and collision.
+- Add a full-gait Silt Strider body join regression to keep its leg roots covered through motion.
+
 ## Field Test 796 (v0.796.0)
 
 - Lengthen Longbreath's first-person silhouette with two solid cosmetic side accents. The scope, handling, and shot behavior remain unchanged.
