@@ -29,16 +29,16 @@ func set_active(value: bool, roots: Array) -> void:
 			node.process_mode = Node.PROCESS_MODE_DISABLED
 		return
 	for entry: Array in _roots:
-		var node: Node = entry[0]
-		if is_instance_valid(node):
+		if is_instance_valid(entry[0]):
+			var node: Node = entry[0]
 			node.process_mode = entry[1]
 	for entry: Array in _colliders:
-		var body: CollisionObject3D = entry[0]
-		if is_instance_valid(body):
+		if is_instance_valid(entry[0]):
+			var body: CollisionObject3D = entry[0]
 			body.disable_mode = entry[1]
 	for entry: Array in _rigid:
-		var body: RigidBody3D = entry[0]
-		if is_instance_valid(body):
+		if is_instance_valid(entry[0]):
+			var body: RigidBody3D = entry[0]
 			body.freeze = false
 			body.linear_velocity = entry[1]
 			body.angular_velocity = entry[2]

@@ -25,6 +25,20 @@ func _run() -> void:
 	var base:Node3D=game.arena.open_world.base
 	var hub:Node3D=base._new_hub
 	var player:CharacterBody3D=game.player
+	# This is the exterior roof collar, not the passenger opening. Walk
+	# toward the glass from the roof through the old oversized slot.
+	var roof_entry := hub.to_global(Vector3(-80.05,hub.PORT_ROOF_Y+.06,0))
+	player.relocate_player(roof_entry)
+	player.look_at(roof_entry+hub.global_basis*Vector3.LEFT,Vector3.UP)
+	await _steps(7)
+	expect(player.is_on_floor(),"real player starts on the port roof beside the shaft")
+	Input.action_press(&"move_forward")
+	await _steps(34)
+	Input.action_release(&"move_forward")
+	await _steps(8)
+	var roof_foot:Vector3=hub.to_local(player.global_position)
+	expect(player.is_on_floor() and roof_foot.x<-82.6 and roof_foot.x>=-84.15 and absf(roof_foot.y-hub.PORT_ROOF_Y)<.10,
+		"walking across the roof collar reaches the outer glazing without dropping below the roof, got %s" % roof_foot)
 	var sign := hub.find_child("SkywayLiftCaption",true,false) as Label3D
 	var panel := hub.find_child("SkywayLiftCaptionPanel",true,false) as MeshInstance3D
 	expect(sign!=null and panel!=null,"shaft caption has a physical backing panel")

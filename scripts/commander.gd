@@ -173,7 +173,7 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	if _profile not in [0,1,4,GHOSTLIGHT_PROFILE]:
+	if _profile not in [0,1,2,4,5,GHOSTLIGHT_PROFILE]:
 		var silhouette: Array = SILHOUETTES[_profile]
 		var crown_count: int = silhouette[0]
 		var crown_radius: float = silhouette[1]
@@ -222,7 +222,7 @@ func _ready() -> void:
 		_build_ghostlight_protection()
 	elif _profile==GHOSTLIGHT_PROFILE:
 		_build_ghostlight_observatory_shell()
-	elif _profile in [0,1,4]:
+	elif _profile in [0,1,2,4,5]:
 		_build_summit_persona_shell()
 
 # The rooftop Justicar reads as a walking observatory: one open back ring,
@@ -339,6 +339,32 @@ func _build_summit_persona_shell() -> void:
 				pier.rotation.z = side*.13
 				_shell(frame,Vector3(.237,.056,.062),Vector3(side*.35,.64,-.055),accent,.010)
 				_shell(frame,Vector3(.195,.101,.277),Vector3(side*.363,.739,.115),paint,.019)
+		2:
+			frame.name = "EbonyKeywayTower"
+			paint = _mat(Color("#302240"),.045,.37)
+			var ivory := _mat(Color("#e3d7ef"),.08,.22)
+			_loft(helm,"OctagonalKeywayVisor",Vector3.ZERO,[
+				Vector4(-.043,.079,.069,.028),Vector4(.043,.116,.108,.018),
+				Vector4(.168,.131,.128,.020),Vector4(.273,.113,.098,.047),
+				Vector4(.309,.067,.063,.048)],paint,8,1)
+			_shell(helm,Vector3(.126,.177,.041),Vector3(0,.141,-.114),ivory,.015)
+			_shell(helm,Vector3(.039,.095,.026),Vector3(0,.156,-.141),ink,.008)
+			_box(helm,Vector3(.019,.051,.019),Vector3(0,.175,-.157),accent)
+			_loft(frame,"CutEbonyHousing",Vector3.ZERO,[
+				Vector4(.020,.071,.062,.055),Vector4(.132,.128,.107,.023),
+				Vector4(.306,.179,.151,.006),Vector4(.473,.145,.112,.048)],paint,6,1)
+			# Offset tall carved rails frame open space above the shoulders.
+			for side: float in [-1.,1.]:
+				var spine := _pivot(frame,"KeywayColumnWest" if side<0.0 else "KeywayColumnEast",Vector3(side*.270,.525,.239))
+				spine.rotation.z=side*.085
+				var height := .58 if side<0.0 else .70
+				_shell(spine,Vector3(.137,height,.177),Vector3(0,.169,0),paint,.020)
+				_shell(spine,Vector3(.075,height*.77,.034),Vector3(0,.173,-.10),ivory,.008)
+				_shell(spine,Vector3(.104,.063,.181),Vector3(side*.065,.330,.004),paint,.014)
+				for j in 3:
+					_box(spine,Vector3(.029,.017,.029),Vector3(0,.085+j*.113,.096),accent)
+			_shell(frame,Vector3(.548,.125,.11),Vector3(0,.622,.224),paint,.018)
+			_box(frame,Vector3(.162,.026,.021),Vector3(0,.602,.283),accent)
 		4:
 			frame.name = "LongWakeHydrofoil"
 			paint = _mat(Color("#498b9d"),.047,.29)
@@ -359,6 +385,39 @@ func _build_summit_persona_shell() -> void:
 					Vector4(.18,.059,.047,.00)],paint,6,1)
 				_shell(wing,Vector3(.03,.194,.029),Vector3(0,-.078,-.089),accent,.008)
 				_shell(wing,Vector3(.07,.129,.037),Vector3(0,-.184,.096),accent,.011)
+		5:
+			frame.name = "PrismFurnaceCrucible"
+			paint = _mat(Color("#81385b"),.052,.30)
+			var ceramic := _mat(Color("#d59071"),.10,.18)
+			_loft(helm,"CrucibleMask",Vector3.ZERO,[
+				Vector4(-.049,.085,.093,.021),Vector4(.031,.156,.128,.038),
+				Vector4(.117,.186,.150,.041),Vector4(.191,.154,.132,.059),
+				Vector4(.226,.091,.091,.060)],paint,6,1)
+			for side: float in [-1.,1.]:
+				var shutter := _justicar_plate(helm,Vector3(.089,.064,.046),Vector3(side*.079,.113,-.093),ceramic,.011)
+				shutter.rotation.z=side*.39
+				var eye := _box(helm,Vector3(.044,.016,.020),Vector3(side*.078,.122,-.122),accent)
+				eye.rotation.z=side*.39
+			_loft(frame,"RefractoryPlenum",Vector3.ZERO,[
+				Vector4(.015,.083,.082,.017),Vector4(.131,.162,.127,.023),
+				Vector4(.313,.280,.204,.024),Vector4(.471,.232,.190,.039)],ink,6,1)
+			# Six broad ceramic facets make a low polygonal collar, with a
+			# clear center and a different contour from the Justice halo.
+			for j in 6:
+				var a := TAU*float(j)/6.0
+				var facet := _pivot(frame,"CrucibleFacet%d"%j,Vector3(cos(a)*.435,.605,sin(a)*.335+.530))
+				facet.rotation.y=-a+PI*.5
+				facet.rotation.x=.24
+				_loft(facet,"CeramicPrism",Vector3.ZERO,[
+					Vector4(-.109,.074,.072,.00),Vector4(-.034,.153,.111,.00),
+					Vector4(.101,.125,.090,.018),Vector4(.153,.076,.060,.026)],paint,6,1)
+				_shell(facet,Vector3(.142,.055,.035),Vector3(0,.047,-.098),ceramic,.009)
+				_box(facet,Vector3(.101,.018,.019),Vector3(0,.042,-.122),accent)
+				_shell(facet,Vector3(.105,.128,.041),Vector3(0,-.063,.075),ink,.011)
+			for side: float in [-1.,1.]:
+				_shell(frame,Vector3(.136,.162,.482),Vector3(side*.244,.531,.335),ink,.022)
+				_shell(frame,Vector3(.105,.044,.290),Vector3(side*.244,.612,.356),ceramic,.011)
+			_shell(frame,Vector3(.153,.195,.055),Vector3(0,.273,.213),ceramic,.014)
 	# Vary the lower shape as well, using the independently animated
 	# pivots so the costume follows the original gait and turn poses.
 	for side: float in [-1.,1.]:
@@ -379,6 +438,17 @@ func _build_summit_persona_shell() -> void:
 			_shell(shell,Vector3(.25,.36,.21),Vector3(0,-.218,.012),paint,.031)
 			_shell(shell,Vector3(.21,.056,.23),Vector3(0,-.127,.015),ink,.008)
 			_shell(shell,Vector3(.18,.037,.029),Vector3(0,-.324,-.103),accent,.006)
+		elif _profile==2:
+			_loft(shell,"EbonySlidingApron",Vector3.ZERO,[
+				Vector4(-.47,.054,.057,.039),Vector4(-.38,.099,.079,.035),
+				Vector4(-.125,.107,.095,.025),Vector4(-.021,.064,.061,.011)],paint,6,1)
+			_shell(shell,Vector3(.047,.200,.028),Vector3(0,-.232,-.081),accent,.008)
+		elif _profile==5:
+			_loft(shell,"FurnaceClinkerSkirt",Vector3.ZERO,[
+				Vector4(-.38,.066,.060,.024),Vector4(-.27,.135,.097,.014),
+				Vector4(-.09,.108,.119,.005),Vector4(-.028,.058,.068,.015)],paint,6,1)
+			for j in 2:
+				_shell(shell,Vector3(.112,.034,.036),Vector3(0,-.18-.071*j,-.096),accent,.007)
 		else:
 			_loft(shell,"FoilVentralTip",Vector3.ZERO,[
 				Vector4(-.54,.030,.050,.072),Vector4(-.42,.061,.068,.068),
@@ -874,10 +944,10 @@ func _tick_pattern_queue(delta: float) -> void:
 	for index in _events.size():
 		(_events[index].marker as Node3D).visible = index==0 and _pattern_gap<=0.0
 	if not _events.is_empty() and _pattern_gap<=0.0:
-		_commit_ghostlight_flank(_events[0])
+		_commit_unrevealed_floor_mark(_events[0])
 		_tick_pattern_at(0,delta)
 
-func _commit_ghostlight_flank(wave: Dictionary) -> void:
+func _commit_unrevealed_floor_mark(wave: Dictionary) -> void:
 	# Only hidden follow-up floor marks can choose a newer tile. Once a
 	# mark appears, its warning and impact share exactly the same position.
 	if not wave.has("unrevealed_flank"):
@@ -1130,7 +1200,7 @@ func _shoot(destination: Vector3) -> void:
 			4:
 				commander_telegraph = "DOUBLE SURGE / LEAVE THE RING"
 				_queue_zone(feet,.48,2.55,23.0,"zone")
-				_queue_zone(feet,.98,5.05,28.0,"ring")
+				_queue_zone(feet,.98,5.05,28.0,"ring",Vector3.ZERO if is_finite(_arena_floor) else Vector3.INF)
 			5:
 				commander_telegraph = "FURNACE WARD"
 				_ward = 1.15
@@ -1252,7 +1322,8 @@ func _queue_signature(start: Vector3, destination: Vector3, feet: Vector3, forwa
 				_queue_line(start,destination+across*shift,warn if j==0 else .56,19.0,.75)
 		9: # A siphon with a pause before the follow-up, pulling toward source.
 			_queue_line(start,destination,warn,29.0,.82,"drain")
-			_queue_zone(feet-forward*2.7,1.14,2.85,26.0,"draw")
+			var offset := -forward*2.7
+			_queue_zone(feet+offset,1.14,2.85,26.0,"draw",offset if is_finite(_arena_floor) else Vector3.INF)
 		10: # Signal the lateral landing before the blink; return from there.
 			var landing := global_position+across*(4.6 if _sequence%4==0 else -4.6)
 			_queue_zone(landing,warn,2.8,25.0,"blink")

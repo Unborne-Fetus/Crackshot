@@ -2694,6 +2694,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_instance_valid(arsenal):
 		arsenal.tick_passive_super(delta,_passive_super_allowed())
+	if is_instance_valid(arena) and (current_range==ARENA.RangeId.TUTORIAL or arena._tutorial_light_focus>0.0) \
+			and is_instance_valid(_utility_light) and is_instance_valid(player):
+		var drilling: bool = playing and capture_confirmed and not dead and player.active \
+			and current_range==ARENA.RangeId.TUTORIAL and not player.motorcycle_active \
+			and not is_instance_valid(_surface_workshop) and not arsenal.input_suspended \
+			and not (_playtest_marker_editor and _playtest_marker_editor.visible)
+		arena.track_port_tutorial_light(delta,_utility_light,player,drilling)
 	_tick_sky_bloom(delta)
 	_sync_sidearm_time_stop()
 	if _bunk_entry_phase>=0:

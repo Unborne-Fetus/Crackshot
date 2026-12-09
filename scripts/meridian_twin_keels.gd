@@ -59,10 +59,12 @@ const LIFT_DOOR_TOP := 3.34
 const LIFT_CLEARANCE := .12
 const GLASS_TINT_STRENGTH := .25
 const PORT_ROOF_Y := 18.77
-# Match the outer lift glass with a 2cm roof overlap, keeping the
-# original inboard edge and the entire moving cabin envelope clear.
+# The roof collar meets the fixed front glazing, not the oversized
+# opening that formerly left an unguarded drop in front of the shaft.
+const LIFT_SHAFT_TRANSOM_X := -84.17
+const LIFT_SHAFT_TRANSOM_DEPTH := .18
 const PORT_SHAFT_MIN_X := -92.39
-const PORT_SHAFT_MAX_X := -81.0
+const PORT_SHAFT_MAX_X := LIFT_SHAFT_TRANSOM_X + LIFT_SHAFT_TRANSOM_DEPTH*.5 - .006
 const PORT_SHAFT_HALF_Z := 5.48
 const PORT_GLAZING_BROW_TOP := PORT_ROOF_Y+.03
 const PORT_GLAZING_BROW_BOTTOM := 17.98
@@ -2880,15 +2882,13 @@ func _lift_tower() -> void:
 	# the shaft. Fit glazed transoms above both apertures so a jump or
 	# mantle cannot enter the undocked shaft over a closed gate. Their
 	# rear face is ahead of the moving car header at x = -84.345.
-	const TRANSOM_X := -84.17
-	const TRANSOM_DEPTH := .18
 	const CROWN_UNDERSIDE := 32.23
 	for landing: float in [DECK_Y,TRACK_Y]:
 		var sill := landing+GATE_HEIGHT
 		var cap := TRACK_Y if landing==DECK_Y else CROWN_UNDERSIDE
 		var name_suffix := "Lower" if landing==DECK_Y else "Upper"
-		_box(n,name_suffix+"LiftFrontTransom",Vector3(TRANSOM_X,(sill+cap)*.5,0),
-			Vector3(TRANSOM_DEPTH,cap-sill,INNER_GLASS_Z*2.0),"glass",true)
+		_box(n,name_suffix+"LiftFrontTransom",Vector3(LIFT_SHAFT_TRANSOM_X,(sill+cap)*.5,0),
+			Vector3(LIFT_SHAFT_TRANSOM_DEPTH,cap-sill,INNER_GLASS_Z*2.0),"glass",true)
 	var gate_size := Vector3(GATE_DEPTH,GATE_HEIGHT,GATE_HALF_WIDTH*2.0)
 	_upper_warning=_box(n,"UpperLiftGate",Vector3(GATE_X,TRACK_Y+GATE_HEIGHT*.5,0),gate_size,"glass",true)
 	_upper_landing_guard=n.get_node("UpperLiftGateBody") as StaticBody3D

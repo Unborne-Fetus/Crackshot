@@ -3,6 +3,7 @@ extends SceneTree
 const GAME := preload("res://main.tscn")
 const ARSENAL := preload("res://scripts/arsenal.gd")
 const ARENA := preload("res://scripts/arena.gd")
+const TIME_STOP := preload("res://scripts/sidearm_time_stop.gd")
 const SAVE := preload("res://scripts/campaign_save.gd")
 var failures := 0
 
@@ -92,6 +93,8 @@ func _run() -> void:
 		"expiry restores the original world mode and rate")
 	await _check_distant_basin(game,arsenal)
 	await _check_marked_fort_surface_age(game,arsenal)
+	await _check_roof_retirement(game,arsenal)
+	_check_removed_world_objects()
 	game.free()
 	SAVE.clear([profile,profile+".rewards"])
 	if failures==0:
@@ -176,3 +179,57 @@ func _check_marked_fort_surface_age(game: Node, arsenal: ARSENAL) -> void:
 	check(not game._sidearm_time_stop.active and age.seconds>held_seconds and age.factor()>held_factor,
 		"the fort material progresses naturally after Time Stop")
 	age.restore(prev_seconds,prev_hub_seconds)
+
+func _check_roof_retirement(game: Node,arsenal: ARSENAL) -> void:
+	var world: Node3D = game.arena.open_world
+	var towers: Node3D = game.waypoint_towers
+	var id: StringName = towers.GHOSTLIGHT
+	var row: Dictionary = towers._items[id]
+	towers.update_view(towers._center(row),true)
+	var roof: Node3D = towers._roofs.get(id)
+	check(is_instance_valid(roof),"the real Ghostlight roof loads")
+	if not is_instance_valid(roof):
+		return
+	game.player.relocate_player(roof.to_global(Vector3(0,.20,31.2)))
+	await frames(12)
+	var started: bool = world.begin_relay_rooftop(roof,int(row.profile),float(row.health),func() -> void: pass)
+	check(started,"open the actual Ghostlight rooftop encounter")
+	if not started:
+		return
+	var guard: Node3D = world._commander
+	guard.set("enabled",false)
+	towers._defeated_pending[id] = true
+	world.finish_relay_rooftop(roof.get_instance_id())
+	check(not world.command_arena_active() and is_instance_valid(guard) and guard.visible
+		and game.player.global_position.distance_to(guard.global_position)>35.0,"distant rooftop shell is visible after completion")
+	arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
+	check(arsenal.activate_super(),"start Time Stop during the distant rooftop effect")
+	game._sync_sidearm_time_stop()
+	await frames(110)
+	check(game._sidearm_time_stop.active and is_instance_valid(guard) and guard.visible and not guard.can_process(),
+		"distant rooftop shell stays visible throughout stopped time")
+	arsenal.tick_timers(arsenal.super_remaining+.02)
+	await frames(18)
+	check(not game._sidearm_time_stop.active and is_instance_valid(guard),"unfreezing resumes the remaining shell lifetime")
+	await frames(94)
+	check(not is_instance_valid(guard),"shell still retires on the normal post-resume clock")
+
+
+func _check_removed_world_objects() -> void:
+	var hold := TIME_STOP.new()
+	var world := Node3D.new()
+	root.add_child(world)
+	var stable := StaticBody3D.new()
+	var retired := RigidBody3D.new()
+	var unload := Node3D.new()
+	world.add_child(stable)
+	world.add_child(retired)
+	root.add_child(unload)
+	hold.set_active(true,[world,unload])
+	retired.free()
+	unload.free()
+	hold.set_active(false,[])
+	check(stable.can_process() and stable.disable_mode==CollisionObject3D.DISABLE_MODE_REMOVE and
+		hold._roots.is_empty() and hold._colliders.is_empty() and hold._rigid.is_empty(),
+		"resume restores surviving objects and tolerates already unloaded tracked nodes")
+	world.free()

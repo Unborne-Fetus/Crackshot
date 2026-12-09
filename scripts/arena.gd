@@ -116,6 +116,12 @@ var _tutorial_controls_practice: Label3D
 var _tutorial_relay_stage := 0
 var _tutorial_relay_display: Label3D
 const TUTORIAL_RELAY_LOCAL := Vector3(1.10,1.12,-9.61)
+const TUTORIAL_LIGHT_PANEL := Vector3(7.20,1.17,-9.60)
+const TUTORIAL_LIGHT_MARK := TUTORIAL_LIGHT_PANEL+Vector3(-1.33,0,.09)
+const TUTORIAL_LIGHT_DWELL := .40
+var _tutorial_light_focus := 0.0
+var _tutorial_light_done := false
+var _tutorial_light_display: Label3D
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
@@ -251,6 +257,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_build_port_tutorial_field_practice()
 	_build_port_tutorial_controls_practice()
 	_build_port_tutorial_relay_practice()
+	_build_port_tutorial_light_practice()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -438,6 +445,59 @@ func _update_port_tutorial_relay_practice() -> void:
 		return
 	_tutorial_relay_display.text = ["OFFLINE  /  TUNE LINK", "LINK TUNED  /  SEND SIGNAL", "PRACTICE SIGNAL ACKNOWLEDGED"][clampi(_tutorial_relay_stage,0,2)]
 	SignFit.fit(_tutorial_relay_display,Vector2(3.0,.23))
+
+# This wall target listens to the real light; it never changes the
+# equipped utility, saves a result, or imposes another completion gate.
+func _build_port_tutorial_light_practice() -> void:
+	var at := TUTORIAL_LIGHT_PANEL
+	_trim(Vector3(3.36,.80,.10),at,"dark")
+	_trim(Vector3(.38,.38,.035),TUTORIAL_LIGHT_MARK+Vector3.FORWARD*.016,"slate",Vector3(0,0,PI*.25))
+	_trim(Vector3(.22,.22,.022),TUTORIAL_LIGHT_MARK,"foundation",Vector3(0,0,PI*.25))
+	var caption := at+Vector3(.29,0,.077)
+	var title := _label("FIELD LIGHT  /  PRACTICE",caption+Vector3.UP*.215,"#f6dfbd",23,.012,Vector2(2.55,.23))
+	title.name = "PortLightPracticeTitle"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	var hint := _label("SELECT FLASHLIGHT FROM TOOLS",caption+Vector3.UP*.006,"#defff3",20,.012,Vector2(2.55,.20))
+	hint.name = "PortLightPracticeHint"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_tutorial_light_display = _label("",caption-Vector3.UP*.216,"#defff3",20,.012,Vector2(2.55,.20))
+	_tutorial_light_display.name = "PortLightPracticeDisplay"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_update_port_tutorial_light_practice()
+
+func track_port_tutorial_light(delta: float, light: SpotLight3D, walker: CharacterBody3D, permitted: bool) -> void:
+	if _tutorial_light_done or not is_instance_valid(_tutorial_light_display):
+		return
+	if not permitted or not is_instance_valid(light) or not light.is_visible_in_tree() \
+			or not is_instance_valid(walker) or zone_at(walker.global_position)!=RangeId.TUTORIAL:
+		_tutorial_light_focus = 0.0
+		return
+	var target := tutorial_room.to_global(TUTORIAL_LIGHT_MARK+Vector3.BACK*.015)
+	var offset := target-light.global_position
+	var distance := offset.length()
+	# Nearby only, with the beam actually centered on the physical disc.
+	# Just toggling a light on somewhere in the room is not completion.
+	if distance<.30 or distance>minf(7.0,light.spot_range) or (-light.global_basis.z).normalized().dot(offset/distance)<.993:
+		_tutorial_light_focus = 0.0
+		return
+	var query := PhysicsRayQueryParameters3D.create(light.global_position,target,1,[walker.get_rid()])
+	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		_tutorial_light_focus = 0.0
+		return
+	_tutorial_light_focus += minf(delta,.10)
+	if _tutorial_light_focus>=TUTORIAL_LIGHT_DWELL:
+		_tutorial_light_focus = 0.0
+		_tutorial_light_done = true
+		_update_port_tutorial_light_practice()
+
+func _update_port_tutorial_light_practice() -> void:
+	if not is_instance_valid(_tutorial_light_display):
+		return
+	_tutorial_light_display.text = "MARK CONFIRMED" if _tutorial_light_done else "TAP TOOLS; LIGHT THE MARK"
+	SignFit.fit(_tutorial_light_display,Vector2(2.55,.20))
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
 	var mount := Node3D.new()
@@ -1248,6 +1308,9 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_update_port_tutorial_controls_practice()
 		_tutorial_relay_stage = 0
 		_update_port_tutorial_relay_practice()
+		_tutorial_light_focus = 0.0
+		_tutorial_light_done = false
+		_update_port_tutorial_light_practice()
 		for plate in tutorial_targets:
 			plate.call("restore")
 		for bot in tutorial_enemies:

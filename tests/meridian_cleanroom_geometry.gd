@@ -907,6 +907,23 @@ func _run() -> void:
 		_check(n._port_roof_contains(shaft_collar_probe),"lift collar is part of the roof footprint: "+str(shaft_collar_probe))
 		_check(cast(shaft_collar_probe+Vector3.UP*.35,shaft_collar_probe-Vector3.UP*.4).get("collider")==shaft_roof_body,"lift collar solid from above: "+str(shaft_collar_probe))
 		_check(cast(shaft_collar_probe-Vector3.UP*.4,shaft_collar_probe+Vector3.UP*.35).get("collider")==shaft_roof_body,"lift collar solid from below: "+str(shaft_collar_probe))
+	# Fill only the exposed strip in front of the fixed glass. The
+	# moving car's furthest protrusion remains inside the true opening.
+	var cab := n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
+	var front_glass := n.get_node("PortGlassLift/LowerLiftFrontTransom") as MeshInstance3D
+	var passenger_front := -INF
+	for child in cab.get_children():
+		if child is CollisionShape3D and child.shape is BoxShape3D:
+			passenger_front=maxf(passenger_front,cab.position.x+child.position.x+child.shape.size.x*.5)
+	var collar_end:float=n.PORT_SHAFT_MAX_X
+	_check(collar_end>passenger_front+.20 and absf(collar_end-(front_glass.position.x+front_glass.get_aabb().end.x))<.01,
+		"front roof edge physically meets fixed glass and clears every cabin solid")
+	for across:float in [-4.90,-3.2,0.0,3.2,4.90]:
+		for along:float in [-83.96,-83.35,-82.1,-81.08]:
+			var at:=Vector3(along,n.PORT_ROOF_Y,across)
+			_check(n._port_roof_contains(at) and cast(at+Vector3.UP*.35,at-Vector3.UP*.4).get("collider")==shaft_roof_body
+				and cast(at-Vector3.UP*.4,at+Vector3.UP*.35).get("collider")==shaft_roof_body,
+				"front collar gives two-sided, correctly classified footing: "+str(at))
 	# Probe the full cabin footprint through the roof plane, not just
 	# the central point. The lift travels through this volume.
 	for shaft_cabin_corner:Vector3 in [Vector3(-88,n.PORT_ROOF_Y,0),Vector3(-91.575,n.PORT_ROOF_Y,-3.85),Vector3(-91.575,n.PORT_ROOF_Y,3.85),Vector3(-84.425,n.PORT_ROOF_Y,-3.85),Vector3(-84.425,n.PORT_ROOF_Y,3.85)]:

@@ -90,12 +90,67 @@ func _check_long_wake_warning(room: Arena,actor: Runner) -> void:
 	await physics_frame
 
 
+func _check_delayed_floor_warning(room: Arena,actor: Runner,profile:int,signature:bool,kind:String,offset:Vector3) -> void:
+	var boss := Boss.new()
+	boss.configure_commander(profile)
+	boss.position = Arena.BOSS
+	room.add_child(boss)
+	boss.set_arena_combat(0,room.global_position)
+	boss.set_physics_process(false)
+	boss.active = true
+	boss.player = actor
+	actor.commander = boss
+	await physics_frame
+	var original := actor.global_position
+	if signature:
+		boss._queue_signature(boss.global_position,original,original,Vector3.FORWARD,Vector3.RIGHT)
+	else:
+		# Odd Long Wake volleys use DOUBLE SURGE, not the signature.
+		boss._sequence = 0
+		boss._arena_driving_volley = true
+		boss._shoot(original+Vector3.UP)
+		boss._arena_driving_volley = false
+	var label := "%d/%s %s" % [profile,signature,kind]
+	var follow: Dictionary = {}
+	for wave: Dictionary in boss._events:
+		if String(wave.kind)==kind:
+			follow = wave
+			break
+	check(not follow.is_empty(),label+" actually queues a follow-up")
+	if not follow.is_empty():
+		var mark := follow.marker as Node3D
+		var old: Vector3 = follow.target
+		check(not mark.visible,label+" starts hidden")
+		actor.global_position = original+Vector3.LEFT*11.0
+		var expected := actor.global_position+offset
+		for frame in 250:
+			boss._tick_pattern_queue(1.0/60.0)
+			if mark.visible:
+				break
+		var locked: Vector3 = follow.target
+		check(mark.visible and old.distance_to(locked)>10.9
+			and Vector2(locked.x,locked.z).distance_to(Vector2(expected.x,expected.z))<.05
+			and float(follow.time)>.65,label+" reveals at the current lane with a full warning")
+		actor.global_position += Vector3.FORWARD*7.0
+		boss._tick_pattern_queue(1.0/60.0)
+		check(locked.is_equal_approx(follow.target) and mark.global_position.is_equal_approx(locked+Vector3.UP*.075),
+			label+" cannot move after the mark appears")
+	boss._clear_patterns()
+	boss.free()
+	actor.global_position = original
+	actor.hits.clear()
+	actor.visible_sources.clear()
+	await physics_frame
+
+
 func _run() -> void:
 	var room := Arena.new()
 	root.add_child(room)
 	room.build("Controlled Ghostlight",Color.WHITE)
 	var actor := _runner(room)
 	await _check_long_wake_warning(room,actor)
+	await _check_delayed_floor_warning(room,actor,4,false,"ring",Vector3.ZERO)
+	await _check_delayed_floor_warning(room,actor,9,true,"draw",Vector3.BACK*2.7)
 	var boss := Boss.new()
 	boss.configure_commander(Boss.GHOSTLIGHT_PROFILE)
 	boss.commander_title += " / RELAY GUARD"

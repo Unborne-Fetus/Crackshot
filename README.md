@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 794 (v0.794.0)
+
+- Close the walkable roof gap next to the Skyway lift without narrowing the moving cabin or either landing.
+- Add an optional flashlight calibration station to Port Tutorial. Use the actual tool and aim the beam at the panel to practice.
+- Keep the distant Ghostlight summit shell visible while Time Stop is active. Resume its normal lifetime afterward and restore remaining world nodes even if some unloaded.
+- Give Ebony Key a tall open keyway silhouette and Prism Furnace a wide ceramic crucible shell, without changing their gear, collision, or behavior.
+- Set the hidden Long Wake and Crimson Metronome follow-up floor marks when they appear. Visible warnings stay fixed until impact.
+
 ## Field Test 793 (v0.793.0)
 
 - Close the gaps above both Skyway elevator gates with fitted solid transoms. The door openings and moving cabin keep their existing clearance.

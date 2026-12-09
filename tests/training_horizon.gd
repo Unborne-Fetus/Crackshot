@@ -71,11 +71,11 @@ func _check_tutorial_exit_cue(space: PhysicsDirectSpaceState3D,hub: Node3D,room:
 			_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(start,finish,1,excluded)).is_empty(),
 				"physical opening still permits ordinary pedestrian return travel at each height")
 
-func _tap_tutorial_use() -> void:
+func _tap_tutorial_key(code: Key) -> void:
 	for down in [true,false]:
 		var key := InputEventKey.new()
-		key.keycode = KEY_X
-		key.physical_keycode = KEY_X
+		key.keycode = code
+		key.physical_keycode = code
 		key.pressed = down
 		Input.parse_input_event(key)
 		await process_frame
@@ -93,12 +93,12 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	player.relocate_player(far)
 	player.look_at(Vector3(panel.x,far.y,panel.z))
 	await physics_frame
-	await _tap_tutorial_use()
+	await _tap_tutorial_key(KEY_X)
 	_check(arena._tutorial_relay_stage==0,"normal USE from outside the stand-off range does not advance the protocol")
 	player.relocate_player(start)
 	player.look_at(start+room.global_basis.z)
 	await physics_frame
-	await _tap_tutorial_use()
+	await _tap_tutorial_key(KEY_X)
 	_check(arena._tutorial_relay_stage==0,"standing nearby while looking away does not intercept ordinary USE")
 	player.look_at(Vector3(panel.x,start.y,panel.z))
 	g._sync_zone()
@@ -111,7 +111,7 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	g._lift_poll = 0.0
 	g._tick_lift_hint(0.0)
 	_check(g.lift_hint.visible and g.lift_hint.text.ends_with("Tune training relay"),"normal gameplay displays the current USE prompt")
-	await _tap_tutorial_use()
+	await _tap_tutorial_key(KEY_X)
 	_check(arena._tutorial_relay_stage==1 and terminal.text.contains("LINK TUNED")
 		and g.lift_hint.text.ends_with("Transmit practice signal"),"first X tunes locally and shows the next step")
 	# No auto-advance from waiting, releasing, or an OS key repeat.
@@ -123,13 +123,70 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	Input.parse_input_event(repeat)
 	await process_frame
 	_check(arena._tutorial_relay_stage==1,"key repeat cannot transmit the drill")
-	await _tap_tutorial_use()
+	await _tap_tutorial_key(KEY_X)
 	_check(terminal.text.contains("ACKNOWLEDGED") and not g.lift_hint.visible,
 		"a second X visibly transmits the practice signal without replacing other prompts")
-	await _tap_tutorial_use()
+	await _tap_tutorial_key(KEY_X)
 	_check(arena._tutorial_relay_stage==2 and g._campaign==save_before
 		and g.waypoint_towers.unlocked_ids()==unlocks_before and g.waypoint_towers.pending_ids()==pending_before,
 		"completed drill is inert and never writes a save or touches the real relays")
+
+func _look_at_practice_mark(player: CharacterBody3D, mark: Vector3) -> void:
+	var feet := player.global_position
+	player.look_at(Vector3(mark.x,feet.y,mark.z))
+	var ray: Vector3 = mark-player.camera.global_position
+	var pitch := atan2(ray.y,Vector2(ray.x,ray.z).length())
+	player._apply_look_angles(Vector2(0,player._pitch-pitch))
+
+func _check_tutorial_light(g: Node,room: Node3D) -> void:
+	var arena: Node3D = g.arena
+	var player: CharacterBody3D = g.player
+	var status := room.get_node_or_null("PortLightPracticeDisplay") as Label3D
+	_check(status!=null and status.text.contains("LIGHT THE MARK"),"optional light exercise starts unconfirmed")
+	if status==null:
+		return
+	var utility := preload("res://scripts/field_utility.gd")
+	var mark := room.to_global(Arena.TUTORIAL_LIGHT_MARK)
+	var feet := room.to_global(Vector3(Arena.TUTORIAL_LIGHT_MARK.x,.07,-5.8))
+	player.relocate_player(feet)
+	for i in 5:
+		await physics_frame
+	var space := room.get_world_3d().direct_space_state
+	for corner: Vector2 in [Vector2(-1.61,-.34),Vector2(1.61,-.34),Vector2(-1.61,.34),Vector2(1.61,.34)]:
+		var local: Vector3 = Arena.TUTORIAL_LIGHT_PANEL+Vector3(corner.x,corner.y,0)
+		var witness := PhysicsRayQueryParameters3D.create(room.to_global(local+Vector3.BACK*.16),
+			room.to_global(local+Vector3.FORWARD*.75),1,[player.get_rid()])
+		_check(not space.intersect_ray(witness).is_empty(),"all plaque corners are backed by the real bulkhead")
+	# Set only the starting test preference, then toggle through the live
+	# keyboard dispatch; the practice station must not re-equip anything.
+	g._utility_selected = utility.FLASHLIGHT
+	_check(not g._utility_light.visible,"flashlight is initially off")
+	_look_at_practice_mark(player,mark)
+	for i in 30:
+		await physics_frame
+	_check(not arena._tutorial_light_done,"looking at the mark with the light switched off never counts")
+	var save_before: Dictionary = g._campaign.duplicate(true)
+	g._autosave_elapsed = 0.0
+	_look_at_practice_mark(player,mark+Vector3.RIGHT*1.65)
+	await _tap_tutorial_key(KEY_E)
+	for i in 30:
+		await physics_frame
+	_check(g._utility_light.visible and not arena._tutorial_light_done,"actual E tap enables the light; pointing away does not count")
+	_look_at_practice_mark(player,mark)
+	for i in 9:
+		await physics_frame
+	_check(arena._tutorial_light_focus>.05 and not arena._tutorial_light_done,"a brief on-target beam begins but does not complete the task")
+	_look_at_practice_mark(player,mark+Vector3.RIGHT*1.65)
+	for i in 3:
+		await physics_frame
+	_check(is_zero_approx(arena._tutorial_light_focus),"keeping the mark lit requires uninterrupted focus")
+	_look_at_practice_mark(player,mark)
+	for i in 30:
+		await physics_frame
+	_check(status.text=="MARK CONFIRMED" and g._campaign==save_before and g._utility_selected==utility.FLASHLIGHT,
+		"the live light completes locally without mutating equipment preference or saving")
+	await _tap_tutorial_key(KEY_E)
+	_check(not g._utility_light.visible and arena._tutorial_light_done,"ordinary E can stow the light without undoing local practice")
 
 func _check_practice_board(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
@@ -235,11 +292,15 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	_check(handling!=null and handling.text.contains("INSPECT ✓") and arena._tutorial_controls_flags==7,
 		"independent inspection practice completes the board without clearing the drill")
 	await _check_tutorial_relay(g,room)
+	await _check_tutorial_light(g,room)
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
 	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
 	_check(arena._tutorial_relay_stage==0 and room.get_node("PortRelayPracticeDisplay").text.contains("OFFLINE"),
 		"normal tutorial reset re-arms the local practice relay")
+	_check(not arena._tutorial_light_done and is_zero_approx(arena._tutorial_light_focus)
+		and room.get_node("PortLightPracticeDisplay").text.contains("LIGHT THE MARK"),
+		"normal tutorial reset re-arms the flashlight exercise")
 
 func _run() -> void:
 	var g := Game.instantiate()

@@ -5431,7 +5431,13 @@ func close_command_arena(show_defeat := false) -> void:
 		_commander.active = false
 		_commander.collision_layer = 0
 		if show_defeat and _command_rooftop and not _commander.enabled:
-			get_tree().create_timer(1.60,false).timeout.connect(_commander.queue_free,CONNECT_ONE_SHOT)
+			# This is world presentation, so its lifetime follows the roof
+			# instead of the player/UI clock during Time Stop.
+			var retirement := Timer.new()
+			retirement.one_shot = true
+			_commander.add_child(retirement)
+			retirement.timeout.connect(_commander.queue_free,CONNECT_ONE_SHOT)
+			retirement.start(1.60)
 		else:
 			_commander.queue_free()
 	_commander = null
