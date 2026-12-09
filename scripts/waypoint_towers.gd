@@ -1031,7 +1031,8 @@ func _build_terminal(roof:Node3D,id:StringName) -> void:
 	_part(kiosk,"OxideFaceBezel",Vector3(1.28,.55,.18),Vector3(0,1.34,.38),HOSTILE_RUST)
 	_part(kiosk,"RecessedTerminalScreen",Vector3(1.11,.51,.040),Vector3(0,1.35,.475),TRACE_TINT)
 	_part(kiosk,"RelayHandContact",Vector3(.33,.11,.24),Vector3(.38,.89,.506),HOSTILE_RUST)
-	_part(kiosk,"SecurityCardReader",Vector3(.19,.070,.025),Vector3(.37,1.11,.518),AMBER,false,.6)
+	var reader := _part(kiosk,"SecurityCardReader",Vector3(.19,.070,.025),Vector3(.37,1.11,.518),AMBER,false,.6)
+	var transmit := _part(kiosk,"RelayTransmitButton",Vector3(.095,.062,.032),Vector3(.37,.965,.56),MINT,false,.5)
 	for x:float in [-.50,.50]:
 		_part(kiosk,"CabinetReinforcement",Vector3(.115,.43,.035),Vector3(x,.53,.404),Color("#674748"))
 	var vents: Array[Transform3D] = []
@@ -1050,7 +1051,7 @@ func _build_terminal(roof:Node3D,id:StringName) -> void:
 	for i in TERMINAL_SEGMENTS:
 		bars.append(_part(kiosk,"HandshakeCell",Vector3(.105,.047,.025),
 			Vector3((float(i)-3.5)*.131,1.205,.503),TRACE_TINT,false))
-	_terminals[id]={"site":kiosk,"status":status,"bars":bars,"lever":lever}
+	_terminals[id]={"site":kiosk,"status":status,"bars":bars,"lever":lever,"reader":reader,"transmit":transmit}
 
 func _terminal_near(at:Vector3) -> StringName:
 	for id:StringName in _terminals:
@@ -1162,7 +1163,9 @@ func _show_relay_hand(player:CharacterBody3D,action:RelayHand.Action) -> void:
 		_relay_hand=RelayHand.new()
 		_relay_hand.name="RelayActionHand"
 		player.camera.add_child(_relay_hand)
-	_relay_hand.cue(player,action)
+	var terminal: Dictionary = _terminals.get(_hacking,{})
+	var control_key: String = ["reader","lever","transmit"][action]
+	_relay_hand.cue(player,action,terminal.get(control_key))
 
 func _cancel_terminal() -> void:
 	var old:=_hacking
@@ -1196,6 +1199,8 @@ func _tick_terminal(delta:float,player:CharacterBody3D) -> void:
 	_hack_gate=0
 	_defeated_pending.erase(id)
 	_unlocked[id]=true
+	if is_instance_valid(_relay_hand):
+		_relay_hand.finish()
 	_refresh_light(id)
 	unlocked.emit(id)
 

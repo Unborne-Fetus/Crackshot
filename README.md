@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 787 (v0.787.0)
+
+- Keep both hands in the relay interaction from card swipe to completion, using the right hand for the reader and transmit button and the left hand for the tuning lever. Unlock timing, cancellation and saved progress are unchanged.
+
 ## Field Test 786 (v0.786.0)
 
 - Break up the marked east Shieldworks plaza with four terrain-fitted service islands and seating, without narrowing either service alley or the main avenue.

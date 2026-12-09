@@ -137,6 +137,8 @@ func _run() -> void:
 	var hand:=player.camera.get_node_or_null("RelayActionHand") as RelayHand
 	_check(hand!=null and hand.visible and hand._card.visible and hand._action==RelayHand.Action.SWIPE,"accepted swipe shows a view-space glove holding the card")
 	_check_relay_presentation(kit,hand,true,"swipe starts")
+	_check(hand!=null and hand._hand==hand._hands[1] and hand._card.get_parent().get_parent()==hand._hands[1] and hand._control.name=="SecurityCardReader",
+		"the right glove handles the card at the reader on the right")
 	if hand!=null:
 		hand._pose(.35)
 		var from:=hand._hand.position.x
@@ -170,10 +172,15 @@ func _run() -> void:
 		"first scan stops until addressed; idle or early inputs cannot unlock")
 	await process_frame
 	_check_terminal_caption(kiosk,"TUNE RELAY\nCHANNEL")
+	_check_relay_presentation(kit,hand,true,"waiting for the tune input without a weapon flash")
+	var held_poses: Array[Transform3D] = [hand._hands[0].transform,hand._hands[1].transform]
 	_check(towers.start_terminal(player),"interact tunes the prompted relay channel")
 	if hand!=null:
 		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TUNE,"tuning is visible without a redundant card")
 		_check_relay_presentation(kit,hand,true,"tuning starts")
+		_check(hand._hand==hand._hands[0] and hand._control.name=="RelayHandshakeLever" and hand._hands[0].transform.is_equal_approx(held_poses[0])
+			and hand._hands[1].transform.is_equal_approx(held_poses[1]),
+			"the left glove takes over at the left lever without snapping")
 		hand._pose(.35)
 		var start_turn:=hand._hand.rotation.z
 		hand._pose(.60)
@@ -183,16 +190,18 @@ func _run() -> void:
 		"second scan requires a separate explicit transmission")
 	await process_frame
 	_check_terminal_caption(kiosk,"TRANSMIT\nRELAY CODE")
+	_check_relay_presentation(kit,hand,true,"waiting for transmit without a weapon flash")
 	_check(towers.start_terminal(player),"interact transmits the pending code")
 	if hand!=null:
 		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TRANSMIT,"transmit has an independent glove cue")
+		_check(hand._hand==hand._hands[1] and hand._control.name=="RelayTransmitButton","the right index finger uses the physical transmit button")
 		hand._pose(.39)
 		var start_tap:=hand._hand.position.z
 		hand._pose(.47)
 		_check(hand._hand.position.z<start_tap-.04,"transmission taps forward then releases")
 		_check_relay_presentation(kit,hand,true,"transmit taps")
 	await _frames(60)
-	_check(hand!=null and not hand.visible and not hand.is_processing(),"the hand hides after the accepted gesture with no idle update")
+	_check(hand!=null and not hand.visible and not hand.is_processing(),"both gloves stow after the link settles with no idle update")
 	_check_relay_presentation(kit,hand,false,"terminal completes")
 	_check(activated==[id] and id not in towers.pending_ids() and id in towers.unlocked_ids() and towers.landing(id).is_finite(),
 		"full physical handshake emits exactly one matching travel unlock")
