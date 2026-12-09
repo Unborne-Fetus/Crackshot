@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 773 (v0.773.0)
+
+- Verify title-button sound during activation so the check still works when drawing takes longer than the sound. Includes the title sound and startup improvements from 772.
+
 ## Field Test 772 (v0.772.0)
 
 - Give title-screen buttons the same quiet confirmation sound as the pause menu.

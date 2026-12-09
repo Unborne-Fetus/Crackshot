@@ -66,14 +66,16 @@ func _run() -> void:
 	check(menu_audio.get_child_count()==before_audio+1 and title_voice!=null
 		and title_voice.playing and title_voice.bus==&"SFX" and title_voice.stream is AudioStreamWAV,
 		"actual home Options activation emits exactly one menu cue")
+	# Audio mixes in real time even when rendering uses a fixed delta.
+	# Keep the witnessed resource and gain, not the expiring one-shot.
+	var cue: AudioStream = title_voice.stream if title_voice!=null else null
+	var cue_gain: float = title_voice.volume_db if title_voice!=null else 0.0
 	check(game.options_card.is_visible_in_tree() and not title.visible and not game.playing,"Options is the real options card and suppresses the title")
 	var hidden_elapsed: float = solar.elapsed
 	for i in 3:
 		await process_frame
 	check(not solar.is_processing() and solar.render_view.render_target_update_mode==SubViewport.UPDATE_DISABLED
 		and solar.elapsed==hidden_elapsed,"modal screens stop orbital animation and viewport rendering")
-	var cue: AudioStream = title_voice.stream if title_voice!=null else null
-	var cue_gain: float = title_voice.volume_db if title_voice!=null else 0.0
 	before_audio = menu_audio.get_child_count()
 	var back := game.options_card.get_node("OptionsBack") as Button
 	back.pressed.emit()
