@@ -40,6 +40,16 @@ func _runner(room: Arena) -> Runner:
 	actor.add_to_group(&"player")
 	return actor
 
+func _check_warning_lock(boss: Boss,actor: Runner,wave: Dictionary,mark: Node3D,old_target: Vector3,acquired: Vector3) -> void:
+	check(mark.visible and old_target.distance_to(acquired)>9.9
+		and absf(acquired.x-actor.global_position.x-2.7)<.01 and not wave.has("unrevealed_flank"),
+		"second ground warning chooses the player's current rooftop lane only as it appears")
+	actor.global_position += Vector3(0,0,-8.0)
+	boss._tick_pattern_queue(1.0/60.0)
+	check((wave.target as Vector3).is_equal_approx(acquired) and mark.global_position.is_equal_approx(acquired+Vector3.UP*.075)
+		and float(wave.time)>.65,
+		"a visible ring stays on the same tile and still gives its normal full warning")
+
 func _run() -> void:
 	var room := Arena.new()
 	root.add_child(room)
@@ -84,6 +94,35 @@ func _run() -> void:
 	if actor.hits.size()==2:
 		check(actor.hits[1]-actor.hits[0]>=56 and actor.visible_sources==[true,true],"hits are spaced, with live source geometry before the damage callback")
 	boss._clear_patterns()
+	await physics_frame
+	boss._sequence = 0
+	boss._arena_driving_volley = true
+	boss._shoot(actor.global_position+Vector3.UP)
+	boss._arena_driving_volley = false
+	var hook_count := 0
+	for queued: Dictionary in boss._events:
+		if queued.has("unrevealed_flank"):
+			hook_count += 1
+			check(not queued.marker.visible,"the production flank is hidden behind the arena's opening warning")
+	check(hook_count==2,"Ghostlight's actual authored flank volley opts its two delayed floor rings in")
+	boss._clear_patterns()
+	boss._sequence = 0
+	# Reproduce a delayed rooftop flank behind a different warning.
+	var first_anchor := actor.global_position
+	boss._queue_zone(first_anchor+Vector3.LEFT*12.0,.75,2.0,20.0,"arena_pulse")
+	boss._queue_zone(first_anchor+Vector3.RIGHT*2.7,.76,2.95,24.0,"zone",Vector3.RIGHT*2.7)
+	var follow: Dictionary = boss._events.back()
+	var old_target: Vector3 = follow.target
+	actor.global_position = first_anchor+Vector3.LEFT*10.0
+	for i in 95:
+		boss._tick_pattern_queue(1.0/60.0)
+		if (follow.marker as Node3D).visible:
+			break
+	var mark := follow.marker as Node3D
+	var acquired: Vector3 = follow.target
+	_check_warning_lock(boss,actor,follow,mark,old_target,acquired)
+	boss._clear_patterns()
+	actor.global_position = first_anchor
 	await physics_frame
 	# Use a sustained orbit of normal sprint speed on the actual deck.
 	var radius := 19.0

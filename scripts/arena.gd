@@ -107,6 +107,10 @@ var _ai_requested := false
 var _foundry_live := false
 var _foundry_doorway_listeners: Array[CharacterBody3D] = []
 var _tutorial_phase := 0
+var _tutorial_practice_flags := 0
+var _tutorial_practice: Label3D
+var _tutorial_field_flags := 0
+var _tutorial_field_practice: Label3D
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
@@ -238,6 +242,8 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 		scout.arena_min_z=tutorial_room.global_position.z-8.4
 		scout.arena_max_z=tutorial_room.global_position.z+8.4
 	_build_port_tutorial_guide()
+	_build_port_tutorial_practice()
+	_build_port_tutorial_field_practice()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -287,6 +293,75 @@ RETURN PAD SENDS YOU TO ATRIUM"],
 		var body := _label(panels[i][1],center+Vector3(0,-.19,.075),"#def8ee",25,.012,Vector2(3.45,.68))
 		title.name = "CoreTutorialTitle%d"%i
 		body.name = "CoreTutorialBody%d"%i
+
+
+# Feedback observes completed moves, never intercepts inputs or locks exits.
+func _build_port_tutorial_practice() -> void:
+	var at := Vector3(-8.0,3.55,-9.70)
+	_trim(Vector3(6.65,.70,.10),at,"dark")
+	var label := _label("PRACTICE  /  AIR JUMP ○     DASH ○     SLIDE ○     CLIMB ○",at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(6.35,.46))
+	label.name = "PortMovementPractice"
+	_tutorial_practice = label
+	_update_port_tutorial_practice()
+
+func _update_port_tutorial_practice() -> void:
+	if not is_instance_valid(_tutorial_practice):
+		return
+	var entries := PackedStringArray()
+	var labels := ["AIR JUMP", "DASH", "SLIDE", "CLIMB"]
+	for i in labels.size():
+		entries.append(("%s ✓" if (_tutorial_practice_flags & (1<<i))!=0 else "%s ○") % labels[i])
+	_tutorial_practice.text = "PRACTICE  /  "+"     ".join(entries)
+	SignFit.fit(_tutorial_practice,Vector2(6.35,.46))
+
+func _track_port_tutorial_practice(at: Vector3,zone: int) -> void:
+	if zone!=RangeId.TUTORIAL or _tutorial_practice_flags==15 or not (_player is CharacterBody3D):
+		return
+	if not ("active" in _player and "_air_jumps_used" in _player and _player.active) or _player.motorcycle_active:
+		return
+	# The board tracks moves made on the live Port Tutorial floor or
+	# against its climbable blocks, not elsewhere on the carrier.
+	var local := tutorial_room.to_local(at)
+	if local.y<-.15 or local.y>5.2:
+		return
+	var next := _tutorial_practice_flags
+	if _player._air_jumps_used>0 and not _player.is_on_floor():
+		next |= 1
+	if _player._dash_remaining>0.0:
+		next |= 2
+	if _player.is_sliding and _player.is_on_floor():
+		next |= 4
+	if _player.is_wall_climbing:
+		next |= 8
+	if next!=_tutorial_practice_flags:
+		_tutorial_practice_flags=next
+		_update_port_tutorial_practice()
+
+
+func _build_port_tutorial_field_practice() -> void:
+	var at := Vector3(1.0,3.55,-9.70)
+	_trim(Vector3(8.65,.70,.10),at,"dark")
+	_tutorial_field_practice = _label("FIELD LAB  /  ATLAS ○     GEAR WHEEL ○     TOOLS ○     BINOCS ○",
+		at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(8.35,.46))
+	_tutorial_field_practice.name = "PortFieldPractice"
+
+func record_port_field_practice(at: Vector3,flags: int) -> void:
+	if flags==0 or _tutorial_field_flags==15 or zone_at(at)!=RangeId.TUTORIAL:
+		return
+	var next := _tutorial_field_flags | (flags & 15)
+	if next!=_tutorial_field_flags:
+		_tutorial_field_flags=next
+		_update_port_tutorial_field_practice()
+
+func _update_port_tutorial_field_practice() -> void:
+	if not is_instance_valid(_tutorial_field_practice):
+		return
+	var entries := PackedStringArray()
+	var labels := ["ATLAS", "GEAR WHEEL", "TOOLS", "BINOCS"]
+	for i in labels.size():
+		entries.append(("%s ✓" if (_tutorial_field_flags & (1<<i))!=0 else "%s ○") % labels[i])
+	_tutorial_field_practice.text = "FIELD LAB  /  "+"     ".join(entries)
+	SignFit.fit(_tutorial_field_practice,Vector2(8.35,.46))
 
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
@@ -1032,6 +1107,7 @@ func _physics_process(delta: float) -> void:
 	if _player is CharacterBody3D and "motorcycle_active" in _player and "active" in _player:
 		open_world.update_water_disturbance(delta,at,_player.motorcycle_active,_player.active)
 	var zone := zone_at(at)
+	_track_port_tutorial_practice(at,zone)
 	if zone==RangeId.PLATES and _environment_motion_active:
 		_tick_pressure_runners(delta)
 	var foundry_active := _ai_requested and zone == RangeId.ROBOTS
@@ -1089,6 +1165,10 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_pressure_runner_seconds = 0.0
 		_tick_pressure_runners(0.0)
 	if zone == -1 or zone == RangeId.TUTORIAL:
+		_tutorial_practice_flags = 0
+		_tutorial_field_flags = 0
+		_update_port_tutorial_practice()
+		_update_port_tutorial_field_practice()
 		for plate in tutorial_targets:
 			plate.call("restore")
 		for bot in tutorial_enemies:

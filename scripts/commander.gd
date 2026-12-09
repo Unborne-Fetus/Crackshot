@@ -706,7 +706,31 @@ func _tick_pattern_queue(delta: float) -> void:
 	for index in _events.size():
 		(_events[index].marker as Node3D).visible = index==0 and _pattern_gap<=0.0
 	if not _events.is_empty() and _pattern_gap<=0.0:
+		_commit_ghostlight_flank(_events[0])
 		_tick_pattern_at(0,delta)
+
+func _commit_ghostlight_flank(wave: Dictionary) -> void:
+	# Only hidden follow-up floor marks can choose a newer tile. Once a
+	# mark appears, its warning and impact share exactly the same position.
+	if not wave.has("unrevealed_flank"):
+		return
+	var offset: Vector3 = wave.unrevealed_flank
+	wave.erase("unrevealed_flank")
+	var room := get_parent() as CommandArena
+	if not is_instance_valid(room) or not _valid_target() or not room.contains_feet(player.global_position):
+		return
+	var mark_at := Vector3(player.global_position.x,_arena_floor,player.global_position.z)+offset
+	if not room.contains_feet(mark_at):
+		return
+	var excluded: Array[RID] = [get_rid()]
+	if player is CollisionObject3D:
+		excluded.append((player as CollisionObject3D).get_rid())
+	var query := PhysicsRayQueryParameters3D.create(mark_at+Vector3.UP*.38,mark_at-Vector3.UP*.44,1,excluded)
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if floor_hit.is_empty() or (floor_hit.normal as Vector3).y<.85:
+		return
+	wave.target = floor_hit.position
+	(wave.marker as Node3D).global_position = wave.target+Vector3.UP*.075
 
 func _tick_pattern_at(index: int,delta: float) -> void:
 	var wave: Dictionary = _events[index]
@@ -948,8 +972,13 @@ func _shoot(destination: Vector3) -> void:
 				if _is_ghostlight_relay() and is_finite(_arena_floor) and _sequence%2==0:
 					_queue_ghostlight_sweep(feet)
 				else:
-					_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
-					_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")
+					var lead_flank := -across*2.7
+					var following_flank := across*2.7
+					# The rooftop warning is promoted behind the arena opener.
+					# Each hidden flank settles once just before its own warning.
+					var live_relay := _is_ghostlight_relay() and is_finite(_arena_floor)
+					_queue_zone(feet+lead_flank,.56,2.95,24.0,"zone",lead_flank if live_relay else Vector3.INF)
+					_queue_zone(feet+following_flank,.76,2.95,24.0,"zone",following_flank if live_relay else Vector3.INF)
 					_queue_line(start,destination,1.15,28.0,.58)
 			7:
 				commander_telegraph = "MAGMA STEPPING TRAPS"
@@ -1216,7 +1245,7 @@ func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshIns
 	holder.add_child(mark)
 	return mark
 
-func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: String) -> void:
+func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: String,flank_offset := Vector3.INF) -> void:
 	var ignored: Array[RID] = [get_rid()]
 	if player is CollisionObject3D:
 		ignored.append((player as CollisionObject3D).get_rid())
@@ -1240,7 +1269,10 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 		inner.position.y = .008
 	if kind=="arena_lift_field":
 		_draw_lift_field(mark,tint,.33)
-	_append_pattern({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
+	var wave := {"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind}
+	if flank_offset.is_finite():
+		wave["unrevealed_flank"]=flank_offset
+	_append_pattern(wave)
 
 func _draw_lift_field(mark:MeshInstance3D,tint:Color,opacity:float) -> void:
 	var filament:=_mat(Color(tint,opacity),1.25,0.0)

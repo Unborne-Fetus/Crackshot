@@ -2139,6 +2139,11 @@ func _process(delta: float) -> void:
 		_tick_vr_practice(delta)
 		return
 	_sync_sidearm_time_stop()
+	if playing and not dead and current_range==ARENA.RangeId.TUTORIAL:
+		# Watch ordinary controls only; do not open a menu, alter equipment or
+		# turn this optional practice into another tutorial exit condition.
+		var practiced := int(atlas.visible) | (int(gear_wheel.visible)<<1) | (int(utility_wheel.visible)<<2) | (int(_binoculars_active)<<3)
+		arena.record_port_field_practice(player.global_position,practiced)
 	_tick_frontier_dialogue(delta)
 	_tick_reward_notice(delta)
 

@@ -71,6 +71,91 @@ func _check_tutorial_exit_cue(space: PhysicsDirectSpaceState3D,hub: Node3D,room:
 			_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(start,finish,1,excluded)).is_empty(),
 				"physical opening still permits ordinary pedestrian return travel at each height")
 
+func _check_practice_board(g: Node,room: Node3D) -> void:
+	var arena: Node3D = g.arena
+	var player: CharacterBody3D = g.player
+	var board := room.get_node_or_null("PortMovementPractice") as Label3D
+	_check(board!=null and board.text.contains("AIR JUMP ○") and board.text.contains("CLIMB ○"),
+		"optional practice starts with uncompleted movements on the real board")
+	if board==null:
+		return
+	var field := room.get_node_or_null("PortFieldPractice") as Label3D
+	_check(field!=null and field.text.contains("GEAR WHEEL ○"),"the field lab starts with its own optional controls")
+	var fit := preload("res://scripts/physical_sign_fit.gd").dimensions(board)
+	_check(fit.x<6.35 and fit.y<.46 and not board.no_depth_test,"practice text fits the physical tutorial fascia")
+	g._start(false)
+	var training := room.to_global(Vector3(.7,.08,2.5))
+	player.relocate_player(training)
+	arena.set_ai_active(false)
+	for i in 10:
+		await physics_frame
+	_check(arena.zone_at(player.global_position)==Arena.RangeId.TUTORIAL and player.is_on_floor(),
+		"optional exercise is on the real Port Tutorial floor")
+	Input.action_press("jump")
+	for i in 10:
+		await physics_frame
+	Input.action_release("jump")
+	await physics_frame
+	_check(arena._tutorial_practice_flags==0,"ordinary jump alone does not pass the airborne repeat")
+	Input.action_press("jump")
+	for i in 5:
+		await physics_frame
+	Input.action_release("jump")
+	_check(board.text.contains("AIR JUMP ✓"),"a second actual jump lights its practice milestone")
+	Input.action_press("dash")
+	for i in 6:
+		await physics_frame
+	Input.action_release("dash")
+	_check(board.text.contains("DASH ✓"),"normal dash input lights its practice milestone")
+	player.relocate_player(training)
+	for i in 35:
+		await physics_frame
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for i in 22:
+		await physics_frame
+	Input.action_press("crouch")
+	for i in 8:
+		await physics_frame
+	for action in ["move_forward","sprint","crouch"]:
+		Input.action_release(action)
+	_check(board.text.contains("SLIDE ✓"),"actual sprint-crouch credits the slide, not crouch alone")
+	player.relocate_player(training)
+	for i in 8:
+		await physics_frame
+	player.is_wall_climbing=true
+	arena._track_port_tutorial_practice(training,Arena.RangeId.ATRIUM)
+	_check(not board.text.contains("CLIMB ✓"),"a real movement flag from another room cannot advance this board")
+	arena._track_port_tutorial_practice(training,Arena.RangeId.TUTORIAL)
+	player.is_wall_climbing=false
+	_check(board.text.contains("CLIMB ✓"),"observed climb is reflected without blocking play")
+	g._sync_zone()
+	g._set_atlas_open(true)
+	await process_frame
+	await process_frame
+	_check(field!=null and field.text.contains("ATLAS ✓"),"opening the actual Atlas from the live tutorial credits the field board")
+	g._set_atlas_open(false)
+	g._set_binoculars(true)
+	await process_frame
+	await process_frame
+	_check(field!=null and field.text.contains("BINOCS ✓"),"ordinary binoculars credit independent field practice")
+	g._set_binoculars(false)
+	g._begin_gear_press(1_000)
+	g._update_gear_hold(2_000)
+	await process_frame
+	await process_frame
+	_check(field!=null and field.text.contains("GEAR WHEEL ✓"),"the ordinary hold gesture credits the gear selector")
+	g._close_gear_wheel(false)
+	g._begin_utility_press(1_000)
+	g._update_utility_hold(2_000)
+	await process_frame
+	await process_frame
+	_check(field!=null and field.text.contains("TOOLS ✓"),"the real field-tools picker completes the optional field lab")
+	g._close_utility(false)
+	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
+	arena.reset_zone(Arena.RangeId.TUTORIAL)
+	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
+
 func _run() -> void:
 	var g := Game.instantiate()
 	var stub := "user://qa_training_horizon-%d" % Time.get_ticks_usec()
@@ -215,6 +300,7 @@ func _run() -> void:
 		_check(is_equal_approx(g.player.camera.far,Graphics.outdoor_clip(3,native)),
 			"returning restores the existing Basin clip")
 		await process_frame
+	await _check_practice_board(g,tutorial_room)
 	g.free()
 	if misses==0:
 		print("CRACKSHOT TRAINING HORIZON PASS: port training rooms, bridge, presets, in-room lighting and workshop")

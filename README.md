@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 788 (v0.788.0)
+
+- Add optional Port Tutorial practice boards for jumping, dashing, sliding, climbing, the Atlas, both gear and tools menus, and binoculars. The existing drill and exits are unchanged.
+- When Ghostlight reveals a delayed flank ring, use the player's current lane instead of the position from an earlier warning. A visible ring stays fixed until it resolves.
+
 ## Field Test 787 (v0.787.0)
 
 - Keep both hands in the relay interaction from card swipe to completion, using the right hand for the reader and transmit button and the left hand for the tuning lever. Unlock timing, cancellation and saved progress are unchanged.
