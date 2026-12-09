@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 768 (v0.768.0)
+
+- Give Brine Vault, Umber Harvest, Cinder Nest, and Vesper Hive their own locally colored paint while preserving doors, signals, steel, and collision.
+- Carry ground creatures’ visible movement through their final settling step without moving their collision bodies.
+- Make the motorcycle’s tires turn backward once the bike actually reverses. The forward roll during braking and the speed display are unchanged.
+- Return smoothly to the closer Farline carry pose when inspection ends.
+
 ## Field Test 767 (v0.767.0)
 
 - Give commanders distinct robot identities, encounter rhythms, and visible openings. Two models can return an occasional, clearly marked attack.

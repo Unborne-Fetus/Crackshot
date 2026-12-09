@@ -20,6 +20,20 @@ const FOUNDRY_PALETTE := {
 	SHELL: Color("#693b38"), PANEL: Color("#9d4d43"), FRAME: Color("#282530"),
 	SERVICE: Color("#a66d57"), HAZARD: Color("#e1ba84"),
 }
+# Paint classes shared by the existing shell/panel/service batches. At
+# these four named villages the same prefabricated frames were painted to fit
+# the locality. Leave traffic markings, lamps and structure steel consistent.
+const BASE_FINISH := [
+	Color("#334052"),Color("#6a435e"),Color("#414959"),Color("#192831"),
+	Color.WHITE,Color("#bf7460"),Color("#e7bf86"),Color("#4f666b"),
+]
+const VILLAGE_PAINT_SLOTS := {SHELL: 0, PANEL: 1, SERVICE: 2}
+const VILLAGE_PAINT := {
+	"VESPER HIVE": [Color("#3e4057"), Color("#6a5879"), Color("#bd8a82")],
+	"BRINE VAULT": [Color("#304951"), Color("#537972"), Color("#87a095")],
+	"UMBER HARVEST": [Color("#53483b"), Color("#8d704c"), Color("#c7a06a")],
+	"CINDER NEST": [Color("#483b3f"), Color("#815044"), Color("#b9775b")],
+}
 # Only the nine bays whose actual downhill corners were surveyed.
 # Bit order: commons, quarters, mess, lab. Chapel stays on its own plan.
 const SURVEYED_FOUNDATION_BAYS := {
@@ -61,6 +75,7 @@ var _surveyed_bays := 0
 var _foundation_boxes: Array[Array] = []
 var _tint: Color
 var _oxide_chapel := false
+var _paint_key := ""
 
 func build(place: Node3D, index: int, title: String, kind: String, tint: Color, height_at_offset: Callable,
 		geometry_height_at_offset := Callable(), road_at_offset := Callable()) -> void:
@@ -69,6 +84,7 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	_geometry_height = geometry_height_at_offset if geometry_height_at_offset.is_valid() else height_at_offset
 	_tint = tint
 	_oxide_chapel = title=="VERMILLION CHAPEL"
+	_paint_key = title if VILLAGE_PAINT.has(title) else ""
 	_surveyed_bays = SURVEYED_FOUNDATION_BAYS.get(title,0)
 	_road_clearance = road_at_offset
 	for i in 8:
@@ -561,7 +577,9 @@ func _mesh(cylinder: bool, category: int) -> Mesh:
 	# tint buckets instead of producing unique material state each instance.
 	var tint_key := _tint.to_html(false) if category == SIGNAL else "-"
 	var oxide := _oxide_chapel and FOUNDRY_PALETTE.has(category)
-	var key := "%s/%d/%s%s" % [cylinder,category,tint_key,"/chapel" if oxide else ""]
+	var paint_slot: int = VILLAGE_PAINT_SLOTS.get(category,-1)
+	var finish_key := "chapel" if oxide else (_paint_key if paint_slot >= 0 else "")
+	var key := "%s/%d/%s/%s" % [cylinder,category,tint_key,finish_key]
 	if _materials.has(key):
 		return _materials[key]
 	var mesh: PrimitiveMesh
@@ -581,9 +599,12 @@ func _mesh(cylinder: bool, category: int) -> Mesh:
 		lamp.set_shader_parameter("lamp_color",_tint.lightened(0.23))
 		mesh.material = lamp
 	else:
-		var colors := [Color("#334052"),Color("#6a435e"),Color("#414959"),Color("#192831"),Color.WHITE,Color("#bf7460"),Color("#e7bf86"),Color("#4f666b")]
 		var material := StandardMaterial3D.new()
-		material.albedo_color = FOUNDRY_PALETTE[category] if oxide else colors[category]
+		material.albedo_color = BASE_FINISH[category]
+		if oxide:
+			material.albedo_color = FOUNDRY_PALETTE[category]
+		elif paint_slot>=0 and not _paint_key.is_empty():
+			material.albedo_color = VILLAGE_PAINT[_paint_key][paint_slot]
 		material.roughness = 0.69
 		material.metallic = 0.22
 		mesh.material = material

@@ -817,6 +817,9 @@ func _process(delta: float) -> void:
 	else:
 		_scope_presentation_blend = 0.0
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
+	# Finish inspection before choosing the carry pose so the final
+	# inspection frame and the newly visible rest pose agree.
+	var inspection := _tick_inspect(delta)
 	var hip := _hip_view_pose()
 	# Pull the Farline prop and its fitted gloves closer to the body on
 	# the ordinary carry pose, not the camera, optics, or reload animation.
@@ -844,7 +847,6 @@ func _process(delta: float) -> void:
 		_view.rotation = stock_pose.weapon_rot
 	else:
 		_view.rotation += (movement.rot as Vector3)+Vector3(HAND_HELD_ROLL[slot])*(1.0-_aim_blend)*(1.0-chest)
-	var inspection := _tick_inspect(delta)
 	if _inspect_hot_auto and is_inspecting() and _viewmodel_rigs.size()>slot:
 		_model_artist.apply_automatic_fumble(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false))
 	if is_inspecting() and slot in [PISTOL_SLOT,3] and _viewmodel_rigs.size()>slot:

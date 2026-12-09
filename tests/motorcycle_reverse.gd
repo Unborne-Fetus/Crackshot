@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real PhysicsServer contacts on a flat training pad.
 const Rider := preload("res://scripts/player.gd")
+const BikeArt := preload("res://scripts/motorcycle_presentation.gd")
 var failures := 0
 
 class Blocker extends StaticBody3D:
@@ -44,6 +45,11 @@ func _ticks(count: int) -> void:
 func _signed_speed(rider: Rider) -> float:
 	return rider.velocity.dot(-rider.global_basis.z)
 
+func _wheel_step(bike: BikeArt, rider: Rider) -> Vector2:
+	var angles := Vector2(bike._front_angle,bike._back_angle)
+	bike.update_ride(1.0/60.0,rider.motorcycle_speed()/Rider.MOTORCYCLE_SPEED,0.0,0.0,false)
+	return (Vector2(bike._front_angle,bike._back_angle)-angles+Vector2.ONE*PI).posmod(TAU)-Vector2.ONE*PI
+
 func _run() -> void:
 	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"jump",&"dash"]:
 		if not InputMap.has_action(action):
@@ -54,13 +60,20 @@ func _run() -> void:
 	rider.active = true
 	await _ticks(5)
 	rider._set_motorcycle_active(true)
+	var bike := BikeArt.new()
+	rider.add_child(bike)
+	bike.set_mounted(true,false)
 	Input.action_press(&"move_forward")
 	await _ticks(50)
 	_check(_signed_speed(rider)>10.0 and rider.position.z<-3.0,"W moves forward")
+	var forward_wheels := _wheel_step(bike,rider)
+	_check(forward_wheels.x>.1 and forward_wheels.y>.1,"the actual mounted wheels roll forward with the chassis")
 	Input.action_release(&"move_forward")
 	Input.action_press(&"move_back")
 	await _ticks(1)
 	_check(_signed_speed(rider)>0.0,"S brakes before direction changes")
+	var braking_wheels := _wheel_step(bike,rider)
+	_check(braking_wheels.x>0.0 and braking_wheels.y>0.0,"the backward input does not reverse the rolling wheels while braking")
 	var stopped := false
 	var reversed := false
 	for tick in 135:
@@ -75,6 +88,9 @@ func _run() -> void:
 	var before := rider.position.z
 	await _ticks(80)
 	_check(rider.position.z>before+3.0 and absf(_signed_speed(rider)+Rider.MOTORCYCLE_REVERSE_SPEED)<.10,"reverse moves away at its slow speed cap")
+	var reverse_wheels := _wheel_step(bike,rider)
+	_check(reverse_wheels.x<-.04 and reverse_wheels.y<-.04,"both wheel rigs reverse only after the chassis actually moves backward")
+	_check(float((bike.find_child("SpeedReadout",true,false) as Label3D).text)>0.0,"reverse keeps a positive speed readout")
 	var yaw := rider.rotation.y
 	Input.action_press(&"move_right")
 	await _ticks(14)

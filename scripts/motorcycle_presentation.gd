@@ -223,8 +223,15 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()
 	_needle.rotation.y = lerpf(DIAL_ZERO,DIAL_FULL,_dial_fraction)
-	_front_angle=fposmod(_front_angle+measured*PLAYER.MOTORCYCLE_SPEED*delta/.333,TAU)
-	_back_angle=fposmod(_back_angle+measured*PLAYER.MOTORCYCLE_SPEED*delta/.334,TAU)
+	# Drive tire rotation from actual travel, not the positive speedometer
+	# or the requested gear. The wheels keep rolling forward while braking.
+	var rolling_speed := measured*PLAYER.MOTORCYCLE_SPEED
+	if is_instance_valid(rider):
+		var forward := -rider.global_basis.z
+		var planar_forward := Vector2(forward.x,forward.z).normalized()
+		rolling_speed = Vector2(rider.velocity.x,rider.velocity.z).dot(planar_forward)
+	_front_angle=fposmod(_front_angle+rolling_speed*delta/.333,TAU)
+	_back_angle=fposmod(_back_angle+rolling_speed*delta/.334,TAU)
 	_front_rim.rotation.x=_front_angle
 	_rear_rim.rotation.x=_back_angle
 	if _audio:

@@ -313,6 +313,14 @@ func take_damage(amount: float) -> void:
 	health = maxf(0.0,health-amount)
 	ContactFX.hit(self,aim_point(),health<=0.0,_radius*1.9)
 	if health<=0.0:
+		var carry := Vector3.ZERO
+		if is_on_floor() and not _leg_chains.is_empty() and species!=RUST_DREDGER:
+			# Keep what actually moved, not the intended heading: pursuit can
+			# face forward while footing sends the rig along a slope or bank.
+			var resolved := get_real_velocity().slide(get_floor_normal())
+			if resolved.length_squared()>.36:
+				var stride_carry := clampf(_radius*.51,.10,.16)
+				carry = (global_basis.inverse()*resolved*.068).limit_length(stride_carry)
 		enabled = false
 		behavior_state = State.DOWN
 		velocity = Vector3.ZERO
@@ -326,7 +334,7 @@ func take_damage(amount: float) -> void:
 			if species in [RUST_DREDGER,CINDER_KESTREL]:
 				_animate_species_defeat()
 			else:
-				_animate_ordinary_defeat()
+				_animate_ordinary_defeat(carry)
 			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
 		return
 # Layer onto the actual pose at defeat, not a canonical rest pose. This is
@@ -392,7 +400,7 @@ func _raise_defeat_support(t: float,support: Array) -> void:
 		var raise := clampf((safe-depth)/maxf(.7,normal.y),0.0,.38*smoothstep(0.0,.32,t))
 		_rig.position.y += raise
 
-func _animate_ordinary_defeat() -> void:
+func _animate_ordinary_defeat(carry: Vector3) -> void:
 	var start := _rig.transform
 	var witnesses := _defeat_support_points()
 	var floor := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
@@ -426,18 +434,23 @@ func _animate_ordinary_defeat() -> void:
 	for i in live.size():
 		settled.append(_skeleton.get_bone_pose_rotation(i))
 		_skeleton.set_bone_pose_rotation(i,live[i])
-	_defeat_tween.tween_method(_pose_ground_defeat.bind(start,live,settled,profile,support),0.0,1.0,.42)
+	_defeat_tween.tween_method(_pose_ground_defeat.bind(start,live,settled,profile,support,carry),0.0,1.0,.42)
 
 func _pose_ground_defeat(t: float,start: Transform3D,live: Array[Quaternion],
-		settled: Array[Quaternion],profile: Vector4,support: Array) -> void:
+		settled: Array[Quaternion],profile: Vector4,support: Array,carry: Vector3) -> void:
 	var soften := smoothstep(.0,profile.z*.70,t)
 	var weight := smoothstep(profile.z*.40,.96,t)
 	var angles := start.basis.get_euler()
 	var side := -1.0 if species%2==0 else 1.0
 	var catch_load := soften*(1.0-weight)
-	_rig.position = start.origin+Vector3(side*.055*weight,-profile.x*weight,.055*weight-.066*catch_load)
+	# The visible shell spends its last little bit of momentum early, then
+	# sits on the same folded support pose with no continuing slide.
+	var settle := 1.0 - pow(1.0 - clampf(t/.67,0.0,1.0),3.0)
+	_rig.position = start.origin+Vector3(side*.055*weight,-profile.x*weight,.055*weight-.066*catch_load)+carry*settle
 	var pitch := .10 if _gait==Species.Gait.GRAZE else .21
 	_rig.rotation = angles+Vector3(pitch*weight-.13*catch_load,side*.10*weight,side*(profile.y*weight-.045*catch_load))
+	var catch_lean := sin(PI * smoothstep(0.0,.58,t))*.42
+	_rig.rotation += Vector3(carry.z,0.0,-carry.x)*catch_lean
 	for i in _leg_chains.size():
 		var chain: Array = _leg_chains[i]
 		var bias := .0 if float(chain[0].z)<0.0 else profile.w
