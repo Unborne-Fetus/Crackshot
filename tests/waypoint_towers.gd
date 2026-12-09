@@ -163,6 +163,7 @@ func _run() -> void:
 	# This fixture checks reward wiring after the combat gate.
 	boss._arena_stage = 2
 	boss._arena_exposed = 1.0
+	var drop_source: Vector3 = boss.global_position+Vector3.UP*.78
 	boss.take_damage(10000.0)
 	await _ticks(3)
 	_check(claimed.is_empty() and towers.unlocked_ids().is_empty() and id in towers.pending_ids(),"defeating the guard arms the terminal but does not unlock travel")
@@ -175,6 +176,13 @@ func _run() -> void:
 	var card := room.get_node_or_null("DroppedSecurityKeycard") as Node3D
 	_check(is_instance_valid(card),"the real defeated commander drops a physical card")
 	if is_instance_valid(card):
+		var visual := card.get_node("KeycardVisual") as Node3D
+		var marker := card.get_node("CardMarker") as Label3D
+		_check(visual.global_position.distance_to(drop_source)<1.8 and not marker.visible,
+			"the visible keycard ejects from the defeated guard before the pickup marker appears")
+		await _ticks(43)
+		_check(visual.position.length()<.01 and marker.visible,
+			"the animated card settles at the protected pickup position")
 		p.relocate_player(card.global_position)
 		await _ticks(8)
 		_check(towers.terminal_prompt(p.global_position)=="Pick up security keycard"

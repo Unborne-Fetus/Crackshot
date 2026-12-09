@@ -235,13 +235,16 @@ func _claim_commander(id: StringName) -> void:
 	# Victory releases the arena even if the player leaves before using
 	# its terminal. Only the terminal writes the travel unlock.
 	var room := _roofs.get(id) as CommandArena
+	var card_source := Vector3.INF
 	if is_instance_valid(room):
 		var guard:=_world._commander as Node3D
 		var spot:=room.to_local(guard.global_position) if is_instance_valid(guard) else CommandArena.BOSS
 		_dropped_cards[id]=_safe_card_spot(spot)
+		if spot.is_finite():
+			card_source=spot+Vector3.UP*.78
 		_world.finish_relay_rooftop.call_deferred(room.get_instance_id())
 	if _live.has(id):
-		_refresh_light(id)
+		_refresh_light(id,card_source)
 	commander_cleared.emit(id)
 
 func _challenge_point(row: Dictionary) -> Vector3:
@@ -1066,7 +1069,7 @@ func _card_near(at:Vector3) -> StringName:
 			return id
 	return &""
 
-func _refresh_card(id:StringName) -> void:
+func _refresh_card(id:StringName,source := Vector3.INF) -> void:
 	if _card_nodes.has(id) and not _dropped_cards.has(id):
 		(_card_nodes[id] as Node3D).queue_free()
 		_card_nodes.erase(id)
@@ -1077,8 +1080,11 @@ func _refresh_card(id:StringName) -> void:
 		card.name="DroppedSecurityKeycard"
 		(_roofs[id] as Node3D).add_child(card)
 		_card_nodes[id]=card
-		_part(card,"Card",Vector3(.31,.035,.19),Vector3(0,-.066,0),Color("#dbab58"))
-		_part(card,"ContactStripe",Vector3(.066,.004,.15),Vector3(.071,-.046,0),Color("#282e38"))
+		var visual := Node3D.new()
+		visual.name="KeycardVisual"
+		card.add_child(visual)
+		_part(visual,"Card",Vector3(.31,.035,.19),Vector3(0,-.066,0),Color("#dbab58"))
+		_part(visual,"ContactStripe",Vector3(.066,.004,.15),Vector3(.071,-.046,0),Color("#282e38"))
 		var label:=Label3D.new()
 		label.name="CardMarker"
 		label.text="SECURITY KEYCARD"
@@ -1089,7 +1095,22 @@ func _refresh_card(id:StringName) -> void:
 		label.outline_size=6
 		label.modulate=AMBER
 		card.add_child(label)
+		if source.is_finite():
+			_animate_keycard_drop(visual,label,source-(_dropped_cards[id] as Vector3))
 	(_card_nodes[id] as Node3D).position=_dropped_cards[id]
+
+
+func _animate_keycard_drop(visual: Node3D, label: Label3D, start: Vector3) -> void:
+	# Only the visible prop tumbles. The protected pickup and saved location
+	# stay put, and reloading or streaming in never replays a defeated guard.
+	visual.position=start
+	label.hide()
+	var flight:=visual.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	flight.tween_method(func(p:float) -> void:
+		visual.position=start.lerp(Vector3.ZERO,p)+Vector3.UP*(.40*sin(PI*p))
+		visual.rotation=Vector3(TAU*p,TAU*p,-.26*sin(PI*p)),
+		0.0,1.0,clampf(.32+start.length()*.042,.36,.65))
+	flight.tween_callback(label.show)
 
 func terminal_prompt(at:Vector3) -> String:
 	if _card_near(at)!=&"":
@@ -1210,12 +1231,12 @@ func _refresh_terminal(id:StringName) -> void:
 		if bars[i].mesh!=mesh:
 			bars[i].mesh=mesh
 
-func _refresh_light(id: StringName) -> void:
+func _refresh_light(id: StringName,card_source := Vector3.INF) -> void:
 	var hub: StaticBody3D = _live[id]
 	var lit := _unlocked.has(id)
 	var challenge := hub.get_node("SummitChallenge") as Label3D
 	challenge.text = "RELAY ONLINE" if lit else (("KEYCARD DROPPED" if _dropped_cards.has(id) else "TERMINAL READY") if _defeated_pending.has(id) else "◆  SUMMIT ARENA")
-	_refresh_card(id)
+	_refresh_card(id,card_source)
 	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
 	_refresh_terminal(id)
 	var tint := MINT if lit else HOSTILE_RED

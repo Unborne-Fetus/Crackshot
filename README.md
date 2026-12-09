@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 784 (v0.784.0)
+
+- Show the defeated relay guard dropping its keycard before it settles at the same safe pickup spot. Saved and previously dropped cards stay put.
+- Remove the marked split-rock pair on the Ghostlight approach without touching its neighboring trail cues.
+
 ## Field Test 783 (v0.783.0)
 
 - Remove the repeating cyan road arrows while preserving the roads, shoulders and map guidance.

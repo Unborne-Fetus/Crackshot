@@ -110,7 +110,13 @@ func _run() -> void:
 	# The newly marked early road asks for optional world-space cues.
 	# Stream the exact fork vicinity rather than granting an automatic pin.
 	var points := world.relay_road_wayfinding_points()
-	check(points.size()==10,"three physical cairns and two progressively smaller trail markers follow the original relay road")
+	check(points.size()==8,"two retained road cairns and two trail markers follow the original relay road")
+	var removed_cairn := Vector3(21.86023,26.29712,-6022.512)
+	for index in range(0,points.size(),2):
+		check(points[index].distance_to(world._map(removed_cairn))>30.0,"exact split-rock pair is gone without moving neighbors")
+	world.update_view(removed_cairn,false)
+	for board: Node3D in world.find_children("RelayTrailCairn*","Node3D",true,false):
+		check(board.global_position.distance_to(removed_cairn)>30.0,"marked shoulder no longer streams the pair")
 	for i in range(0,points.size(),2):
 		var spot: Vector2 = points[i]
 		check(world._road_sign_clear(spot) and points[i+1].y>.95,"each board is off the drivable strip and faces outbound travelers")

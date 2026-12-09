@@ -5588,7 +5588,9 @@ func relay_road_wayfinding_points() -> Array[Vector2]:
 func _solve_relay_wayfinding_points() -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	var path: PackedVector2Array = _road_courseways.get(Vector2i(HUB_SITE,GHOSTLIGHT_SITE),PackedVector2Array())
-	for station: float in [5515.0,5830.0,5968.0]:
+	# Omit the marked middle split-rock pair; the remaining approach
+	# cairns and the two trail cues retain their positions and scale.
+	for station: float in [5515.0,5968.0]:
 		for index in range(1,path.size()):
 			var a := path[index-1]
 			var b := path[index]
@@ -5622,7 +5624,7 @@ func _build_relay_road_wayfinding(holder: Node3D, key: Vector2i, origin: Vector2
 		board.position = Vector3(at.x-origin.x,_rendered_height(at),origin.y-at.y)
 		board.rotation.y = atan2(-facing.x,facing.y)
 		var finish := FrontierLand.new()
-		var size := 1.0 if i<6 else (.70 if i==6 else .56)
+		var size := 1.0 if at.y<6035.0 else (.70 if at.y<6050.0 else .56)
 		# A leaning pair forms a repeated notch in the skyline. The warm
 		# mineral inlay is material only: no lamps, collider or billboard.
 		finish.put(Vector3(-.36,.64,.1)*size,Vector3(.61,1.53,.57)*size,

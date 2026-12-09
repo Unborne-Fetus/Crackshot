@@ -147,7 +147,14 @@ func _survey_layout(mode: int) -> Vector3i:
 		if a.size.x<.01 or a.size.y<.01 or extent.x>area.x*.5+.002 or extent.y>area.y*.5+.002:
 			bad += 1
 			printerr("WORLD PLAQUE FAIL: ",n.get_path()," rendered ",extent," exceeds ",area*.5)
-	if counts.Meridian-cinema_count<35 or counts.Basin<(300 if mode==1 else 200):
+	# The two former-gallery Workshop pointers were intentionally removed.
+	# Keep the same survey floor for every other label and check their absence
+	# directly rather than treating a smaller count as sufficient.
+	var old_gallery_guides: Array[Node] = game._crew_quarters().find_children("WorkshopLiftWayfinding*","Node3D",false,false)
+	if not old_gallery_guides.is_empty():
+		bad += 1
+		printerr("WORLD PLAQUE FAIL: removed atrium pointers are still present")
+	if counts.Meridian-cinema_count<33 or counts.Basin<(300 if mode==1 else 200):
 		bad += 1
 		printerr("WORLD PLAQUE FAIL: missing sampled locations ",counts)
 	game.free()
