@@ -122,6 +122,7 @@ var _phase := 0.0
 # Integrate the visual wing cadence instead of multiplying an accumulated clock by changing rates.
 var _wing_phase := 0.0
 var _wing_secondary_phase := 0.0
+var _visual_glide_rate := -1.0
 var _crawl_phase := 0.0
 var _idle_phase := 0.0
 var _idle_break_phase := 0.0
@@ -152,6 +153,7 @@ var _signal_mesh: MeshInstance3D
 var _limbs: Array[MeshInstance3D] = []
 
 func _configure_profile(kind: int) -> void:
+	_visual_glide_rate = -1.0
 	species = clampi(kind,TERRITORIAL,Species.FIRST+Species.ROWS.size()-1)
 	if species<Species.FIRST:
 		species_name = SPECIES_NAMES[species]
@@ -1064,6 +1066,16 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 	var glide_target := 1.0 if not hover and actual_speed>2.6 else 0.0
 	_glide = lerpf(_glide,glide_target,1.0-exp(-4.0*delta))
 	var rate := (4.1+actual_speed*1.65)*lerpf(float(idle[0])*(1.58 if hover else 1.18),1.58 if hover else 1.18,_moving_mix)*float(motion[3])
+	if not hover and _temperament==PASSIVE:
+		# The passive gliders keep a stroke in motion through an abrupt
+		# brake instead of dropping its angular speed on the contact frame.
+		# Integrate the eased visual cadence; neither glide weight nor the
+		# bird's actual terrain speed and state use this value.
+		if _visual_glide_rate < 0.0:
+			_visual_glide_rate = rate
+		var response := 9.0 if rate > _visual_glide_rate else 7.8
+		_visual_glide_rate = lerpf(_visual_glide_rate,rate,1.0-exp(-response*delta))
+		rate = _visual_glide_rate
 	var beat := _advance_wing_phase(delta,rate)
 	if species==CINDER_KESTREL:
 		_kestrel_fold = _kestrel_fold.lerp(_kestrel_flanks,1.0-exp(-9.0*delta))

@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 774 (v0.774.0)
+
+- Give the northern Basin's shoreline ice clear tips above cloudy lower layers, without changing the chunks' shape or collision.
+- Ease wingbeats through sudden speed changes for passive Basin gliders, without changing where they fly.
+
 ## Field Test 773 (v0.773.0)
 
 - Verify title-button sound during activation so the check still works when drawing takes longer than the sound. Includes the title sound and startup improvements from 772.

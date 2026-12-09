@@ -105,6 +105,33 @@ func _run() -> void:
 		_check(drift<1500,"unchanged shoreline control outside the ice toggle (%d changed pixels)" % drift)
 		_check(count>700 and count<100000,"visible but bounded shoreline dressing (%d changed pixels)" % count)
 		_check(before.save_png(OUTPUT+"01-original-shore.png")==OK and after.save_png(OUTPUT+"02-blended-ice.png")==OK,"save same-camera shore comparison")
+		# Toggle only the new shading on the exact same production mesh. Use
+		# the preceding ice-off frame to mask out unrelated background motion.
+		ice_material.set_shader_parameter(&"clouded_strata",0.0)
+		var clear_ice := await _frame()
+		ice_material.set_shader_parameter(&"clouded_strata",1.0)
+		var clouded_ice := await _frame()
+		var changed := 0
+		var leaked := 0
+		var retained := 0
+		for y in range(clouded_ice.get_height()):
+			for x in range(clouded_ice.get_width()):
+				var with_cloud := clouded_ice.get_pixel(x,y)
+				var no_cloud := clear_ice.get_pixel(x,y)
+				var off := control.get_pixel(x,y)
+				var drift_pixel := after.get_pixel(x,y)-with_cloud
+				var delta := with_cloud-no_cloud
+				var underlying := no_cloud-off
+				var material_hit := absf(underlying.r)+absf(underlying.g)+absf(underlying.b)>.038
+				var drift_amount := absf(drift_pixel.r)+absf(drift_pixel.g)+absf(drift_pixel.b)
+				if absf(delta.r)+absf(delta.g)+absf(delta.b)>maxf(.027,2.0*drift_amount+.005):
+					changed+=int(material_hit)
+					leaked+=int(not material_hit)
+				elif material_hit:
+					retained+=1
+		_check(changed>150 and retained>changed and leaked<changed,"visible lower frost, while most of the clear ice and nearby terrain stay unchanged")
+		_check(clear_ice.save_png(OUTPUT+"03-clear-before.png")==OK and clouded_ice.save_png(OUTPUT+"04-clouded-after.png")==OK,"save ice material A/B")
+		print("BRINE ICE STRATA: ",changed," changed ice samples, ",retained," retained clear samples, ",leaked," samples beyond old ice mask")
 	if failures==0:
 		print("CRACKSHOT BRINE ICE PASS (%s; %d embedded feather verts)" % ["Compatibility pixels" if render else "geometry and collision",buried])
 	quit(int(failures!=0))
