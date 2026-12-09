@@ -119,7 +119,44 @@ func _check_reach_scales() -> void:
 	print("REMNANT REACH: ",total," attached close-range scales across all six forms")
 	pivot.free()
 
+func _check_mantle_folds() -> void:
+	var total := 0
+	for form in Art.FORM_COUNT:
+		var close := _make(form,false,70.0+float(form)*4.0)
+		var distant := _make(form,true,105.0+float(form)*4.0)
+		for mantle: Node3D in [close.leg_left,close.leg_right]:
+			var skin := mantle.get_node("SplitMantle") as MeshInstance3D
+			var data: Dictionary = skin.mesh.get_meta(&"fitted_mantle_folds",{})
+			var peaks: PackedVector3Array = data.get("peaks",PackedVector3Array())
+			var roots: PackedVector3Array = data.get("roots",PackedVector3Array())
+			var old_count := int(data.get("prior_triangles",0))
+			var old_bounds: AABB = data.get("prior_bounds",AABB())
+			_expect(peaks.size()>=2 and roots.size()==peaks.size()*4 and _triangles(skin)==old_count+peaks.size()*6
+				and skin.mesh.get_surface_count()==1 and skin.get_aabb().is_equal_approx(old_bounds),
+				"near moving mantle has depth without more draws or expanded bounds, form %d"%form)
+			var faces := skin.mesh.get_faces()
+			var old_faces := faces.slice(0,old_count*3)
+			for point: Vector3 in roots:
+				var fitted := Art._reach_contact(old_faces,Vector2(point.x,point.y))
+				_expect(fitted.distance_to(point)<.001,"mantle fold root is seated on the actual underlying skin")
+			for peak: Vector3 in peaks:
+				var uv := Vector2(peak.x,peak.y)
+				var before := Art._reach_contact(old_faces,uv)
+				var after := Art._reach_contact(faces,uv)
+				var depth := before.z-after.z
+				_expect(is_finite(depth) and depth>.010 and depth<.017,
+					"mantle folds add 11–16 mm of visible, fitted raised detail")
+			total+=peaks.size()
+		for mantle: Node3D in [distant.leg_left,distant.leg_right]:
+			var skin := mantle.get_node("SplitMantle") as MeshInstance3D
+			_expect(not skin.mesh.has_meta(&"fitted_mantle_folds") and skin.mesh.get_surface_count()==1,
+				"fortress crowd mantle retains the original coarse draw")
+		close.free()
+		distant.free()
+	print("REMNANT MANTLE: ",total," fitted folds on the close moving lobes of all six forms")
+
 func _run() -> void:
+	_check_mantle_folds()
 	_check_saddle_detail()
 	_check_reach_scales()
 	var scout := _make(0,false,-4.0)

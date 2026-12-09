@@ -1340,6 +1340,9 @@ func _arrival() -> void:
 
 	# The mullions are infill between the sill and header, not a second
 	# full-height layer over the rail faces and roof soffit.
+	const BOW_GLASS_TOP:=17.85
+	const BOW_GLASS_HEIGHT:=BOW_GLASS_TOP-DECK_Y
+	const BOW_GLASS_CENTER:=(BOW_GLASS_TOP+DECK_Y)*.5
 	const BOW_FRAME_BOTTOM:=11.37+.73*.5
 	const BOW_FRAME_TOP:=17.63-.22*.5
 	const BOW_FRAME_HEIGHT:=BOW_FRAME_TOP-BOW_FRAME_BOTTOM
@@ -1365,8 +1368,14 @@ func _arrival() -> void:
 		var glazing_basis:=Basis(Vector3.UP,atan2(glazing_axis.x,glazing_axis.z))
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		if edge<0.0:
-			_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
-			_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
+			# Use the same full-height deck-to-roof datum as the facing pane.
+			# Seat the original sill 5 mm into the deck, keeping its top,
+			# jambs and the deliberately open transom passage unchanged.
+			const SILL_FOOT:=DECK_Y-.005
+			_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,BOW_GLASS_CENTER,midpoint_at_glass.z),
+				Vector3(.24,BOW_GLASS_HEIGHT,glazing_length),"glass",true,glazing_basis)
+			_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,(SILL_FOOT+BOW_FRAME_BOTTOM)*.5,midpoint_at_glass.z),
+				Vector3(.48,BOW_FRAME_BOTTOM-SILL_FOOT,glazing_length),"rim",true,glazing_basis)
 		# Frame the nearly transparent pane along its exact diagonal datum.
 		# Decorative trim shares the glazing envelope, not a second collider.
 		var pane_start:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_NEAR_T)
@@ -1396,9 +1405,6 @@ func _arrival() -> void:
 		else:
 			# The full-height glazing shares the same miter as its two
 			# frame runs. No coplanar overlap or transparent internal end cap.
-			const BOW_GLASS_TOP:=17.85
-			const BOW_GLASS_HEIGHT:=BOW_GLASS_TOP-DECK_Y
-			const BOW_GLASS_CENTER:=(BOW_GLASS_TOP+DECK_Y)*.5
 			_bow_frame_span(n,"HubGlazedWing",pane_start,pane_end,
 				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
 			_bow_frame_span(n,"PortalGlazingReturn",pane_end,return_tip,

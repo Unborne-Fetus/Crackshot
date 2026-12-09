@@ -101,10 +101,15 @@ func workshop_context() -> String:
 func entry_position() -> Vector3:
 	return to_global(ARRIVAL)
 
+func gallery_link_at(world_position: Vector3) -> bool:
+	var p := to_local(world_position)
+	return is_instance_valid(materials_gallery) and p.x>=_wing_depths[EAST] \
+		and p.x<=_wing_depths[EAST]+LINK_LENGTH and absf(p.z)<LINK_HALF_WIDTH and p.y>=-.15 and p.y<LINK_HEIGHT
+
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)
 	if is_instance_valid(materials_gallery) and (materials_gallery.contains_position(world_position)
-		or (p.x>=_wing_depths[EAST] and p.x<=_wing_depths[EAST]+LINK_LENGTH and absf(p.z)<LINK_HALF_WIDTH and p.y>=-.15 and p.y<LINK_HEIGHT)):
+		or gallery_link_at(world_position)):
 		return true
 	if p.y>=ROOF:
 		return p.y<Upper.CEILING and absf(p.x)<HALF_WIDTH and p.z>=HALF_WIDTH and p.z<_wing_depths[SOUTH]

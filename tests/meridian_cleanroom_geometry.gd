@@ -380,7 +380,21 @@ func _run() -> void:
 	var glass_return:=arrival.get_node("PortalGlazingReturn") as MeshInstance3D
 	for wing:MeshInstance3D in panes:
 		if wing.position.x<91.0:
-			_check(wing.mesh is BoxMesh,"port full-height pane remains unchanged")
+			var pane_bounds:=wing.transform*wing.get_aabb()
+			_check(wing.mesh is BoxMesh and absf(pane_bounds.position.y-n.DECK_Y)<.001
+				and absf(pane_bounds.end.y-17.85)<.001,"port wing uses the same deck and roof datums as its counterpart")
+			var sill_body:=arrival.get_node("HubLowerGlazingSillBody") as StaticBody3D
+			var pane_body:=arrival.get_node("HubGlazedWingBody") as StaticBody3D
+			var unobscured:=bow_frame_exclusions.duplicate()
+			unobscured.append(sill_body.get_rid())
+			var width:=wing.get_aabb().size.z
+			for fraction:float in [-.37,-.18,.17,.36]:
+				var p:=Vector3(wing.position.x,n.DECK_Y+.002,wing.position.z)+wing.basis.z*width*fraction
+				var cross:=wing.basis.x*.6
+				_check(cast(p-cross,p+cross).get("collider")==sill_body
+					and cast(p+cross,p-cross).get("collider")==sill_body,"no open seam beneath the port sill")
+				_check(cast(p-cross,p+cross,unobscured).get("collider")==pane_body
+					and cast(p+cross,p-cross,unobscured).get("collider")==pane_body,"the port glass itself reaches the floor on both faces")
 			continue
 		var seam_points:Dictionary={}
 		for vertex:Vector3 in wing.mesh.get_faces():
@@ -412,7 +426,9 @@ func _run() -> void:
 	var return_sill:=arrival.get_node("PortalGlazingReturnSill") as MeshInstance3D
 	for sill:MeshInstance3D in bow_sills:
 		if sill.position.x<91.0:
-			_check(sill.mesh is BoxMesh,"open port route keeps its original sill")
+			var sill_bounds:=sill.transform*sill.get_aabb()
+			_check(sill.mesh is BoxMesh and sill_bounds.position.y<n.DECK_Y
+				and absf(sill_bounds.end.y-11.735)<.001,"port sill sits in the deck without changing its visible top")
 			continue
 		_check(sill.mesh.get_faces().size()==30 and return_sill.mesh.get_faces().size()==30,"sill sections omit the shared internal cap")
 		var joint_vertices:Dictionary={}

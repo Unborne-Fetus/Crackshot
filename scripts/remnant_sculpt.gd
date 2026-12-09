@@ -21,16 +21,21 @@ static func part(parent: Node3D, key: String, shape: int, side: float, paint: Ma
 		_draw(surface,key,shape,side,coarse)
 		var saddle := {}
 		var reach := {}
+		var mantle := {}
 		if key=="ShoulderSaddle" and not coarse:
 			saddle = _fitted_saddle_seams(surface,shape,side)
 		if key=="FoldedReach" and not coarse:
 			reach = _fitted_reach_scales(surface,shape,side)
+		if key=="SplitMantle" and not coarse:
+			mantle = _fitted_mantle_folds(surface,shape,side)
 		surface.index()
 		var baked := surface.commit()
 		if not saddle.is_empty():
 			baked.set_meta(&"fitted_seam_contact",saddle)
 		if not reach.is_empty():
 			baked.set_meta(&"fitted_reach_scales",reach)
+		if not mantle.is_empty():
+			baked.set_meta(&"fitted_mantle_folds",mantle)
 		_cache[stamp] = baked
 	var piece := MeshInstance3D.new()
 	piece.name = key
@@ -132,6 +137,45 @@ static func _fitted_reach_scales(s: SurfaceTool,form: int,side: float) -> Dictio
 		seats.append(anchor)
 		ridges.append(ridge)
 	return {"seats":seats,"ridges":ridges,"prior_bounds":bounds,"prior_triangles":faces.size()/3}
+
+# Close mantle faces have raised mineral laminae with inset, tapered edges.
+# Project into the actual moving lobe and batch into that same joint surface.
+static func _fitted_mantle_folds(s: SurfaceTool,form: int,side: float) -> Dictionary:
+	var original := s.commit()
+	var faces := original.get_faces()
+	var bounds := original.get_aabb()
+	var peaks := PackedVector3Array()
+	var roots := PackedVector3Array()
+	var mineral: Color = ROLES[form].lerp(BONE,.34)
+	var breadth: float = [.012,.017,.021][form%3]
+	var relief: float = [.011,.014,.016][form%3]
+	for row in 3:
+		var y := -.120-float(row)*.086
+		var x := side*(-.025+row*.015)
+		var at := Vector2(x,y)
+		var corners := [Vector2(-breadth,-.027),Vector2(breadth*.62,-.043),
+			Vector2(breadth,.021),Vector2(-breadth*.54,.034)]
+		var bases := PackedVector3Array()
+		var seams := PackedVector3Array()
+		for offset: Vector2 in corners:
+			var contact := _reach_contact(faces,at+offset)
+			if not contact.is_finite():
+				break
+			seams.append(contact)
+			bases.append(contact+Vector3.BACK*.009)
+		var seat := _reach_contact(faces,at)
+		if bases.size()!=4 or not seat.is_finite():
+			continue
+		var peak := seat+Vector3.FORWARD*relief
+		if not bounds.has_point(peak):
+			continue
+		for j in 4:
+			_saddle_face(s,peak,bases[j],bases[(j+1)%4],mineral.darkened(.30) if j in [0,3] else mineral.lightened(.10*row))
+		_saddle_face(s,bases[0],bases[2],bases[1],mineral.darkened(.45))
+		_saddle_face(s,bases[0],bases[3],bases[2],mineral.darkened(.45))
+		peaks.append(peak)
+		roots.append_array(seams)
+	return {"peaks":peaks,"roots":roots,"prior_bounds":bounds,"prior_triangles":faces.size()/3}
 
 static func _reach_contact(faces: PackedVector3Array,at: Vector2) -> Vector3:
 	var nearest := INF

@@ -37,15 +37,24 @@ func _run() -> void:
 		and not game.is_physics_processing(),"the progress cover exists before procedural work or input")
 	var stages := {}
 	var sample_count := 0
+	var survey_frames := 0
 	for i in 640:
 		if not is_instance_valid(game._desktop_boot_layer):
 			break
 		if is_instance_valid(game._desktop_boot_status):
-			stages[game._desktop_boot_status.text] = true
+			var stage: String = game._desktop_boot_status.text
+			stages[stage] = true
+			if stage=="Surveying travel waypoints":
+				survey_frames += 1
+				check(not game.player.active and not game.is_physics_processing(),
+					"the atlas is not exposed while the native relay survey is staged")
 		sample_count += 1
 		await process_frame
 	check(sample_count>=8 and stages.has("Building Providence 3") and stages.has("Streaming the landing area"),
 		"native window receives frame boundaries during actual staged loading")
+	check(survey_frames>0 and not game.waypoint_towers.records().is_empty()
+		and game.waypoint_towers.is_physics_processing(),
+		"native startup stages the relay survey and restores streaming after registration")
 	check(not is_instance_valid(game._desktop_boot_layer) and game.is_processing() and game.is_physics_processing()
 		and not root.disable_3d,"progress cover removed and normal rendering and input restored")
 	var button: Button = game._title_screen.buttons["PlayCampaign"]

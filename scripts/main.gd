@@ -463,6 +463,8 @@ func _ready() -> void:
 	# other camera-relative presentation. Physics priorities stay unchanged.
 	player.process_priority=-1
 	player.position = arena.spawn_point
+	if desktop_start:
+		player.active = false
 	add_child(player)
 	player.health_changed.connect(_health_changed)
 	player.damage_received.connect(_damage_received)
@@ -482,14 +484,20 @@ func _ready() -> void:
 	arsenal.neighboring_fire_listener = arena.report_foundry_doorway_shot
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
 	if staged_start:
-		_startup_stage("Preparing saves and atlas")
+		_startup_stage("Surveying travel waypoints" if desktop_start else "Preparing saves and atlas")
 		await get_tree().process_frame
 	waypoint_towers = TOWERS.new()
 	add_child(waypoint_towers)
-	waypoint_towers.setup(arena.open_world)
+	if desktop_start:
+		await waypoint_towers.setup(arena.open_world,true)
+	else:
+		waypoint_towers.setup(arena.open_world)
 	waypoint_towers.unlocked.connect(_waypoint_unlocked)
 	waypoint_towers.commander_cleared.connect(_waypoint_guard_cleared)
 	waypoint_towers.security_card_collected.connect(_waypoint_card_collected)
+	if desktop_start:
+		_startup_stage("Preparing saves and atlas")
+		await get_tree().process_frame
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
@@ -4135,6 +4143,9 @@ func _tick_surface_workshop() -> void:
 		minimap.hide()
 	boss_panel.hide()
 	_surface_workshop.carry_tick(player.camera.global_transform)
+	if _surface_workshop.gallery_link_at(player.global_position):
+		_set_navigation_text("SURFACE WORKSHOP / GALLERY LINK","MODELS: BASIN MAP & RETURN ELEVATOR    /    MATERIALS: SURFACE BANKS")
+		return
 	if not in_materials:
 		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
 		_surface_workshop.animate_previews(get_process_delta_time())
@@ -4154,7 +4165,7 @@ func _tick_surface_workshop() -> void:
 		actions += "  /  N: MARK · HOLD N: REPORT"
 	if _ready_workshop_station() == _workshop_lower_lift and is_instance_valid(_workshop_lower_lift):
 		actions += "  /  USE ELEVATOR TO RETURN"
-	_set_navigation_text("SURFACE WORKSHOP",actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions)
+	_set_navigation_text("SURFACE WORKSHOP / MATERIALS",actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions)
 
 func _exit_surface_workshop() -> void:
 	if not is_instance_valid(_surface_workshop):

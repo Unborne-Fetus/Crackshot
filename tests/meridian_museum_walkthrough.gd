@@ -56,15 +56,27 @@ func _walk_workshop_link(game: Node3D, room: Node3D, toward_materials: bool) -> 
 	game.player.relocate_player(room.to_global(Vector3(x,.09,0)))
 	game.player.rotation.y = -PI*.5 if toward_materials else PI*.5
 	game.player._reset_view_samples()
+	var saw_link := false
 	Input.action_press(&"move_forward")
 	for _frame in 230:
 		await physics_frame
 		var feet: Vector3 = room.to_local(game.player.global_position)
 		if feet.y<-.15 or absf(feet.z)>.6:
 			break
+		if not saw_link and feet.x>east+1.0 and feet.x<far_edge-1.0:
+			saw_link = true
+			game._tick_surface_workshop()
+			check(room.gallery_link_at(game.player.global_position)
+				and game.navigation_title.text=="SURFACE WORKSHOP / GALLERY LINK"
+				and "RETURN ELEVATOR" in game.navigation_hint.text and "SURFACE BANKS" in game.navigation_hint.text,
+				"enclosed link identifies both destinations from the actual walking route")
 		if (toward_materials and feet.x>far_edge+.8) or (not toward_materials and feet.x<east-.8):
 			Input.action_release(&"move_forward")
-			return room.contains_position(game.player.global_position) and game._materials_workshop()==toward_materials
+			game._tick_surface_workshop()
+			var expected := "SURFACE WORKSHOP / MATERIALS" if toward_materials else "SURFACE WORKSHOP / MODELS"
+			return saw_link and not room.gallery_link_at(game.player.global_position) \
+				and game.navigation_title.text==expected and room.contains_position(game.player.global_position) \
+				and game._materials_workshop()==toward_materials
 	Input.action_release(&"move_forward")
 	return false
 

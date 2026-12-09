@@ -74,6 +74,65 @@ func _run() -> void:
 	var rel := actor.global_position-ladder.global_position
 	_expect(seen_release and rel.z<-1.2 and absf(rel.y-float(ladder.get_meta(&"rise")))<.4,
 		"holding forward throughout mounts, ascends and steps fully onto the Relay 24 summit")
+	actor.free()
+	towers.free()
+	world.free()
+	for mode in [0,1]:
+		await _walk_grounded_approaches(mode)
 	if failures==0:
-		print("CRACKSHOT RELAY LADDER ENTRY PASS: recorded Relay 24 approach, climb, and solid summit dismount")
+		print("CRACKSHOT RELAY LADDER ENTRY PASS: three walkable aprons, recorded Relay 24 approach, climb, and solid summit dismount")
 	quit(int(failures>0))
+
+
+func _walk_grounded_approaches(expansion: int) -> void:
+	var world := World.new()
+	world.expansion_mode = expansion
+	root.add_child(world)
+	var towers := Towers.new()
+	root.add_child(towers)
+	towers.setup(world)
+	var actor := Player.new()
+	actor.active = false
+	root.add_child(actor)
+	for id: StringName in [&"basin_relay_06",&"basin_relay_23",&"basin_relay_24"]:
+		var center: Vector3 = towers._center(towers._items[id])
+		var approach := center+Vector3(-3.03,0.0,19.4)
+		towers.update_view(approach,true)
+		for x: float in [-1.0,1.0]:
+			for z: float in [10.5,17.0,20.5]:
+				var cell: Vector2i = world._cell(world._map(center+Vector3(-3.03+x,0.0,z)))
+				world._ensure_chunk(cell)
+				world._set_collision(cell,true)
+		await _ticks(4)
+		for offset: float in [-.85,0.0,.85]:
+			var start := approach+Vector3.RIGHT*offset
+			start.y = world._rendered_height(world._map(start))+.045
+			actor.reset_player(start)
+			actor.rotation.y = 0.0
+			actor.active = true
+			await _ticks(4)
+			Input.action_press(&"move_forward")
+			for tick in 230:
+				await physics_frame
+				if actor.global_position.z<center.z+11.2:
+					break
+			Input.action_release(&"move_forward")
+			var feet := actor.global_position-center
+			var reached := feet.z<11.2 and absf(feet.y-Towers.PAD_TOP)<.14 and actor.is_on_floor()
+			_expect(reached,"%s mode %d lane %.2f: player walks from ground onto the real apron (%.2f, %.2f)"%
+				[id,expansion,offset,feet.y,feet.z])
+			if reached:
+				Input.action_press(&"move_back")
+				for tick in 230:
+					await physics_frame
+					if actor.global_position.z>center.z+19.1:
+						break
+				Input.action_release(&"move_back")
+				await _ticks(5)
+				var ground := world._rendered_height(world._map(actor.global_position))
+				_expect(actor.global_position.z>center.z+19.1 and absf(actor.global_position.y-ground)<.15,
+					"%s mode %d lane %.2f: player walks back down to the terrain"%[id,expansion,offset])
+			actor.active = false
+	actor.free()
+	towers.free()
+	world.free()

@@ -93,21 +93,40 @@ var _ghost_silhouette: Node3D
 var _ghost_hoist_parked_top:=false
 var _ghost_distant_cage:Node3D
 
-func setup(terrain: Node3D) -> void:
+func setup(terrain: Node3D, stage_desktop: bool=false) -> void:
 	if is_instance_valid(_world):
 		return
 	_world = terrain
 	name = "WaypointTowers"
-	for i in SITE_IDS.size():
-		_register(SITE_IDS[i],FLOOR_COUNTS[i],PROFILE_IDS[i],false)
+	if stage_desktop:
+		# Never stream a partial set of relay records while a native cover
+		# is presenting the survey over several idle frames.
+		set_physics_process(false)
 	var placement_grid: Dictionary = {}
+	# Like the infill survey, native startup can reuse sampled lattice vertices
+	# between regular relays. Retain the original synchronous path elsewhere.
+	var regular_grid: Variant = placement_grid if stage_desktop else null
+	var deadline := Time.get_ticks_usec()+8000
+	for i in SITE_IDS.size():
+		_register(SITE_IDS[i],FLOOR_COUNTS[i],PROFILE_IDS[i],false,regular_grid)
+		if stage_desktop and Time.get_ticks_usec()>=deadline:
+			await get_tree().process_frame
+			deadline = Time.get_ticks_usec()+8000
 	for i in ADDITIONAL_RELAYS.size():
 		var spec: Array = ADDITIONAL_RELAYS[i]
 		_register(spec[0],spec[1],spec[2],true,placement_grid)
+		if stage_desktop and Time.get_ticks_usec()>=deadline:
+			await get_tree().process_frame
+			deadline = Time.get_ticks_usec()+8000
 
 	if _world.windows_expansion_enabled():
 		for site: Dictionary in Frontier.SITES:
 			_register_frontier(site,placement_grid)
+			if stage_desktop and Time.get_ticks_usec()>=deadline:
+				await get_tree().process_frame
+				deadline = Time.get_ticks_usec()+8000
+	if stage_desktop:
+		set_physics_process(true)
 
 func _register_frontier(site: Dictionary, placement_grid: Dictionary) -> void:
 	var p: Vector2 = site.position
@@ -598,6 +617,8 @@ func _build_tower(row: Dictionary) -> void:
 		_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
 	if hostile:
 		_build_ghost_apron_stairs(hub,row)
+	elif row.id in [&"basin_relay_06",&"basin_relay_23",&"basin_relay_24"]:
+		_build_grounded_relay_access(hub,row)
 	else:
 		var pad_map: Vector2 = row.map
 		var toe: float = _world._rendered_height(pad_map+Vector2(-3.03,-16.9))-float(row.ground)
@@ -727,6 +748,27 @@ func _build_relay_crest_teeth(hub:Node3D,summit:float) -> void:
 			HOSTILE_IRON,false,0,lean)
 		_part(hub,"RemnantOxideInset",Vector3(.92,4.2,.16),Vector3(side*21.68,summit+2.32,ARENA_ORIGIN_Z-31.77),
 			HOSTILE_RUST,false,.19,lean)
+
+func _build_grounded_relay_access(hub: StaticBody3D,row: Dictionary) -> void:
+	# These three lower aprons had short, high treads; the capsule
+	# repeatedly stranded on the risers even from the center approach.
+	# A single solid, visible slope stays walkable and shares its exact
+	# transform with the collision hull, rather than floating over stairs.
+	const ACCESS_X := -3.03
+	const TOE_Z := 17.7
+	const TOP_Z := 12.10
+	const THICKNESS := .27
+	var center: Vector2 = row.map
+	var y: float = _world._rendered_height(center+Vector2(ACCESS_X,-TOE_Z))-float(row.ground)
+	var toe := Vector3(ACCESS_X,minf(y-.045,PAD_TOP-.045),TOE_Z)
+	var landing := Vector3(ACCESS_X,PAD_TOP,TOP_Z)
+	var along := (landing-toe).normalized()
+	var side := Vector3.UP.cross(along).normalized()
+	var normal := along.cross(side).normalized()
+	var basis := Basis(side,normal,along)
+	_part(hub,"ApronAccessRamp",Vector3(3.4,THICKNESS,toe.distance_to(landing)+.12),
+		toe.lerp(landing,.5)-normal*THICKNESS*.5,TRACE_TINT,true,0.0,basis)
+
 
 func _build_ghost_apron_stairs(hub:StaticBody3D,row:Dictionary) -> void:
 	var pad_map:Vector2=row.map

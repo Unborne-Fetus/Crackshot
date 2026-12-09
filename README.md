@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 764 (v0.764.0)
+
+- Split the Windows relay survey across startup frames before building the atlas, while preserving waypoint placement and save loading.
+- Join the Providence 3 bow window and sill to the deck without changing the visible trim. Show both destinations when walking through the underground Workshop link.
+- Replace three obstructed relay stair approaches with walkable ramps, keeping the existing aprons and ladders.
+- Give the six Remnant forms raised lower-mantle detail up close without changing their distant silhouettes or behavior.
+- Load the original slide sounds from a small baked bank rather than synthesizing them during the first slide on each material.
+
 ## Field Test 763 (v0.763.0)
 
 - Keep Providence 3’s windows see-through from outside without changing the tint, colliders, or dark hull. Give the museum’s three utility displays their own warm fill light.

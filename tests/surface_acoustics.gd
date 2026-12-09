@@ -4,6 +4,7 @@ const Bank = preload("res://scripts/surface_acoustics.gd")
 const Catalog = preload("res://scripts/surface_catalog.gd")
 const Field = preload("res://scripts/field_audio.gd")
 const Recipe = preload("res://tools/surface_foley_recipe.gd")
+const SlideRecipe = preload("res://tools/slide_foley_recipe.gd")
 const Player = preload("res://scripts/player.gd")
 const Arsenal = preload("res://scripts/arsenal.gd")
 var failures := 0
@@ -109,7 +110,14 @@ func _run() -> void:
 			slide_hashes[hash(clip.data)]=true
 	check(Bank.slide_loop()==Bank.slide_loop(-1) and Bank.slide_loop(Catalog.IDS.size())==Bank.slide_loop(-1),"untagged and invalid surfaces retain the original generic loop")
 	check(Bank.slide_loop(steel)!=Bank.slide_loop(cotton) and Bank.slide_loop(rock)!=Bank.slide_loop(grass),"metal, fabric, stone and vegetation have distinct slide sounds")
-	check(Bank._slide_clips.size()<=Bank.SLIDE_PROFILES.size(),"friction cache is bounded by acoustic families")
+	check(Bank.SLIDE_BANK.streams_count==SlideRecipe.SLIDE_PROFILES.size(),
+		"all friction families are present in the packaged, bounded lookup bank")
+	for profile in Bank.SLIDE_BANK.streams_count:
+		var packaged := Bank.SLIDE_BANK.get_stream(profile) as AudioStreamWAV
+		var original := SlideRecipe.build(profile)
+		check(packaged.data==original.data and packaged.format==original.format
+			and packaged.loop_mode==original.loop_mode and packaged.loop_end==original.loop_end,
+			"packaged friction family %d preserves the original PCM and seamless loop"%profile)
 	var walk_a := Recipe.build(steel,Catalog.IDS[steel],false,1)
 	var climb_a := Recipe.build(steel,Catalog.IDS[steel],true,1)
 	check(walk_a.data != climb_a.data and _color(walk_a,.005,.10)!=_color(climb_a,.005,.10),"heel-toe weight does not recycle the hand grip sample")
