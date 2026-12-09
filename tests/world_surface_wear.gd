@@ -113,10 +113,17 @@ func _run() -> void:
 	var engine_rims:=0
 	for piece:Node in station.find_children("*","MeshInstance3D",true,false):
 		if str(piece.name).begins_with("RoadGuard"):
-			assert(piece.material_override==rail,"each actual ramp rail and connecting section uses wear-aware glossy finish")
 			if str(piece.name).begins_with("RoadGuardJoin"):
+				assert(piece.material_override==station.get_node("StarboardKeel/RecessedDeckRim").material_override,"short uphill returns share the adjacent charcoal hull finish")
 				ramp_joins+=1
 			else:
+				var ramp_finish := piece.material_override as ShaderMaterial
+				assert(ramp_finish != null and ramp_finish.shader==rail.shader
+					and ramp_finish.get_shader_parameter(&"exposed_bare_metal")==true
+					and is_equal_approx(float(ramp_finish.get_shader_parameter(&"finish_roughness")),.16)
+					and is_equal_approx(float(ramp_finish.get_shader_parameter(&"finish_metallic")),.96)
+					and is_equal_approx(float(ramp_finish.get_shader_parameter(&"station_arrival_rail_end")),piece.get_aabb().size.y*.5),
+					"uphill taper preserves the real wear-aware exposed base of each rail")
 				ramp_rails+=1
 		if str(piece.name).begins_with("ThrusterCore"):
 			assert(piece.material_override==rail,"each aft keel core uses wear-aware glossy finish")

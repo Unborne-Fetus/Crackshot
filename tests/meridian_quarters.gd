@@ -237,33 +237,15 @@ func _run() -> void:
 		check(rooms.can_use_jukebox(rooms.to_global(Q.JUKEBOX_SITE+Vector3(0,0,-1.1))),"front of the jukebox remains accessible")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
-	# Both obsolete entrances now carry directions rather than hidden
-	# teleports. Test the live captions and the backing in the baked mesh.
 	var wayfinding := rooms.find_children("WorkshopLiftWayfinding*","Node3D",false,false)
-	check(wayfinding.size()==2 and not rooms.has_node("MaterialMuseumEntrance") and not rooms.has_node("ModelMuseumEntrance"),
-		"the two old gallery locations now host only lift directions")
-	for signpost: Node3D in wayfinding:
-		var captions := signpost.find_children("*","Label3D",false,false)
-		check(captions.size()==1,"each wayfinding post has exactly one live caption")
-		if captions.size()!=1:
-			continue
-		var caption := captions[0] as Label3D
-		var extent := SignFit.dimensions(caption)
-		check(caption.text=="WORKSHOP LIFT  /  STARBOARD" and extent.x<=2.661 and extent.y<=.351
-			and not caption.double_sided and not caption.no_depth_test,"the exact lift direction fits its physical plaque")
-		var faces_found := [false,false]
-		var panel_center: Vector3 = signpost.position+Vector3(0,2.16,0)
+	check(wayfinding.is_empty() and not rooms.has_node("MaterialMuseumEntrance") and not rooms.has_node("ModelMuseumEntrance"),
+		"the two marked atrium signs are gone without reviving the old gallery entrances")
+	for door: Vector3 in rooms._museum_doors:
+		var sign_bounds := AABB(door+Vector3(-1.431,.002,-.492),Vector3(2.862,2.45,.184))
 		for surface in silhouette.mesh.get_surface_count():
 			var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-			for vertex in points:
-				var p := vertex-panel_center
-				if absf(p.x)>1.45 or absf(p.x)<1.0 or absf(p.y)>.27:
-					continue
-				faces_found[0] = faces_found[0] or absf(p.z-.07)<.001
-				faces_found[1] = faces_found[1] or absf(p.z+.07)<.001
-		check(faces_found.all(func(face): return face),"both sides of the direction plaque are in the static furniture batch")
-		check(caption.basis.z.dot(Vector3.BACK)>.999 and caption.position.z>.071 and caption.position.z<.09,
-			"the caption faces the hall from just outside the opaque plaque")
+			check(not Array(points).any(func(point):return sign_bounds.has_point(point)),
+				"neither marked sign leaves a baked plaque or stem")
 	# The old table was baked into the shared static mesh. A missing group
 	# alone would not establish that the furniture and screen contours are gone.
 	var table_footprint := AABB(Vector3(-14.89,8.99,-16.83),Vector3(3.98,1.48,1.62))

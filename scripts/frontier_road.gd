@@ -38,7 +38,8 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter(&"beacon_period",PAINT_PERIOD)
 		_material.set_shader_parameter(&"pavement_character",1.0)
 		_material.set_shader_parameter(&"promenade_aggregate",1.0)
-		_material.set_shader_parameter(&"guide_strength",1.0)
+		# The cyan directional glyphs are retired; minerals, shoulders and city thresholds remain.
+		_material.set_shader_parameter(&"guide_strength",0.0)
 		_material.set_shader_parameter(&"shoulder_detail",.65)
 	return _material
 

@@ -152,7 +152,7 @@ func _capture_authored_world() -> bool:
 	for i in 10:
 		world.update_view(at,false)
 	var road_mat := Road.material()
-	var guide_policy := is_equal_approx(float(road_mat.get_shader_parameter(&"guide_strength")),1.0) \
+	var guide_policy := is_zero_approx(float(road_mat.get_shader_parameter(&"guide_strength"))) \
 		and is_equal_approx(float(road_mat.get_shader_parameter(&"shoulder_detail")),.65) \
 		and int(road_mat.get_shader_parameter(&"surface_material_id"))==Catalog.id(&"orchid_vein_slate") \
 		and road_mat.shader.code.contains("guide = clamp(rib+stud") \
