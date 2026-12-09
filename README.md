@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 771 (v0.771.0)
+
+- Let settlement residents acknowledge nearby visitors with a small head turn, then ease back to rest. Their footing and dialogue are unchanged.
+- Keep a solo robot encounter from slowing down just because other robots are nearby behind cover and have never joined it.
+
 ## Field Test 770 (v0.770.0)
 
 - Assemble Providence 3 in stages while the desktop loading screen is up. The same geometry and collision are ready before play starts, with fewer long freezes during loading.

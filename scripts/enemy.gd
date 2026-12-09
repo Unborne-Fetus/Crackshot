@@ -2009,10 +2009,16 @@ func _shot_recovery() -> float:
 		var peer := node as CharacterBody3D
 		if not is_instance_valid(peer) or peer==self or peer.get(&"active")!=true or peer.get(&"enabled")!=true:
 			continue
-		if peer.global_position.distance_squared_to(player.global_position)<=SMALL_SKIRMISH_RADIUS*SMALL_SKIRMISH_RADIUS:
-			nearby += 1
-			if nearby>2:
-				return attack_repeat_delay
+		if peer.global_position.distance_squared_to(player.global_position)>SMALL_SKIRMISH_RADIUS*SMALL_SKIRMISH_RADIUS:
+			continue
+		# Streaming can activate other rooms and patrols before they notice
+		# this player. Count actual participants, not merely loaded bodies;
+		# an established pursuer still counts while briefly behind cover.
+		if not peer.has_method(&"is_pursuing") or peer.get(&"player")!=player or not bool(peer.call(&"is_pursuing")):
+			continue
+		nearby += 1
+		if nearby>2:
+			return attack_repeat_delay
 	_skirmish_step_remaining = SMALL_SKIRMISH_STEP
 	_skirmish_step_side *= -1.0
 	return maxf(.9,attack_repeat_delay-SMALL_SKIRMISH_FOLLOWUP)

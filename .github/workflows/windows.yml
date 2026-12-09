@@ -203,6 +203,8 @@ jobs:
                 'motorcycle_reverse|CRACKSHOT MOTORCYCLE REVERSE PASS'
                 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS'
                 'frontier_village_finishes|CRACKSHOT FRONTIER VILLAGE FINISH PASS'
+                'frontier_citizen_attention|FRONTIER CITIZEN ATTENTION PASS'
+                'frontier_local_skirmish|CRACKSHOT FRONTIER LOCAL SKIRMISH PASS'
                 'fortress_road_edge_relief|FORTRESS ROAD EDGE:'
                 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS'
                 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS'

@@ -1,4 +1,5 @@
 extends RefCounted
+const CitizenMotion := preload("res://scripts/frontier_citizen_motion.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
 const FIELD_FINISH := preload("res://shaders/field_surfaces.gdshader")
@@ -395,8 +396,12 @@ func _citizen(site: Node3D, at: Vector3, title: String, accent: Color, suit: Col
 		_capsule(npc,Vector3(x,0.43,0),0.095,0.78,DARK)
 	for x: float in [-0.34,0.34]:
 		_capsule(npc,Vector3(x,1.16,0),0.085,0.62,suit).rotation.z = signf(x)*0.16
-	_capsule(npc,Vector3(0,1.77,0),0.19,0.37,STEEL)
-	_box(npc,Vector3(0,1.78,0.171),Vector3(0.26,0.063,0.06),accent,false,true)
+	var head := CitizenMotion.new()
+	head.name = &"AttentionPivot"
+	npc.add_child(head)
+	head.position.y = 1.62
+	_capsule(head,Vector3(0,0.15,0),0.19,0.37,STEEL)
+	_box(head,Vector3(0,0.16,0.171),Vector3(0.26,0.063,0.06),accent,false,true)
 	_box(npc,Vector3(-0.07,1.37,0.258),Vector3(0.11,0.13,0.03),accent)
 	_label(npc,Vector3(0,2.14,0),title,LIGHT,28,0.009).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 
