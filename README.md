@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 798 (v0.798.0)
+
+- Give Paper Volcano a broad folded-folio shell and Crimson Metronome a tall enamel lyre silhouette. Both use their existing rigs and collision.
+
 ## Field Test 797 (v0.797.0)
 
 - Hold Providence 3's decorative sky salutes in place during Time Stop. Normal presentation resumes afterward.

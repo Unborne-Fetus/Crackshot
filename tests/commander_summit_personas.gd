@@ -44,7 +44,9 @@ func _run() -> void:
 		2:["EbonyKeywayTower","KeywayColumn","EbonySlidingApron",2],
 		3:["DriftingSpurCrosswind","CrosswindVane","CrosswindTaperGreave",2],
 		5:["PrismFurnaceCrucible","CrucibleFacet","FurnaceClinkerSkirt",6],
+		7:["PaperVolcanoFoldedFolio","PaperFold","FolioFoldGreave",3],
 		8:["GlassCrescentOrrery","CrescentOptic","OrrerySuspensionApron",7],
+		9:["CrimsonMetronomeLyre","LyreFork","LyreWeightedGreave",2],
 		10:["LastHorizonSurveyArch","SurveyArchPier","SurveySplitGreave",2],
 	}
 	var silhouettes := {}
@@ -86,6 +88,12 @@ func _run() -> void:
 				"Drifting Spur has a low, oversized left sweep instead of a crown or arch")
 			_check(form.find_children("*","MeshInstance3D",true,false).size()<=10,
 				"crosswind mesh stages remain batched within a small render budget")
+		elif profile==7:
+			_check(contour.size.x>.85 and contour.size.z>.53,
+				"folded folio reads wide and deep")
+		elif profile==9:
+			_check(contour.size.y>contour.size.x and absf(contour.get_center().x)<.04,
+				"the twin lyre forks form a high centered silhouette")
 		elif profile==8:
 			_check(contour.get_center().x<-.12,"crescent silhouette is weighted conspicuously to one side")
 		elif profile==10:
@@ -105,5 +113,5 @@ func _run() -> void:
 	_check(silhouettes.has(2) and silhouettes.has(5) and silhouettes[2].y>silhouettes[5].y*1.15
 		and silhouettes[5].z>silhouettes[2].z*1.22,"tall open keyway differs from broad deep crucible in actual mesh bounds")
 	if failures==0:
-		print("CRACKSHOT SUMMIT PERSONA PASS: five distinct animated rooftop forms and stable collision")
+		print("CRACKSHOT SUMMIT PERSONA PASS: seven distinct animated rooftop forms and stable collision")
 	quit(1 if failures else 0)

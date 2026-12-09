@@ -173,7 +173,7 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	if _profile not in [0,1,2,3,4,5,8,10,GHOSTLIGHT_PROFILE]:
+	if _profile not in [0,1,2,3,4,5,7,8,9,10,GHOSTLIGHT_PROFILE]:
 		var silhouette: Array = SILHOUETTES[_profile]
 		var crown_count: int = silhouette[0]
 		var crown_radius: float = silhouette[1]
@@ -222,7 +222,7 @@ func _ready() -> void:
 		_build_ghostlight_protection()
 	elif _profile==GHOSTLIGHT_PROFILE:
 		_build_ghostlight_observatory_shell()
-	elif _profile in [0,1,2,3,4,5,8,10]:
+	elif _profile in [0,1,2,3,4,5,7,8,9,10]:
 		_build_summit_persona_shell()
 
 # The rooftop Justicar reads as a walking observatory: one open back ring,
@@ -443,6 +443,30 @@ func _build_summit_persona_shell() -> void:
 				_shell(frame,Vector3(.136,.162,.482),Vector3(side*.244,.531,.335),ink,.022)
 				_shell(frame,Vector3(.105,.044,.290),Vector3(side*.244,.612,.356),ceramic,.011)
 			_shell(frame,Vector3(.153,.195,.055),Vector3(0,.273,.213),ceramic,.014)
+		7:
+			frame.name = "PaperVolcanoFoldedFolio"
+			paint = _mat(Color("#d8af78"),.06,.12)
+			var terracotta := _mat(Color("#963c27"),.04,.23)
+			_loft(helm,"ScoredPaperMask",Vector3.ZERO,[
+				Vector4(-.037,.079,.072,.010),Vector4(.047,.125,.109,.004),
+				Vector4(.147,.149,.131,.017),Vector4(.209,.112,.099,.045)],paint,4,1)
+			_shell(helm,Vector3(.177,.050,.030),Vector3(0,.129,-.122),terracotta,.009)
+			_box(helm,Vector3(.141,.014,.018),Vector3(0,.131,-.143),accent)
+			_loft(frame,"BurntFolioSpine",Vector3.ZERO,[
+				Vector4(.015,.076,.075,.034),Vector4(.155,.161,.120,.030),
+				Vector4(.356,.218,.164,.018),Vector4(.469,.151,.119,.052)],ink,4,1)
+			for j in 3:
+				var leaf := _pivot(frame,"PaperFold%d"%j,Vector3(0,.55+.105*j,.24+.113*j))
+				leaf.rotation.x = .24
+				var width := .535-.117*j
+				for side: float in [-1.,1.]:
+					var facet := _justicar_plate(leaf,Vector3(width,.248,.070),
+						Vector3(side*width*.425,0,0),paint if j!=1 else terracotta,.012)
+					facet.rotation.z=side*-.25
+					var crease := _box(leaf,Vector3(width*.77,.022,.026),
+						Vector3(side*width*.416,.017,-.055),terracotta if j!=1 else accent)
+					crease.rotation.z=side*-.25
+
 		8:
 			frame.name = "GlassCrescentOrrery"
 			paint = _mat(Color("#875881"),.045,.30)
@@ -468,6 +492,30 @@ func _build_summit_persona_shell() -> void:
 				_box(blade,Vector3(.019,.095,.021),Vector3(.017,0,.090),accent)
 			for y: float in [.36,.59]:
 				_shell(frame,Vector3(.370,.068,.33),Vector3(-.201,y,.227),ink,.014)
+		9:
+			frame.name = "CrimsonMetronomeLyre"
+			paint = _mat(Color("#7c273f"),.06,.27)
+			var silver := _mat(Color("#97838b"),.035,.34)
+			_loft(helm,"MetronomeVeil",Vector3.ZERO,[
+				Vector4(-.048,.092,.064,.031),Vector4(.031,.121,.112,.014),
+				Vector4(.139,.132,.145,.020),Vector4(.252,.075,.074,.059)],ink,6,1)
+			_shell(helm,Vector3(.051,.143,.035),Vector3(0,.125,-.130),silver,.010)
+			_box(helm,Vector3(.020,.098,.018),Vector3(0,.132,-.151),accent)
+			_loft(frame,"LyreResonator",Vector3.ZERO,[
+				Vector4(.011,.071,.075,.035),Vector4(.171,.208,.151,.079),
+				Vector4(.338,.246,.171,.096),Vector4(.469,.137,.114,.126)],paint,6,1)
+			for side: float in [-1.,1.]:
+				var fork := _pivot(frame,"LyreForkLeft" if side<0 else "LyreForkRight",Vector3(side*.182,.39,.27))
+				fork.rotation.z = side*-.34
+				_loft(fork,"TaperedEnamelFork",Vector3.ZERO,[
+					Vector4(-.112,.055,.064,.016),Vector4(.06,.079,.087,.024),
+					Vector4(.303,.068,.081,.041),Vector4(.496,.036,.051,.044)],paint,6,1)
+				_shell(fork,Vector3(.029,.297,.035),Vector3(0,.223,-.051),silver,.008)
+			_shell(frame,Vector3(.401,.062,.084),Vector3(0,.674,.317),silver,.012)
+			for j in 5:
+				_box(frame,Vector3(.013,.247-(2-abs(j-2))*.017,.017),
+					Vector3((j-2)*.061,.519,.311),accent if j==2 else silver)
+
 		10:
 			frame.name = "LastHorizonSurveyArch"
 			paint = _mat(Color("#40606d"),.026,.42)
@@ -527,6 +575,18 @@ func _build_summit_persona_shell() -> void:
 				Vector4(-.09,.108,.119,.005),Vector4(-.028,.058,.068,.015)],paint,6,1)
 			for j in 2:
 				_shell(shell,Vector3(.112,.034,.036),Vector3(0,-.18-.071*j,-.096),accent,.007)
+		elif _profile==7:
+			_loft(shell,"FolioFoldGreave",Vector3.ZERO,[
+				Vector4(-.40,.055,.048,.041),Vector4(-.314,.128,.082,.023),
+				Vector4(-.116,.110,.089,.016),Vector4(-.031,.061,.059,.008)],paint,4,1)
+			for j in 2:
+				_shell(shell,Vector3(.088,.021,.029),Vector3(0,-.197-.084*j,-.071),accent,.004)
+		elif _profile==9:
+			_loft(shell,"LyreWeightedGreave",Vector3.ZERO,[
+				Vector4(-.46,.054,.051,.018),Vector4(-.376,.115,.097,.014),
+				Vector4(-.184,.088,.078,.011),Vector4(-.031,.048,.051,.017)],paint,6,1)
+			_shell(shell,Vector3(.040,.159,.021),Vector3(0,-.269,-.055),accent,.006)
+
 		elif _profile==8:
 			var reach := .48 if side<0.0 else .30
 			_loft(shell,"OrrerySuspensionApron",Vector3.ZERO,[
