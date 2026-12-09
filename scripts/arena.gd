@@ -237,7 +237,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 		var scout: CharacterBody3D = tutorial_enemies.back()
 		scout.arena_min_z=tutorial_room.global_position.z-8.4
 		scout.arena_max_z=tutorial_room.global_position.z+8.4
-	_label("MOVEMENT  /  JUMP • SLIDE",Vector3(2.0,3.3,-8.2),"#f6dfbd",37,.012)
+	_build_port_tutorial_guide()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -253,6 +253,41 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	tutorial_door = null
 	_mount_port_garage("TargetPracticeGarageShutter",Vector3(-87.0,11.0,-35.0),PI*.5)
 	_mount_port_garage("CenterBaySideGarageShutter",Vector3(-100.0,11.0,24.0),0.0,true)
+
+# The live Port Tutorial only used to have a movement caption. Fit a
+# complete core-controls reference to its closed bulkhead; leave every
+# floor obstacle, spawn, doorway and path unchanged.
+func _build_port_tutorial_guide() -> void:
+	var panels: Array[Array] = [
+		["01 / MOVEMENT", "WASD MOVE   SHIFT RUN   Q DASH
+SPACE DOUBLE JUMP / HOLD CLIMB
+CTRL / C CROUCH; RUN THEN SLIDE"],
+		["02 / CONTROLS", "LMB FIRE   RMB AIM   R RELOAD
+I INSPECT   Z CYCLE SCOPE ZOOM
+1–4 EQUIP; HOLD MIDDLE FOR WHEEL"],
+		["03 / COMBAT SIM", "F CLOSE-RANGE ACTION
+G HOLD / RELEASE; DOUBLE G ROLL
+CHARGE SUPER IN COMBAT; TAB USE"],
+		["04 / NAVIGATION", "M ATLAS: PIN OR FAST TRAVEL
+X INTERACT: DOORS, LIFTS, RELAYS
+RETRIEVE CARD; FOLLOW RELAY PROMPTS"],
+		["05 / FIELD GEAR", "E TAP TO USE; HOLD FOR TOOLS
+H BINOCULARS   J SKIP RADIO TRACK
+B TAP / HOLD GEAR; V USE EQUIPPED"],
+		["06 / PLAYTEST", "N TAP TO MARK; HOLD TO REPORT
+ESC TO PAUSE AND OPEN SETTINGS
+RETURN PAD SENDS YOU TO ATRIUM"],
+	]
+	for i in panels.size():
+		var x := -10.0+float(i)*4.0
+		var center := Vector3(x,2.30,-9.71)
+		_trim(Vector3(3.75,1.32,.10),center,"dark")
+		_trim(Vector3(3.65,.044,.04),center+Vector3(0,.64,.056),"foundation")
+		var title := _label(panels[i][0],center+Vector3(0,.388,.075),"#f6dfbd",34,.012,Vector2(3.45,.34))
+		var body := _label(panels[i][1],center+Vector3(0,-.19,.075),"#def8ee",25,.012,Vector2(3.45,.68))
+		title.name = "CoreTutorialTitle%d"%i
+		body.name = "CoreTutorialBody%d"%i
+
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
 	var mount := Node3D.new()

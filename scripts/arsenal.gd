@@ -4,9 +4,9 @@ extends Node3D
 
 const SUPER_DURATION: float = 6.0
 const SUPER_CHARGE_MAX := 100
-const SUPER_PASSIVE_INTERVAL := 3.0 # One point per three active seconds; defeats charge much faster.
-const SUPER_KILL_CHARGE := 10
-const SUPER_COMMANDER_CHARGE := 25
+const SUPER_PASSIVE_INTERVAL := 3.0 # One point per three active seconds outside boss fights.
+const SUPER_ENEMY_DAMAGE_RATE := .10
+const SUPER_BOSS_DAMAGE_RATE := .025
 const GRENADE_COOLDOWN: float = 3.0
 const GRENADE_TAP_MAX: float = 0.17
 const GRENADE_DOUBLE_WINDOW: float = 0.24
@@ -185,7 +185,7 @@ var slot: int = 0
 var last_weapon_slot := -1
 var magazines: Array[int] = [SHOTGUN_CAPACITY, 40, int(WEAPONS[PISTOL_SLOT]["capacity"]), RIFLE_CAPACITY]
 var super_remaining: float = 0.0
-var super_charge := 0
+var super_charge := 0.0
 var _super_passive_elapsed := 0.0
 var _temporary_rifle_mag := RIFLE_SUPER_CAPACITY
 var _reloading_temporary := false
@@ -534,7 +534,7 @@ func tick_passive_super(delta: float, roaming: bool) -> void:
 	var earned := floori((_super_passive_elapsed+0.000001)/SUPER_PASSIVE_INTERVAL)
 	if earned>0:
 		_super_passive_elapsed = maxf(0.0,_super_passive_elapsed-earned*SUPER_PASSIVE_INTERVAL)
-		super_charge = mini(super_charge+earned,SUPER_CHARGE_MAX)
+		super_charge = minf(super_charge+earned,SUPER_CHARGE_MAX)
 
 func tick_timers(delta: float) -> void:
 	_breach_hand_time = maxf(0.0,_breach_hand_time-delta)
@@ -1657,17 +1657,23 @@ func _tick_melee_chain(delta: float) -> void:
 			bob *= 0.23
 		_actor.call(&"set_finisher_camera",Vector3(0,bob,0),_finisher_focus)
 
-func _award_super_for_defeat(target: Node,before_health: float) -> void:
-	if super_remaining>0.0 or before_health<=0.0 or not is_instance_valid(target) or not target.has_meta(&"super_combat_credit") or not ("health" in target):
+func _award_super_for_damage(target: Node,before_health: float) -> void:
+	if (super_remaining>0.0 or before_health<=0.0 or not is_finite(before_health) or not is_instance_valid(target)
+			or not target.has_meta(&"super_combat_credit") or not ("health" in target)):
 		return
-	if float(target.get(&"health"))>0.0:
+	var after_health := float(target.get(&"health"))
+	if not is_finite(after_health):
 		return
-	super_charge = mini(SUPER_CHARGE_MAX,super_charge+(SUPER_COMMANDER_CHARGE if target.has_method(&"commander_engaged") else SUPER_KILL_CHARGE))
+	# Credit health actually lost, not the requested damage or an
+	# overkill amount. Protected targets and repeated zero-HP hits give none.
+	var applied := before_health-clampf(after_health,0.0,before_health)
+	var rate := SUPER_BOSS_DAMAGE_RATE if target.has_method(&"commander_engaged") else SUPER_ENEMY_DAMAGE_RATE
+	super_charge = minf(SUPER_CHARGE_MAX,super_charge+applied*rate)
 
 func _damage_player_target(target: Node,amount: float,at := Vector3.INF,visual_direction := Vector3.ZERO) -> void:
 	var before := float(target.get(&"health")) if "health" in target else 0.0
 	target.call(&"take_damage",amount)
-	_award_super_for_defeat(target,before)
+	_award_super_for_damage(target,before)
 	if before<=0.0 or not is_instance_valid(target) or not is_instance_valid(_combat_residue) or not at.is_finite() or not target is Node3D:
 		return
 	var after := float(target.get(&"health"))
@@ -1684,7 +1690,7 @@ func _resolve_melee_hit() -> void:
 	var health_before := float(_melee_target.get("health")) if "health" in _melee_target else 0.0
 	_melee_target.call(&"take_damage", 1000000.0)
 	Awareness.report_injury(_melee_target,contact)
-	_award_super_for_defeat(_melee_target,health_before)
+	_award_super_for_damage(_melee_target,health_before)
 	_melee_killed = health_before>0.0 and float(_melee_target.get("health")) <= 0.0
 	if _melee_killed and _actor.has_method(&"add_melee_kill"):
 		_actor.call(&"add_melee_kill")

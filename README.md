@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 785 (v0.785.0)
+
+- Charge Supers from actual damage dealt to enemies and bosses, without credit for overkill or damage during a Super. Keep passive recharge outside boss fights and preserve partial charge across saves.
+- Add six fitted controls panels to the live Port Tutorial, covering movement, combat, navigation, field gear and reporting without altering the course or its exits.
+
 ## Field Test 784 (v0.784.0)
 
 - Show the defeated relay guard dropping its keycard before it settles at the same safe pickup spot. Saved and previously dropped cards stay put.

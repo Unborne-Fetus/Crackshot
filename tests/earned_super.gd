@@ -4,8 +4,10 @@ const Game = preload("res://main.tscn")
 
 class Target extends Node:
 	var health := 100.0
+	var protected := false
 	func take_damage(damage: float) -> void:
-		health = maxf(0.0,health-damage)
+		if not protected:
+			health -= damage
 
 class Boss extends Target:
 	func commander_engaged() -> bool:
@@ -26,26 +28,35 @@ func _run() -> void:
 	target.set_meta(&"super_combat_credit",true)
 	target.health = 100.0
 	a._damage_player_target(target,40.0)
-	assert(a.super_charge==0,"partial hits do not earn a defeat")
+	assert(is_equal_approx(a.super_charge,4.0),"actual partial damage earns charge before defeat")
+	target.protected = true
+	a._damage_player_target(target,40.0)
+	assert(is_equal_approx(a.super_charge,4.0),"invulnerable targets earn nothing")
+	target.protected = false
+	a._damage_player_target(target,.5)
+	assert(is_equal_approx(a.super_charge,4.05),"fractional health loss accumulates")
 	a._damage_player_target(target,100.0)
 	a._damage_player_target(target,100.0)
-	assert(a.super_charge==10 and not a.activate_super(),"one standard enemy earns 10% once, not per hit")
+	assert(is_equal_approx(a.super_charge,10.0) and not a.activate_super(),"overkill and repeat hits never mint extra charge")
 	var boss := Boss.new()
 	root.add_child(boss)
 	boss.set_meta(&"super_combat_credit",true)
-	a._damage_player_target(boss,999.0)
-	assert(a.super_charge==35,"a defeated commander adds 25%, half the previous 50%")
-	for i in 6:
+	boss.health=2200.0
+	a._damage_player_target(boss,400.0)
+	assert(is_equal_approx(a.super_charge,20.0) and boss.health==1800.0,"boss hit charges before defeat, at a slower rate")
+	a._damage_player_target(boss,9999.0)
+	assert(is_equal_approx(a.super_charge,65.0),"boss charge tracks actual damage even when the final hit overkills")
+	for i in 3:
 		target.health = 100.0
 		a._damage_player_target(target,100.0)
-	assert(a.super_charge==95 and not a.activate_super(),"six more ordinary defeats do not fill the meter early")
+	assert(is_equal_approx(a.super_charge,95.0) and not a.activate_super(),"damage below full cannot activate early")
 	target.health = 100.0
 	a._damage_player_target(target,100.0)
-	assert(a.super_charge==100,"the following ordinary defeat caps the meter at full")
+	assert(a.super_charge==100,"earned charge caps at full")
 	assert(a.activate_super() and a.super_charge==0)
 	target.health = 100.0
 	a._damage_player_target(target,100.0)
-	assert(a.super_charge==0,"Super kills cannot pay for another Super")
+	assert(a.super_charge==0,"Damage during a Super cannot pay for another Super")
 	a.tick_timers(8.0)
 	assert(not a.activate_super(),"expiry doesn't refill")
 	a.tick_passive_super(1.0,true)

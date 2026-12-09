@@ -2330,8 +2330,8 @@ func _process(delta: float) -> void:
 	else:
 		magazine.text = "%02d / %02d" % [rounds, capacity]
 		magazine.modulate = GOLD if rounds == 0 else PAPER
-	var earned_charge := int(state.get("super_charge",0))
-	var super_status := "SUPER READY" if earned_charge>=ARSENAL.SUPER_CHARGE_MAX else "SUPER  %d%%"%earned_charge
+	var earned_charge := float(state.get("super_charge",0.0))
+	var super_status := "SUPER READY" if earned_charge>=ARSENAL.SUPER_CHARGE_MAX else "SUPER  %d%%"%floori(earned_charge)
 	special.text = "%s  %.1fs"%[str(state.get("super_name","SUPER")),remaining] if transformed else (ROLE_LABELS[arsenal.slot] if _role_tip_remaining>0.0 else super_status)
 	var grenade_wait := float(state.get("grenade_remaining", 0.0))
 	var cooldown := maxf(0.01, float(state.get("grenade_cooldown", 3.0)))
@@ -2342,7 +2342,7 @@ func _process(delta: float) -> void:
 		grenade_live_hint = next_grenade_hint
 		grenade_icon.queue_redraw()
 	var heat_bar := bool(state.get("infinite_mag",false)) and not transformed
-	timer_bar.value = remaining/duration if transformed else (float(state.get("heat",0.0)) if heat_bar else float(earned_charge)/float(ARSENAL.SUPER_CHARGE_MAX))
+	timer_bar.value = remaining/duration if transformed else (float(state.get("heat",0.0)) if heat_bar else earned_charge/float(ARSENAL.SUPER_CHARGE_MAX))
 	timer_bar.modulate = GOLD if transformed or (heat_bar and timer_bar.value>0.72) else AQUA
 	grenade_icon.visible=not player.motorcycle_active
 	if player.motorcycle_active:
@@ -3385,7 +3385,7 @@ func _load_campaign_player() -> bool:
 	atlas.note_exploration(landing)
 	player.health = clampf(SAVE.number(_campaign.get("health",100.0),100.0),1.0,100.0)
 	player.shield_kills = clampi(int(SAVE.number(_campaign.get("shield_kills",0),0)),0,PLAYER.SHIELD_KILL_COST)
-	arsenal.super_charge = clampi(int(SAVE.number(_campaign.get("super_charge",0),0)),0,ARSENAL.SUPER_CHARGE_MAX)
+	arsenal.super_charge = clampf(SAVE.number(_campaign.get("super_charge",0),0),0.0,ARSENAL.SUPER_CHARGE_MAX)
 	var ammo: Variant = _campaign.get("ammo",[])
 	if ammo is Array:
 		for i in mini(ammo.size(),arsenal.magazines.size()):

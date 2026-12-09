@@ -65,7 +65,7 @@ func _run() -> void:
 	game._update_atlas_waypoints()
 	game.player.health = 66.0
 	game.player.shield_kills = 3
-	game.arsenal.super_charge = 60
+	game.arsenal.super_charge = 60.25
 	game.arsenal.select_weapon(2)
 	game.arsenal.magazines[2] = 5
 	world._secured[3] = true
@@ -92,7 +92,7 @@ func _run() -> void:
 	expect(game.play_button.text=="CONTINUE","fresh launch offers Continue")
 	game._start(true)
 	expect(game.player.global_position.distance_to(landing)<0.15 and game.player.health==66.0 and game.player.shield_kills==3,"Continue restores the real position, health and charge")
-	expect(game.arsenal.slot==2 and game.arsenal.magazines[2]==5 and game.arsenal.super_charge==60,"Continue restores equipped slot, ammunition, and earned Super charge")
+	expect(game.arsenal.slot==2 and game.arsenal.magazines[2]==5 and is_equal_approx(game.arsenal.super_charge,60.25),"Continue restores equipped slot, ammunition, and earned Super charge")
 	expect(earned in game.waypoint_towers.unlocked_ids() and locked not in game.waypoint_towers.unlocked_ids(),"tower victories persist without unlocking others")
 	expect(game.arena.open_world.is_secured(3) and game.arena.open_world._defeated.has("910:4"),"garrison progress survives a cold scene load")
 	expect(&"fauna_52_40_06" in game.wildlife.defeated_ids(),"wildlife state survives the same checkpoint")

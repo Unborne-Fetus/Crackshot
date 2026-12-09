@@ -122,6 +122,20 @@ func _run() -> void:
 	for actor: CharacterBody3D in arena.tutorial_enemies:
 		exclusions.append(actor.get_rid())
 	_check_tutorial_exit_cue(space,hub,tutorial_room,exclusions)
+	var skills := ["Q DASH","HOLD MIDDLE","TAB USE","M ATLAS","HOLD FOR TOOLS","HOLD TO REPORT"]
+	for i in skills.size():
+		var title := tutorial_room.get_node_or_null("CoreTutorialTitle%d"%i) as Label3D
+		var card := tutorial_room.get_node_or_null("CoreTutorialBody%d"%i) as Label3D
+		_check(title!=null and card!=null and card.text.contains(skills[i]),"live tutorial covers system "+skills[i])
+		if card==null:
+			continue
+		var safe: Vector2 = card.get_meta(&"sign_safe_area")
+		var bounds := card.get_aabb().size
+		_check(safe==Vector2(3.45,.68) and bounds.x<safe.x and bounds.y<safe.y
+			and not card.double_sided and not card.no_depth_test,"controls fit the actual tutorial plaques")
+		var at := card.position+Vector3(0,-.58,1.6)
+		_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(tutorial_room.to_global(at),
+			tutorial_room.to_global(at+Vector3.FORWARD*.68),1,exclusions)).is_empty(),"no new obstacle stands in front of tutorial plaque")
 	var live_cover_count := 0
 	for candidate: Node in live_room.get_children():
 		if candidate is StaticBody3D and String(candidate.name).begins_with("Reinforced cargo cube"):
