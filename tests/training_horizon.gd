@@ -368,6 +368,28 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await process_frame
 	_check(handling!=null and handling.text.contains("INSPECT ✓") and arena._tutorial_controls_flags==7,
 		"independent inspection practice completes the board without clearing the drill")
+	_check(not board.text.contains("CROUCH ✓"),"ordinary crouch and the slide elsewhere do not pass the low-bar drill")
+	_check(room.has_node("PortLowBarNearCaption") and room.has_node("PortLowBarFarCaption"),
+		"the existing low bar has a fitted cue from either direction")
+	var start := room.to_global(Vector3(3.5,.08,-4.81))
+	player.relocate_player(start)
+	player.rotation.y = 0.0
+	for i in 8:
+		await physics_frame
+	Input.action_press(&"move_forward")
+	for i in 40:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	_check(room.to_local(player.global_position).z> -5.30 and not board.text.contains("CROUCH ✓"),
+		"standing forward stops at the real bar and earns no credit")
+	Input.action_press(&"crouch")
+	Input.action_press(&"move_forward")
+	for i in 64:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	Input.action_release(&"crouch")
+	_check(room.to_local(player.global_position).z< -6.15 and board.text.contains("CROUCH ✓"),
+		"ordinary crouch walks through the real low bar and completes the board")
 	await _check_tutorial_relay(g,room)
 	await _check_tutorial_light(g,room)
 	await _check_tutorial_atlas(g,room)

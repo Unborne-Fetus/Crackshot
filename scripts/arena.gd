@@ -125,6 +125,7 @@ var _tutorial_light_display: Label3D
 const TUTORIAL_ATLAS_PANEL := Vector3(-6.0,1.17,-9.60)
 var _tutorial_atlas_stage := 0
 var _tutorial_atlas_display: Label3D
+const PORT_LOW_BAR := Vector3(3.5,1.32,-5.7)
 const PORT_LADDER_AT := Vector3(-9.8,.04,6.75)
 const PORT_LADDER_RISE := 1.75
 var _port_ladder: Marker3D
@@ -249,7 +250,14 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	tutorial_room = _section("PortTutorial",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingTutorial"))-Vector3.UP*.05)
 	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),Vector3(-2.9,.775,-3.25),"slate",Vector3.ZERO,true,.085)
 	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")
-	_solid("Movement drill low bar",Vector3(2.2,.28,.8),Vector3(3.5,1.32,-5.7),"slate")
+	_solid("Movement drill low bar",Vector3(2.2,.28,.8),PORT_LOW_BAR,"slate")
+	for near: bool in [true,false]:
+		var face := _label("CROUCH UNDER",PORT_LOW_BAR+Vector3(0,0,.407 if near else -.407),
+			"#f6dfbd",22,.009,Vector2(1.96,.19))
+		face.name = "PortLowBarNearCaption" if near else "PortLowBarFarCaption"
+		face.rotation.y = 0.0 if near else PI
+		_signs.back().near_distance = 0.0
+		_signs.back().clear_distance = .68
 	# Static practice targets belong in the plate drill. Make this side
 	# of the connected sim a movement exercise around the live dummies.
 	_solid("Tutorial low cover north",Vector3(2.55,.78,1.25),Vector3(-7.3,.39,.1),"slate",Vector3.ZERO,true,.07)
@@ -323,7 +331,7 @@ RETURN PAD SENDS YOU TO ATRIUM"],
 func _build_port_tutorial_practice() -> void:
 	var at := Vector3(-8.0,3.55,-9.70)
 	_trim(Vector3(6.65,.70,.10),at,"dark")
-	var label := _label("PRACTICE  /  AIR JUMP ○     DASH ○     SLIDE ○     CLIMB ○",at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(6.35,.46))
+	var label := _label("PRACTICE  /  AIR JUMP ○     DASH ○     SLIDE ○     CLIMB ○     CROUCH ○",at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(6.35,.46))
 	label.name = "PortMovementPractice"
 	_tutorial_practice = label
 	_update_port_tutorial_practice()
@@ -332,14 +340,14 @@ func _update_port_tutorial_practice() -> void:
 	if not is_instance_valid(_tutorial_practice):
 		return
 	var entries := PackedStringArray()
-	var labels := ["AIR JUMP", "DASH", "SLIDE", "CLIMB"]
+	var labels := ["AIR JUMP", "DASH", "SLIDE", "CLIMB", "CROUCH"]
 	for i in labels.size():
 		entries.append(("%s ✓" if (_tutorial_practice_flags & (1<<i))!=0 else "%s ○") % labels[i])
 	_tutorial_practice.text = "PRACTICE  /  "+"     ".join(entries)
 	SignFit.fit(_tutorial_practice,Vector2(6.35,.46))
 
 func _track_port_tutorial_practice(at: Vector3,zone: int) -> void:
-	if zone!=RangeId.TUTORIAL or _tutorial_practice_flags==15 or not (_player is CharacterBody3D):
+	if zone!=RangeId.TUTORIAL or _tutorial_practice_flags==31 or not (_player is CharacterBody3D):
 		return
 	if not ("active" in _player and "_air_jumps_used" in _player and _player.active) or _player.motorcycle_active:
 		return
@@ -357,6 +365,10 @@ func _track_port_tutorial_practice(at: Vector3,zone: int) -> void:
 		next |= 4
 	if _player.is_wall_climbing:
 		next |= 8
+	# Count the fitted bar itself, not an unrelated crouch or slide.
+	if _player.is_crouched and not _player.is_sliding and _player.is_on_floor() and absf(local.y)<.14 \
+		and absf(local.x-PORT_LOW_BAR.x)<.76 and absf(local.z-PORT_LOW_BAR.z)<.29:
+		next |= 16
 	if next!=_tutorial_practice_flags:
 		_tutorial_practice_flags=next
 		_update_port_tutorial_practice()

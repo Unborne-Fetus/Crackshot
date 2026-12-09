@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 801 (v0.801.0)
+
+- Practice crouching under the existing low bar in Port Tutorial. Read the cue from either side and earn the new movement-board checkmark without changing the live drill.
+
 ## Field Test 800 (v0.800.0)
 
 - Hold the charging pod TV on its current frame during Time Stop and resume from the same spot afterward. Proximity audio and the original video are unchanged.
