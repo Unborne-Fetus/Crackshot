@@ -154,7 +154,15 @@ func _survey_layout(mode: int) -> Vector3i:
 	if not old_gallery_guides.is_empty():
 		bad += 1
 		printerr("WORLD PLAQUE FAIL: removed atrium pointers are still present")
-	if counts.Meridian-cinema_count<33 or counts.Basin<(300 if mode==1 else 200):
+	# Retiring the seven material exhibits removed exactly two captions
+	# per exhibit. The existing three Cinema signs are checked separately.
+	var hall := keels.get_node("StarboardPanoramicMuseum")
+	for prefix in ["MeridianFinishExhibit*", "FinishCaption*"]:
+		if not hall.find_children(prefix,"",true,false).is_empty():
+			bad += 1
+			printerr("WORLD PLAQUE FAIL: retired material display signage remains: ",prefix)
+	const RETAINED_MERIDIAN_WAYFINDING := 33 - 7 * 2
+	if counts.Meridian-cinema_count<RETAINED_MERIDIAN_WAYFINDING or counts.Basin<(300 if mode==1 else 200):
 		bad += 1
 		printerr("WORLD PLAQUE FAIL: missing sampled locations ",counts)
 	game.free()

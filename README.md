@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 803 (v0.803.0)
+
+- Carry the Providence 3 gallery cleanup to Windows, with signage checks covering the remaining exhibits and wayfinding.
+
 ## Field Test 802 (v0.802.0)
 
 - Clear the seven finish-sample displays from the Providence 3 panorama gallery. Keep the cinema, field utilities, lighting, and workshop materials.
