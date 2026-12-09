@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Chamfer = preload("res://scripts/field_chamfer.gd")
+const World = preload("res://scripts/open_world.gd")
 const District = preload("res://scripts/fortress_district.gd")
 const Outpost = preload("res://scripts/frontier_outposts.gd")
 const SignFit = preload("res://scripts/physical_sign_fit.gd")
@@ -52,7 +53,41 @@ func _check_street_frontage() -> void:
 		_expect(clad_faces==2 and sloped==2 and elements<=16,
 			"both bays have an inlaid face and sloped canopy within a bounded visual tally")
 
+func _check_east_plaza() -> void:
+	var world := World.new()
+	world.expansion_mode = 1
+	root.add_child(world)
+	var point := District.EAST_PLAZA_MARK
+	var key := world._cell(point)
+	var origin := world._origin(key)
+	var extent := world._cell_extent(key)
+	var center := world.site_map(District.EAST_PLAZA_FORT)
+	_expect(key==Vector2i(36,53) and center.distance_to(Vector2(-640,6812))<.01,
+		"the marked plaza is in the expected live city tile")
+	var holder := Node3D.new()
+	root.add_child(holder)
+	holder.position = world._world(origin)
+	District.new().build(holder,origin,extent,center,District.EAST_PLAZA_FORT,world._rendered_height)
+	var district := holder.get_node("FortressDistrict")
+	var rows: Array = district.get_meta(&"east_plaza_islands",[])
+	_expect(rows.size()==4,"all four short-parcel islands fit the actual terrain and street grid")
+	_expect(not rows.any(func(r: Rect2)->bool:return r.has_point(point)),
+		"the exact report/standing position remains clear")
+	await _frames(2)
+	for row: Rect2 in rows:
+		var at := row.get_center()
+		var floor := world._rendered_height(at)
+		var hit := _ray(world._world(at,floor+5.0),world._world(at,floor+.21),holder)
+		_expect(not hit.is_empty(),"each island is visibly backed by solid geometry")
+	for at: Vector2 in [point,Vector2(-422,6831),Vector2(-385,6848),Vector2(-387,6812)]:
+		var floor := world._rendered_height(at)
+		_expect(_ray(world._world(at,floor+2.45),world._world(at,floor+.25),holder).is_empty(),
+			"reported position, the two service alleys, and arterial remain clear")
+	holder.free()
+	world.free()
+
 func _run() -> void:
+	await _check_east_plaza()
 	_check_street_frontage()
 	var sign_holder := Node3D.new()
 	root.add_child(sign_holder)

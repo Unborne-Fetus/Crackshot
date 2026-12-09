@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 786 (v0.786.0)
+
+- Break up the marked east Shieldworks plaza with four terrain-fitted service islands and seating, without narrowing either service alley or the main avenue.
+
 ## Field Test 785 (v0.785.0)
 
 - Charge Supers from actual damage dealt to enemies and bosses, without credit for overkill or damage during a Super. Keep passive recharge outside boss fights and preserve partial charge across saves.

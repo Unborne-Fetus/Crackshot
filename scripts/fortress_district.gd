@@ -9,6 +9,14 @@ const Road := preload("res://scripts/frontier_road.gd")
 const SIDE: float = 1609.344 * sqrt(0.125)
 const EDGE: float = 5.0
 const CLEAR_AXIS := 11.5
+const EAST_PLAZA_FORT := 16
+const EAST_PLAZA_MARK := Vector2(-387.31,6829.65)
+# The short parcel between the main avenue and the service alley cannot
+# fit a standard high-rise lot. Use separated islands, not a new wall.
+const EAST_PLAZA_ISLANDS := [
+	Vector2(-464.0,6830.0),Vector2(-442.0,6840.0),
+	Vector2(-400.0,6840.0),Vector2(-380.0,6830.0),
+]
 const ROAD_EDGE_GATE_BUFFER := 12.0
 const ROAD_EDGE_ALLEY_BUFFER := 6.5
 const STORY := 4.65
@@ -370,6 +378,7 @@ func build(holder: Node3D,tile_origin: Vector2,tile_extent: Vector2,site_center:
 	_service_paving(Rect2(Vector2(area.position.x,focus.y-3.7),Vector2(area.size.x,7.4)),site_center)
 	var lots := _lots(area,site_center,plan)
 	_street_details(area,site_center,plan)
+	_east_plaza_infill(area,site_center,site_index,lots)
 	var coverage := 0.0
 	var high := 0
 	var stairs: Array = []
@@ -630,6 +639,53 @@ func _street_details(area: Rect2,center: Vector2,plan: int) -> void:
 			for j in 5:
 				var q := midpoint + Vector2((j-2)*.95,street*4.6)
 				_pave(q-Vector2(.23,.62),q+Vector2(.23,.62),Color("#a08f70"))
+
+func _east_plaza_infill(area: Rect2,center: Vector2,site_index: int,lots: Array[Dictionary]) -> void:
+	if site_index!=EAST_PLAZA_FORT or not area.has_point(EAST_PLAZA_MARK):
+		return
+	const FOOTPRINT := Vector2(6.6,3.8)
+	var islands: Array[Rect2] = []
+	for i in EAST_PLAZA_ISLANDS.size():
+		var q: Vector2 = EAST_PLAZA_ISLANDS[i]
+		var bounds := Rect2(q-FOOTPRINT*.5,FOOTPRINT)
+		var padded := bounds.grow(.45)
+		var mid := area.get_center()
+		if not area.grow(-4.0).encloses(padded):
+			continue
+		if (absf(q.x-center.x)<CLEAR_AXIS+FOOTPRINT.x*.5 or absf(q.y-center.y)<CLEAR_AXIS+FOOTPRINT.y*.5
+			or absf(q.x-mid.x)<4.1+FOOTPRINT.x*.5+.45 or absf(q.y-mid.y)<4.1+FOOTPRINT.y*.5+.45):
+			continue
+		var free := true
+		for lot: Dictionary in lots:
+			var size := Vector2(lot.w,lot.d)
+			if padded.intersects(Rect2(Vector2(lot.at)-size*.5,size).grow(2.0)):
+				free = false
+				break
+		if not free:
+			continue
+		var low := float(_terrain.call(q))
+		var high := low
+		for x: float in [-1.0,1.0]:
+			for z: float in [-1.0,1.0]:
+				var ground := float(_terrain.call(q+FOOTPRINT*.5*Vector2(x,z)))
+				low = minf(low,ground)
+				high = maxf(high,ground)
+		if high-low>2.0:
+			continue
+		_set_pose(q,0.0,high)
+		var skirt := high-low+.53
+		_box(Vector3(0,.32-skirt*.5,0),Vector3(6.5,skirt,3.7),CAST)
+		_box(Vector3(0,.45,0),Vector3(6.6,.26,3.8),FRAME)
+		if i%2==0:
+			_box(Vector3(0,1.29,0),Vector3(4.9,1.42,1.62),SERVICE)
+			_box(Vector3(0,2.07,0),Vector3(5.05,.18,1.76),FRAME)
+			_box(Vector3(0,1.72,.82),Vector3(3.8,.12,.04),STRIPE,false)
+		else:
+			_box(Vector3(-1.67,.90,0),Vector3(.92,.67,2.92),PANEL)
+			_box(Vector3(1.67,.90,0),Vector3(.92,.67,2.92),PANEL)
+			_box(Vector3(0,.69,0),Vector3(2.2,.23,1.35),BRICK,false)
+		islands.append(bounds)
+	_root.set_meta(&"east_plaza_islands",islands)
 
 func _roof_link(a: Vector3,b: Vector3) -> void:
 	_set_pose(_origin,0.0,0.0)
