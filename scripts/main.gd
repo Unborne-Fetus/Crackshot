@@ -6274,7 +6274,7 @@ func _build_ui() -> void:
 	if packaged_windows:
 		title_nav["TitleUpdates"] = ["CHECK FOR UPDATES",func(): pass]
 	title_nav["TitleClearSave"] = ["CLEAR SAVE",_ask_clear_save]
-	_title_screen.build_title(version,title_nav,arena.open_world)
+	_title_screen.build_title(version,title_nav,arena.open_world,_play_menu_confirmation)
 	menu.visibility_changed.connect(func():
 		if menu.visible:
 			front_backing.visible = not started and not dead and not is_instance_valid(_surface_workshop)
@@ -6421,11 +6421,13 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	b.add_theme_stylebox_override("hover", _style(Color("#d1fffa") if primary else Color("#25485c"), AQUA))
 	b.add_theme_stylebox_override("pressed", _style(Color("#68d6cf") if primary else Color("#142530"), AQUA))
 	parent.add_child(b)
-	b.pressed.connect(func():
-		if is_instance_valid(arsenal):
-			arsenal.play_menu_tone())
+	b.pressed.connect(_play_menu_confirmation)
 	_place(b, pos, extent)
 	return b
+
+func _play_menu_confirmation() -> void:
+	if is_instance_valid(arsenal):
+		arsenal.play_menu_tone()
 
 func _draw_crosshair() -> void:
 	if wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active:

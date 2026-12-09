@@ -209,6 +209,7 @@ static func reflection_part(region: String) -> ArrayMesh:
 		return _reflection_parts[region] as ArrayMesh
 	if region not in ["head","drape"] or not available():
 		return null
+	var extracting_head := region=="head"
 	var packed := load(MODEL_PATH) as PackedScene
 	if packed==null:
 		return null
@@ -221,18 +222,21 @@ static func reflection_part(region: String) -> ArrayMesh:
 		var skeleton := instance.get_node_or_null(instance.skeleton) as Skeleton3D
 		if skeleton==null:
 			continue
-		var pivot_index := skeleton.find_bone("head" if region=="head" else "chest")
+		var pivot_index := skeleton.find_bone("head" if extracting_head else "chest")
 		if pivot_index<0:
 			continue
 		var pivot := skeleton.get_bone_global_rest(pivot_index).origin
-		var bind_names: Array[String] = []
+		# Classify each bind once rather than rechecking string tags for
+		# every weight on every vertex. Keep the original float32 accumulation.
+		var bind_roles := PackedByteArray()
 		for bind in instance.skin.get_bind_count():
 			var tag := String(instance.skin.get_bind_name(bind)).to_lower()
 			if tag.is_empty():
 				var bone := instance.skin.get_bind_bone(bind)
 				if bone>=0 and bone<skeleton.get_bone_count():
 					tag=String(skeleton.get_bone_name(bone)).to_lower()
-			bind_names.append(tag)
+			var matched := (tag=="head" or tag=="neck") if extracting_head else (tag=="cloth_front" or tag=="cloth_back")
+			bind_roles.append(2 if matched else (1 if not extracting_head and tag=="chest" else 0))
 		var source := instance.mesh
 		for surface_index in source.get_surface_count():
 			if source.surface_get_primitive_type(surface_index)!=Mesh.PRIMITIVE_TRIANGLES:
@@ -254,19 +258,13 @@ static func reflection_part(region: String) -> ArrayMesh:
 				for slot in stride:
 					var index := vertex*stride+slot
 					var joint := bones[index]
-					if joint<0 or joint>=bind_names.size():
+					if joint<0 or joint>=bind_roles.size():
 						continue
-					var tag := bind_names[joint]
-					if region=="head":
-						if tag in ["head","neck"]:
+					var role := bind_roles[joint]
+					if role>0:
+						allowed[vertex]+=weights[index]
+						if role==2:
 							matches[vertex]+=weights[index]
-							allowed[vertex]+=weights[index]
-					else:
-						if tag in ["cloth_front","cloth_back"]:
-							matches[vertex]+=weights[index]
-							allowed[vertex]+=weights[index]
-						elif tag=="chest":
-							allowed[vertex]+=weights[index]
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
 			if indices.is_empty():
 				for vertex in vertices.size():

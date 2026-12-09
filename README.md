@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 772 (v0.772.0)
+
+- Give title-screen buttons the same quiet confirmation sound as the pause menu.
+- Prepare the player’s mirror reflection with less startup work. The reflected meshes and movement are unchanged.
+
 ## Field Test 771 (v0.771.0)
 
 - Let settlement residents acknowledge nearby visitors with a small head turn, then ease back to rest. Their footing and dialogue are unchanged.

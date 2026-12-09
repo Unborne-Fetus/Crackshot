@@ -23,7 +23,7 @@ var actions: VBoxContainer
 var play: Button
 var buttons: Dictionary = {}
 
-func build_title(version: String, nav: Dictionary, world: Node) -> void:
+func build_title(version: String, nav: Dictionary, world: Node, confirm_tone: Callable) -> void:
 	name = "CrackshotTitle"
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -63,6 +63,8 @@ func build_title(version: String, nav: Dictionary, world: Node) -> void:
 		row.text = config[0]
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.custom_minimum_size.y = 35
+		# Only an accepted activation gets the normal menu confirmation.
+		row.pressed.connect(confirm_tone)
 		row.pressed.connect(config[1])
 		_style_button(row,key=="PlayCampaign")
 		actions.add_child(row)

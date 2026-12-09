@@ -56,14 +56,31 @@ func _run() -> void:
 			check(lit_samples>20,"renderer shows substantial lit bodies, not a blank background")
 	check(play.has_focus() and play.text.begins_with("NEW GAME"),"keyboard starts on the actual new campaign action")
 	check(play.get_node(play.focus_neighbor_bottom)==title.buttons["TitleOptions"],"explicit keyboard/controller navigation")
+	# The visible homepage and the standard options Back path should
+	# play one identical confirmation through the configured SFX bus.
+	game.arsenal._build_audio(true)
+	var menu_audio: AudioStreamPlayer = game.arsenal._sound
+	var before_audio := menu_audio.get_child_count()
 	title.buttons["TitleOptions"].pressed.emit()
+	var title_voice := menu_audio.get_child(-1) as AudioStreamPlayer if menu_audio.get_child_count()>before_audio else null
+	check(menu_audio.get_child_count()==before_audio+1 and title_voice!=null
+		and title_voice.playing and title_voice.bus==&"SFX" and title_voice.stream is AudioStreamWAV,
+		"actual home Options activation emits exactly one menu cue")
 	check(game.options_card.is_visible_in_tree() and not title.visible and not game.playing,"Options is the real options card and suppresses the title")
 	var hidden_elapsed: float = solar.elapsed
 	for i in 3:
 		await process_frame
 	check(not solar.is_processing() and solar.render_view.render_target_update_mode==SubViewport.UPDATE_DISABLED
 		and solar.elapsed==hidden_elapsed,"modal screens stop orbital animation and viewport rendering")
-	game._close_options()
+	var cue: AudioStream = title_voice.stream if title_voice!=null else null
+	var cue_gain: float = title_voice.volume_db if title_voice!=null else 0.0
+	before_audio = menu_audio.get_child_count()
+	var back := game.options_card.get_node("OptionsBack") as Button
+	back.pressed.emit()
+	var back_voice := menu_audio.get_child(-1) as AudioStreamPlayer if menu_audio.get_child_count()>before_audio else null
+	check(menu_audio.get_child_count()==before_audio+1 and back_voice!=null and cue!=null
+		and back_voice.stream==cue and back_voice.bus==&"SFX" and is_equal_approx(back_voice.volume_db,cue_gain),
+		"home confirmation uses the same stream, bus and gain as existing Options Back")
 	check(title.visible and title.buttons["TitleOptions"].has_focus(),"Options returns to title focus")
 	title.buttons["TitleChangelog"].pressed.emit()
 	check(game._changelog_card.is_visible_in_tree() and not title.visible,"Changelog opens from title")
