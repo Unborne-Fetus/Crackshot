@@ -2009,10 +2009,6 @@ func _museum() -> void:
 			_roof_slab(link,canopy_label,canopy_label+"Soffit",canopy_d,canopy_c,canopy_b,canopy_a,"panel")
 	for i in 7:
 		var z:=-70.0+i*15.0
-		# Compact fitted shelving keeps the specimens but frees the central aisle.
-		_box(n,"FittedExhibitShelf",Vector3(MUSEUM_EXHIBIT_X,12.38,z),Vector3(3.5,.18,7.4),"frame",true)
-		for offset:float in [-2.6,2.6]:
-			_box(n,"ExhibitShelfSupport",Vector3(MUSEUM_EXHIBIT_X+1.0,11.64,z+offset),Vector3(.35,1.30,.35),"frame",true)
 		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim",true)
 		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light",true)
 		_glow(n,Vector3(100,18.3,z),14,1.1)
@@ -3119,8 +3115,7 @@ var _lift_offset := Vector3.ZERO
 const LIFT_WALK_SPEED:=3.2
 const LIFT_WALK_LIMIT:=Vector2(2.5,3.0)
 
-# Display the original Meridian finish palette on the seven fitted shelves.
-# The specimens block contact but do not add any interactions.
+# Give the retained museum exhibits fitted contact surfaces.
 func _gallery_display_box(parent: Node3D,label: String,at: Vector3,size: Vector3) -> void:
 	var body := _body(parent,label)
 	body.position=at
@@ -3131,67 +3126,6 @@ func _gallery_display_box(parent: Node3D,label: String,at: Vector3,size: Vector3
 		_shape_pool[size]=box
 	collider.shape=_shape_pool[size]
 	body.add_child(collider)
-
-const LEGACY_FINISH_PAIRS := [
-	[&"atrium_mahogany",&"atrium_resin"],
-	[&"atrium_celadon",&"atrium_palladium"],
-	[&"atrium_bronze",&"atrium_brass"],
-	[&"atrium_cobalt",&"atrium_carbon"],
-	[&"atrium_bismuth",&"atrium_adamantine"],
-	[&"atrium_gold_trim",&"atrium_copper_panels"],
-	[&"exposed_support",&"oxide"],
-]
-
-func _restore_finish_exhibits(game: Dictionary) -> void:
-	var hall := get_node("StarboardPanoramicMuseum") as Node3D
-	for i in LEGACY_FINISH_PAIRS.size():
-		var group_name := "MeridianFinishExhibit%d"%i
-		var group := hall.get_node_or_null(NodePath(group_name)) as Node3D
-		for j in 2:
-			var key: StringName = LEGACY_FINISH_PAIRS[i][j]
-			var material: Material = game.get(key)
-			if not is_instance_valid(material):
-				continue
-			if group==null:
-				group=Node3D.new()
-				group.name=group_name
-				hall.add_child(group)
-				group.position=Vector3(MUSEUM_EXHIBIT_X,12.47,-70.0+float(i)*15.0)
-				group.rotation.y=PI*.5
-			# A partial material catalog must not permanently suppress the
-			# missing half of a shelf. Keep existing nodes on a later refresh.
-			var existing:=group.get_node_or_null("FinishSample%d"%j) as MeshInstance3D
-			if existing!=null:
-				existing.material_override=material
-				var support:=group.get_node_or_null("SampleSupport%d"%j) as MeshInstance3D
-				if support!=null and is_instance_valid(game.get(&"trim")):
-					support.material_override=game[&"trim"]
-				continue
-			var x := -1.85 if j==0 else 1.85
-			# Use shallow architectural sample tiles rather than the previous
-			# large opaque blocks. Keep the original finish and footprint.
-			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.05,0),Vector3(2.85,.10,2.8),"frame")
-			base_plate.material_override=game.get(&"trim",base_plate.material_override)
-			_gallery_display_box(base_plate,"SampleSupportContact",Vector3.ZERO,(base_plate.mesh as BoxMesh).size)
-			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.19,0),Vector3(2.48,.18,2.42),"warm")
-			sample.material_override=material
-			sample.set_meta(&"legacy_finish",key)
-			_gallery_display_box(sample,"FinishSampleContact",Vector3.ZERO,(sample.mesh as BoxMesh).size)
-			# The support extends .19 m beyond the tile at its visitor-facing
-			# edge. Label this existing surface rather than raising a new sign.
-			var caption:=Label3D.new()
-			caption.name="FinishCaption%d"%j
-			caption.text=String(key).trim_prefix("atrium_").replace("_"," ").to_upper()
-			caption.font_size=32
-			caption.pixel_size=.005
-			caption.outline_size=2
-			caption.modulate=Color("#f4ead6")
-			caption.double_sided=false
-			caption.no_depth_test=false
-			group.add_child(caption)
-			caption.position=Vector3(x,.112,-1.305)
-			caption.basis=Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,-PI*.5)
-			SignFit.fit(caption,Vector2(2.40,.15))
 
 # These are the outer silhouette from the Basin, from below and from
 # elevated viewpoints. Do not tint glazing, lights, safety markings,
@@ -3321,7 +3255,6 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 				bridge_coat.set_shader_parameter(&"station_bridge_matte",true)
 				charcoal_shaders.append(bridge_coat)
 			mesh.material_override=bridge_coat
-	_restore_finish_exhibits(game)
 	for fixture:Node in find_children("*","CollisionShape3D",true,false):
 		var part:=fixture.get_parent()
 		var label_:=String(part.name)

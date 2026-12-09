@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 802 (v0.802.0)
+
+- Clear the seven finish-sample displays from the Providence 3 panorama gallery. Keep the cinema, field utilities, lighting, and workshop materials.
+
 ## Field Test 801 (v0.801.0)
 
 - Practice crouching under the existing low bar in Port Tutorial. Read the cue from either side and earn the new movement-board checkmark without changing the live drill.

@@ -140,22 +140,6 @@ func _run() -> void:
 		var bounds:=_in(stringer,museum)
 		_check(bounds.position.y<roof_box.position.y and bounds.end.y>roof_box.position.y,
 			"longitudinal stringer seats into the roof rather than floating")
-	var shelves:=museum.find_children("FittedExhibitShelf*","MeshInstance3D",false,false)
-	var supports:=museum.find_children("ExhibitShelfSupport*","MeshInstance3D",false,false)
-	_check(shelves.size()==7 and supports.size()==14,"seven fitted display shelves retain two supports each")
-	for shelf:MeshInstance3D in shelves:
-		var shelf_bounds:=_in(shelf,museum)
-		var matching:=0
-		for support:MeshInstance3D in supports:
-			var bounds:=_in(support,museum)
-			if bounds.position.z<shelf_bounds.position.z or bounds.end.z>shelf_bounds.end.z:
-				continue
-			if bounds.position.x<shelf_bounds.position.x or bounds.end.x>shelf_bounds.end.x:
-				continue
-			_check(absf(bounds.end.y-shelf_bounds.position.y)<.002 and absf(bounds.position.y-11.0)<.02,
-				"fitted shelf support reaches its deck and shelf without a gap")
-			matching+=1
-		_check(matching==2,"each shelf has two supports inside its footprint")
 	var exhibit:=museum.get_node("FieldUtilityExhibit") as Node3D
 	var leg_support:=exhibit.find_children("UtilityShelfLeg*","MeshInstance3D",false,false)
 	var shelf_box:=_in(exhibit.get_node("UtilityShelf"),exhibit)

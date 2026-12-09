@@ -455,104 +455,23 @@ func _run() -> void:
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
 	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")
 	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).is_empty(),"bulky wooden plinths removed")
-	check(hall.find_children("FittedExhibitShelf*","MeshInstance3D",false,false).size()==7,"seven compact replacement shelves retain the exhibits")
-	var shelves := hall.find_children("FittedExhibitShelf*","MeshInstance3D",false,false)
-	var shelf_bodies := hall.find_children("FittedExhibitShelf*","StaticBody3D",false,false)
-	check(shelves.size()==shelf_bodies.size(),"each shifted shelf retains one physical body")
-	for node in shelves:
-		var shelf:=node as MeshInstance3D
-		var bounds:AABB=shelf.transform*shelf.mesh.get_aabb()
-		check(bounds.position.x>99.0 and 109.89-bounds.end.x>2.5,"shifted shelf leaves both central aisle and window-side service clearance")
-		var matched:=false
-		for body in shelf_bodies:
-			if body.transform.is_equal_approx(shelf.transform):
-				matched=true
-		check(matched,"shifted shelf and collision stay aligned")
-	# Simulate a partial catalog followed by a complete refresh, using the
-	# actual shelf rather than a detached replica. No duplicate nodes.
-	var original_group:=hall.get_node("MeridianFinishExhibit0")
-	original_group.free()
-	var materials:Dictionary=rooms.get_parent()._materials
-	var partial:Dictionary={&"atrium_mahogany":materials[&"atrium_mahogany"]}
-	hub._restore_finish_exhibits(partial)
-	var partial_group:=hall.get_node("MeridianFinishExhibit0")
-	check(partial_group.get_child_count()==3 and not partial_group.has_node("FinishSample1"),"partial catalog restores only available material")
-	var retained_id:int=partial_group.get_node("FinishSample0").get_instance_id()
-	hub._restore_finish_exhibits(partial)
-	check(partial_group.get_child_count()==3,"partial refresh creates no duplicates")
-	hub._restore_finish_exhibits(materials)
-	check(partial_group.get_child_count()==6 and partial_group.get_node("FinishSample0").get_instance_id()==retained_id,"full refresh restores the missing specimen without replacing its neighbor")
-	# The just-restored shelf must be registered in the physics world, too.
-	await physics_frame
-	await physics_frame
-	var restored := hall.find_children("MeridianFinishExhibit*","Node3D",false,false)
-	check(restored.size()==7,"each fitted shelf carries a legacy finish exhibition")
-	var finish_keys: Dictionary = {}
-	for group in restored:
-		var exhibit := group as Node3D
-		check(exhibit.get_child_count()==6,"each display has two supported and identified material specimens")
-		var aligned:=false
-		var shelf_bounds:=AABB()
-		for node in shelves:
-			var shelf:=node as MeshInstance3D
-			if is_equal_approx(exhibit.position.x,shelf.position.x) and is_equal_approx(exhibit.position.z,shelf.position.z):
-				aligned=true
-				shelf_bounds=shelf.transform*shelf.mesh.get_aabb()
-		check(aligned,"material exhibits move together with their shelf")
-		check(exhibit.find_children("*","CollisionShape3D",true,false).size()==4,
-			"the two samples and two supports each have a collision shape")
-		var center_gap := PhysicsRayQueryParameters3D.create(
-			exhibit.to_global(Vector3(0,.12,-1.7)),exhibit.to_global(Vector3(0,.12,1.7)),1,[player.get_rid()])
-		check(fixture_space.intersect_ray(center_gap).is_empty(),"the middle gap between the two trays stays open")
-		for j in 2:
-			var caption:=exhibit.get_node("FinishCaption%d"%j) as Label3D
-			var support:=exhibit.get_node("SampleSupport%d"%j) as MeshInstance3D
-			var tile:=exhibit.get_node("FinishSample%d"%j) as MeshInstance3D
-			var support_bounds:=support.transform*support.get_aabb()
-			var tile_bounds:=tile.transform*tile.get_aabb()
-			var tile_trace := PhysicsRayQueryParameters3D.create(
-				exhibit.to_global(tile.position+Vector3.UP*.28),exhibit.to_global(tile.position),1,[player.get_rid()])
-			var support_trace := PhysicsRayQueryParameters3D.create(
-				exhibit.to_global(support.position+Vector3.FORWARD*1.65),
-				exhibit.to_global(support.position+Vector3.FORWARD*1.30),1,[player.get_rid()])
-			var tile_contact := tile.get_node_or_null("FinishSampleContact") as StaticBody3D
-			var support_contact := support.get_node_or_null("SampleSupportContact") as StaticBody3D
-			check(tile_contact!=null and fixture_space.intersect_ray(tile_trace).get("collider")==tile_contact,
-				"the live top face of each finish tile blocks a ray")
-			check(support_contact!=null and fixture_space.intersect_ray(support_trace).get("collider")==support_contact,
-				"the live visitor-facing lip of each sample support blocks a ray")
-			var extent:=SignFit.dimensions(caption)
-			var key:StringName=tile.get_meta(&"legacy_finish")
-			check(caption.text==String(key).trim_prefix("atrium_").replace("_"," ").to_upper(),"caption identifies the actual legacy finish")
-			check(caption.basis.z.dot(Vector3.UP)>.999 and caption.basis.y.dot(Vector3.BACK)>.999 and not caption.double_sided,"finish label faces upward and reads from the visitor aisle")
-			check(caption.position.x-extent.x*.5>=support_bounds.position.x and caption.position.x+extent.x*.5<=support_bounds.end.x and caption.position.z-extent.y*.5>=support_bounds.position.z and caption.position.z+extent.y*.5<=tile_bounds.position.z and caption.position.y>support_bounds.end.y,"finish label fits the exposed support lip without overlapping its sample")
-		for child in exhibit.get_children():
-			if child is Label3D:
-				continue
-			var specimen := child as MeshInstance3D
-			if specimen==null:
-				check(false,"display contains only fixed mesh furnishings")
-				continue
-			var bounds: AABB = specimen.mesh.get_aabb()
-			check(absf(specimen.position.x)+bounds.size.x*.5<3.75 and absf(specimen.position.z)+bounds.size.z*.5<2.45,"each specimen stays on its existing lit datum")
-			var fitted:AABB=exhibit.transform*specimen.transform*bounds
-			check(fitted.position.x>=shelf_bounds.position.x-.001 and fitted.end.x<=shelf_bounds.end.x+.001 and fitted.position.z>=shelf_bounds.position.z-.001 and fitted.end.z<=shelf_bounds.end.z+.001,"each sample fits its actual rotated shelf footprint")
-			check(fitted.position.y>=shelf_bounds.end.y-.001 and fitted.end.y<=shelf_bounds.end.y+.281,"shallow sample retains the panoramic sightline")
-			if not specimen.has_meta(&"legacy_finish"):
-				check(absf(fitted.position.y-shelf_bounds.end.y)<.001,"sample support seats flush against the shelf")
-			if specimen.has_meta(&"legacy_finish"):
-				var key: StringName = specimen.get_meta(&"legacy_finish")
-				finish_keys[key]=true
-				check(specimen.material_override==rooms.get_parent()._materials.get(key),"specimen reuses the original Meridian material resource")
-	check(finish_keys.size()==14,"all fourteen selected legacy finishes are represented once")
+	# The marked finish sample displays are gone, including their furniture
+	# and colliders. The same strip of deck is now clear in all seven bays.
+	for retired_name in ["MeridianFinishExhibit*", "FittedExhibitShelf*", "ExhibitShelfSupport*", "FinishSampleContact*", "SampleSupportContact*"]:
+		check(hall.find_children(retired_name,"",true,false).is_empty(),"retired finish display part is absent: "+retired_name)
+	for z in [-70.0,-55.0,-40.0,-25.0,-10.0,5.0,20.0]:
+		for dz in [-2.6,-1.85,0.0,1.85,2.6]:
+			var above:Vector3=hall.to_global(Vector3(105.5,13.0,z+dz))
+			var below:Vector3=hall.to_global(Vector3(105.5,10.7,z+dz))
+			var trace:=PhysicsRayQueryParameters3D.create(above,below,1,[player.get_rid()])
+			var hit:=fixture_space.intersect_ray(trace)
+			check(not hit.is_empty() and absf(hall.to_local(hit.get("position",above)).y-11.0)<.06,
+				"former sample footprint reaches unobstructed museum deck")
 	# Keep the decorative cinema shelf inside the existing exhibit gap.
 	var cinema_display:=hall.get_node("WesternCinemaExhibit") as Node3D
 	var cinema_shelf:=cinema_display.get_node("CinemaShelf") as MeshInstance3D
 	var cinema_bounds:AABB=cinema_display.transform*cinema_shelf.transform*cinema_shelf.mesh.get_aabb()
 	check(cinema_bounds.position.x>99.0 and 109.89-cinema_bounds.end.x>2.5,"cinema shelf retains the central aisle and window-side clearance")
-	for node:MeshInstance3D in shelves:
-		var bounds:AABB=node.transform*node.mesh.get_aabb()
-		check(not cinema_bounds.intersects(bounds),"cinema shelf does not overlap any restored finish shelf")
 	var cinema_body:=cinema_display.get_node("CinemaShelfBody") as StaticBody3D
 	check(cinema_body.transform.is_equal_approx(cinema_shelf.transform),"cinema shelf retains matching collision")
 	check(cinema_bounds.position.z<0.0 and cinema_bounds.end.z>0.0,"cinema gallery is directly opposite the bridge, not at the distant end")
