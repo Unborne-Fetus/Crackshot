@@ -211,18 +211,38 @@ var _upper_warning: MeshInstance3D
 var _lower_landing_guard: StaticBody3D
 var _lower_warning: MeshInstance3D
 
+var defer_assembly := false
+
 func _ready() -> void:
+	if not defer_assembly:
+		assemble(false)
+
+## Preserve authored order; the opaque desktop cover owns the staged frames.
+func assemble(stage_ship: bool) -> void:
 	_style()
 	_keel(-1.0)
 	_keel(1.0)
+	if stage_ship:
+		await get_tree().process_frame
 	_build_party_beams()
+	if stage_ship:
+		await get_tree().process_frame
 	_arrival()
 	_port_arrival()
+	if stage_ship:
+		await get_tree().process_frame
 	_museum()
+	if stage_ship:
+		await get_tree().process_frame
 	_port_rooms()
 	_port_profile()
 	_bridge()
-	_racetrack()
+	if stage_ship:
+		await get_tree().process_frame
+		await _racetrack(true)
+		await get_tree().process_frame
+	else:
+		_racetrack()
 	_lift_tower()
 	_detail_floor_routes()
 	_mark("ArrivalCheckpoint",HUB_SPAWN)
@@ -1642,7 +1662,7 @@ func _dome_portal_gap(segment:int,band:int) -> bool:
 	# approach clear and give the portal a taller center and stepped shoulders.
 	return (segment>=62 and segment<=65 and band<2) or (segment>=63 and segment<=64 and band==2)
 
-func _build_track_dome(parent:Node3D) -> void:
+func _build_track_dome(parent:Node3D,stage_ship := false) -> void:
 	var surface:=_surface()
 	var framing:=_surface()
 	for i in 128:
@@ -1674,6 +1694,8 @@ func _build_track_dome(parent:Node3D) -> void:
 				_dome_edge(surface,a,hi,a,lo)
 			if _dome_portal_gap(posmod(i+1,128),band):
 				_dome_edge(surface,b,lo,b,hi)
+		if stage_ship and i%16==15:
+			await get_tree().process_frame
 	_finish(parent,"RetractableTrackDome",surface,"glass",true)
 	_track_dome=parent.get_node("RetractableTrackDome") as MeshInstance3D
 	_track_dome_body=parent.get_node("RetractableTrackDomeBody") as StaticBody3D
@@ -1736,7 +1758,7 @@ func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vect
 	if open_ends and _track_entry_throat(segment+1):
 		_quad(front,b,d,d+rise,b+rise)
 
-func _racetrack() -> void:
+func _racetrack(stage_ship := false) -> void:
 	var n:=_parent("OpenSkyCircularTrack")
 	var deck:=_surface()
 	var center:=_surface()
@@ -1802,7 +1824,12 @@ func _racetrack() -> void:
 				var light_height:=.04
 				var light_radius:=chord_radius-.255
 				_box(n,"AmberRaceRim",norm*light_radius+h+Vector3.UP*(TRACK_BARRIER_HEIGHT+.006+light_height*.5),Vector3(light_width,light_height,2.2),"light",false,rot)
-	_build_track_dome(n)
+	if stage_ship:
+		await get_tree().process_frame
+		await _build_track_dome(n,true)
+		await get_tree().process_frame
+	else:
+		_build_track_dome(n)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
 	_finish(n,"PartyHatchWellWall",hatch_wall,"rim",true)

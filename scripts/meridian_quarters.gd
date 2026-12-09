@@ -74,7 +74,7 @@ var _built := false
 var _rebuilt_layout := false
 var _museum_doors: Array[Vector3] = []
 
-func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := false) -> void:
+func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := false,stage_ship := false) -> void:
 	if _built:
 		return
 	_built = true
@@ -105,9 +105,15 @@ func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := f
 	_rack.collision_mask = 0
 	add_child(_rack)
 	_build_bunk()
+	if stage_ship:
+		await get_tree().process_frame
 	_build_armory()
+	if stage_ship:
+		await get_tree().process_frame
 	_build_bike_berth()
 	_build_gear_wall()
+	if stage_ship:
+		await get_tree().process_frame
 	_build_jukebox()
 	if _rebuilt_layout:
 		_build_workshop_lift_directions()

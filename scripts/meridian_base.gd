@@ -75,6 +75,7 @@ var _salute_selected := false
 var _pulse_elapsed := 0.0
 var _signal_mesh: BoxMesh
 var _built := false
+var _assembling := false
 var _wing_lift_built := false
 var _atrium_night_lights: Array[OmniLight3D] = []
 var _atrium_day_colors := PackedColorArray()
@@ -85,10 +86,10 @@ var _racetrack: Node3D
 var _quarters: Node3D
 var _twin_bridge: Node3D
 
-func build(enemy_provider: Callable) -> void:
-	if _built:
+func build(enemy_provider: Callable,stage_ship := false) -> void:
+	if _built or _assembling:
 		return
-	_built = true
+	_assembling = true
 	_enemy_provider = enemy_provider
 	_set_materials()
 	_body = StaticBody3D.new()
@@ -99,14 +100,23 @@ func build(enemy_provider: Callable) -> void:
 	_new_hub = NEW_HUB.instantiate()
 	_new_hub.position = NEW_HUB_OFFSET
 	_new_hub.arrival_drop = RIDGE_CLEARANCE_RISE
+	_new_hub.defer_assembly = stage_ship
 	add_child(_new_hub)
+	if stage_ship:
+		await get_tree().process_frame
+		await _new_hub.assemble(true)
+		await get_tree().process_frame
 	_racetrack = _new_hub
 	_quarters = Quarters.new()
 	# Keep movable furniture, inventory and interactions, but none of the old
 	# architectural shell, link corridors, track roof, or structural collision.
 	_quarters.position = Vector3(-1.2,RIDGE_CLEARANCE_RISE-1.2,-18.0)
 	add_child(_quarters)
-	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"],true)
+	if stage_ship:
+		await _quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"],true,true)
+		await get_tree().process_frame
+	else:
+		_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"],true)
 	# Follow the actual angled starboard window rather than a retired
 	# straight-wall coordinate; the original reflection resources are reused.
 	for pane in _new_hub.get_node("StarboardArrival").find_children("HubGlazedWing*","MeshInstance3D",false,false):
@@ -122,6 +132,8 @@ func build(enemy_provider: Callable) -> void:
 	_build_guard(1.0,sentry_artist)
 	_build_guard(-1.0,sentry_artist)
 	_flush_boxes()
+	_built = true
+	_assembling = false
 
 func new_hub_zone(world_position: Vector3) -> StringName:
 	return _new_hub.layout_zone(world_position) if is_instance_valid(_new_hub) else &"outside"

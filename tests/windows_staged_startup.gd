@@ -38,6 +38,7 @@ func _run() -> void:
 	var stages := {}
 	var sample_count := 0
 	var survey_frames := 0
+	var ship_assembly_frames := 0
 	var title_survey_frames := 0
 	var title_before_controls: ImageTexture
 	for i in 640:
@@ -46,6 +47,12 @@ func _run() -> void:
 		if is_instance_valid(game._desktop_boot_status):
 			var stage: String = game._desktop_boot_status.text
 			stages[stage] = true
+			if is_instance_valid(game.arena) and is_instance_valid(game.arena.open_world):
+				var ship: Node3D = game.arena.open_world.base
+				if is_instance_valid(ship) and ship._assembling:
+					ship_assembly_frames += 1
+					check(not ship._built and game.player==null and not game.arena.open_world.initialized,
+						"partial ship is neither registered as finished nor exposed to a player")
 			if stage=="Surveying travel waypoints":
 				survey_frames += 1
 				check(not game.player.active and not game.is_physics_processing(),
@@ -59,6 +66,9 @@ func _run() -> void:
 		await process_frame
 	check(sample_count>=8 and stages.has("Building Providence 3") and stages.has("Streaming the landing area"),
 		"native window receives frame boundaries during actual staged loading")
+	check(ship_assembly_frames>=12 and game.arena.open_world.base._built
+		and game.arena.open_world.base._new_hub._track_dome_body.collision_layer==1,
+		"covered ship assembly spans multiple frames and finishes with real track collision")
 	check(survey_frames>0 and not game.waypoint_towers.records().is_empty()
 		and game.waypoint_towers.is_physics_processing(),
 		"native startup stages the relay survey and restores streaming after registration")

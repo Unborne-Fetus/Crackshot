@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 770 (v0.770.0)
+
+- Assemble Providence 3 in stages while the desktop loading screen is up. The same geometry and collision are ready before play starts, with fewer long freezes during loading.
+
 ## Field Test 769 (v0.769.0)
 
 - Fade rain audio across tunnel entrances instead of cutting it off or restarting it. Rain visuals still stop immediately under cover.

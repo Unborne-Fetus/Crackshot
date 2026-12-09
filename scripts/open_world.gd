@@ -489,7 +489,7 @@ func _ready() -> void:
 	if not defer_initialization:
 		initialize()
 
-func initialize(yield_frames: bool=false) -> void:
+func initialize(yield_frames: bool=false,stage_ship := false) -> void:
 	if initialized:
 		return
 	_noise.seed = 427129
@@ -564,7 +564,10 @@ func initialize(yield_frames: bool=false) -> void:
 	base = MeridianBase.new()
 	base.position = _world(HUB_MAP,height_at(HUB_MAP)+MeridianBase.FLIGHT_RISE)
 	add_child(base)
-	base.build(func() -> Array: return enemies)
+	if stage_ship:
+		await base.build(func() -> Array: return enemies,true)
+	else:
+		base.build(func() -> Array: return enemies)
 	_settlement_party_beacons=preload("res://scripts/party_settlement_beacons.gd").new()
 	_settlement_party_beacons.name="SettlementPartyBeacons"
 	add_child(_settlement_party_beacons)

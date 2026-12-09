@@ -451,7 +451,7 @@ func _ready() -> void:
 	if staged_start:
 		arena.set_physics_process(false)
 		_startup_stage("Building " + ShipIdentity.NAME)
-		await arena.build(true)
+		await arena.build(true,desktop_start)
 		_startup_stage("Setting up controls and equipment")
 		await get_tree().process_frame
 	else:

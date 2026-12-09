@@ -156,7 +156,7 @@ var _signs: Array[WorldSign] = []
 # Keep the platform default in play; isolated checks may request one topology.
 var _basin_layout_override := -1
 
-func build(yield_frames: bool=false) -> void:
+func build(yield_frames: bool=false,stage_ship := false) -> void:
 	if built:
 		return
 	built = true
@@ -174,7 +174,7 @@ func build(yield_frames: bool=false) -> void:
 	add_child(open_world)
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: indexing the Basin")
-		await open_world.initialize(true)
+		await open_world.initialize(true,stage_ship)
 		print("CRACKSHOT WEB BOOT: Basin indexed")
 		await get_tree().process_frame
 	open_world.connect(&"enemy_down", func(): enemy_down.emit())
