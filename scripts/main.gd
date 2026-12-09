@@ -3007,7 +3007,8 @@ func _update_atlas() -> void:
 				elif bool(guide.climb):
 					hint = "CLIMB LADDER / %.0f FT UP"%(float(guide.height)*3.28084) if distance<12.0 or player.is_ladder_climbing else "LADDER  /  "+ATLAS.relative_direction(horizontal,facing,distance)
 				elif distance<=3.0 and arena.open_world.command_lift_site(player.global_position)>=0:
-					hint = ("USE" if touch_mode else "X")+"  /  ENTER BOSS ARENA"
+					var action := "VISIT COMMAND TOWER" if guide.get("secured_tower",false) else "ENTER BOSS ARENA"
+					hint = ("USE" if touch_mode else "X")+"  /  "+action
 				elif guide.get("terminal",false) and distance<=5.0:
 					hint = "APPROACH LINK TERMINAL"
 				elif distance<=5.0 and guide.get("rooftop",false):
@@ -3125,6 +3126,7 @@ func _update_atlas_waypoints() -> void:
 	var origin: Vector3 = arena.open_world.spawn_at_base()
 	var points: Array = [{"id":MERIDIAN_WAYPOINT,"title":ShipIdentity.ATRIUM,"map":arena.open_world._map(origin),"unlocked":true}]
 	points.append_array(waypoint_towers.records())
+	points.append_array(arena.open_world.command_tower_records())
 	atlas.set_waypoints(points)
 
 func _waypoint_guard_cleared(_id:StringName) -> void:
@@ -3167,7 +3169,7 @@ func _use_command_lift() -> bool:
 func _atlas_travel(id: StringName) -> void:
 	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active() or _lift_in_transit():
 		return
-	if arena.open_world.command_arena_active():
+	if arena.open_world.command_arena_active() and not arena.open_world.command_tower_can_depart():
 		atlas.travel_blocked_hint = "LEAVE THE SUMMIT ARENA FIRST" if arena.open_world.active_relay_room()!=null else "RETURN TO THE COMMAND LIFT FIRST"
 		atlas.queue_redraw()
 		return
@@ -3178,7 +3180,11 @@ func _atlas_travel(id: StringName) -> void:
 			atlas.queue_redraw()
 			return
 	atlas.travel_blocked_hint = ""
-	var landing: Vector3 = arena.open_world.spawn_at_base() if id==MERIDIAN_WAYPOINT else waypoint_towers.landing(id)
+	var world: Node3D = arena.open_world
+	var tower_site: int = world.command_tower_waypoint_site(id)
+	var landing: Vector3 = world.spawn_at_base() if id==MERIDIAN_WAYPOINT else waypoint_towers.landing(id)
+	if tower_site>=0:
+		landing=world.command_lift_position(tower_site)
 	if not landing.is_finite():
 		return
 	atlas.travel_loading = true
@@ -3196,13 +3202,20 @@ func _atlas_travel(id: StringName) -> void:
 	if not prepared or not playing or dead:
 		return
 	_prepare_relocation()
-	arena.open_world.update_view(landing,false,true)
+	if world.command_tower_can_depart():
+		world.close_command_arena()
+	world.update_view(landing,false,true)
+	var checkpoint := landing
+	if tower_site>=0:
+		var summit: Vector3 = world.command_tower_arrival(tower_site)
+		if summit.is_finite():
+			landing=summit
 	player.relocate_player(landing)
-	_last_saveable_spawn = landing
+	_last_saveable_spawn = checkpoint
 	fire_release_needed = true
 	arsenal.active = false
 	_sync_zone()
-	_world_message = "WAYPOINT ARRIVAL"
+	_world_message = "COMMAND TOWER ARRIVAL" if tower_site>=0 else "WAYPOINT ARRIVAL"
 	_world_message_time = 3.0
 	_update_score()
 	_save_campaign(false)

@@ -54,7 +54,7 @@ func _choose_cover_plan(plan:int) -> void:
 		_cover_plan.append([COVER[i].x,COVER[i].z,4.9 if i<4 else 3.7,2.4,3.6,0])
 
 
-func build(title: String,tint: Color,rooftop := false,relay_plan := -1) -> void:
+func build(title: String,tint: Color,rooftop := false,relay_plan := -1,outpost_tower := false) -> void:
 	var ordinary_plan := relay_plan if rooftop and not ghostlight_foundry else -1
 	_choose_cover_plan(ordinary_plan)
 	var steel := _material(Color("#273343"),.26,.53)
@@ -89,9 +89,12 @@ func build(title: String,tint: Color,rooftop := false,relay_plan := -1) -> void:
 		if ghostlight_foundry:
 			_skin_ghostlight_rooftop()
 			_build_phase_cover()
+		elif outpost_tower:
+			_slab("TowerLiftRail",Vector3(2.4,2.4,1),Vector3(0,1.20,HALF_LENGTH+.5),steel)
 		elif ordinary_plan>=0:
 			_build_relay_return_marks()
-		return
+		if not outpost_tower:
+			return
 	_slab("LiftThreshold",Vector3(7,.024,.32),ENTRY+Vector3(0,-.08,-2),glow_strip,false)
 	var plaque := _material(Color("#17232c"),.14,.48)
 	_slab("ArenaTitleBacking",Vector3(18.0,2.05,.10),Vector3(0,6.4,-31.95),plaque,false)
@@ -99,6 +102,13 @@ func build(title: String,tint: Color,rooftop := false,relay_plan := -1) -> void:
 	_label("ArenaTitle",title,Vector3(0,6.4,-31.87),tint,110,.014,Vector2(17.45,1.72))
 	_label("LiftHeading","COMMAND LIFT",Vector3(0,2.82,31.87),tint,72,.014,Vector2(8.25,.86),PI)
 	_label("LiftReturn","RETURN  /  X",Vector3(0,1.94,31.87),Color.WHITE,52,.013,Vector2(8.25,.63),PI)
+	if outpost_tower:
+		# Tie each fitted sign to the summit railing rather than floating
+		# where the enclosed arena used to have a full-height wall.
+		for side: float in [-1.0,1.0]:
+			_slab("SummitTitleStanchion",Vector3(.24,5.85,.30),Vector3(side*7.5,3.58,-32.12),steel,false)
+			_slab("SummitLiftStanchion",Vector3(.22,2.90,.30),Vector3(side*3.75,1.55,32.14),steel,false)
+		return
 	for side: float in [-1.0,1.0]:
 		for station: float in [-18.0,0.0,19.0]:
 			var light := OmniLight3D.new()

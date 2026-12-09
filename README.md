@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 789 (v0.789.0)
+
+- Give all eleven outpost commanders an outdoor command tower. The existing lifts go to the summit, and the Atlas unlocks each tower after its commander is beaten. Existing wins carry over; active fights cannot be skipped, and cold Continue uses the safe ground checkpoint.
+
 ## Field Test 788 (v0.788.0)
 
 - Add optional Port Tutorial practice boards for jumping, dashing, sliding, climbing, the Atlas, both gear and tools menus, and binoculars. The existing drill and exits are unchanged.

@@ -33,18 +33,23 @@ func _run() -> void:
 		expect(world.get_world_3d().direct_space_state.intersect_ray(obstruction).is_empty(),
 			"command lift approach has standing clearance at %s"%WORLD.POIS[site][0])
 		expect(not is_instance_valid(world._commander),"no commander on the public street")
+		var tower_id := StringName(WORLD.COMMAND_TOWER_PREFIX+str(site))
+		expect(world.command_tower_waypoint_site(tower_id)==-1 and not world.command_tower_arrival(site).is_finite(),
+			"uncleared command tower is not an Atlas shortcut")
 		var landing: Vector3 = world.command_lift_target(at)
-		expect(landing.is_finite() and landing.y>at.y+600.0,"lift reaches sealed room at %s"%WORLD.POIS[site][0])
+		expect(landing.is_finite() and landing.y>at.y+134.0 and landing.y<at.y+155.0
+			and not world.command_arena_is_enclosed(),"lift reaches a physical outdoor tower at %s"%WORLD.POIS[site][0])
 		var boss: CharacterBody3D = world._commander
 		expect(is_instance_valid(boss),"commander spawned at %d"%site)
 		if is_instance_valid(boss):
+			expect(not world.command_tower_can_depart(),"active summit challenge cannot be skipped by Atlas")
 			expect(boss.max_health>=2010.0 and boss.find_child("CommanderCrown",true,false)!=null,"armored commander has a distinct rank and health")
 			_check_arena_signs(world._command_arena,String(WORLD.POIS[site][0]))
 			world.update_view(landing,true)
 			await physics_frame
 			var ray := PhysicsRayQueryParameters3D.create(landing+Vector3.UP*2.0,landing-Vector3.UP,1,[boss.get_rid()])
 			var floor_hit := world.get_world_3d().direct_space_state.intersect_ray(ray)
-			expect(not floor_hit.is_empty() and is_equal_approx(floor_hit.position.y,world.CommandArena.DECK_Y),"solid landing at %s"%WORLD.POIS[site][0])
+			expect(not floor_hit.is_empty() and is_equal_approx(floor_hit.position.y,world._command_arena.global_position.y),"solid landing at %s"%WORLD.POIS[site][0])
 			ray = PhysicsRayQueryParameters3D.create(landing+Vector3.UP,landing+Vector3(0,1,10),1,[boss.get_rid()])
 			expect(not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"sealed perimeter at %s"%WORLD.POIS[site][0])
 			expect(world.enemies.filter(func(e): return e.active)==[boss],"only commander active in arena")
@@ -70,7 +75,14 @@ func _run() -> void:
 					"Lacuna grants Impulse Boots regardless of the traversal order")
 			world.command_lift_target(landing)
 			await physics_frame
-			expect(not world.command_lift_target(at).is_finite() and not is_instance_valid(world._commander),"defeated commander never respawns")
+			expect(world.command_tower_waypoint_site(tower_id)==site
+				and world.command_tower_records().any(func(row: Dictionary)->bool:return row.id==tower_id),
+				"win makes the same tower a saved Atlas destination")
+			var revisit: Vector3 = world.command_tower_arrival(site)
+			expect(revisit.is_finite() and revisit.is_equal_approx(landing) and not is_instance_valid(world._commander)
+				and world.command_tower_can_depart(),
+				"secured Atlas arrival is on the real summit without a rematch")
+			expect(world.command_lift_target(revisit).distance_to(at)<2.0,"a secure summit keeps its ground return")
 		world._forget_chunk(key)
 		await physics_frame
 	expect(drops.size()==11 and drops.has(&"minigun") and drops.has(&"rocket") and drops.has(&"grapple") and drops.has(&"motorcycle") and drops.has(&"glider"),"eleven unique reward grants")
@@ -189,7 +201,8 @@ func _test_player_uses_command_lift() -> void:
 	interact.physical_keycode = KEY_X
 	game._input(interact)
 	var deck: Vector3 = game.player.global_position
-	expect(world.command_arena_active() and deck.y>lift.y+600.0,"X enters the real Ghostlight arena")
+	expect(world.command_arena_active() and deck.y>lift.y+134.0 and not world.command_arena_is_enclosed(),
+		"X enters the real Ghostlight command tower")
 	await physics_frame
 	game._paint_boss_bar()
 	expect(game.boss_panel.visible and game.boss_title.text.contains("GHOSTLIGHT JUSTICAR"),"real HUD displays the active solo boss")
@@ -200,6 +213,29 @@ func _test_player_uses_command_lift() -> void:
 	game._input(interact)
 	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<2.0,
 		"X at the lift returns to the outpost")
+	# Reuse a win from a legacy save without awarding it or replaying the fight.
+	var old_key := "%d:0"%[WORLD.COMMANDER_ID+site]
+	world._defeated[old_key]=true
+	game._set_atlas_open(true)
+	var target := StringName(WORLD.COMMAND_TOWER_PREFIX+str(site))
+	expect(game.atlas._waypoints.any(func(row: Dictionary)->bool:return row.id==target and row.unlocked),
+		"a saved win exposes an unlocked Atlas destination")
+	await game._atlas_travel(target)
+	expect(world.command_arena_active() and game.player.global_position.is_equal_approx(deck)
+		and not is_instance_valid(world._commander),"Atlas travels to the summit with no rematch")
+	expect(game._save_campaign(false),"saving on a secured rooftop succeeds")
+	saved=SAVE.read(CAMPAIGN_FIXTURE)
+	expect((saved.get("position",Vector3.INF) as Vector3).distance_to(lift)<.15,
+		"fast travel records a durable ground checkpoint for cold Continue")
+	game._set_atlas_open(false)
+	game._input(interact)
+	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<2.0,"return works after Atlas arrival")
+	game._input(interact)
+	expect(world.command_tower_can_depart(),"cleared ground lift allows a peaceful revisit")
+	game._set_atlas_open(true)
+	await game._atlas_travel(game.MERIDIAN_WAYPOINT)
+	expect(not world.command_arena_active() and game.player.global_position.distance_to(world.spawn_at_base())<.15,
+		"a secured tower also permits a normal Atlas departure")
 	game.free()
 	for path: String in [REWARD_FIXTURE,CAMPAIGN_FIXTURE,CAMPAIGN_FIXTURE+".previous"]:
 		DirAccess.remove_absolute(path)

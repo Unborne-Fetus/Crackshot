@@ -36,6 +36,8 @@ const Commander = preload("res://scripts/commander.gd")
 const CommandArena = preload("res://scripts/commander_arena.gd")
 const COMMAND_LIFT_OFFSET := Vector2(5.4,-31.0)
 const COMMAND_LIFT_RADIUS := 3.0
+const COMMAND_TOWER_HEIGHT := 144.0
+const COMMAND_TOWER_PREFIX := "command_tower_"
 const SIDE_METERS := 1609.344 * sqrt(40.0)
 const HALF := SIDE_METERS * 0.5
 const NORTH := -191.5
@@ -384,6 +386,7 @@ var _commander: CharacterBody3D
 var _commander_site := -1
 var _commander_hp: Dictionary = {}
 var _command_arena: CommandArena
+var _command_tower := false
 var _command_rooftop := false
 var _command_return := Vector3.INF
 var _optics_cells: Array[Vector2i] = []
@@ -1393,6 +1396,9 @@ func _index_fort_skyline(index: int) -> void:
 				var at: Vector3 = silhouette.at
 				var size: Vector3 = silhouette.size
 				_add_proxy(Vector2(at.x,at.z),index,7,Vector4(size.x,size.y,size.z,0),silhouette.color,at.y)
+	var tower_ground := height_at(center)
+	_add_proxy(center,index,7,Vector4(38.0,8.0,41.0,0.0),Color("#344352"),tower_ground+COMMAND_TOWER_HEIGHT-9.02)
+	_add_proxy(center,index,7,Vector4(13.0,COMMAND_TOWER_HEIGHT-8.0,15.0,0.0),Color("#334050"),tower_ground)
 	# Tile-sized visual-only segments keep the walls recognizable from ridges.
 	# Cardinal gates sit in closed silhouette at horizon range. Nearby
 	# fine tiles replace them with the operational lift-door modules.
@@ -2848,10 +2854,15 @@ func _update_party_ship_visibility(distance_squared:float) -> void:
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
 	if command_arena_active():
 		var inside := _command_arena.contains_feet(player_position)
-		for enemy: CharacterBody3D in enemies:
-			if is_instance_valid(enemy):
-				enemy.active = enemy == _commander and inside and ai_enabled and enemy.enabled
-		return
+		if _command_tower and not inside and player_position.y<_command_arena.global_position.y-10.0:
+			# A cleared roof is open to the sky. Gliding off it must return
+			# control to the normal streaming world, not leave a duel latched.
+			close_command_arena()
+		else:
+			for enemy: CharacterBody3D in enemies:
+				if is_instance_valid(enemy):
+					enemy.active = enemy == _commander and inside and ai_enabled and enemy.enabled
+			return
 	var mapped := _map(player_position)
 	if is_instance_valid(base):
 		_update_party_ship_visibility(mapped.distance_squared_to(HUB_MAP))
@@ -4936,13 +4947,13 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.86,1.11,0.50),at+Vector3(0.9,0.55,30),_stone)
 		_block(place,Vector3(0.58,0.18,0.43),at+Vector3(0.9,1.10,30),_lamp,false)
 		_sign(place,at+Vector3(0.9,1.65,30),"COMMAND DISPATCH RELAY",Color("#c6f1eb"))
+		_build_outpost_tower_shell(place)
 		var lift_at := Vector3(COMMAND_LIFT_OFFSET.x,0,-COMMAND_LIFT_OFFSET.y)
 		lift_at.y = _rendered_height(command_lift_map(index,windows_expansion_enabled()))-center.y
 		var lift_marker := Node3D.new()
 		lift_marker.name = "BossLiftMarker_%d"%index
 		lift_marker.position = lift_at
 		place.add_child(lift_marker)
-		lift_marker.visible = commander_pending(index)
 		var amber := _mat(Color("#ffc45c"),.45)
 		amber.emission_enabled = true
 		amber.emission = Color("#ffb350")
@@ -4953,7 +4964,8 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 			_block(lift_marker,Vector3(.14,.045,3.0),Vector3(side*1.65,.10,0),amber,false)
 		_block(lift_marker,Vector3(4.16,.17,.28),Vector3(0,5.8,-.87),amber,false)
 		var banner := Label3D.new()
-		banner.text = "◆  BOSS ARENA\nCOMMAND LIFT"
+		banner.name = "TowerBanner"
+		banner.text = "◆  COMMAND TOWER\nSUMMIT LIFT" if commander_pending(index) else "COMMAND TOWER\nSUMMIT ACCESS"
 		banner.position = Vector3(0,7.55,-.87)
 		banner.pixel_size = .046
 		banner.font_size = 64
@@ -5236,8 +5248,58 @@ func commander_blocks_regen_at(at: Vector3) -> bool:
 func command_arena_active() -> bool:
 	return is_instance_valid(_command_arena)
 
+# Stream a light, non-colliding lower truss in the ordinary city tile.
+# The actual roof and its support colliders are created before travel lands.
+func _build_outpost_tower_shell(place: Node3D) -> void:
+	var steel := _mat(Color("#334050"),.54)
+	steel.metallic = .48
+	var fascia := _mat(Color("#24313c"),.64)
+	var mast := _mat(Color("#a8dcd3"),.38)
+	mast.emission_enabled = true
+	mast.emission = Color("#5bbeb7")
+	mast.emission_energy_multiplier = 1.15
+	var deck := COMMAND_TOWER_HEIGHT
+	_block(place,Vector3(59.4,2.0,65.4),Vector3(0,deck-2.01,0),fascia,false)
+	_block(place,Vector3(38.0,5.4,41.0),Vector3(0,deck-5.4,0),steel,false)
+	for sx: float in [-1.0,1.0]:
+		for sz: float in [-1.0,1.0]:
+			var low := Vector3(sx*11.8,3.0,sz*12.5)
+			var high := Vector3(sx*8.4,deck-7.2,sz*9.2)
+			_beam(place,low,high,3.1,steel,false)
+			_beam(place,high,Vector3(sx*25.4,deck-3.2,sz*27.6),1.35,steel,false)
+		for y: float in [31.0,57.0,84.0,109.0,130.0]:
+			_beam(place,Vector3(sx*10.0,y,-12.1),Vector3(sx*10.0,y+10.0,12.1),.92,steel,false)
+		_block(place,Vector3(1.1,.24,56.0),Vector3(sx*28,deck-1.58,0),mast,false)
+
+func command_tower_records() -> Array[Dictionary]:
+	var records: Array[Dictionary] = []
+	for site: int in FORT_IDS:
+		if commander_pending(site):
+			continue
+		records.append({"id":StringName(COMMAND_TOWER_PREFIX+str(site)),
+			"title":String(POIS[site][0])+" / Command Tower","map":command_lift_map(site,windows_expansion_enabled()),"unlocked":true})
+	return records
+
+func command_tower_waypoint_site(id: StringName) -> int:
+	var code := String(id)
+	if not code.begins_with(COMMAND_TOWER_PREFIX):
+		return -1
+	var tail := code.trim_prefix(COMMAND_TOWER_PREFIX)
+	if not tail.is_valid_int():
+		return -1
+	var site := int(tail)
+	return site if site in FORT_IDS and not commander_pending(site) else -1
+
+func command_tower_can_depart() -> bool:
+	return command_arena_active() and _command_tower and not (is_instance_valid(_commander) and _commander.enabled)
+
+func command_tower_arrival(site: int) -> Vector3:
+	if command_arena_active() or site not in FORT_IDS or commander_pending(site):
+		return Vector3.INF
+	return _open_outpost_tower(site).to_global(CommandArena.ENTRY)
+
 func command_arena_is_enclosed() -> bool:
-	return command_arena_active() and not _command_rooftop
+	return command_arena_active() and not _command_rooftop and not _command_tower
 
 func active_relay_room() -> CommandArena:
 	return _command_arena if _command_rooftop else null
@@ -5256,18 +5318,20 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 	if command_arena_active():
 		return {}
 	var site := fort_index_at(_map(at))
-	if not commander_pending(site):
+	if site not in FORT_IDS:
 		return {}
 	var lift := command_lift_position(site)
-	if absf(at.y-lift.y)>55.0:
+	var locked := commander_pending(site)
+	if absf(at.y-lift.y)>55.0 or (not locked and at.distance_squared_to(lift)>65.0*65.0):
 		return {}
-	return {"target":lift,"title":"BOSS ARENA / COMMAND LIFT","climb":false}
+	return {"target":lift,"title":"BOSS ARENA / COMMAND LIFT" if locked else "COMMAND TOWER / SUMMIT LIFT",
+		"climb":false,"secured_tower":not locked}
 
 func command_lift_site(at: Vector3) -> int:
 	if command_arena_active():
 		return -1
 	var site := fort_index_at(_map(at))
-	if not commander_pending(site):
+	if site not in FORT_IDS:
 		return -1
 	var lift := command_lift_position(site)
 	return site if at.distance_squared_to(lift)<=COMMAND_LIFT_RADIUS*COMMAND_LIFT_RADIUS else -1
@@ -5278,7 +5342,7 @@ func command_lift_prompt(at: Vector3) -> String:
 			return "SUMMIT ARENA  /  NO PASSIVE HEALING"
 		if _command_exit_reachable(at):
 			return "X  /  RETURN TO LIFT ENTRANCE"
-		return "COMMAND ARENA  /  NO PASSIVE HEALING" if is_instance_valid(_commander) and _commander.enabled else "COMMAND ARENA  /  SECURED"
+		return "COMMAND TOWER  /  NO PASSIVE HEALING" if is_instance_valid(_commander) and _commander.enabled else "COMMAND TOWER  /  SECURED"
 	return "X  /  TAKE COMMAND LIFT" if command_lift_site(at)>=0 else ""
 
 func _command_exit_reachable(at: Vector3) -> bool:
@@ -5294,34 +5358,40 @@ func command_lift_target(at: Vector3) -> Vector3:
 	var site := command_lift_site(at)
 	if site<0:
 		return Vector3.INF
-	var profile := FORT_IDS.find(site)
-	var midpoint: Vector2 = site_map(site)
-	var exit_on_map := midpoint+COMMAND_LIFT_OFFSET+Vector2(0,-1.8)
-	var exit_feet := _world(exit_on_map,_rendered_height(exit_on_map)+.12)
-	var room := _open_command_room(_world(midpoint,CommandArena.DECK_Y),exit_feet,
-		String(POIS[site][0]),Commander.PROFILES[profile][2])
+	if not commander_pending(site):
+		return command_tower_arrival(site)
+	var room := _open_outpost_tower(site)
 	var boss_at := _map(room.to_global(CommandArena.BOSS))
 	var spawned: Array[CharacterBody3D] = []
-	_commander = _spawn_guard(self,COMMANDER_ID+site,0,boss_at,Vector2.ZERO,spawned,CommandArena.DECK_Y)
+	_commander = _spawn_guard(self,COMMANDER_ID+site,0,boss_at,Vector2.ZERO,spawned,room.global_position.y)
 	if not is_instance_valid(_commander):
 		var fallback := _command_return
 		close_command_arena()
 		return fallback
 	_commander_site = site
-	# The player enters from +Z. The landings and movement lanes remain open.
 	_commander.rotation.y = PI
-	_commander.set_arena_combat(CommandArena.DECK_Y,room.global_position)
+	_commander.set_arena_combat(room.global_position.y,room.global_position)
+	_commander.defeated.connect(func():
+		if is_instance_valid(room):
+			room.set_rooftop_sealed(false),CONNECT_ONE_SHOT)
+	room.seals_during_fight = true
+	room.set_rooftop_sealed(true)
 	_commander_hp.erase(site)
 	return room.to_global(CommandArena.ENTRY)
 
-func _open_command_room(center: Vector3, return_to: Vector3, title: String, tint: Color) -> CommandArena:
+func _open_outpost_tower(site: int) -> CommandArena:
+	var midpoint: Vector2 = site_map(site)
+	var exit_on_map := midpoint+COMMAND_LIFT_OFFSET+Vector2(0,-1.8)
+	var exit_feet := _world(exit_on_map,_rendered_height(exit_on_map)+.12)
 	var room := CommandArena.new()
 	room.name = "CommandArena"
-	room.position = to_local(center)
+	room.position = to_local(_world(midpoint,height_at(midpoint)+COMMAND_TOWER_HEIGHT))
 	add_child(room)
-	room.build(title,tint)
+	var profile := FORT_IDS.find(site)
+	room.build(String(POIS[site][0]),Commander.PROFILES[profile][2],true,profile,true)
 	_command_arena = room
-	_command_return = return_to
+	_command_tower = true
+	_command_return = exit_feet
 	return room
 
 func begin_relay_rooftop(room: CommandArena, profile: int, armor: float, on_win: Callable) -> bool:
@@ -5371,6 +5441,7 @@ func close_command_arena(show_defeat := false) -> void:
 	else:
 		_command_arena.set_rooftop_sealed(false)
 	_command_rooftop = false
+	_command_tower = false
 	_command_arena = null
 	_command_return = Vector3.INF
 
@@ -5439,9 +5510,11 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 			var site := id-COMMANDER_ID
 			var chunk: Node3D = chunks.get(_cell(site_map(site)))
 			if is_instance_valid(chunk):
-				var marker := chunk.find_child("BossLiftMarker_%d"%site,true,false) as Node3D
-				if is_instance_valid(marker):
-					marker.hide()
+				var banner := chunk.find_child("BossLiftMarker_%d"%site,true,false)
+				if is_instance_valid(banner):
+					var label := banner.get_node_or_null("TowerBanner") as Label3D
+					if label!=null:
+						label.text="COMMAND TOWER\nSUMMIT ACCESS"
 			var reward := FORT_IDS.find(site)
 			if reward>=0:
 				commander_down.emit(REWARD_NAMES[reward],COMMANDER_REWARDS[reward])
