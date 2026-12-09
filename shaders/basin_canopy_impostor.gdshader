@@ -7,6 +7,7 @@ render_mode cull_disabled, depth_draw_opaque;
 uniform sampler2D authored_views : source_color, filter_linear_mipmap, repeat_disable;
 uniform float species_row = 0.0;
 uniform vec4 view_crop = vec4(0.5,0.5,79.5,79.5);
+uniform vec4 alpha_cuts = vec4(0.31,0.38,0.40,0.39);
 
 varying flat vec2 atlas_cell;
 varying flat vec4 tree_tint;
@@ -45,5 +46,8 @@ void fragment() {
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.12;
 	ALPHA = sample_color.a * tree_tint.a;
-	ALPHA_SCISSOR_THRESHOLD = 0.31;
+	// Compensate for alpha averaging as the same authored tree recedes.
+	// No extra atlas read, geometry, transparency blend, or view switch.
+	ALPHA_SCISSOR_THRESHOLD = alpha_cuts.x
+		+ dot(alpha_cuts.yzw - alpha_cuts.xyz, clamp(vec3(mip) - vec3(0.0,1.0,2.0),0.0,1.0));
 }

@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Frontier := preload("res://scripts/friendly_frontier.gd")
+const World := preload("res://scripts/open_world.gd")
+const Player := preload("res://scripts/player.gd")
 const Catalog := preload("res://scripts/surface_catalog.gd")
 const LEGACY_SIDE := 1609.344 * sqrt(40.0)
 
@@ -88,8 +90,9 @@ func _run() -> void:
 		failure = _expect(not String(npc.get_meta(&"frontier_dialogue","")).is_empty(),"citizens have dialogue") or failure
 	holder.free()
 	failure = _expect(get_nodes_in_group(&"friendly_frontier_citizen").is_empty(),"stream-out releases all citizens") or failure
+	failure = (await _walk_surveyed_spans()) or failure
 	if not failure:
-		print("CRACKSHOT FRIENDLY FRONTIER SMOKE PASS: seven regional finishes, fourteen residents, unchanged collision, seam ownership and stream-out")
+		print("CRACKSHOT FRIENDLY FRONTIER SMOKE PASS: seven regional finishes, fourteen residents, solid two-way surveyed approaches and stream-out")
 	quit(1 if failure else 0)
 
 func _height(p: Vector2) -> float:
@@ -99,3 +102,80 @@ func _expect(condition: bool, note: String) -> bool:
 	if not condition:
 		push_error("Friendly frontier smoke: " + note)
 	return not condition
+
+func _walk_surveyed_spans() -> bool:
+	# Ordinary approach directions in the expanded atlas (not mesh-local axes).
+	var surveys := {"coppercross":[Vector2.RIGHT],"lantern":[Vector2.DOWN,Vector2.LEFT],
+		"rainwell":[Vector2.DOWN],"stoneweft":[Vector2.DOWN]}
+	for key: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"jump",&"dash"]:
+		if not InputMap.has_action(key):
+			InputMap.add_action(key)
+	var world := World.new()
+	world.expansion_mode = 1
+	root.add_child(world)
+	var walker := Player.new()
+	walker.active = false
+	root.add_child(walker)
+	var failure := false
+	for row: Dictionary in Frontier.SITES:
+		if not surveys.has(row.id):
+			continue
+		var center: Vector2 = row.position
+		var cell := world._cell(center)
+		world._ensure_chunk(cell)
+		var site: Node3D = world.chunks[cell].get_node(String(row.id))
+		for d: Vector2 in surveys[row.id]:
+			var edge := 7.25 if is_zero_approx(d.x) else 11.25
+			var reach := edge+7.0
+			for child: Node in site.get_children():
+				var mesh := child as MeshInstance3D
+				if mesh==null or mesh.get_meta(&"structure_finish",&"")!=&"ramp":
+					continue
+				if Vector2(mesh.position.x,-mesh.position.z).normalized().dot(d)<.98:
+					continue
+				var dz := mesh.mesh.get_aabb().size.z*.5
+				for sign_z: float in [-1.0,1.0]:
+					var end := mesh.transform*Vector3(0.0,.115,dz*sign_z)
+					reach = maxf(reach,Vector2(end.x,-end.z).dot(d))
+			for metres: float in [0.,edge,lerpf(edge,reach,.25),lerpf(edge,reach,.5),lerpf(edge,reach,.75),reach+1.8,reach+4.]:
+				var k := world._cell(center+d*metres)
+				world._ensure_chunk(k)
+				world._set_collision(k,true)
+			await physics_frame
+			await physics_frame
+			var from := center+d*(reach+1.8)
+			walker.reset_player(world._world(from,world._rendered_height(from)+.075))
+			walker.rotation.y = atan2(d.x,-d.y)
+			walker.active = true
+			for i in 12:
+				await physics_frame
+			Input.action_press(&"move_forward")
+			for i in 550:
+				await physics_frame
+				if d.dot(world._map(walker.global_position)-center)<edge-1.30:
+					break
+			Input.action_release(&"move_forward")
+			var planar := d.dot(world._map(walker.global_position)-center)
+			var above := walker.global_position.y-site.global_position.y
+			var reached := planar<edge-1.30 and absf(above)<.14 and walker.is_on_floor()
+			failure = _expect(reached,"%s %s natural approach joins deck without jumping (distance %.2f, height %.2f)"%
+				[row.id,d,planar,above]) or failure
+			if reached:
+				for i in 10:
+					await physics_frame
+				Input.action_press(&"move_back")
+				for i in 550:
+					await physics_frame
+					if d.dot(world._map(walker.global_position)-center)>reach+1.30:
+						break
+				Input.action_release(&"move_back")
+				for i in 6:
+					await physics_frame
+				planar = d.dot(world._map(walker.global_position)-center)
+				var terrain := world._rendered_height(world._map(walker.global_position))
+				failure = _expect(planar>reach+1.30 and absf(walker.global_position.y-terrain)<.19,
+					"%s %s deck joins natural ground without crossing the ramp hull (distance %.2f/%.2f, height %.2f)"%[row.id,d,planar,reach+1.30,walker.global_position.y-terrain]) or failure
+			walker.active = false
+	walker.free()
+	world.free()
+	return failure

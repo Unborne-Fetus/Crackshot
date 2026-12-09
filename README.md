@@ -4,6 +4,14 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 766 (v0.766.0)
+
+- Give relay-terminal gestures sole ownership of the visible hands. Restore the held view when the swipe, tune, or transmit finishes or is canceled.
+- Blend player traversal poses into one another and carry robots’ movement into close-range finishers without changing gameplay timing or reload.
+- Add weighted wildlife movement and fitted Tide Manta scutes without changing contacts or colliders.
+- Keep the shape of distant tree canopies closer to the original models and match the charcoal finish across Providence 3’s outer port trim.
+- Fix five blocked or steep approach ramps across Coppercross, Lantern Rest, Rainwell, and Stoneweft.
+
 ## Field Test 765 (v0.765.0)
 
 - Walk and look around inside the Workshop elevator during its covered ride. Moving guide lights and an up/down display suggest travel while the cabin stays stationary and the doors remain closed for the loading transition.

@@ -175,6 +175,10 @@ var _arm_collisions: Array[CollisionShape3D] = []
 var _finisher_torso: Node3D
 var _finisher_held := false
 var _finisher_yaw := 0.0
+var _finisher_shell_pivots: Array[Node3D] = []
+var _finisher_shell_entry: Array[Transform3D] = []
+var _finisher_shell_render: Array[Transform3D] = []
+var _finisher_shell_yaw := 0.0
 var _head: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
@@ -1242,6 +1246,20 @@ static func _death_rotation_blend(from: Vector3,to: Vector3,blend: float) -> Vec
 	return Vector3(lerp_angle(from.x,to.x,blend),lerp_angle(from.y,to.y,blend),lerp_angle(from.z,to.z,blend))
 
 func begin_finisher(actor_at: Vector3) -> void:
+	_finisher_shell_entry.clear()
+	_finisher_shell_render.clear()
+	if not exterior_creature and not has_method(&"commander_engaged"):
+		_finisher_shell_pivots.assign([_visual_root, _finisher_torso, _head, leg_left, leg_right])
+		_finisher_shell_pivots.append_array(_arms)
+		_finisher_shell_pivots.append_array(_forearms)
+		_finisher_shell_pivots.append_array(_knees)
+		if is_instance_valid(_practice_display):
+			_finisher_shell_pivots.append_array(_practice_arms)
+			_finisher_shell_pivots.append_array(_practice_forearms)
+			_finisher_shell_pivots.append(_practice_display)
+		_finisher_shell_yaw = global_rotation.y
+		for pivot: Node3D in _finisher_shell_pivots:
+			_finisher_shell_entry.append(pivot.transform)
 	_gesture = -1
 	_finisher_held = true
 	_pressure_time = 0.0
@@ -1255,9 +1273,13 @@ func begin_finisher(actor_at: Vector3) -> void:
 	var face := actor_at - global_position
 	_finisher_yaw = atan2(-face.x, -face.z)
 
-func pose_finisher(brace: float, shock: float, drop: float) -> void:
+func pose_finisher(brace: float, shock: float, drop: float, presentation_phase: float = -1.0) -> void:
 	if not _finisher_held:
 		return
+	var cinematic_shell := presentation_phase >= 0.0 and not _finisher_shell_entry.is_empty()
+	if cinematic_shell and not _finisher_shell_render.is_empty():
+		for i in _finisher_shell_pivots.size():
+			_finisher_shell_pivots[i].transform = _finisher_shell_render[i]
 	var shutdown: float = drop if not enabled else 0.0
 	global_rotation.y = lerp_angle(global_rotation.y, _finisher_yaw, 0.16)
 	_finisher_torso.position = Vector3(-0.07 * brace - 0.19 * shutdown, 0.76 - 0.07 * brace - 0.58 * shutdown, -0.10 * brace + 0.15 * shutdown)
@@ -1277,10 +1299,55 @@ func pose_finisher(brace: float, shock: float, drop: float) -> void:
 	else:
 		_update_collision_pose()
 
+
+	if cinematic_shell:
+		_apply_finisher_shell_presentation(presentation_phase, brace, shock, shutdown)
+
+# Keep the logical pivots above in the legacy reaction for hitboxes and AI.
+# Only the rendered assembly blends from the captured stride into the shared
+# contact beat, and it keeps its bearings instead of staging a full body turn.
+func _apply_finisher_shell_presentation(t: float, brace: float, shock: float, shutdown: float) -> void:
+	_finisher_shell_render.clear()
+	for pivot: Node3D in _finisher_shell_pivots:
+		_finisher_shell_render.append(pivot.transform)
+	var arrive := smoothstep(0.0, 0.24, t)
+	var coast := sin(PI * smoothstep(0.0, 0.46, t)) * (1.0 - smoothstep(0.45, 0.56, t))
+	var engaged := smoothstep(0.04, 0.29, t)
+	var strike_tail := smoothstep(0.567, 0.62, t) * (1.0 - smoothstep(0.63, 0.91, t))
+	var plant := 1.0 - smoothstep(0.43, 0.84, t)
+	var facing := clampf(angle_difference(_finisher_shell_yaw, _finisher_yaw), -0.47, 0.47)
+	for i in _finisher_shell_pivots.size():
+		_finisher_shell_pivots[i].transform = _finisher_shell_entry[i].interpolate_with(_finisher_shell_render[i], arrive)
+	# Counter the gameplay-facing yaw on the renderer; let the torso turn
+	# only as far as its assembled joints allow, without moving the feet.
+	_visual_root.rotation.y += angle_difference(global_rotation.y, _finisher_shell_yaw)
+	_finisher_torso.rotation.y += facing * engaged * plant
+	_finisher_torso.position.y += 0.012 * coast
+	_finisher_torso.rotation.x += 0.06 * coast - 0.12 * strike_tail
+	_finisher_torso.rotation.z *= 0.72
+	_head.rotation.y -= facing * engaged * plant * 0.3
+	for i in _arms.size():
+		var side := -1.0 if i == 0 else 1.0
+		var trail := i * 0.025
+		var lag := smoothstep(0.58 + trail, 0.69 + trail, t) * (1.0 - smoothstep(0.71 + trail, 0.94 + trail, t))
+		_arms[i].rotation.x += 0.16 * coast - 0.24 * lag
+		_arms[i].rotation.z += side * (0.07 * coast + lag * 0.11)
+		_forearms[i].rotation.x += 0.11 * absf(brace) * plant + 0.18 * lag
+	for i in _knees.size():
+		_knees[i].rotation.x = maxf(0.0, _knees[i].rotation.x) + (0.045 if i == 0 else 0.09) * coast
+	# A short visor status drop after contact is easier to read than a big
+	# opaque flash. No new particles, loads, or emitter nodes are needed.
+	if not enabled:
+		visor.emission_energy_multiplier = maxf(0.0, 0.85 + minf(0.32, absf(shock)) - shutdown * 1.11)
+
 func end_finisher() -> void:
 	if not _finisher_held:
 		return
 	_finisher_held = false
+	if not _finisher_shell_entry.is_empty():
+		_visual_root.transform = _finisher_shell_entry[0]
+		_finisher_shell_entry.clear()
+		_finisher_shell_render.clear()
 	if not enabled:
 		hide()
 		if _is_crowd():

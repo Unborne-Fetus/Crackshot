@@ -39,6 +39,14 @@ const SITES := [
 	{"id":"brasswater","name":"Brasswater Shelter","position":Vector2(8821,-3481),"description":"A tiny rain shelter on the southeastern rim.","role":"Shelter Host","dialogue":"Hang your coat on the warm side. The rain comes in sideways.","accent":Color("#d69e72"),"canopy":Color("#6a5142")},
 	{"id":"stoneweft","name":"Stoneweft Camp","position":Vector2(-1317,13096),"description":"A northern camp that shares fuel and spare tools.","role":"Camp Machinist","dialogue":"Most things are only one good repair away from lasting another year.","accent":Color("#c1a0dd"),"canopy":Color("#534662")},
 ]
+# Directions are settlement-local (+Z toward the deck's south face).
+# These five approaches physically blocked ordinary walking in the streamed basin.
+const REPAIRED_APPROACHES := {
+	"coppercross": [Vector2.RIGHT],
+	"lantern": [Vector2.UP,Vector2.LEFT],
+	"rainwell": [Vector2.UP],
+	"stoneweft": [Vector2.UP],
+}
 const RADIUS := 34.0
 const STEEL := Color("#596263")
 const DARK := Color("#2a3738")
@@ -121,6 +129,9 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 			var footing := _box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK,true,false,&"footing")
 			footing.set_meta(&"settlement_footing",true)
 	for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		if direction in REPAIRED_APPROACHES.get(row.id,[]):
+			_fit_grounded_ramp(site,p,direction,ground)
+			continue
 		var half_length := 7.1 if direction.x == 0.0 else 11.1
 		var end_dist := half_length + 7.0
 		var end_y := float(ground.call(p+Vector2(direction.x,-direction.y)*end_dist)) - site.position.y + 0.07
@@ -197,6 +208,47 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 				_box(site,Vector3(x,1.08,-4.0),Vector3(.17,.20,.80),DARK)
 	for x: float in [-9.0,9.0]:
 		_box(site,Vector3(x,0.10,5.9),Vector3(2.0,0.2,0.14),accent)
+
+func _fit_grounded_ramp(site: Node3D, origin: Vector2, direction: Vector2, ground: Callable) -> void:
+	const DECK_TOP := -.005
+	const THICKNESS := .23
+	const MAX_GRADE := .57
+	var edge := 7.25 if direction.x==0.0 else 11.25
+	var mapside := Vector2(direction.x,-direction.y)
+	var surface := func(distance: float) -> float:
+		return float(ground.call(origin+mapside*distance))-site.position.y
+	var reach := edge+7.0
+	var toe_height := float(surface.call(reach))-.07
+	# Survey the same terrain triangles used for collisions. On the
+	# falling shoulders, reach a footing before committing the incline.
+	for i in range(0,12):
+		reach = edge+7.0+float(i)
+		toe_height = float(surface.call(reach))-.07
+		var departure_rise := absf(float(surface.call(reach+1.8))-(toe_height+.07))
+		if absf(toe_height-DECK_TOP) <= (reach-edge)*MAX_GRADE and departure_rise < .88:
+			break
+	var begin := Vector3(direction.x*edge,DECK_TOP,direction.y*edge)
+	var end := Vector3(direction.x*reach,toe_height,direction.y*reach)
+	var along := (end-begin).normalized()
+	var side := Vector3.UP.cross(along).normalized()
+	var normal := along.cross(side).normalized()
+	var ramp := _box(site,begin.lerp(end,.5)-normal*THICKNESS*.5,
+		Vector3(2.8,THICKNESS,begin.distance_to(end)+.16),STEEL,true,false,&"ramp")
+	ramp.basis = Basis(side,normal,along)
+	ramp.set_meta(&"surveyed_access",true)
+	# Keep the long spans supported without putting a new column across
+	# the deck approach or flattening the underlying landscape.
+	for i in range(4,floori(reach-edge)-3,8):
+		var walk_at := begin.lerp(end,float(i)/(reach-edge))
+		var ground_at := float(surface.call(edge+float(i)))-.25
+		var top := walk_at.y-.15
+		var height := top-ground_at
+		if height<.75:
+			continue
+		var post := _box(site,Vector3(walk_at.x,ground_at+height*.5,walk_at.z),
+			Vector3(.40,height,.40),DARK,true)
+		post.name = "RampPier"
+
 
 func _citizen(site: Node3D, at: Vector3, title: String, accent: Color, suit: Color, dialogue: String) -> void:
 	var npc := Node3D.new()

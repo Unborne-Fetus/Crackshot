@@ -95,13 +95,88 @@ func _run() -> void:
 		slow_peak = maxi(slow_peak,slow)
 		fast_peak = maxi(fast_peak,fast)
 	_check(slow_peak==2 and fast_peak==3,"walk and charge use different foot support schedules")
+	await _check_grounded_tells()
+	await _check_landing_load()
 	ground.free()
 	target.free()
 	dredger.free()
 	await _check_dredger_habitats()
 	if failures==0:
-		print("CRACKSHOT FAUNA ACTION PASS: real Kestrel tell/hit/settle and Rust Dredger roam/chase with distinct footwork")
+		print("CRACKSHOT FAUNA ACTION PASS: real airborne and grounded tells, crawl release, weighted ground contact and native habitat footwork")
 	quit(1 if failures else 0)
+
+func _check_grounded_tells() -> void:
+	var profiles := {}
+	# A low roller, a heavy shell, a narrow crawler and a high-stalking
+	# defensive animal exercise distinct real combat timings and visibly
+	# different body motion without changing the underlying hit.
+	for kind: int in [4,Fauna.RUST_DREDGER,16,3]:
+		var target := Fixture.new()
+		root.add_child(target)
+		target.position = Vector3(-12,.03,-1.58)
+		target.add_child(_shape(Vector3(0,.9,0),Vector3(.55,1.80,.55)))
+		var animal := Fauna.new()
+		animal.configure(kind,Vector3(-12,.03,0),target)
+		root.add_child(animal)
+		animal.react_to_disturbance(target.position,true)
+		var begin := -1
+		var contact := -1
+		var load := 0.0
+		var drive := 0.0
+		var follow := 0.0
+		var discontinuity := 0.0
+		var old := 0.0
+		var pitch := 0.0
+		for i in 71:
+			await physics_frame
+			if begin<0 and animal.behavior_state==Fauna.State.WINDUP:
+				begin=i
+			if contact<0 and target.hits>0:
+				contact=i
+			var moved: float = animal._rig.position.z
+			load=maxf(load,moved)
+			drive=maxf(drive,-moved)
+			pitch=maxf(pitch,absf(animal._rig.rotation.x))
+			discontinuity=maxf(discontinuity,absf(moved-old))
+			old=moved
+			if contact>=0 and i==contact+2:
+				follow=-moved
+		var expected_ticks := [32,33,34] if kind==3 else [24,25,26]
+		_check(begin>=0 and contact-begin in expected_ticks and target.hits==1
+			and is_equal_approx(target.health,92.0 if kind==3 else 88.0),
+			"%s retains its live strike frame and amount (%d/%d)"%[animal.species_name,begin,contact])
+		_check(load>.039 and drive>.070 and follow>.051 and discontinuity<.066
+			and absf(float(animal._rig.position.z))<.012,
+			"%s loads and follows through without a frame snap (%.3f %.3f %.3f %.3f)"%
+			[animal.species_name,load,drive,follow,discontinuity])
+		profiles[Vector2(drive,pitch).snapped(Vector2.ONE*.020)]=true
+		animal.free()
+		target.free()
+	_check(profiles.size()==4,"the four live species do not share one generic pose")
+
+func _check_landing_load() -> void:
+	var animal := Fauna.new()
+	animal.configure(Fauna.RUST_DREDGER,Vector3(-20,.03,0),null)
+	root.add_child(animal)
+	animal._roam_at=999.0
+	for i in 24:
+		await physics_frame
+	animal.position.y+=2.1
+	var first_touch := -1
+	var peak := 0.0
+	var settled_load := 0.0
+	for i in 100:
+		await physics_frame
+		if first_touch<0 and i>1 and animal.is_on_floor():
+			first_touch=i
+		settled_load=float(animal.get(&"_ground_landing")) if &"_ground_landing" in animal else 0.0
+		if first_touch<0 and i>1:
+			_check(settled_load<.005,"shell stays unloaded before actual floor contact")
+		peak=maxf(peak,settled_load)
+	_check(first_touch in range(20,40) and peak>.65 and settled_load<.005
+		and animal.is_on_floor() and absf(animal.position.y-.03)<.045,
+		"drop loads the visual shell only on real contact and settles on the unchanged collider: %d %.3f"%[first_touch,peak])
+	animal.free()
 
 func _depth(a: CharacterBody3D,p:Vector3) -> float:
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.2,p-Vector3.UP*2,1)

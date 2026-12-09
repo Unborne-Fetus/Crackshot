@@ -59,6 +59,24 @@ func _run() -> void:
 	check(&"dash" in observed and gear._motion_beat==&"dash","the actual dash starts the bracing beat")
 	var fade := MOTION.response(&"land",MOTION.duration(&"land"),1.0,0.0)
 	check((fade.pos as Vector3).is_zero_approx() and (fade.rot as Vector3).is_zero_approx(),"motion eases back to rest")
+	# Two ordinary traversal signals may arrive before the previous
+	# authored beat settled. The first rendered recovery must not snap.
+	player.traversal_motion.emit(&"dash",1.0,1.0)
+	var previous := gear._tick_traversal_motion(.061,false)
+	player.traversal_motion.emit(&"land",1.0,0.0)
+	var first_recovery := gear._tick_traversal_motion(1.0/120.0,false)
+	check((previous.pos as Vector3).length()>.10 and (previous.rot as Vector3).length()>.20,
+		"supposed interrupted dash was visibly braced")
+	check((previous.pos as Vector3).distance_to(first_recovery.pos)<.030
+		and (previous.rot as Vector3).distance_to(first_recovery.rot)<.085,
+		"an immediate landing begins from the last displayed dash pose instead of snapping")
+	var later := gear._tick_traversal_motion(.13,false)
+	var authored := MOTION.response(&"land",.13+1.0/120.0,1.0,0.0)
+	check((later.pos as Vector3).distance_to(authored.pos)<.0001 and (later.rot as Vector3).distance_to(authored.rot)<.0001,
+		"the bridge rejoins the original landing animation without changing its timing")
+	var rest := gear._tick_traversal_motion(.40,false)
+	check((rest.pos as Vector3).is_zero_approx() and (rest.rot as Vector3).is_zero_approx(),
+		"the crossed animation leaves no pose offset")
 	gear.input_suspended = true
 	gear._process(.03)
 	check(gear._motion_beat==&"","interruption clears the active motion")

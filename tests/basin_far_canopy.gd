@@ -64,6 +64,47 @@ func _inside_triangle(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool:
 	var ca := (a-c).cross(p-c)
 	return (ab>=0.0 and bc>=0.0 and ca>=0.0) or (ab<=0.0 and bc<=0.0 and ca<=0.0)
 
+func _bilinear_alpha(image: Image, px: Vector2) -> float:
+	var corner := Vector2i(px.floor())
+	var frac := px - Vector2(corner)
+	var a := lerpf(image.get_pixelv(corner).a,image.get_pixelv(corner+Vector2i.RIGHT).a,frac.x)
+	var b := lerpf(image.get_pixelv(corner+Vector2i.DOWN).a,image.get_pixelv(corner+Vector2i.ONE).a,frac.x)
+	return lerpf(a,b,frac.y)
+
+
+func _check_distance_silhouette_coverage(source: Image) -> void:
+	var atlas := source.duplicate() as Image
+	atlas.convert(Image.FORMAT_RGBA8)
+	check(atlas.has_mipmaps(),"far atlas retains its export mip chain")
+	if not atlas.has_mipmaps(): return
+	var data := atlas.get_data()
+	var fine := Image.create_from_data(960,1440,false,Image.FORMAT_RGBA8,data.slice(0,atlas.get_mipmap_offset(1)))
+	var coarse := Image.create_from_data(120,180,false,Image.FORMAT_RGBA8,data.slice(atlas.get_mipmap_offset(3),atlas.get_mipmap_offset(4)))
+	for species in FarCanopy.ALPHA_CUTS.size():
+		var cuts: Vector4 = FarCanopy.ALPHA_CUTS[species]
+		var crop: Vector4 = FarCanopy.VIEW_CROPS[species]
+		check(is_equal_approx(cuts.x,.31),"mip 0 reproduces the unmodified near atlas coverage")
+		var reference := 0
+		var prior := 0
+		var corrected := 0
+		for view in 36:
+			var tile := Vector2((view%12)*80,(species*3+int(view/12))*80)
+			# Midpoint grid lies inside the shipped crop and uses the
+			# same bilinear texel-center convention as textureLod.
+			for y in range(int(crop.y),int(crop.w),3):
+				for x in range(int(crop.x),int(crop.z),3):
+					var uv := tile + Vector2(x+.5,y+.5)
+					reference += int(_bilinear_alpha(fine,uv-Vector2.ONE*.5)>=cuts.x)
+					var a := _bilinear_alpha(coarse,uv/8.-Vector2.ONE*.5)
+					prior += int(a>=cuts.x)
+					corrected += int(a>=cuts.w)
+		var old_error := absf(float(prior-reference)/maxi(reference,1))
+		var new_error := absf(float(corrected-reference)/maxi(reference,1))
+		print("FAR CANOPY COVERAGE ",Flora.LARGE_NAMES[species],": LOD3 old/new error ",old_error," / ",new_error," corrected ratio ",float(corrected)/maxi(reference,1))
+		check(reference>0 and old_error>.10 and new_error<.075 and new_error<old_error*.5,
+			"distance preserves original silhouette area instead of inflating "+Flora.LARGE_NAMES[species])
+
+
 func _check_authored_silhouettes() -> void:
 	var canopy := FarCanopy.new()
 	var card := canopy._shape()
@@ -77,6 +118,7 @@ func _check_authored_silhouettes() -> void:
 	check(image!=null and image.get_size()==Vector2i(960,1440),"six species have 12 directions and three elevations each")
 	if image==null or image.get_size()!=Vector2i(960,1440):
 		return
+	_check_distance_silhouette_coverage(image)
 	var near := Flora.new()
 	var worst := 1.0
 	var pair_count := 0
@@ -146,6 +188,9 @@ func _run()->void:
 	if w._far_canopy==null:
 		quit(1)
 		return
+	for i in w._far_canopy.materials.size():
+		check(w._far_canopy.materials[i].get_shader_parameter(&"alpha_cuts")==FarCanopy.ALPHA_CUTS[i],
+			"distance correction is bound to the live "+Flora.LARGE_NAMES[i]+" canopy material")
 	# A marked distant view of Meridian showed a bright rectangle above
 	# the real carrier. Check actual proxy ownership at both visibility
 	# thresholds, independently of detailed terrain residency.

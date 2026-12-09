@@ -96,6 +96,17 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 			var toned: bool = (material.get_shader_parameter(&"station_exterior_charcoal")==true) if material is ShaderMaterial else (
 				material is StandardMaterial3D and material.albedo_color.get_luminance()<.18 and material.roughness>=.43)
 			_require(toned,"actual outer surface dark on every viewing route: "+path)
+		var port_rails := hub.get_node("ContinuousPortRoofAndGlazedTrainingElevation")
+		var outboard_coat := (port_rails.get_node("IntegratedOutboardBrow") as MeshInstance3D).material_override as ShaderMaterial
+		_require(outboard_coat!=null and outboard_coat.get_shader_parameter(&"station_exterior_charcoal")==true,
+			"joined outboard rails use the original charcoal finish")
+		for wing: String in ["PortSternInner","PortSternOuter","IntegratedOutboard","PortBow"]:
+			for channel: String in ["Brow","Sill"]:
+				var m := port_rails.get_node_or_null(wing+channel) as MeshInstance3D
+				_require(m!=null and m.material_override==outboard_coat,"same finish continues around each rail miter: "+wing+channel)
+		var clear_port := port_rails.get_node("IntegratedOutboardTrainingGlass") as MeshInstance3D
+		_require(clear_port.material_override==hub._sheet_glass
+			and hub._sheet_glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"port rails do not darken the actual window")
 		for path: String in ["StarboardArrival/SlopingArrivalLane","SkybridgeBelowTrack/BridgeDeck","OpenSkyCircularTrack/ContinuousRingRoad","StarboardPanoramicMuseum/MuseumEndGlass","CoveredMuseumAtriumWalk/OutboardDiagonalReturn","CoveredMuseumAtriumWalk/InboardDiagonalReturn"]:
 			var mesh := hub.get_node_or_null(path) as MeshInstance3D
 			var material := mesh.material_override if mesh!=null else null

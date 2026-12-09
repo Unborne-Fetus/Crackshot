@@ -8,6 +8,12 @@ const VIEW_OFFSET := Vector2(-.86,-.5)
 # The shader crops each card to avoid drawing transparent atlas margins.
 const VIEW_CROPS := [Vector4(7,10,73,67),Vector4(20,16,60,67),
 	Vector4(9,9,71,68),Vector4(13,8,67,67),Vector4(18,14,62,67),Vector4(10,11,70,67)]
+# LOD 0 retains the approved source edge. The three mip thresholds are
+# the median coverage-preserving cutoffs across each species' 36 views.
+# A single low cutoff makes averaged mip edges eat open crown gaps.
+const ALPHA_CUTS := [Vector4(.31,.386,.408,.392),Vector4(.31,.375,.400,.408),
+	Vector4(.31,.408,.453,.449),Vector4(.31,.384,.398,.390),
+	Vector4(.31,.394,.406,.396),Vector4(.31,.365,.371,.369)]
 const STANDARD_RADIUS := 1995.0
 const WINDOWS_RADIUS := 3350.0
 var radius_squared := STANDARD_RADIUS * STANDARD_RADIUS
@@ -59,6 +65,7 @@ func load_asset(path:String, mode:int)->bool:
 		pigment.set_shader_parameter(&"authored_views",atlas)
 		pigment.set_shader_parameter(&"species_row",float(i*3))
 		pigment.set_shader_parameter(&"view_crop",VIEW_CROPS[i])
+		pigment.set_shader_parameter(&"alpha_cuts",ALPHA_CUTS[i])
 		materials.append(pigment)
 		mesh.append(card)
 	return true

@@ -213,6 +213,11 @@ var _motion_beat: StringName = &""
 var _motion_time := 0.0
 var _motion_force := 0.0
 var _motion_lean := 0.0
+const TRAVERSAL_HANDOFF_SECONDS := .105
+var _motion_visible_position := Vector3.ZERO
+var _motion_visible_rotation := Vector3.ZERO
+var _motion_handoff_position := Vector3.ZERO
+var _motion_handoff_rotation := Vector3.ZERO
 var _gait_clock := 0.0
 const CLIMB_POSE = preload("res://scripts/climb_pose.gd")
 var _climb_phase := .24
@@ -849,6 +854,11 @@ func _process(delta: float) -> void:
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta,climbing,ladder)
+	# The authored relay gesture owns the foreground while it is actually
+	# on screen. Do not leave a second camera-mounted hand or suit arm.
+	if _relay_action_presentation():
+		for overlay: Node3D in [_glove,_grab_glove,_melee_palm,_melee_boot,_utility_hand]:
+			overlay.hide()
 	_view.visible = _weapon_visible()
 	_update_hip_presentation(delta)
 	_update_held_art_framing(delta,draw_slot,loading)
@@ -1093,11 +1103,17 @@ func _clear_held_gear_from_suit() -> void:
 	_suit_last_offset = _view.get_parent().global_basis.inverse()*offset
 	_view.position += _suit_last_offset
 
+func _relay_action_presentation() -> bool:
+	if not is_instance_valid(_camera):
+		return false
+	var relay_hand := _camera.get_node_or_null(^"RelayActionHand") as Node3D
+	return relay_hand!=null and relay_hand.visible
+
 func scope_overlay_opacity() -> float:
-	return smoothstep(.32,.90,_scope_presentation_blend) if slot==3 and aiming and active and not input_suspended else 0.0
+	return smoothstep(.32,.90,_scope_presentation_blend) if slot==3 and aiming and active and not input_suspended and not _relay_action_presentation() else 0.0
 
 func _weapon_visible() -> bool:
-	if workshop_observer or observing or hub_polisher_active or _motorcycle_active():
+	if workshop_observer or observing or hub_polisher_active or _motorcycle_active() or _relay_action_presentation():
 		return false
 	# Surface swimming owns the stroke rig and blocks fire separately.
 	# Shallow wading keeps the normal view and combat controls.
@@ -1112,21 +1128,37 @@ func _play_traversal_motion(beat: StringName, strength: float, lean: float) -> v
 		_cancel_inspect()
 	if not active or input_suspended or is_melee_active():
 		return
+	# A landing or second jump can interrupt a distinct, already bent pose.
+	# Start from what was last drawn, not from a fresh resting transform.
+	_motion_handoff_position = _motion_visible_position
+	_motion_handoff_rotation = _motion_visible_rotation
 	_motion_beat = beat
 	_motion_time = 0.0
 	_motion_force = strength
 	_motion_lean = lean
 
+func _clear_traversal_motion() -> Dictionary:
+	_motion_beat = &""
+	_motion_visible_position = Vector3.ZERO
+	_motion_visible_rotation = Vector3.ZERO
+	return {"pos":Vector3.ZERO,"rot":Vector3.ZERO}
+
 func _tick_traversal_motion(delta: float, handling: bool) -> Dictionary:
 	if not active or input_suspended or TRAVERSAL_VIEW.duration(_motion_beat)<=0.0 or _climb_active() or is_melee_active():
-		_motion_beat = &""
-		return {"pos":Vector3.ZERO,"rot":Vector3.ZERO}
+		return _clear_traversal_motion()
 	_motion_time += delta
 	if _motion_time >= TRAVERSAL_VIEW.duration(_motion_beat):
-		_motion_beat = &""
-		return {"pos":Vector3.ZERO,"rot":Vector3.ZERO}
+		return _clear_traversal_motion()
 	var emphasis := lerpf(1.0,.22,_aim_blend)*(.47 if handling or is_grenade_prepared() else 1.0)
-	return TRAVERSAL_VIEW.response(_motion_beat,_motion_time,_motion_force*emphasis,_motion_lean)
+	var pose := TRAVERSAL_VIEW.response(_motion_beat,_motion_time,_motion_force*emphasis,_motion_lean)
+	_motion_visible_position = pose.pos
+	_motion_visible_rotation = pose.rot
+	if _motion_time<TRAVERSAL_HANDOFF_SECONDS and (_motion_handoff_position.length_squared()>.000025
+		or _motion_handoff_rotation.length_squared()>.0001):
+		var weight := smoothstep(0.0,TRAVERSAL_HANDOFF_SECONDS,_motion_time)
+		_motion_visible_position = _motion_handoff_position.lerp(_motion_visible_position,weight)
+		_motion_visible_rotation = _motion_handoff_rotation.lerp(_motion_visible_rotation,weight)
+	return {"pos":_motion_visible_position,"rot":_motion_visible_rotation}
 
 func _climb_active() -> bool:
 	return is_instance_valid(_actor) and ((("is_wall_climbing" in _actor) and _actor.get(&"is_wall_climbing"))
@@ -1310,7 +1342,7 @@ func _tick_finisher(previous: float, delta: float) -> void:
 	var lowering := smoothstep(FINISHERS.shutdown_start(_finisher_style), MELEE_DURATION, t)
 	if is_instance_valid(_melee_target):
 		if _melee_target.has_method(&"pose_finisher"):
-			_melee_target.call(&"pose_finisher", brace * FINISHERS.brace_scale(_finisher_style), impact * FINISHERS.impact_scale(_finisher_style) + early_beat * 0.38, lowering)
+			_melee_target.call(&"pose_finisher", brace * FINISHERS.brace_scale(_finisher_style), impact * FINISHERS.impact_scale(_finisher_style) + early_beat * 0.38, lowering, t / MELEE_DURATION)
 		if _actor.has_method(&"set_finisher_camera"):
 			var aim: Vector3 = _finisher_basis.inverse() * (_aim_point(_melee_target) + Vector3.UP * 0.10 - _camera.global_position)
 			var depth: float = maxf(0.15, -aim.z)

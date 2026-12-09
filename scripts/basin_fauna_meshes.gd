@@ -558,7 +558,7 @@ static func _new_species(kind: int) -> Dictionary:
 				[w*.10,w*.28,w*.29,w*.14],[h*.06,h*.12,h*.11,h*.065],
 				pigment,dark,8,.055,kind)
 	var skin_relief := PackedVector3Array()
-	if kind in [7,14]:
+	if kind in [7,12,14]:
 		skin_relief = _surface_detail(body,kind,profile,torso_faces,skin,dark,flash)
 	# Preserve the original torso prefix and terminal flank triangle slices.
 	# Other articulated parts are authored into separate surfaces.
@@ -767,6 +767,29 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 					_vertex(body,rim[j],normal,edge)
 					_vertex(body,rim[(j+1)%6],normal,edge)
 				witness.append_array(PackedVector3Array([seat,cap,rim[0]]))
+	elif kind==12:
+		# Tide Manta: pairs of broad, swept-back shoulder scutes interrupt
+		# the otherwise smooth dorsal skin. Only their thin edges rise above
+		# the original hull, so the swimming silhouette and wing roots stay put.
+		for side: float in [-1.0,1.0]:
+			for row in 3:
+				var at := Vector2(side*p.x*(.28+.055*row),p.z*(-.16+.093*row))
+				var seat := _dorsal_seat(shell,at)
+				var edge := PackedVector3Array()
+				for corner: Vector2 in [Vector2(-.052,-.044),Vector2(.085,-.017),
+						Vector2(.066,.069),Vector2(-.041,.041)]:
+					var root := _dorsal_seat(shell,at+Vector2(side*corner.x*p.x,corner.y*p.z))
+					if root.is_finite():
+						edge.append(root-Vector3.UP*.0018)
+				if not seat.is_finite() or edge.size()!=4:
+					continue
+				var crest := seat+Vector3.UP*(.011+.001*row)
+				var high := skin.lerp(flash,.34+.055*row)
+				var shade := skin.lerp(dark,.31)
+				for j in 4:
+					var next := (j+1)%4
+					_relief_face(body,crest,edge[j],edge[next],high,shade,shade)
+				witness.append_array(PackedVector3Array([seat,crest,edge[0]]))
 	else:
 		# Vespertine bell: branches curve outward from the thick crown as
 		# raised translucent-looking fibers, tapering under the broad petals.

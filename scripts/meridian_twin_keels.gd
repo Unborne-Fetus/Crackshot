@@ -3139,8 +3139,10 @@ const CHARCOAL_HULL_PARTS := [
 	"MuseumBridgeNeckRoof", "PortBridgeNeckRoof", "PortReturnBulkhead", "GalleryWalkCanopy",
 	"GalleryWalkCanopySoffit", "GalleryWalkCanopyReturn", "GalleryWalkCanopyReturnSoffit",
 	"GalleryWalkInboardCanopyReturn", "GalleryWalkInboardCanopyReturnSoffit",
-	"PortFlushUpperDeck", "ChamferedSternShoulder", "IntegratedOutboardBrow",
-	"IntegratedOutboardSill"
+	"PortFlushUpperDeck", "ChamferedSternShoulder", "IntegratedOutboardBrow", "IntegratedOutboardSill",
+	# All four physically mitered spans of the same exposed port rails.
+	"PortSternInnerBrow", "PortSternInnerSill", "PortSternOuterBrow", "PortSternOuterSill",
+	"PortBowBrow", "PortBowSill"
 ]
 
 func _charcoal_hull_part(label_: String) -> bool:

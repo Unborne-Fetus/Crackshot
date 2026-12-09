@@ -68,6 +68,18 @@ const TERRITORY_RADIUS := 27.0
 const LEASH := 34.0
 const PROVOKED_TIME := 14.0
 const WATER_CUTOFF := -2.62
+# Existing behavior countdowns also time the visual gather and release.
+const TERRITORIAL_TELL_SECONDS := .42
+const DEFENSIVE_TELL_SECONDS := .55
+# z translation, y compression, pitch. Only presentation uses these.
+const GROUNDED_TELLS := {
+	Species.Gait.GRAZE: [Vector3(.087,-.030,-.15),Vector3(-.20,.024,.18)],
+	Species.Gait.SCUTTLE: [Vector3(.075,-.033,-.13),Vector3(-.155,.012,.15)],
+	Species.Gait.STALK: [Vector3(.10,-.055,-.16),Vector3(-.24,.044,.25)],
+	Species.Gait.UNDULATE: [Vector3(.10,.038,-.18),Vector3(-.21,.023,.11)],
+}
+const DREDGER_TELL := [Vector3(.061,-.026,-.081),Vector3(-.126,.006,.085)]
+const WYRM_TELL := [Vector3(.15,.026,-.20),Vector3(-.265,.031,.16)]
 const ROOF_GUARD_MASK := 16
 const SCAN_DIRECTIONS := [0.0, .45, -.45, .94, -.94, 1.55, -1.55, 2.45, -2.45]
 static var _meshes: Dictionary = {}
@@ -118,6 +130,8 @@ var _moving_mix := 0.0
 var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
 var _ember_motion_speed := 0.0
+var _ground_tell_pose := Vector3.ZERO
+var _ground_landing := 0.0
 var _weaver_run_mix := 0.0
 var _weaver_travel := Vector2(0,-1)
 var _weaver_bank := 0.0
@@ -612,7 +626,7 @@ func _physics_process(delta: float) -> void:
 				_cooldown = 1.45 if _temperament==TERRITORIAL else 1.85
 		elif distance<reach*.93 and vertical<1.05 and _cooldown<=0.0 and not Awareness.fire_wave_recovering(player):
 			behavior_state = State.WINDUP
-			_windup = .42 if _temperament==TERRITORIAL else .55
+			_windup = _tell_duration()
 		else:
 			behavior_state = State.CHASE
 			if distance>reach*.79:
@@ -673,8 +687,14 @@ func _physics_process(delta: float) -> void:
 			velocity.x = 0.0
 			velocity.z = 0.0
 			_steer_at = 0.0
-	velocity.y = -.22 if is_on_floor() else maxf(-21.0,velocity.y-18.0*delta)
+	var was_supported := is_on_floor()
+	velocity.y = -.22 if was_supported else maxf(-21.0,velocity.y-18.0*delta)
+	var approach_y := velocity.y
 	move_and_slide()
+	if not was_supported and is_on_floor() and not Species.flight(_gait) and species!=PASSIVE:
+		# A transition from downward travel to actual terrain contact, not
+		# the ordinary ground snap. No body/collider displacement from the pose.
+		_ground_landing = maxf(_ground_landing,smoothstep(2.8,8.6,-approach_y))
 	var traveled := get_position_delta()
 	var speed_now := Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta)
 	var direction := Vector2(0,-1)
@@ -766,6 +786,27 @@ func _has_footing(point: Vector3) -> bool:
 	var rise := float(floor_hit.position.y)-global_position.y
 	return rise>=-.72 and rise<=.84
 
+func _tell_duration() -> float:
+	return TERRITORIAL_TELL_SECONDS if _temperament==TERRITORIAL else DEFENSIVE_TELL_SECONDS
+
+func _ground_tell(delta: float, wind: float) -> Vector3:
+	if wind<=0.0 and _ground_tell_pose.length_squared()<.000001:
+		_ground_tell_pose = Vector3.ZERO
+		return _ground_tell_pose
+	var pulses: Array = GROUNDED_TELLS.get(_gait,GROUNDED_TELLS[Species.Gait.GRAZE])
+	if species==RUST_DREDGER:
+		pulses = DREDGER_TELL
+	elif _gait==Species.Gait.UNDULATE and species!=4:
+		pulses = WYRM_TELL
+	var load := smoothstep(.01,.33,wind)*(1.0-smoothstep(.46,.79,wind))
+	var release := smoothstep(.57,.98,wind)
+	var goal: Vector3 = pulses[0]*load+pulses[1]*release
+	# Blend on interruptions and completion instead of resetting every joint
+	# to a locomotion frame the instant attack permission changes.
+	var stiffness := (21.0 if species==RUST_DREDGER else 24.0) if wind>0.0 else (8.5 if species==RUST_DREDGER else 11.0)
+	_ground_tell_pose = _ground_tell_pose.lerp(goal,1.0-exp(-stiffness*delta))
+	return _ground_tell_pose
+
 func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,-1)) -> void:
 	# Use successful movement, not pursuit intent, to avoid running in place.
 	var intensity := smoothstep(.07,1.13,actual_speed)
@@ -777,7 +818,8 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 	# use their exact common period rather than snapping at 128 turns.
 	var phase_period := TAU*(1000.0 if species==PASSIVE else 10000.0)
 	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),phase_period)
-	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
+	var strike := clampf(1.0-_windup/_tell_duration(),0.0,1.0)*warn
+	_ground_landing *= exp(-delta*9.0)
 	var idle_pose := _resting_gesture(delta)
 	if species==GLINTWEAVER:
 		_pose_glintweaver(actual_speed,delta,idle_pose,travel)
@@ -828,13 +870,13 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,gait_speed))*float(motion[0])
 	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
 	var gait := TAU*_stride_phase
-	var charge := pow(strike,4.0)
-	var lean := -.13*_alert_mix + .27*charge if species==TERRITORIAL else .19*_alert_mix - .30*charge
+	var tell := Vector3(-.25*pow(strike,5.0),0,-.13*_alert_mix+.27*pow(strike,4.0)) if species==TERRITORIAL else _ground_tell(delta,strike)
+	var compression := (.036 if dredger else .053)*_ground_landing
 	var sway := sin(gait)*_moving_mix
 	_rig.position = Vector3(sway*(.036 if species==DEFENSIVE else .026),
-		float(idle[3])*sin(idle_wave)*rest_mix+float(_body_heave)*sin(gait*2.0)*_moving_mix*float(motion[5])+idle_pose.w,
-		-(.20 if species==DEFENSIVE else .25)*pow(strike,5.0))
-	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix+float(idle[1])*sin(idle_wave*.67)*rest_mix+idle_pose.x
+		float(idle[3])*sin(idle_wave)*rest_mix+float(_body_heave)*sin(gait*2.0)*_moving_mix*float(motion[5])+idle_pose.w+tell.y-compression,
+		tell.x)
+	_rig.rotation.x = tell.z+.053*_ground_landing + .027*cos(gait*2.0)*_moving_mix+float(idle[1])*sin(idle_wave*.67)*rest_mix+idle_pose.x
 	_rig.rotation.y = idle_pose.y
 	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)*float(motion[4])+float(idle[2])*sin(idle_wave*.53)*rest_mix+idle_pose.z
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
@@ -936,8 +978,8 @@ func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4, trav
 	var skitter := cos(gait*2.0)
 	var traveling := 1.0-_alert_mix
 	_rig.position = Vector3(.038*sin(gait)*_moving_mix*(1.0-.57*run)+.062*_weaver_bank*traveling,
-		idle_pose.w + attack.y + (skitter*.017-run*.093)*_moving_mix-.042*_weaver_brake*traveling,attack.x)
-	_rig.rotation = Vector3(idle_pose.x + attack.z -.15*run*_moving_mix + .12*_weaver_brake*traveling,
+		idle_pose.w + attack.y + (skitter*.017-run*.093)*_moving_mix-.042*_weaver_brake*traveling-.034*_ground_landing,attack.x)
+	_rig.rotation = Vector3(idle_pose.x + attack.z -.15*run*_moving_mix + .12*_weaver_brake*traveling+.041*_ground_landing,
 		idle_pose.y, idle_pose.z + .081*sin(gait)*_moving_mix*(1.0-.68*run)-.17*_weaver_bank*traveling)
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
 	var undo_body := _rig.transform.affine_inverse()
@@ -995,10 +1037,13 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 		_crawl_phase = fposmod(_crawl_phase+delta*crawl_rate,TAU)
 		var crawl := sin(_crawl_phase)
 		var idle_mix := lerpf(.17,1.0,_moving_mix)
-		_rig.position = Vector3(.038*crawl*idle_mix,.018+.037*absf(crawl)*idle_mix+idle_pose.w,0)
-		_rig.rotation = Vector3(.088*crawl*idle_mix+idle_pose.x,idle_pose.y,(.28 if roller else .11)*sin(_phase*.47)*idle_mix*float(motion[4])+idle_pose.z)
+		var wind := clampf(1.0-_windup/_tell_duration(),0.0,1.0) if behavior_state==State.WINDUP else 0.0
+		var pose := _ground_tell(delta,wind)
+		_rig.position = Vector3(.038*crawl*idle_mix,.018+.037*absf(crawl)*idle_mix+idle_pose.w+pose.y-.027*_ground_landing,pose.x)
+		_rig.rotation = Vector3(.088*crawl*idle_mix+idle_pose.x+pose.z,idle_pose.y,(.28 if roller else .11)*sin(_phase*.47)*idle_mix*float(motion[4])+idle_pose.z)
 		for i in _limbs.size():
 			_limbs[i].rotation.y = .29*sin(_phase*1.02*float(motion[3])-i*float(motion[6]))*idle_mix
+			_limbs[i].rotation.x = pose.z*(.84-float(i)*.16)
 			_limbs[i].rotation.z = .16*sin(_phase-i*float(motion[6]))*idle_mix
 		return
 	var idle := Species.idle_profile(species)

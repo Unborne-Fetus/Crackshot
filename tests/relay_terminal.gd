@@ -3,6 +3,7 @@ const World:=preload("res://scripts/open_world.gd")
 const Towers:=preload("res://scripts/waypoint_towers.gd")
 const Player:=preload("res://scripts/player.gd")
 const Save:=preload("res://scripts/campaign_save.gd")
+const Arsenal:=preload("res://scripts/arsenal.gd")
 const RelayHand:=preload("res://scripts/relay_hand.gd")
 const SignFit:=preload("res://scripts/physical_sign_fit.gd")
 var failures:=0
@@ -15,6 +16,14 @@ func _check(ok:bool,note:String) -> void:
 	if not ok:
 		failures+=1
 		printerr("CRACKSHOT RELAY TERMINAL FAIL: ",note)
+
+func _check_relay_presentation(kit: Node3D,hand: Node3D,owns: bool,tag: String) -> void:
+	kit._process(1.0/60.0)
+	_check(kit._view.is_visible_in_tree()==(not owns),"ordinary held view yields only while "+tag)
+	_check((is_instance_valid(hand) and hand.is_visible_in_tree())==owns,"relay glove visibility: "+tag)
+	if owns:
+		for overlay: Node3D in [kit._glove,kit._grab_glove,kit._melee_palm,kit._melee_boot,kit._utility_hand]:
+			_check(not overlay.is_visible_in_tree(),"no overlapping camera hand: "+tag)
 
 func _check_terminal_caption(kiosk:Node3D,expected:String) -> void:
 	var status:=kiosk.get_node("TerminalStatus") as Label3D
@@ -65,6 +74,12 @@ func _run() -> void:
 	_check(guide.get("hoist",false),"all approach cues still lead to the real Ghostlight hoist")
 	var player:=Player.new()
 	root.add_child(player)
+	var kit:=Arsenal.new()
+	root.add_child(kit)
+	kit.setup(player,player.camera)
+	kit.held_scenery_clearance=false
+	kit.set_process(false)
+	kit.set_physics_process(false)
 	var front:=kiosk.to_global(Vector3(0,.05,1.34))
 	player.relocate_player(front)
 	await _frames(8)
@@ -73,6 +88,7 @@ func _run() -> void:
 	_check(not towers.landing(id).is_finite(),"terminal interaction cannot fake or pre-unlock Atlas travel")
 	_check_terminal_caption(kiosk,"GUARD LOCK")
 	_check(not player.camera.has_node("RelayActionHand"),"rejected input cannot spawn an animation")
+	_check_relay_presentation(kit,null,false,"locked input is rejected")
 	var deckwork:=roof.get_node_or_null("GhostlightFoundryDeckwork") as Node3D
 	_check(deckwork!=null and deckwork.get_child_count()>=50 and deckwork.find_children("*","CollisionObject3D",true,false).is_empty(),
 		"new forge rooftop uses fitted visible armor and floor markings but adds no traversal collision")
@@ -120,11 +136,13 @@ func _run() -> void:
 	_check(towers.start_terminal(player),"post-fight action starts a timed visible terminal handshake")
 	var hand:=player.camera.get_node_or_null("RelayActionHand") as RelayHand
 	_check(hand!=null and hand.visible and hand._card.visible and hand._action==RelayHand.Action.SWIPE,"accepted swipe shows a view-space glove holding the card")
+	_check_relay_presentation(kit,hand,true,"swipe starts")
 	if hand!=null:
 		hand._pose(.35)
 		var from:=hand._hand.position.x
 		hand._pose(.60)
 		_check(hand._hand.position.x>from+.24,"the swipe visibly crosses the reader")
+		_check_relay_presentation(kit,hand,true,"swipe crosses the reader")
 		hand._elapsed=.2
 		_check(towers.start_terminal(player) and is_equal_approx(hand._elapsed,.2),"an early input doesn't restart the swipe")
 		player.set_report_pose_frozen(true)
@@ -143,6 +161,7 @@ func _run() -> void:
 	_check(towers._hacking==&"" and id in towers.pending_ids() and id not in towers.unlocked_ids(),
 		"walking away cancels only the handshake and safely preserves the defeated guard")
 	_check(hand!=null and not hand.visible,"walking away leaves no lingering glove")
+	_check_relay_presentation(kit,hand,false,"walking away aborts")
 	player.relocate_player(front)
 	await _frames(8)
 	_check(towers.start_terminal(player),"canceled handshake can be restarted")
@@ -154,6 +173,7 @@ func _run() -> void:
 	_check(towers.start_terminal(player),"interact tunes the prompted relay channel")
 	if hand!=null:
 		_check(hand.visible and not hand._card.visible and hand._action==RelayHand.Action.TUNE,"tuning is visible without a redundant card")
+		_check_relay_presentation(kit,hand,true,"tuning starts")
 		hand._pose(.35)
 		var start_turn:=hand._hand.rotation.z
 		hand._pose(.60)
@@ -170,8 +190,10 @@ func _run() -> void:
 		var start_tap:=hand._hand.position.z
 		hand._pose(.47)
 		_check(hand._hand.position.z<start_tap-.04,"transmission taps forward then releases")
+		_check_relay_presentation(kit,hand,true,"transmit taps")
 	await _frames(60)
 	_check(hand!=null and not hand.visible and not hand.is_processing(),"the hand hides after the accepted gesture with no idle update")
+	_check_relay_presentation(kit,hand,false,"terminal completes")
 	_check(activated==[id] and id not in towers.pending_ids() and id in towers.unlocked_ids() and towers.landing(id).is_finite(),
 		"full physical handshake emits exactly one matching travel unlock")
 	_check(towers.terminal_prompt(front)=="Relay online" and not towers.start_terminal(player),"published online state is readable and cannot repeat rewards")

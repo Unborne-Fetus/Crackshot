@@ -271,6 +271,7 @@ jobs:
             meridian-recovery)
               suites=(
                 'sidearm_time_stop|CRACKSHOT SIDEARM TIME STOP PASS'
+                'finisher_shell_presentation|CRACKSHOT SHELL PRESENTATION PASS'
                 'weapon_handling|CRACKSHOT WEAPON HANDLING PASS'
                 'viewmodel_scenery_clearance|CRACKSHOT VIEWMODEL SCENERY PASS'
                 'reward_weapon_visuals|CRACKSHOT REWARD VISUALS PASS'
