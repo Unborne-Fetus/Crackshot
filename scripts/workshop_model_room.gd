@@ -6,6 +6,8 @@ const Upper := preload("res://scripts/workshop_infrastructure_floor.gd")
 const INFRASTRUCTURE := 4
 const SOUTH := 2
 const EAST := 1
+const WEST := 3
+const WALK_GUIDE_OFFSET := 1.32
 const LINK_LENGTH := 8.0
 const Materials := preload("res://scripts/surface_workshop.gd")
 var include_materials := false
@@ -270,7 +272,8 @@ func build() -> void:
 		for side: float in [-1.0,1.0]:
 			_box(mid+lateral*side*(HALF_WIDTH+.16)+Vector3.UP*ROOF*.5,side_wall,shell,"WingWall%d"%wing,true)
 			var inlay := Vector3(.045,.013,depth-.6) if along_z else Vector3(depth-.6,.013,.045)
-			_box(mid+lateral*side*1.32+Vector3.UP*.008,inlay,brass,"WalkwayInlay%d"%wing)
+			_box(mid+lateral*side*WALK_GUIDE_OFFSET+Vector3.UP*.008,inlay,brass,
+				"WalkwayInlay%d%s"%[wing,"Minus" if side<0.0 else "Plus"])
 		for band in ceili(depth/9.2):
 			var at := HALF_WIDTH+2.0+band*9.2
 			if at>_wing_depths[wing]-1.0:
@@ -369,6 +372,14 @@ func build() -> void:
 		var pad := DisplayScale.pad(bounds)
 		if quarter_turn:
 			pad = Vector3(pad.z,pad.y,pad.x)
+		if _case_wings[id]==WEST:
+			# Seat wide Wildlife cases outboard of the painted walking line.
+			# Move the complete station together; preserve the exact model,
+			# plinth, captions and solid geometry rather than cutting collision.
+			var min_center := WALK_GUIDE_OFFSET+Gallery.PlayerHeight.BODY_RADIUS+.10+(pad.z+.07)*.5
+			if absf(base.z)<min_center:
+				base.z = signf(base.z)*min_center
+				_positions[id] = base
 		_pad_sizes.append(pad)
 		var shelf := base+Vector3(0,.33,0)
 		shelves.append(shelf)

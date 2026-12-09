@@ -17,6 +17,32 @@ func _run() -> void:
 	assert(not is_instance_valid(dry_weather._rain_voice),"dry prewarm does not allocate any voice")
 	dry_weather.tick(0.25,Vector3.ZERO,350.0,true,false)
 	assert(dry_weather.visible and is_instance_valid(dry_weather._rain_voice) and dry_weather._rain_voice.playing,"first natural shower starts the prepared rain stream on the same tick as the visual")
+	# The same roof flag is driven by the actual tunnel geometry in the
+	# tunnel_ambience suite. Keep visibility immediate, but gain continuous.
+	dry_weather.tick(2.0,Vector3.ZERO,350.0,true,false)
+	var rain_voice: AudioStreamPlayer = dry_weather._rain_voice
+	var rain_clip := rain_voice.stream
+	var full_volume := rain_voice.volume_db
+	var ground_before: float = dry_weather.ground_wetness
+	dry_weather.tick(.03,Vector3.ZERO,350.0,true,false,false,false,true)
+	assert(not dry_weather.visible and rain_voice.playing and rain_voice.stream==rain_clip and
+		rain_voice.volume_db<full_volume and rain_voice.volume_db>full_volume-5.0,
+		"crossing under the bore roof hides drops immediately and fades rather than cutting the loop")
+	var sheltered_volume := rain_voice.volume_db
+	dry_weather.tick(.11,Vector3.ZERO,350.0,true,false,true,false,true)
+	assert(rain_voice.stream_paused and rain_voice.volume_db==sheltered_volume,"report pause freezes an in-progress roof fade")
+	dry_weather.tick(.015,Vector3.ZERO,350.0,true,false)
+	assert(dry_weather.visible and not rain_voice.stream_paused and rain_voice.stream==rain_clip and
+		rain_voice.volume_db>sheltered_volume and rain_voice.volume_db<full_volume,
+		"briefly crossing back reverses the same voice's gain ramp without a hard restart")
+	dry_weather.tick(.15,Vector3.ZERO,350.0,true,false,false,false,true)
+	assert(not rain_voice.playing and not dry_weather.visible and dry_weather.ground_wetness>=ground_before,
+		"full shelter silences the rain voice while exterior wetness continues")
+	dry_weather.tick(.03,Vector3.ZERO,350.0,true,false)
+	assert(rain_voice.playing and rain_voice.stream==rain_clip and rain_voice.volume_db<full_volume-6.0 and
+		rain_voice.volume_db>full_volume-18.0,"emerging starts the same loop at reduced gain")
+	dry_weather.tick(.12,Vector3.ZERO,350.0,true,false)
+	assert(is_equal_approx(rain_voice.volume_db,full_volume),"normal outside rain settles to the exact original gain")
 	dry_weather.queue_free()
 	await process_frame
 	var game := GAME.instantiate()

@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 769 (v0.769.0)
+
+- Fade rain audio across tunnel entrances instead of cutting it off or restarting it. Rain visuals still stop immediately under cover.
+- Fit branching raised veins to the LumaWing's actual wing membrane without changing its silhouette, movement, or collision.
+- Let training robots plant their raised foot rather than snapping to idle when a wall stops a step.
+- Clear both painted Workshop aisles: walking past the utility ladder no longer mounts it, and the wide Wildlife displays no longer snag the walk.
+
 ## Field Test 768 (v0.768.0)
 
 - Give Brine Vault, Umber Harvest, Cinder Nest, and Vesper Hive their own locally colored paint while preserving doors, signals, steel, and collision.

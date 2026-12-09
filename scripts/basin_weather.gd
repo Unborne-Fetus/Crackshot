@@ -15,6 +15,8 @@ var phase := 0.0
 var _rain_voice: AudioStreamPlayer
 var _rain_clip: AudioStreamWAV
 var _rain_bake: RainBake
+var _rain_cover_gain := 1.0
+const RAIN_COVER_FADE_SECONDS := .12
 const RAIN_VOLUME_DB := -21.0
 const RAIN_MUSIC_ATTENUATION_DB := 9.0
 
@@ -62,6 +64,7 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 	# would otherwise freeze the last shower on screen.
 	if clear:
 		intensity=0.0
+		_rain_cover_gain=1.0
 		_stop_rain_audio()
 		hide()
 		if outside and not frozen:
@@ -76,6 +79,7 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 	_warm_rain_audio()
 	if not outside:
 		intensity=0.0
+		_rain_cover_gain=1.0
 		_stop_rain_audio()
 		hide()
 		return
@@ -85,10 +89,17 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 	# the last exterior condition instead of instantly resetting it.
 	var rate := WETTING_RATE if intensity>ground_wetness else DRYING_RATE
 	ground_wetness=move_toward(ground_wetness,intensity,maxf(delta,0.0)*rate)
-	# The shower, overcast and outdoor wetness still evolve behind a
-	# roof. Only presentation and direct exposure at the listener stop.
-	if sheltered or intensity<=.001:
+	# The shower and outdoor wetness still evolve behind a roof. Hide
+	# drops immediately, but release the audio at the physical threshold
+	# rather than cutting the loop at its current sample.
+	_rain_cover_gain = move_toward(_rain_cover_gain,0.0 if sheltered else 1.0,maxf(delta,0.0)/RAIN_COVER_FADE_SECONDS)
+	if intensity<=.001 or (sheltered and _rain_cover_gain<=0.0):
 		_stop_rain_audio()
+		hide()
+		return
+	if sheltered:
+		if is_instance_valid(_rain_voice) and _rain_voice.playing:
+			_apply_rain_gain(song)
 		hide()
 		return
 	if not is_instance_valid(_batch):
@@ -128,8 +139,12 @@ func _update_rain_audio(song: bool) -> void:
 		add_child(_rain_voice)
 	if not _rain_voice.playing:
 		_rain_voice.play()
+	_apply_rain_gain(song)
+
+func _apply_rain_gain(song: bool) -> void:
 	_rain_voice.stream_paused=false
-	_rain_voice.volume_db=RAIN_VOLUME_DB+linear_to_db(maxf(.001,intensity))-(RAIN_MUSIC_ATTENUATION_DB if song else 0.0)
+	_rain_voice.volume_db=RAIN_VOLUME_DB+linear_to_db(maxf(.001,intensity))+linear_to_db(maxf(.0008,_rain_cover_gain)) \
+		-(RAIN_MUSIC_ATTENUATION_DB if song else 0.0)
 
 ## Original, deterministic filtered noise and short irregular droplet taps.
 ## Generate in bounded slices; never load or reproduce a music recording.

@@ -1302,6 +1302,11 @@ func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 			var distance := Vector2(offset.x,offset.z).length_squared()
 			if distance>best or offset.y<-.34 or offset.y>rise+.72:
 				continue
+			# An optional narrow access bay must not attract visitors from
+			# either marked walking lane alongside its ladder.
+			if ladder.has_meta(&"mount_half_width") \
+					and absf(offset.dot(ladder.global_basis.x.normalized()))>float(ladder.get_meta(&"mount_half_width")):
+				continue
 			# The museum's near shaft sits on a through aisle. Ascend only
 			# when approaching its rungs from the south, not walking through
 			# the gallery toward its next exhibit. Existing ladders are unchanged.

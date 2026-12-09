@@ -96,6 +96,9 @@ static func _ladder(room: Node3D, label: String, lip: float, steel: Material, ru
 	marker.set_meta(&"rise",HEIGHT)
 	if label=="CentralInfrastructureLadder":
 		marker.set_meta(&"north_approach_only",true)
+		# Keep the active bay at the actual ladder, not across the two
+		# lower walk guides 1.32 m from the centerline.
+		marker.set_meta(&"mount_half_width",NEAR_HALF_WIDTH-.10)
 	marker.set_meta(&"rung_origin",Vector3(0,FIRST_RUNG,-.28))
 	marker.set_meta(&"rung_spacing",RUNG_SPACING)
 	var count := ceili((HEIGHT+.65-FIRST_RUNG)/RUNG_SPACING)

@@ -188,6 +188,12 @@ var _practice_arms: Array[Node3D] = []
 var _practice_forearms: Array[Node3D] = []
 var _practice_hands: Array[Node3D] = []
 var _knees: Array[Node3D] = []
+const MANNEQUIN_PLANT_TIME := .18
+var _plant_previous_stride := 0.0
+var _plant_remaining := 0.0
+var _plant_left := Vector3.ZERO
+var _plant_right := Vector3.ZERO
+var _plant_knees := Vector2.ZERO
 var _wisps: Array[Node3D] = []
 var _wisp_rest: Array[Vector3] = []
 
@@ -945,6 +951,8 @@ func reset_enemy() -> void:
 	_nearby_pass_time = 0.0
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
+	_plant_remaining = 0.0
+	_plant_previous_stride = 0.0
 	_dummy_defeat_carry = Vector3.ZERO
 	_shot_death_live_pose.clear()
 	_shot_death_live_embers.clear()
@@ -1603,7 +1611,8 @@ func _physics_process(delta: float) -> void:
 		minf(0.0, (arena_min_z - global_position.z) / delta),
 		maxf(0.0, (arena_max_z - global_position.z) / delta)
 	)
-	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+	var was_grounded := is_on_floor()
+	velocity.y = 0.0 if was_grounded else velocity.y - 18.0 * delta
 	move_and_slide()
 	if sees_player and is_on_wall() and side_timer > 0.35:
 		side_timer = 0.28
@@ -1631,6 +1640,8 @@ func _physics_process(delta: float) -> void:
 	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
 	phase += delta * 12.0
 	_tick_gesture(delta)
+	if not exterior_creature:
+		_capture_mannequin_plant(stride,was_grounded)
 	_pose_motion(stride,false,gait)
 
 	cooldown = maxf(0, cooldown - delta)
@@ -1682,6 +1693,8 @@ func _physics_process(delta: float) -> void:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
 	_pose_practice_cue_blend(stride)
+	if not exterior_creature:
+		_apply_mannequin_plant(delta)
 	# This last visual-only layer never affects the aim/collision transforms
 	# already updated above and never interrupts an actual hit or windup.
 	if _nearby_pass_time>0.0:
@@ -1690,6 +1703,30 @@ func _physics_process(delta: float) -> void:
 			var elapsed := .28-_nearby_pass_time
 			var flinch := smoothstep(0.0,.05,elapsed)*(1.0-smoothstep(.07,.28,elapsed))
 			_head.rotation.z += _nearby_pass_side*.17*flinch
+
+func _capture_mannequin_plant(stride: float,was_grounded: bool) -> void:
+	# The body has already completed its collision step. A sudden loss of
+	# resolved speed should plant the visibly raised boot, not snap it to
+	# the neutral pose on the first frame against the wall.
+	if _plant_remaining <= 0.0 and _plant_previous_stride > .36 and stride <= _plant_previous_stride*.78 \
+		and (was_grounded or is_on_floor()) and is_on_wall():
+		_plant_left = leg_left.rotation
+		_plant_right = leg_right.rotation
+		_plant_knees = Vector2(_knees[0].rotation.x,_knees[1].rotation.x)
+		_plant_remaining = MANNEQUIN_PLANT_TIME
+	_plant_previous_stride = stride
+
+func _apply_mannequin_plant(delta: float) -> void:
+	if _plant_remaining <= 0.0:
+		return
+	_plant_remaining = maxf(0.0,_plant_remaining-delta)
+	var settle := smoothstep(0.0,MANNEQUIN_PLANT_TIME,_plant_remaining)
+	# Legs are render-only. Continue blending toward the live lower pose
+	# if the mannequin regains actual movement before the plant ends.
+	leg_left.rotation = leg_left.rotation.lerp(_plant_left,settle)
+	leg_right.rotation = leg_right.rotation.lerp(_plant_right,settle)
+	_knees[0].rotation.x = lerpf(_knees[0].rotation.x,_plant_knees.x,settle)
+	_knees[1].rotation.x = lerpf(_knees[1].rotation.x,_plant_knees.y,settle)
 
 ## Inspection-only idle. It never enables combat AI, collision, pursuit,
 ## or gameplay audio; the existing articulated pose is advanced manually.

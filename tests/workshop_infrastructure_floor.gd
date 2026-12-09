@@ -101,12 +101,49 @@ func _run() -> void:
 	_check(room._payloads.size()<=Room.MAX_VISIBLE and room.find_children("InfrastructureLight*","OmniLight3D",false,false).size()>=3 and
 		room.get_node_or_null("InfrastructureApproachLight") is OmniLight3D,
 		"upper floor retains capped specimen factories and bounded lighting")
+	await _walk_lower_guide_lines(room,actor,marker)
 	actor.free()
 	room.free()
 	await _return_from_upper_deck()
 	if _errors==0:
 		print("CRACKSHOT WORKSHOP INFRASTRUCTURE FLOOR PASS")
 	quit(int(_errors>0))
+
+func _walk_lower_guide_lines(room: Room,actor: Player,marker: Marker3D) -> void:
+	for wing in [Room.SOUTH,Room.WEST]:
+		var lines := room.find_children("WalkwayInlay%d*"%wing,"MeshInstance3D",false,false)
+		_check(lines.size()==2,"wing %d has two actual floor guides"%wing)
+		var axis: Vector3 = Room.AXES[wing]
+		var front := Room.HALF_WIDTH+.28
+		var rear := marker.position.z+4.9 if wing==Room.SOUTH else room._wing_depths[wing]-4.1
+		for line: MeshInstance3D in lines:
+			var offset := line.position-axis*line.position.dot(axis)
+			offset.y = 0.0
+			for toward_rotunda in [true,false]:
+				var start := axis*(rear if toward_rotunda else front)+offset+Vector3.UP*.04
+				var aim := -axis if toward_rotunda else axis
+				actor.relocate_player(room.to_global(start))
+				actor.rotation.y = atan2(-aim.x,-aim.z)
+				await _ticks(15)
+				var destination := front if toward_rotunda else rear
+				var rode_ladder := false
+				Input.action_press(&"move_forward")
+				for tick in 620:
+					await physics_frame
+					rode_ladder = rode_ladder or actor.is_ladder_climbing
+					var along := room.to_local(actor.global_position).dot(axis)
+					if rode_ladder or (along<=destination if toward_rotunda else along>=destination):
+						break
+				Input.action_release(&"move_forward")
+				var at := room.to_local(actor.global_position)
+				var along := at.dot(axis)
+				var transverse := at-axis*along
+				transverse.y = 0.0
+				_check(not rode_ladder and actor.is_on_floor() and absf(at.y)<.085 and transverse.distance_to(offset)<.16
+					and (along<=destination if toward_rotunda else along>=destination),
+					"painted guide %s stays walkable %s without catching a case or auto-mounting (%s)"%
+					[line.name,"toward rotunda" if toward_rotunda else "toward exhibits",at])
+
 
 func _check_lens_seats(room: Node3D) -> void:
 	var roof := room.get_node("InfrastructureRoof") as MeshInstance3D

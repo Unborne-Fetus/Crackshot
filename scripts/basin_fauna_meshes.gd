@@ -466,9 +466,19 @@ static func _lumawing() -> Dictionary:
 					normals[vertex] += normal
 			for i in faces:
 				_vertex(wing,points[i],normals[i].normalized(),colors[i])
-			for index in [0,4,6,8]:
-				_loft(wing,[shank,rings[0][index]+Vector3.UP*.006,rings[1][index]+Vector3.UP*.010,contour[index]],
-					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
+			# The original straight spokes skipped an entire camber ring and
+			# cut across the membrane. Branch only along real membrane edges
+			# and panel diagonals; each vein is embossed into its own wing.
+			var membrane := pale.lerp(fog,.34+.15*row)
+			for index: int in [0,4,6,8]:
+				var ridge := PackedVector3Array([shank])
+				for band in rings:
+					ridge.append(band[index])
+				_lumawing_vein(wing,ridge,[.021,.025,.019,.013,.001],membrane,dark)
+				if index in [4,6,8]:
+					var next := index+1
+					_lumawing_vein(wing,PackedVector3Array([rings[1][index],rings[2][next],rings[3][next]]),
+						[.016,.013,.001],membrane.lerp(oxide,.21),dark)
 			# The second row enters the narrow rear thorax more deeply.
 			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
 	var relief := _cheek_scales(body,thorax_face,2,fog,dark,pale)
@@ -479,6 +489,24 @@ static func _lumawing() -> Dictionary:
 	lumawing_eyes.set_meta(&"eye_seats",lumawing_eye_seats)
 	lumawing_eyes.set_meta(&"eye_head_faces",thorax_face.get_faces())
 	return {"body":lumawing_body,"light":lumawing_eyes,"limbs":limbs}
+
+# A triangular rib with both feet buried into the membrane and the
+# crest above it. Four asymmetric colored faces per span, not round rods.
+static func _lumawing_vein(wing: SurfaceTool,path: PackedVector3Array,widths: Array,crest: Color,shadow: Color) -> void:
+	var rib: Array[PackedVector3Array] = []
+	for i in path.size():
+		var bearing := path[mini(path.size()-1,i+1)]-path[maxi(0,i-1)]
+		var side := Vector3.UP.cross(bearing).normalized()*float(widths[i])
+		var center := path[i]
+		rib.append(PackedVector3Array([center+side-Vector3.UP*.009,
+			center+Vector3.UP*(float(widths[i])*.67),center-side-Vector3.UP*.009]))
+	for i in range(1,rib.size()):
+		var a := rib[i-1]
+		var b := rib[i]
+		_relief_face(wing,a[0],a[1],b[0],shadow,crest,shadow)
+		_relief_face(wing,b[0],a[1],b[1],shadow,crest,crest)
+		_relief_face(wing,a[1],a[2],b[1],crest,shadow,crest)
+		_relief_face(wing,b[1],a[2],b[2],crest,shadow,shadow)
 
 static func _new_species(kind: int) -> Dictionary:
 	var data := Species.info(kind)
