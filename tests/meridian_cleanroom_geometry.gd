@@ -626,7 +626,6 @@ func _run() -> void:
 				var fit := preload("res://scripts/physical_sign_fit.gd")
 				var extent := fit.dimensions(caption)
 				_check(caption.has_meta(&"sign_safe_area") and extent.x<=1.401 and extent.y<=.221,"utility caption fits its own plinth: "+exhibit)
-		_check(utility_display.has_node("UtilityShelfBody") and utility_display.has_node("UtilityBackboardBody"),"equipment display has fitted solid furniture")
 		var flashlight:=utility_display.get_node("FlashlightExhibit")
 		var optics:=utility_display.get_node_or_null("OpticsExhibit/BinocularSpecimen")
 		_check(optics!=null,"museum contains restored round binocular specimen")
@@ -652,12 +651,15 @@ func _run() -> void:
 		_check(radio.find_children("RadioSpeakerSlot*","MeshInstance3D",false,false).size()==7 and radio.find_children("RadioDial*","MeshInstance3D",false,false).size()==2,"radio has separate speaker slots and dials")
 		# The raised presentation plinth now has physical collision. Probe
 		# the exposed front shelf margin outside its footprint.
-		var shelf:=utility_display.get_node("UtilityShelf") as MeshInstance3D
-		var bounds:=shelf.get_aabb()
-		var sample:=shelf.to_global(Vector3(bounds.position.x+.20,bounds.end.y,0))
-		var shelf_hit:=cast(sample+Vector3.UP*.12,sample-Vector3.UP*.06)
-		_check(shelf_hit.get("collider")==utility_display.get_node("UtilityShelfBody") and absf((shelf_hit.get("position",Vector3.ZERO) as Vector3).y-sample.y)<.003,"utility shelf has matching physical collision")
-	_trace(Vector3(98,11,24),Vector3(98,11,34),20,"utility display leaves the adjacent gallery aisle clear")
+		for i in 3:
+			var furniture:=utility_display.get_node("StationFurniture%d"%i)
+			_check(furniture.has_node("UtilityBackboardBody"),"equipment station retains a solid backboard")
+			var shelf:=furniture.get_node("UtilityShelf") as MeshInstance3D
+			var bounds:=shelf.get_aabb()
+			var sample:=shelf.to_global(Vector3(bounds.position.x+.20,bounds.end.y,0))
+			var shelf_hit:=cast(sample+Vector3.UP*.12,sample-Vector3.UP*.06)
+			_check(shelf_hit.get("collider")==furniture.get_node("UtilityShelfBody") and absf((shelf_hit.get("position",Vector3.ZERO) as Vector3).y-sample.y)<.003,"utility station shelf has matching physical collision")
+	_trace(Vector3(98,11,-79),Vector3(98,11,34),125,"all three utility stations keep the longitudinal gallery aisle clear")
 	# The former entry partitions must not force both wings through
 	# a narrow center doorway. The outside returns and their roofs
 	# must still form a physical envelope in both directions.

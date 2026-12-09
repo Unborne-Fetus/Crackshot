@@ -521,16 +521,26 @@ func _run() -> void:
 	# Museum sculptures and utility props have mesh-fitted contact
 	# above the existing shelves. Sample live rays, not just body presence.
 	var utility_display:=hall.get_node("FieldUtilityExhibit") as Node3D
-	var utility_lamps:=utility_display.find_children("*","OmniLight3D",false,false)
-	check(utility_lamps.size()==1,"utility shelf has a local display lamp")
-	if utility_lamps.size()==1:
-		var lamp:=utility_lamps[0] as OmniLight3D
-		check(is_equal_approx(lamp.omni_range,6.6) and is_equal_approx(float(lamp.get_meta(&"day_energy",-1.0)),.66),
-			"utility light uses the shared station lighting policy")
-		for key:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
-			var specimen:=utility_display.get_node(key) as Node3D
-			check(lamp.global_position.distance_to(specimen.to_global(Vector3(0,.45,0)))<lamp.omni_range*.5,
-				"the localized fill reaches "+key)
+	var station_names:=[&"FlashlightExhibit",&"OpticsExhibit",&"RadioExhibit"]
+	var previous_z:=-INF
+	for i in station_names.size():
+		var specimen:=utility_display.get_node(NodePath(station_names[i])) as Node3D
+		var furniture:=utility_display.get_node("StationFurniture%d"%i) as Node3D
+		var shelf:=furniture.get_node("UtilityShelf") as MeshInstance3D
+		var shelf_bounds:AABB=utility_display.transform*furniture.transform*shelf.transform*shelf.get_aabb()
+		check(is_equal_approx(furniture.position.z,specimen.position.z) and specimen.position.z-previous_z>=40.0,
+			"each utility is centered on a dedicated station at least 40 meters along the gallery")
+		check(shelf_bounds.position.x>99.0 and 109.89-shelf_bounds.end.x>2.5
+			and shelf_bounds.position.z>-81.7 and shelf_bounds.end.z<35.0 and not shelf_bounds.intersects(cinema_bounds),
+			"utility furniture stays within the gallery and clear of both aisles and cinema")
+		previous_z=specimen.position.z
+		var lamps:=furniture.find_children("*","OmniLight3D",false,false)
+		check(lamps.size()==1,"each utility station has one local display lamp")
+		if lamps.size()==1:
+			var lamp:=lamps[0] as OmniLight3D
+			check(is_equal_approx(lamp.omni_range,4.0) and is_equal_approx(float(lamp.get_meta(&"day_energy",-1.0)),.40)
+				and lamp.global_position.distance_to(specimen.to_global(Vector3(0,.45,0)))<lamp.omni_range*.5,
+				"local station fill reaches the specimen without lighting adjacent exhibits")
 	for target:Array in [
 		[cinema_display,"GoldMemorabilia",.40,.175],
 		[cinema_display,"CowboyHatMemorabilia",.43,0.0],

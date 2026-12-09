@@ -2271,20 +2271,25 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 	var display:=Node3D.new()
 	display.name="FieldUtilityExhibit"
 	parent.add_child(display)
-	display.position=Vector3(MUSEUM_EXHIBIT_X,11.0,29.0)
-	# A separate fitted shelf leaves every original finish sample intact.
-	_box(display,"UtilityShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
-	for z:float in [-2.2,2.2]:
-		_box(display,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
-	_box(display,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,5.6),"rim",true)
-	_box(display,"UtilityDisplayLight",Vector3(1.395,2.91,0),Vector3(.12,.10,5.2),"light")
-	# The emissive strip is visible but does not light the three utility bays.
-	_glow(display,Vector3(-.30,2.68,0),6.6,.66)
+	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,0)
+	# Three compact stations serve the rear, middle and forward gallery.
+	# The bridge approach and the separate cinema bay stay open.
+	const UTILITY_STATION_Z := [-77.0,-32.0,29.0]
 	for i in 3:
+		var furniture:=Node3D.new()
+		furniture.name="StationFurniture%d"%i
+		display.add_child(furniture)
+		furniture.position.z=UTILITY_STATION_Z[i]
+		_box(furniture,"UtilityShelf",Vector3(0,1.38,0),Vector3(3.5,.18,2.40),"frame",true)
+		for z:float in [-.88,.88]:
+			_box(furniture,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
+		_box(furniture,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,2.40),"rim",true)
+		_box(furniture,"UtilityDisplayLight",Vector3(1.395,2.91,0),Vector3(.12,.10,2.10),"light")
+		_glow(furniture,Vector3(-.30,2.68,0),4.0,.40)
 		var bay:=Node3D.new()
 		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
 		display.add_child(bay)
-		bay.position=Vector3(0,1.47,-1.8+float(i)*1.8)
+		bay.position=Vector3(0,1.47,UTILITY_STATION_Z[i])
 		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim",true)
 		match i:
 			0:

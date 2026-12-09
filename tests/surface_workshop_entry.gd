@@ -305,14 +305,19 @@ func _check_utility_exhibit(game: Node3D) -> void:
 			"camera and museum use identical authored mesh, material and local transforms")
 		assert(not camera.is_position_behind(twin.global_position),
 			"held specimen components remain in front of the inspection camera")
-	for bay_name: String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
-		var bay:=exhibit.get_node(bay_name) as Node3D
+	var bay_names:=["FlashlightExhibit","OpticsExhibit","RadioExhibit"]
+	for i in bay_names.size():
+		var bay:=exhibit.get_node(bay_names[i]) as Node3D
+		var shelf:=exhibit.get_node("StationFurniture%d/UtilityShelf"%i) as MeshInstance3D
 		var plaque:=bay.get_node("UtilityCaptionPlaque") as MeshInstance3D
 		var label:=bay.get_node("UtilityCaption") as Label3D
 		var bounds:=plaque.transform*plaque.get_aabb()
 		var extent:=SignFit.dimensions(label)
-		assert(bounds.position.x>=-1.75 and bounds.end.x<=1.75 and absf(bay.position.z)+bounds.end.z<=2.8,
-			"utility caption plaque stays within shelf footprint")
+		var plaque_on_shelf:AABB=shelf.global_transform.affine_inverse()*plaque.global_transform*plaque.get_aabb()
+		var shelf_bounds:=shelf.get_aabb()
+		assert(plaque_on_shelf.position.x>=shelf_bounds.position.x and plaque_on_shelf.end.x<=shelf_bounds.end.x
+			and plaque_on_shelf.position.z>=shelf_bounds.position.z and plaque_on_shelf.end.z<=shelf_bounds.end.z,
+			"utility caption plaque stays within its assigned physical shelf footprint")
 		assert(extent.x<=1.401 and extent.y<=.221 and not label.double_sided and not label.no_depth_test
 			and label.position.x<bounds.position.x and absf(label.position.y-plaque.position.y)+extent.y*.5<=bounds.size.y*.5
 			and absf(label.position.z-plaque.position.z)+extent.x*.5<=bounds.size.z*.5

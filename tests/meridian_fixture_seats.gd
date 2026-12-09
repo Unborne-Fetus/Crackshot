@@ -141,17 +141,19 @@ func _run() -> void:
 		_check(bounds.position.y<roof_box.position.y and bounds.end.y>roof_box.position.y,
 			"longitudinal stringer seats into the roof rather than floating")
 	var exhibit:=museum.get_node("FieldUtilityExhibit") as Node3D
-	var leg_support:=exhibit.find_children("UtilityShelfLeg*","MeshInstance3D",false,false)
-	var shelf_box:=_in(exhibit.get_node("UtilityShelf"),exhibit)
-	_check(leg_support.size()==2,"both fitted display legs still exist")
-	for leg:MeshInstance3D in leg_support:
-		var box:=_in(leg,exhibit)
-		_check(absf(box.position.y)<.001 and box.end.y>shelf_box.position.y and box.end.y-shelf_box.position.y<.03,
-			"utility case rests on the floor and both feet actually reach the shelf")
-	var back:=_in(exhibit.get_node("UtilityBackboard"),exhibit)
-	var display_lamp:=_in(exhibit.get_node("UtilityDisplayLight"),exhibit)
-	_check(display_lamp.end.x>back.position.x and display_lamp.end.x-back.position.x<.015,
-		"gallery display light touches its upright rather than floating ahead of it")
+	for i in 3:
+		var furniture:=exhibit.get_node("StationFurniture%d"%i) as Node3D
+		var leg_support:=furniture.find_children("UtilityShelfLeg*","MeshInstance3D",false,false)
+		var shelf_box:=_in(furniture.get_node("UtilityShelf"),furniture)
+		_check(leg_support.size()==2,"both fitted display legs still exist")
+		for leg:MeshInstance3D in leg_support:
+			var box:=_in(leg,furniture)
+			_check(absf(box.position.y)<.001 and box.end.y>shelf_box.position.y and box.end.y-shelf_box.position.y<.03,
+				"utility case rests on the floor and both feet actually reach the shelf")
+		var back:=_in(furniture.get_node("UtilityBackboard"),furniture)
+		var display_lamp:=_in(furniture.get_node("UtilityDisplayLight"),furniture)
+		_check(display_lamp.end.x>back.position.x and display_lamp.end.x-back.position.x<.015,
+			"gallery display light touches its upright rather than floating ahead of it")
 	var flash:=exhibit.get_node("FlashlightExhibit") as Node3D
 	var plinth:=_in(flash.get_node("PresentationPlinth"),flash)
 	var saddles:=flash.find_children("FlashlightCradle*","MeshInstance3D",false,false)
