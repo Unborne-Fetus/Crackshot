@@ -119,7 +119,7 @@ func _test_cooled_shells() -> void:
 	while now<Enemy.COOLED_SHELL_SECONDS-.25:
 		await process_frame
 		now += get_root().get_process_delta_time()
-	_check(is_instance_valid(timed) and timed.visible,"cooled shell stays visible for the eight-second aftermath")
+	_check(Enemy.COOLED_SHELL_SECONDS>=15.0 and is_instance_valid(timed) and timed.visible,"cooled shell stays visible through the longer aftermath")
 	while now<Enemy.COOLED_SHELL_SECONDS+.35:
 		await process_frame
 		now += get_root().get_process_delta_time()

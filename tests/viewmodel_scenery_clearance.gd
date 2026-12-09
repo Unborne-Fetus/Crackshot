@@ -71,6 +71,30 @@ func _run() -> void:
 	arsenal._process(.016)
 	check(arsenal._view.visible and arsenal._view.scale.is_equal_approx(Vector3.ONE) and absf(arsenal._view.rotation.y)<.12,
 		"first unobstructed frame restores normal presentation without a stale factor")
+	arsenal.select_weapon(3)
+	arsenal.tick_timers(.7)
+	for i in 45:
+		arsenal._process(1.0/60.0)
+	var longbreath: Dictionary = arsenal._viewmodel_rigs[3]
+	var trim := (longbreath.chassis as Node3D).get_node_or_null("LongbreathDecorativeKeels") as Node3D
+	check(is_instance_valid(trim) and trim.is_visible_in_tree(),"decorative Longbreath extension is visible in open space")
+	if is_instance_valid(trim):
+		var old_reach := (trim.to_global(Vector3(.044,.006,-1.087))-eye).dot(forward)
+		var casing := StaticBody3D.new()
+		casing.collision_layer=1
+		var cap := CollisionShape3D.new()
+		var slab := BoxShape3D.new()
+		slab.size=Vector3(1.4,1.7,.24)
+		cap.shape=slab
+		casing.add_child(cap)
+		root.add_child(casing)
+		casing.global_position=eye+forward*(old_reach-.08)
+		await physics_frame
+		await physics_frame
+		arsenal._process(.016)
+		var tip_reach := (trim.to_global(Vector3(.044,.006,-1.087))-eye).dot(forward)
+		check(not arsenal._view.visible or tip_reach<old_reach-.19,"decorative extension respects the visual wall clearance")
+		casing.queue_free()
 	arsenal.queue_free()
 	actor.queue_free()
 	await process_frame

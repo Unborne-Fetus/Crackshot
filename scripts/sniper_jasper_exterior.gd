@@ -28,6 +28,7 @@ static func install(rig: Dictionary) -> void:
 		elif child!=rig.sleek_mag and child is Node3D:
 			child.hide()
 	chassis.add_child(cosmetic)
+	_add_decorative_nose(chassis)
 	mounted_part.owner = null
 	for child: Node in mounted_part.find_children("*","",true,false):
 		child.owner = null
@@ -38,3 +39,49 @@ static func install(rig: Dictionary) -> void:
 	for group: Node3D in [cosmetic,mounted_part]:
 		for piece: MeshInstance3D in group.find_children("*","MeshInstance3D",true,false):
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+# Render-only stylized side trim: no tube, central volume, or gameplay nodes.
+static func _add_decorative_nose(chassis: Node3D) -> void:
+	var trim := Node3D.new()
+	trim.name = "LongbreathDecorativeKeels"
+	chassis.add_child(trim)
+	var graphite := StandardMaterial3D.new()
+	graphite.albedo_color = Color("#30323c")
+	graphite.roughness = .48
+	graphite.metallic = .39
+	var enamel := StandardMaterial3D.new()
+	enamel.albedo_color = Color("#ad6844")
+	enamel.roughness = .37
+	enamel.metallic = .56
+	for sign_x: float in [-1.0,1.0]:
+		var piece := _trim_fin(Vector3(sign_x*.034,.026,-.91),Vector3(sign_x*.036,.006,-1.087),
+			Vector2(.016,.018),Vector2(.008,.010),graphite)
+		piece.name = "PortGraphiteKeel" if sign_x<0.0 else "StarboardGraphiteKeel"
+		trim.add_child(piece)
+		var inlay := _trim_fin(Vector3(sign_x*.048,.032,-.919),Vector3(sign_x*.042,.011,-1.075),
+			Vector2(.0035,.0065),Vector2(.002,.003),enamel)
+		inlay.name = "PortCopperAccent" if sign_x<0.0 else "StarboardCopperAccent"
+		trim.add_child(inlay)
+
+static func _trim_fin(base: Vector3, tip: Vector3, broad: Vector2, narrow: Vector2, finish: Material) -> MeshInstance3D:
+	var corners := PackedVector3Array()
+	for anchor: int in 2:
+		var center := base if anchor==0 else tip
+		var half_width := broad if anchor==0 else narrow
+		for uv: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+			corners.append(center+Vector3(half_width.x*uv.x,half_width.y*uv.y,0.0))
+	var faces := [Vector4i(0,3,2,1),Vector4i(4,5,6,7),Vector4i(0,1,5,4),
+		Vector4i(1,2,6,5),Vector4i(2,3,7,6),Vector4i(3,0,4,7)]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for quad: Vector4i in faces:
+		surface.set_smooth_group(-1)
+		for i: int in [quad.x,quad.y,quad.z,quad.x,quad.z,quad.w]:
+			surface.add_vertex(corners[i])
+	surface.generate_normals()
+	var piece := MeshInstance3D.new()
+	piece.mesh = surface.commit()
+	piece.material_override = finish
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return piece

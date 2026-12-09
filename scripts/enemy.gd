@@ -31,7 +31,7 @@ const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
 const FINISHER_RETREAT_MAX_TIME := 1.08
 const COOLED_SHELL_GROUP := &"transient_remnant_shell"
 const COOLED_SHELL_CAP := 10
-const COOLED_SHELL_SECONDS := 8.0
+const COOLED_SHELL_SECONDS := 15.0
 static var _cooled_shell_paint: StandardMaterial3D
 static var _cooled_shell_seats := {}
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }

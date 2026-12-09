@@ -1063,6 +1063,12 @@ func _held_scenery_room(space:PhysicsDirectSpaceState3D,eye:Vector3,rig:Dictiona
 	var beside := _camera.global_basis.x*.067*_view.scale.x*_held_art.scale.x
 	var above := _camera.global_basis.y*.048*_view.scale.y*_held_art.scale.y
 	var probes := PackedVector3Array([tip,tip+beside+above,tip-beside])
+	# Display-only clearance follows the decorative Longbreath trim too.
+	var trim := (rig.chassis as Node3D).get_node_or_null(^"LongbreathDecorativeKeels") as Node3D
+	if is_instance_valid(trim) and trim.is_visible_in_tree():
+		probes.append(trim.to_global(Vector3(-.044,.006,-1.087)))
+		probes.append(trim.to_global(Vector3(.044,.006,-1.087)))
+
 	if rig.get("secondary",null)!=null and rig.secondary.visible and not _hip_stow_visible and not _finisher_sidearm_visible:
 		probes.append(_second_barrel_end.global_position)
 	for hand: Node3D in [rig.firing,rig.offhand]:

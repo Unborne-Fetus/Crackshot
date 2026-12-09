@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 796 (v0.796.0)
+
+- Lengthen Longbreath's first-person silhouette with two solid cosmetic side accents. The scope, handling, and shot behavior remain unchanged.
+- Keep ordinary cooled Remnant shells visible for 15 seconds instead of 8, with the existing count cap and no collision.
+
 ## Field Test 795 (v0.795.0)
 
 - Keep each Ghostlight street guard's fixed spawn and two-point walking route when the area unloads and reloads. Alert and chase behavior are unchanged.

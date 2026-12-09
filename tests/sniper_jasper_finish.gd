@@ -9,6 +9,15 @@ func _run() -> void:
 	var imported := current.chassis.get_node_or_null("CrimsonJasperExterior") as Node3D
 	var mounted := current.feed.get_node_or_null("ForgedCarbonDisplay") as Node3D
 	var ok := imported!=null and mounted!=null
+	var decor := current.chassis.get_node_or_null("LongbreathDecorativeKeels") as Node3D
+	ok = ok and decor!=null and control.chassis.get_node_or_null("LongbreathDecorativeKeels")==null
+	if decor!=null:
+		ok = ok and decor.get_child_count()==4 and decor.find_children("*","CollisionObject3D",true,false).is_empty()
+		for piece: MeshInstance3D in decor.get_children():
+			var bounds := piece.get_aabb()
+			ok = ok and (bounds.position.x>.013 or bounds.end.x<-.013) and bounds.position.z<-.970 \
+				and bounds.end.z>-.970 and piece.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 	if ok:
 		var seen := {}
 		for group: Node3D in [imported,mounted]:
