@@ -1,4 +1,6 @@
 extends Control
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## The lines are fictional telemetry. This view does not run commands.
 signal completed
 
@@ -19,7 +21,7 @@ const TEXT := Color("#a7d8d1")
 const DIM := Color("#65a59e")
 const RESOLVED := Color("#80f498")
 const ERROR := Color("#ff6c73")
-const SYSTEMS := ["HULL SENSORS", "SIM MEMORY", "MOTION GRID", "VIRTUAL COLLISION", "HABITAT LINK", "OPTICS CACHE", "TRAINING RELAY", "POD CHECKPOINT", "NAV MATRIX", "MERIDIAN CORE"]
+const SYSTEMS := ["HULL SENSORS", "SIM MEMORY", "MOTION GRID", "VIRTUAL COLLISION", "HABITAT LINK", "OPTICS CACHE", "TRAINING RELAY", "POD CHECKPOINT", "NAV MATRIX", ShipIdentity.CAPS + " CORE"]
 const NODE_ACTIONS := ["ACK", "LINK", "SCAN", "SYNC", "READ", "ALIGN", "MAP", "CHECK"]
 
 var _elapsed := 0.0
@@ -131,7 +133,7 @@ func _draw() -> void:
 	var compact := area<520
 	var header_size := clampi(roundi(area*.030),17,35)
 	draw_string(_mono,Vector2(margin,50), "HANNA  /  BOOT CONSOLE" if not compact else "BOOT CONSOLE", HORIZONTAL_ALIGNMENT_LEFT, area, header_size, TEAL)
-	draw_string(_font,Vector2(margin,74),"MERIDIAN SYSTEMS   /   TRAINING INTERFACE", HORIZONTAL_ALIGNMENT_LEFT,area,13,TEXT)
+	draw_string(_font,Vector2(margin,74),ShipIdentity.CAPS + " SYSTEMS   /   TRAINING INTERFACE", HORIZONTAL_ALIGNMENT_LEFT,area,13,TEXT)
 	draw_line(Vector2(margin,88),Vector2(size.x-margin,88),Color("#1f6560"),1)
 	var log_bottom := maxf(100.0,size.y-126.0)
 	var pane := Rect2(margin,100.0,area,maxf(0.0,log_bottom-100.0))

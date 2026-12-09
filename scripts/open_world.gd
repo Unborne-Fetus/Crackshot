@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 mi².
 signal enemy_down
 signal commander_down(title: String, reward: StringName)
@@ -230,7 +232,7 @@ const POIS := [
 	["PULSE SHRINE", Vector2(430, 3090), "anomaly"],
 	["TWIN VESICLES", Vector2(985, 6300), "village"],
 	["CROWN OF SILT", Vector2(-2440, 8700), "anomaly"],
-	["MERIDIAN EXCHANGE", HUB_MAP, "base"],
+	[ShipIdentity.EXCHANGE, HUB_MAP, "base"],
 ]
 const LINKS := [
 	[0,1],[0,2],[1,2],[1,3],[2,4],[3,5],[4,6],[6,7],[5,8],[7,9],[8,10],[9,11],[10,11],[11,12],
@@ -4833,7 +4835,7 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 	var off := pos-cell_origin
 	var center := Vector3(off.x,height_at(pos),-off.y)
 	var place := Node3D.new()
-	place.name = String(poi[0]).replace(" ","_").replace("'","")
+	place.name = "MERIDIAN_EXCHANGE" if index == HUB_SITE else String(poi[0]).replace(" ","_").replace("'","")
 	place.position = center
 	holder.add_child(place)
 	_building = place

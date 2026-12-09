@@ -402,7 +402,7 @@ func _run() -> void:
 	game._enter_surface_workshop(false)
 	game._apply_capture_state(1.,true)
 	_press_v(game)
-	assert(not game._surface_workshop.has_method(&"carry_toggle"))
+	assert(game._materials_workshop() and not game._surface_workshop.is_carrying_specimen())
 	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible,"materials workshop also hides the normal held view")
 	game._pause(false)
 	game.main_menu_button.pressed.emit()

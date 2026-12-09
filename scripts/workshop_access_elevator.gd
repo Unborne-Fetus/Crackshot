@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## Opaque Meridian service cabin. Travel and player ownership belong to the caller.
 ## Local floor datum is y=0; the single doorway faces +Z on both landings.
 const FRONT := 1.70
@@ -170,7 +172,7 @@ func _build_trim() -> void:
 	_box(self,"ThresholdBand",Vector3(0,.006,FRONT+.13),Vector3(2.25,.009,.17),_edge)
 	_box(self,"HeaderLight",Vector3(0,2.426,FRONT+.315),Vector3(2.34,.038,.026),_lamp)
 	_box(self,"ExteriorDisplayBack",Vector3(0,2.625,FRONT+.315),Vector3(1.68,.31,.048),_black)
-	_text("CabinTitle","MERIDIAN  /  WORKSHOP LIFT",Vector3(0,1.98,-1.588),37,.0033,Color("#bed7ce"))
+	_text("CabinTitle",ShipIdentity.CAPS + "  /  WORKSHOP LIFT",Vector3(0,1.98,-1.588),37,.0033,Color("#bed7ce"))
 	_indicator = _text("CabinDirection","",Vector3(0,1.64,-1.58),42,.0039,Color("#edb67b"))
 	_landing_indicator = _text("LandingDirection","",Vector3(0,2.624,FRONT+.353),32,.00265,Color("#b8ded3"))
 	_box(self,"InteriorDisplayBack",Vector3(0,2.53,FRONT-.12),Vector3(1.76,.24,.03),_black)

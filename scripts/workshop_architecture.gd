@@ -1,4 +1,6 @@
 extends RefCounted
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## Original architectural scale models for the Museum's infrastructure wing.
 ## Shared mesh for distant and inspection views: no simulation or collision.
 const Scale := preload("res://scripts/workshop_display_scale.gd")
@@ -8,7 +10,7 @@ const NAMES := [
 	"Covered Footbridge","Mountain Lift Cabin","Railway Canopy","Signal Gantry","Market Arcade",
 	"Weather Station","Ore Sorting Hall","Foundry Vent Stack","Solar Canopy","Circular Plaza",
 	"Seismic Pylon","Navigation Lighthouse","Drainage Culvert","Reservoir Intake","Service Hangar",
-	"Transit Concourse","Suspended Walkway","Cliffside Lookout","Archive Rotunda","Meridian Monument"
+	"Transit Concourse","Suspended Walkway","Cliffside Lookout","Archive Rotunda",ShipIdentity.NAME + " Monument"
 ]
 const STONE := Color("#a69b85")
 const METAL := Color("#627a85")

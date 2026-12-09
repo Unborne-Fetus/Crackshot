@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Optional enclosed test deck. Visual specimens share four small batches;
 ## floor and wall collisions remain separate so actual contacts identify finish.
@@ -30,6 +32,10 @@ const FAMILY_TRIM := {
 	"volcanic": Color("#ea9068"),"fabrication": Color("#e4b276"),
 }
 
+var connected_gallery := false
+const LINK_HALF_WIDTH := 1.8
+const LINK_HEIGHT := 3.4
+
 var _built := false
 var _museum_return_center := Vector3.INF
 var _exit_wayfinding: Label3D
@@ -52,7 +58,7 @@ func entry_position() -> Vector3:
 
 func show_elevator_wayfinding() -> void:
 	if is_instance_valid(_exit_wayfinding):
-		_exit_wayfinding.text = "MERIDIAN  /  RETURN ELEVATOR"
+		_exit_wayfinding.text = ShipIdentity.CAPS + "  /  RETURN ELEVATOR"
 		SignFit.fit(_exit_wayfinding,_exit_wayfinding_area)
 
 
@@ -240,7 +246,13 @@ func _finish_hall_frame() -> void:
 		var flange_x := sign_side*(HALF_X+.18)
 		var flange_z := NEAR_END+.18 if sign_side>0 else FAR_END-.18
 		_box(Vector3(flange_x,SHELL_TOP*.5,ROOM_CENTER_Z),Vector3(.36,SHELL_TOP,ROOM_DEPTH+.72),shell,"SideShell"+str(sign_side),true)
-		_box(Vector3(0.,SHELL_TOP*.5,flange_z),Vector3(HALF_X*2.,SHELL_TOP,.36),shell,"EndShell"+str(sign_side),true)
+		if connected_gallery and sign_side>0:
+			var pier := HALF_X-LINK_HALF_WIDTH
+			for side: float in [-1.,1.]:
+				_box(Vector3(side*(LINK_HALF_WIDTH+pier*.5),SHELL_TOP*.5,flange_z),Vector3(pier,SHELL_TOP,.36),shell,"MaterialsLinkPier",true)
+			_box(Vector3(0.,(SHELL_TOP+LINK_HEIGHT)*.5,flange_z),Vector3(LINK_HALF_WIDTH*2.,SHELL_TOP-LINK_HEIGHT,.36),shell,"MaterialsLinkLintel",true)
+		else:
+			_box(Vector3(0.,SHELL_TOP*.5,flange_z),Vector3(HALF_X*2.,SHELL_TOP,.36),shell,"EndShell"+str(sign_side),true)
 		_box(Vector3(sign_side*(HALF_X-.04),.16,ROOM_CENTER_Z),Vector3(.08,.21,ROOM_DEPTH),rail,"SafetyLine"+str(sign_side))
 	# Non-solid floor inlays identify the two continuous bypass lanes.
 	for side: int in [-1,1]:
@@ -287,13 +299,13 @@ func _finish_hall_frame() -> void:
 		_box(Vector3(side*4.05,1.55,28.75),Vector3(.17,3.1,.39),rib,"ReturnPortalPost"+str(side),true)
 	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader",true)
 	_box(Vector3(0.,3.41,28.53),Vector3(8.10,.74,.10),directory_back,"MuseumExitWayfindingBack")
-	_exit_wayfinding = _cloth_label("MERIDIAN / PAUSE TO LEAVE WORKSHOP",Vector3(0.,3.41,28.463),Color("#e9b978"),.012,20.)
+	_exit_wayfinding = _cloth_label("MODELS / RETURN ELEVATOR" if connected_gallery else ShipIdentity.CAPS + " / PAUSE TO LEAVE WORKSHOP",Vector3(0.,3.41,28.463),Color("#e9b978"),.012,20.)
 	_exit_wayfinding.name="MuseumExitWayfinding"
 	_exit_wayfinding.rotate_y(PI)
 	_exit_wayfinding_area=Vector2(7.75,.65)
 	SignFit.fit(_exit_wayfinding,_exit_wayfinding_area)
 	# The entry title used to overlap the first bank directory at y=4.45.
-	var title := _cloth_label("SURFACE WORKSHOP",Vector3(0.,5.48,24.4),Color("#f2d4a0"),.021,26.)
+	var title := _cloth_label("MATERIALS GALLERY" if connected_gallery else "SURFACE WORKSHOP",Vector3(0.,5.48,24.4),Color("#f2d4a0"),.021,26.)
 	title.name="MuseumArrivalTitle"
 	SignFit.fit(title,Vector2(9.,.65))
 	SignFit.fit(_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.),Vector2(10.,.42))

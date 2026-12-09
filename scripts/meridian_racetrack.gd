@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Meridian's elevated driver training deck. The road/rails are continuous
 ## ribbons: the tire surface and its visible mesh share the exact triangles.
@@ -533,7 +535,7 @@ func _build_pit() -> void:
 	_box(self,"ApronGuard",Vector3((east+west)*0.5,y+0.55,front),Vector3(east-west,1.10,.46),_hull,true)
 	_box(self,"FrontRailLight",Vector3((east+west)*0.5,y+1.11,front),Vector3(east-west,.04,.26),_signal)
 	_build_support_pack()
-	_label(self,"MERIDIAN SKYWAY   /   PIT LANE",_point((PIT_INLET_FIRST+PIT_INLET_LAST)/2,-HALF_LANE+.4)+Vector3.UP*2.62,.017,Color("#a8ede5"))
+	_label(self,ShipIdentity.CAPS + " SKYWAY   /   PIT LANE",_point((PIT_INLET_FIRST+PIT_INLET_LAST)/2,-HALF_LANE+.4)+Vector3.UP*2.62,.017,Color("#a8ede5"))
 
 func _strut(list: Array[Transform3D], a: Vector3, b: Vector3, width: float, depth: float) -> void:
 	var up := (b-a).normalized()
@@ -678,7 +680,7 @@ func _build_lift() -> void:
 			_box(door,"DoorJoint"+face_name,Vector3(-side*1.035,0,face*.054),Vector3(.035,2.89,.008),door_joint)
 			_box(door,"DoorEdge"+face_name,Vector3(-side*1.008,0,face*.055),Vector3(.012,2.89,.009),door_edge)
 	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
-	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
+	_label(_lift,ShipIdentity.CAPS + "  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
 	var cabin_label := _lift.get_child(-1) as Label3D
 	cabin_label.name = "CabinIdentification"
 	SignFit.fit(cabin_label,Vector2(1.88,.43))

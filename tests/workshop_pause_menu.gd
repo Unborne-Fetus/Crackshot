@@ -75,7 +75,7 @@ func _run() -> void:
 		game._input(_start_button() if models else _escape())
 		assert(game._surface_workshop==room and not game.playing and game.menu_card.visible)
 		assert(game.main_menu_button.text=="LEAVE WORKSHOP" and not game.save_button.visible and not game.clear_save_button.visible)
-		assert(not game._workshop_button.visible and not game._workshop_models_button.visible)
+		assert(not game._workshop_button.visible)
 		assert(not game.player.active and not game.arsenal.active and not game.arena.is_physics_processing())
 		var age: float = game._autosave_elapsed
 		var position: Vector3 = game._last_saveable_spawn

@@ -42,7 +42,7 @@ func _fitted_exit_sign(room: Workshop) -> bool:
 		return false
 	return true
 
-func _check_return_frame(room: Workshop, walker: CharacterBody3D, lift: Node3D) -> bool:
+func _check_return_frame(room: Node3D, walker: CharacterBody3D, lift: Node3D) -> bool:
 	if not is_instance_valid(lift) or not room.is_ancestor_of(lift) or not lift.doors_fully_open():
 		printerr("WORKSHOP RETURN CONTACT FAIL: the actual lower lift must be open inside the gallery")
 		return false
@@ -112,10 +112,13 @@ func _run() -> void:
 	game._toggle_binoculars()
 	game._tick_surface_workshop()
 	assert(game._workshop_optics_model.visible and not game.arsenal._view.visible)
-	var room: Workshop = game._surface_workshop
-	if not _fitted_exit_sign(room) or not _check_return_frame(room,game.player,game._workshop_lower_lift):
+	var shared: Node3D = game._surface_workshop
+	var room: Workshop = shared.materials_gallery
+	if not _fitted_exit_sign(room) or not _check_return_frame(shared,game.player,game._workshop_lower_lift):
 		quit(1)
 		return
+	game.player.relocate_player(room.entry_position())
+	game._tick_surface_workshop()
 	var bounds := room.get_world_3d().direct_space_state
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.6
@@ -164,8 +167,9 @@ func _run() -> void:
 		for i in 62:
 			await physics_frame
 		assert(game.player._landing_take==before_landing+1 and game.player._last_landing_surface_id==material_id,str(key)+" pad jump")
-		var front := specimen_wall.global_position+Vector3(0,-Workshop.WALL_SIZE.y*.5+.045,Workshop.WALL_SIZE.z*.5+.40)
+		var front := specimen_wall.global_transform*Vector3(0,-Workshop.WALL_SIZE.y*.5+.045,Workshop.WALL_SIZE.z*.5+.40)
 		game.player.reset_player(front)
+		game.player.rotation.y = room.global_rotation.y
 		for i in 18:
 			await physics_frame
 		var before_climb: int = game.player._climb_sound_take

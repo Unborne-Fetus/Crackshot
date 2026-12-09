@@ -50,6 +50,7 @@ func _run() -> void:
 		"the undecided title has no environmental bed")
 	game._workshop_button.pressed.emit()
 	await _wait_workshop_transfer(game)
+	game.player.relocate_player(game._surface_workshop.materials_gallery.entry_position())
 	game._apply_capture_state(1.0,true)
 	await frames(70)
 	check(game.playing and game._materials_workshop() and bed._audible_scene==AMBIENCE.Zone.INTERIOR and bed._wanted,
@@ -76,7 +77,7 @@ func _run() -> void:
 	game._pause(false)
 	game._exit_surface_workshop()
 	await frames(2)
-	game._workshop_models_button.pressed.emit()
+	game._workshop_button.pressed.emit()
 	await _wait_workshop_transfer(game)
 	game._apply_capture_state(1.0,true)
 	await frames(38)

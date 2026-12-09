@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const PartyPalette := preload("res://scripts/party_palette.gd")
 ## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
@@ -1612,7 +1614,7 @@ BREACH, THEN SLIDE THROUGH.", -78.02, -4.32, "orange")
 	_spawn_tutorial_robot(Vector3(3.45, 0.07, -145.2), 145, 7.0, -146.0, -130.0, 15.5)
 	_solid("Tutorial end pressure bulkhead",Vector3(14.15,6.7,0.62),Vector3(0,3.29,END+0.24),"slate")
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(0,3.55,END+0.59),"#defff3",41,0.012)
-	var return_sign := _label("RETURN TO MERIDIAN ATRIUM",Vector3(0,2.65,END+0.59),"#9dffeb",45,0.012)
+	var return_sign := _label("RETURN TO " + ShipIdentity.ATRIUM,Vector3(0,2.65,END+0.59),"#9dffeb",45,0.012)
 	return_sign.name = "TutorialReturnSign"
 	for side: float in [-1.0,1.0]:
 		_trim(Vector3(.16,.023,TUTORIAL_RETURN_FRONT-.7),

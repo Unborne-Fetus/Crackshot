@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## Recreational arcade prop: rendered sparks and the existing character
 ## controller, with no physical projectile, combat damage or music hooks.
 
@@ -85,7 +87,7 @@ func build() -> void:
 		accent.rotation.z = angle-PI*.5
 	var label := Label3D.new()
 	label.name = "RecreationSign"
-	label.text = SIGN+"  /  MERIDIAN RECREATION"
+	label.text = SIGN + "  /  " + ShipIdentity.CAPS + " RECREATION"
 	label.font_size = 32
 	label.outline_size = 7
 	label.pixel_size = .006

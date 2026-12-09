@@ -129,7 +129,7 @@ func _run() -> void:
 		var step_ray:=PhysicsRayQueryParameters3D.create(before+Vector3.UP*.9,after+Vector3.UP*.9,1,[game.player.get_rid()])
 		expect(gallery.get_world_3d().direct_space_state.intersect_ray(step_ray).is_empty(),
 			"no wall separates the two positions on the same walkable deck")
-		expect(switch(game,before)==ARENA.RangeId.ATRIUM and game.score_label.text.begins_with("MERIDIAN ATRIUM"),
+		expect(switch(game,before)==ARENA.RangeId.ATRIUM and game.score_label.text.begins_with("PROVIDENCE 3 ATRIUM"),
 			"looking along the glass always displays Atrium on this same deck")
 		var nearby:=rig(a)
 		var key_before:float=a._key_light.light_energy
@@ -153,7 +153,7 @@ func _run() -> void:
 	for local:Vector3 in [Vector3(66.6,11.05,29.0),Vector3(69.,11.05,29.0),
 			Vector3(113.,11.05,-38.0),Vector3(90.,11.05,-104.0),Vector3(-91.,11.05,-104.0)]:
 		var at:Vector3=hub.to_global(local)
-		expect(switch(game,at)==ARENA.RangeId.ATRIUM and game.score_label.text.begins_with("MERIDIAN ATRIUM")
+		expect(switch(game,at)==ARENA.RangeId.ATRIUM and game.score_label.text.begins_with("PROVIDENCE 3 ATRIUM")
 			and rig(a).is_equal_approx(indoor) and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,
 			"former outdoor-looking deck section uses dark Meridian Atrium treatment: "+str(local))
 		expect(switch(game,at+Vector3.UP*1.65)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
@@ -241,7 +241,7 @@ func _check_keel_perimeters(game:Node3D,hub:Node3D,indoor:Vector4) -> void:
 				var is_training:=zone in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS]
 				if (not rig(game.arena).is_equal_approx(indoor)
 					or not (is_training or (zone==ARENA.RangeId.ATRIUM
-						and game.score_label.text.begins_with("MERIDIAN ATRIUM")))):
+						and game.score_label.text.begins_with("PROVIDENCE 3 ATRIUM")))):
 					continuity_misses+=1
 					printerr("MERIDIAN DECK MIX: unsupported lighting/HUD ",hub.to_local(at)," mix=",game.arena._applied_outdoor_mix)
 	expect(matched>=40,"at least 40 perimeter samples bear on the actual twin FlightDeck collision")

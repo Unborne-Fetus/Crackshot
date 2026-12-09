@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const LiftAudio := preload("res://scripts/field_audio.gd")
 const ExhibitOptics := preload("res://scripts/field_binoculars.gd")
@@ -3252,7 +3254,7 @@ func _detail_floor_routes() -> void:
 				_box(paths,"RecessedRouteLip",Vector3(x+lip*.125,DECK_Y+.017,row[1]),Vector3(.09,.025,span),"rim")
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
-		["MERIDIAN",Vector3(91,15.45,89),"#f5dfc3"],
+		[ShipIdentity.CAPS,Vector3(91,15.45,89),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
@@ -3277,7 +3279,7 @@ func _detail_floor_routes() -> void:
 		signs.add_child(label)
 		# Keep the text ahead of the .16 m backing even at grazing angles.
 		label.position=board.position+board.basis.z*.115
-		if label.text=="MERIDIAN":
+		if label.text==ShipIdentity.CAPS:
 			# Suspend the arrival plaque from the actual portal lintel;
 			# its rear face is visible from the interior arrival lounge.
 			var lintel:=get_node("StarboardArrival/RecessedPortalLintel") as MeshInstance3D

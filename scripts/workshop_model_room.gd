@@ -1,9 +1,15 @@
 extends "res://scripts/surface_workshop.gd"
+
 ## Every specimen is visible as baked geometry from arrival. Nearby
 ## originals replace their baked views; heavy payloads remain bounded.
 const Upper := preload("res://scripts/workshop_infrastructure_floor.gd")
 const INFRASTRUCTURE := 4
 const SOUTH := 2
+const EAST := 1
+const LINK_LENGTH := 8.0
+const Materials := preload("res://scripts/surface_workshop.gd")
+var include_materials := false
+var materials_gallery: Node3D
 const Carry := preload("res://scripts/workshop_specimen_carry.gd")
 const Gallery = preload("res://scripts/workshop_model_gallery.gd")
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
@@ -51,7 +57,7 @@ const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
 const FRONTIER_MAP_MAX_ROUTE_STEPS := 6700
 const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#929ba2"),Color("#4faaff"),Color("#9bd7a5")]
-const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED","LOCKED RELAY","OPEN RELAY","FRIENDLY STOP"]
+const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY",ShipIdentity.CAPS,"COMPLETED","LOCKED RELAY","OPEN RELAY","FRIENDLY STOP"]
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer
 var _distant: MeshLibrary
@@ -97,6 +103,9 @@ func entry_position() -> Vector3:
 
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)
+	if is_instance_valid(materials_gallery) and (materials_gallery.contains_position(world_position)
+		or (p.x>=_wing_depths[EAST] and p.x<=_wing_depths[EAST]+LINK_LENGTH and absf(p.z)<LINK_HALF_WIDTH and p.y>=-.15 and p.y<LINK_HEIGHT)):
+		return true
 	if p.y>=ROOF:
 		return p.y<Upper.CEILING and absf(p.x)<HALF_WIDTH and p.z>=HALF_WIDTH and p.z<_wing_depths[SOUTH]
 	if p.y<-.15:
@@ -119,8 +128,39 @@ func inspect_position(id: int) -> Vector3:
 	var approach := maxf(2.1,.47+.5*(absf(lateral.x)*pad.x+absf(lateral.z)*pad.z))
 	return to_global(stand-lateral*signf(stand.dot(lateral))*approach+Vector3.UP*.1)
 
-func surface_id_at(_world_position: Vector3) -> int:
-	return -1
+func materials_at(where: Vector3) -> bool:
+	return is_instance_valid(materials_gallery) and materials_gallery.contains_position(where)
+
+func surface_id_at(where: Vector3) -> int:
+	return materials_gallery.surface_id_at(where) if is_instance_valid(materials_gallery) else -1
+
+func bank_landing(bank: int) -> Vector3:
+	return materials_gallery.bank_landing(bank) if is_instance_valid(materials_gallery) else super.bank_landing(bank)
+
+func bank_at(where: Vector3) -> int:
+	return materials_gallery.bank_at(where) if is_instance_valid(materials_gallery) else super.bank_at(where)
+
+func _join_materials(shell: Material, tread: Material, brass: Material, mist: Material, sign_back: Material) -> void:
+	var start := _wing_depths[EAST]
+	var mid := start+LINK_LENGTH*.5
+	var span := LINK_HALF_WIDTH*2.
+	_box(Vector3(mid,-.23,0.),Vector3(LINK_LENGTH,.46,span),tread,"GalleryLinkDeck",true)
+	_box(Vector3(mid,LINK_HEIGHT+.14,0.),Vector3(LINK_LENGTH,.28,span+.64),shell,"GalleryLinkRoof",true)
+	for side: float in [-1.,1.]:
+		_box(Vector3(mid,LINK_HEIGHT*.5,side*(LINK_HALF_WIDTH+.16)),Vector3(LINK_LENGTH,LINK_HEIGHT,.32),shell,"GalleryLinkWall",true)
+		_box(Vector3(mid,.008,side*(LINK_HALF_WIDTH-.19)),Vector3(LINK_LENGTH,.014,.055),brass,"GalleryLinkInlay")
+	_box(Vector3(mid,LINK_HEIGHT-.015,0.),Vector3(LINK_LENGTH-.42,.03,.085),mist,"GalleryLinkLight")
+	_fill_light(Vector3(mid,-2.65,0.),Color("#e5ddd0"),.73,8.0)
+	_box(Vector3(start-.03,3.76,0.),Vector3(.08,.50,3.48),sign_back,"MaterialsDirectoryBack")
+	var sign := _cloth_label("MATERIALS GALLERY",Vector3(start-.08,3.76,0.),Color("#ffe5bb"),.009,22.)
+	sign.rotation.y = -PI*.5
+	SignFit.fit(sign,Vector2(3.31,.37))
+	materials_gallery = Materials.new()
+	materials_gallery.name = "MaterialsGallery"
+	materials_gallery.connected_gallery = true
+	materials_gallery.rotation.y = -PI*.5
+	materials_gallery.position = Vector3(start+LINK_LENGTH+Materials.NEAR_END,0.,0.)
+	add_child(materials_gallery)
 
 func build() -> void:
 	if _built:
@@ -214,7 +254,14 @@ func build() -> void:
 			_box(mid+Vector3.UP*(ROOF+.15),footprint,shell,"WingRoof%d"%wing,true)
 		var side_wall := Vector3(.32,ROOF,depth+.33) if along_z else Vector3(depth+.33,ROOF,.32)
 		var end_wall := Vector3(span+.64,ROOF,.32) if along_z else Vector3(.32,ROOF,span+.64)
-		_box(axis*(_wing_depths[wing]+.16)+Vector3.UP*ROOF*.5,end_wall,shell,"WingEnd%d"%wing,true)
+		if include_materials and wing==EAST:
+			var edge := _wing_depths[wing]+.16
+			var pier := HALF_WIDTH+.32-LINK_HALF_WIDTH
+			for side: float in [-1.,1.]:
+				_box(Vector3(edge,ROOF*.5,side*(LINK_HALF_WIDTH+pier*.5)),Vector3(.32,ROOF,pier),shell,"ModelsLinkPier",true)
+			_box(Vector3(edge,(ROOF+LINK_HEIGHT)*.5,0),Vector3(.32,ROOF-LINK_HEIGHT,LINK_HALF_WIDTH*2.),shell,"ModelsLinkLintel",true)
+		else:
+			_box(axis*(_wing_depths[wing]+.16)+Vector3.UP*ROOF*.5,end_wall,shell,"WingEnd%d"%wing,true)
 		for side: float in [-1.0,1.0]:
 			_box(mid+lateral*side*(HALF_WIDTH+.16)+Vector3.UP*ROOF*.5,side_wall,shell,"WingWall%d"%wing,true)
 			var inlay := Vector3(.045,.013,depth-.6) if along_z else Vector3(depth-.6,.013,.045)
@@ -236,7 +283,8 @@ func build() -> void:
 		var directory_at := axis*(HALF_WIDTH+.10)+Vector3.UP*3.85
 		var directory_size := Vector3(11.2,.64,.08) if along_z else Vector3(.08,.64,11.2)
 		_box(directory_at,directory_size,directory_back,"WingDirectoryBack%d"%wing)
-		var title := _cloth_label(WING_LABELS[wing],directory_at-axis*.05,Color("#cee4e7"),.009,22.)
+		var entry_label: String = "EAST / HOSTILES, DUMMIES & MATERIALS" if include_materials and wing==EAST else WING_LABELS[wing]
+		var title := _cloth_label(entry_label,directory_at-axis*.05,Color("#cee4e7"),.009,22.)
 		title.name="WingDirectoryEntry%d"%wing
 		title.rotation.y = atan2(-axis.x,-axis.z)
 		SignFit.fit(title,Vector2(HALF_WIDTH*1.75,.49))
@@ -244,6 +292,8 @@ func build() -> void:
 		return_title.name="WingDirectoryReturn%d"%wing
 		return_title.rotation.y=atan2(axis.x,axis.z)
 		SignFit.fit(return_title,Vector2(HALF_WIDTH*1.75,.49))
+	if include_materials:
+		_join_materials(shell,tread,brass,mist,directory_back)
 	_fill_light(Vector3.ZERO,Color("#fff0d7"),1.24,13.0)
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []

@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## Temporary collision-isolated practice space. Campaign targets, rewards
 ## and player position aren't persisted until the physical pod exit.
 
@@ -44,7 +46,7 @@ func build() -> void:
 	_board("CHARGING POD   /   VIRTUAL PRACTICE",Vector3(0,3.30,-.92),.012,Vector2(GATE_SPAN,.74),shell)
 	_board("01  /  WALK THROUGH THE GATE",Vector3(0,2.41,-.90),.012,Vector2(GATE_SPAN,.60),shell)
 	_board("02  /  JUMP THE BLOCK",Vector3(0,2.21,-6.25),.012,Vector2(GATE_SPAN,.68),shell)
-	_board("03  /  WAKE ON THE MERIDIAN",Vector3(0,2.42,-13.95),.012,Vector2(GATE_SPAN,.60),shell)
+	_board("03  /  WAKE ON THE " + ShipIdentity.CAPS,Vector3(0,2.42,-13.95),.012,Vector2(GATE_SPAN,.60),shell)
 	guide = _board("MOVE FORWARD",Vector3(0,1.76,-.91),.009,Vector2(GATE_SPAN,.50),shell)
 
 func start_position() -> Vector3:

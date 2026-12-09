@@ -81,7 +81,7 @@ func _run() -> void:
 		check(not lane.is_empty() and lane.collider.name in [&"MeridianPromenadeCollision",&"TerrainCollision"] and absf(lane.position.y-apron.y)<.36,
 			"grounded through-lane preserved at station %.1f"%z)
 	var hub: Node3D = w.chunks[w._cell(w.HUB_MAP)].get_node("MERIDIAN_EXCHANGE")
-	check(hub.has_node("NorthernPromenade") and w.POIS[w.HUB_SITE][0]=="MERIDIAN EXCHANGE",
+	check(hub.has_node("NorthernPromenade") and w.POIS[w.HUB_SITE][0]=="PROVIDENCE 3 EXCHANGE",
 		"named Exchange and north approach remain intact")
 	if failed==0:
 		print("CRACKSHOT MARKED MAP PASS: four fully paved approaches and the named Meridian approach retained")

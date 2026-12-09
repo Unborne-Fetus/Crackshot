@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 760 (v0.760.0)
+
+- Rename the ship to Providence 3 across signs, maps, and menus. The BLASTA badge and existing save data are unchanged.
+- Connect the underground Materials and Models galleries with a covered passage. The Port Deck elevator has one destination, without a floor picker.
+
 ## Field Test 759 (v0.759.0)
 
 - Fill the title screen with the four-planet solar system, with a more detailed sun and starfield and a readable menu at narrow and wide sizes.

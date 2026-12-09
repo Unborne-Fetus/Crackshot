@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Game:=preload("res://main.tscn")
+const SignFit:=preload("res://scripts/physical_sign_fit.gd")
 const Arena:=preload("res://scripts/arena.gd")
 var failures:=0
 
@@ -36,6 +37,20 @@ func _run() -> void:
 	_expect(arena.find_child("*StealthTraining*",true,false)==null,"actual game does not instantiate the stealth room")
 	_expect(not game.has_method(&"_update_stealth_hud"),"actual game has no dedicated stealth HUD")
 	_expect(arena.zone_at(world.spawn_at_base())==Arena.RangeId.ATRIUM,"spawn is on the new starboard hub deck")
+	var signs := hub.get_node("KeelWayfinding")
+	var arrival_labels := signs.find_children("*","Label3D",false,false)
+	var arrival: Label3D = arrival_labels[0] if not arrival_labels.is_empty() else null
+	_expect(arrival!=null and arrival.text=="PROVIDENCE 3" and SignFit.dimensions(arrival).x<=8.651,
+		"the real arrival plaque reads Providence 3 and fits its original backing")
+	_expect(game.meridian_zone_title(Arena.RangeId.ATRIUM)=="PROVIDENCE 3 ATRIUM"
+		and game.meridian_zone_title(Arena.RangeId.TUTORIAL).begins_with("PROVIDENCE 3 / "),
+		"the runtime Atrium and tutorial use the new ship name")
+	game._update_atlas_waypoints()
+	var published := false
+	for point in game.atlas._waypoints:
+		if point.id==&"meridian":
+			published = point.title=="PROVIDENCE 3 ATRIUM" and point.unlocked
+	_expect(published,"atlas renames the unlocked arrival while retaining its original waypoint ID")
 	var lintel := hub.get_node_or_null("StarboardArrival/RecessedPortalLintel") as MeshInstance3D
 	var badge := lintel.get_node_or_null("BLASTAInsignia") as Node3D if lintel!=null else null
 	var artwork := badge.get_node_or_null("FlightAgencyArtwork") as MeshInstance3D if badge!=null else null

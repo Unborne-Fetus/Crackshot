@@ -59,7 +59,9 @@ func _run() -> void:
 	game._binoculars_step = 4
 	game._workshop_button.pressed.emit()
 	await _wait_workshop_transfer(game)
+	game.player.relocate_player(game._surface_workshop.materials_gallery.entry_position())
 	game._apply_capture_state(1.,true)
+	game._tick_surface_workshop()
 	await process_frame
 	assert(not game.arsenal.active and not game._binoculars_active and game._can_use_binoculars())
 	assert(game.navigation_hint.text.contains("H: OPTICS"))

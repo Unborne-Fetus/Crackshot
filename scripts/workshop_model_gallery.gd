@@ -1,4 +1,6 @@
 extends CanvasLayer
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 ## A read-only inspection room; a single articulated asset in its own world.
 signal closed
 
@@ -71,7 +73,7 @@ func _add(group: int, id: String, title: String, source: StringName, variant: in
 	catalog.append({"group":group,"id":id,"title":title,"source":source,"variant":variant})
 
 func _build_catalog() -> void:
-	_add(0,"field_suit","Bronze Marshal" if Marshal.available() else "Meridian field suit",&"suit")
+	_add(0,"field_suit","Bronze Marshal" if Marshal.available() else ShipIdentity.NAME + " field suit",&"suit")
 	_add(0,"sugilite_cruiser","Sugilite cruiser",&"bike")
 	_add(0,"hub_polisher","Hub cleaning spray",&"polisher")
 	_add(0,"siege_bore","Siege Bore / Reward",&"reward",0)
@@ -93,7 +95,7 @@ func _build_catalog() -> void:
 	for i in Flora.LARGE_NAMES.size():
 		_add(3,"canopy_%d"%i,Flora.LARGE_NAMES[i],&"canopy",i)
 		_add(3,"understory_%d"%i,Flora.GROUND_NAMES[i],&"understory",i)
-	_add(4,"base_turret","Meridian defense turret",&"turret",0)
+	_add(4,"base_turret",ShipIdentity.NAME + " defense turret",&"turret",0)
 	_add(4,"outpost_turret","Fortress pulse turret",&"turret",1)
 	_add(4,"basin_arch","Basin stone arch",&"arch")
 	for i in Nature.ROWS.size():

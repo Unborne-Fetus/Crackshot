@@ -89,7 +89,7 @@ func _run() -> void:
 	assert(relay_rows.size()>1)
 	game.waypoint_towers.set_unlocked([relay_rows[0].id])
 	var build_start := Time.get_ticks_usec()
-	game._workshop_models_button.pressed.emit()
+	game._workshop_button.pressed.emit()
 	await _wait_workshop_transfer(game)
 	var build_ms := (Time.get_ticks_usec()-build_start)/1000.0
 	var room: Room = game._surface_workshop
@@ -335,7 +335,7 @@ func _run() -> void:
 		var backing := room.get_node("WingDirectoryBack%d"%wing) as MeshInstance3D
 		var entry := room.get_node("WingDirectoryEntry%d"%wing) as Label3D
 		var return_title := room.get_node("WingDirectoryReturn%d"%wing) as Label3D
-		assert(entry.text==Room.WING_LABELS[wing] and return_title.text=="CENTRAL ATRIUM / BASIN MAP","both travel directions have the correct destination")
+		assert(entry.text==("EAST / HOSTILES, DUMMIES & MATERIALS" if wing==Room.EAST else Room.WING_LABELS[wing]) and return_title.text=="CENTRAL ATRIUM / BASIN MAP","both travel directions have the correct destination")
 		assert(entry.basis.z.dot(-axis)>.99 and return_title.basis.z.dot(axis)>.99,"directory faces the approaching visitor")
 		assert((entry.position-backing.position).dot(-axis)>.04 and (return_title.position-backing.position).dot(axis)>.04,"both text faces clear the backing")
 		assert(entry.visibility_range_end==22.0 and return_title.visibility_range_end==22.0,"wayfinding visible before reaching the junction")

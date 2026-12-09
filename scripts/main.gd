@@ -1,5 +1,7 @@
 extends Node3D
 
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
+
 const Binoculars := preload("res://scripts/field_binoculars.gd")
 const Utility := preload("res://scripts/field_utility.gd")
 const FrontierScore := preload("res://scripts/frontier_score.gd")
@@ -64,7 +66,6 @@ var _hub_gear_override := false
 var _hub_previous_gear: StringName = &""
 var _surface_workshop: Node3D
 var _workshop_button: Button
-var _workshop_models_button: Button
 var _workshop_origin := Vector3.ZERO
 var _workshop_pose := Vector3.ZERO
 var _workshop_pitch := 0.0
@@ -74,7 +75,6 @@ const WorkshopElevator := preload("res://scripts/workshop_access_elevator.gd")
 const WORKSHOP_TOP_POINT := Vector3(-83.0,11.0,-55.0)
 var _workshop_top_lift: WorkshopElevator
 var _workshop_lower_lift: WorkshopElevator
-var _workshop_lift_picker: CanvasLayer
 var _workshop_transit := false
 var _workshop_lift_visit := false
 var _workshop_focus_lost := false
@@ -212,7 +212,7 @@ var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
 var _browser_quality := BROWSER_QUALITY.new()
-const RANGE_NAMES := ["TARGET PRACTICE", "COMBAT SIM", "COMBAT SIM: TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM", "MERIDIAN ATRIUM", "MERIDIAN RACETRACK"]
+const RANGE_NAMES := ["TARGET PRACTICE", "COMBAT SIM", "COMBAT SIM: TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", ShipIdentity.ATRIUM, ShipIdentity.ATRIUM, ShipIdentity.CAPS + " RACETRACK"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -446,7 +446,7 @@ func _ready() -> void:
 	add_child(arena)
 	if staged_start:
 		arena.set_physics_process(false)
-		_startup_stage("Building Meridian")
+		_startup_stage("Building " + ShipIdentity.NAME)
 		await arena.build(true)
 		_startup_stage("Setting up controls and equipment")
 		await get_tree().process_frame
@@ -620,9 +620,9 @@ func _browser_startup(stage: String) -> void:
 
 static func meridian_zone_title(zone: int) -> String:
 	if zone<0 or zone>=RANGE_NAMES.size():
-		return "MERIDIAN"
+		return ShipIdentity.CAPS
 	if zone in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS]:
-		return "MERIDIAN / "+RANGE_NAMES[zone]
+		return ShipIdentity.CAPS + " / " + RANGE_NAMES[zone]
 	return RANGE_NAMES[zone]
 
 func _sync_zone_view(at:Vector3,next_zone:int) -> void:
@@ -1034,19 +1034,6 @@ func _input(event: InputEvent) -> void:
 		if _world_entry_loading or _workshop_transit:
 			get_viewport().set_input_as_handled()
 		return
-	if is_instance_valid(_workshop_lift_picker):
-		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
-			_close_workshop_lift_picker()
-			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and not event.echo and event.physical_keycode in [KEY_N,KEY_F8]:
-			if event.pressed:
-				_mark_report_screen("Workshop Elevator / Destination")
-				if event.physical_keycode==KEY_F8:
-					_open_held_screen_report(_screen_report_generation)
-			elif event.physical_keycode==KEY_N:
-				_screen_report_press = -1
-			get_viewport().set_input_as_handled()
-		return
 	if _handle_report_shortcut(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1054,7 +1041,7 @@ func _input(event: InputEvent) -> void:
 		var station := _ready_workshop_station()
 		if station != null:
 			if station == _workshop_top_lift:
-				_open_workshop_lift_picker()
+				_ride_workshop_down(true)
 			else:
 				_ride_workshop_up()
 			get_viewport().set_input_as_handled()
@@ -2105,7 +2092,7 @@ func _tick_world_ambience(in_bore: bool) -> void:
 	ambience.set_scene(bed,wanted,_utility_radio.suppresses_ambient_weather(),in_bore)
 
 func _process(delta: float) -> void:
-	if _world_entry_loading or _workshop_transit or is_instance_valid(_workshop_lift_picker) or not is_instance_valid(arsenal):
+	if _world_entry_loading or _workshop_transit or not is_instance_valid(arsenal):
 		return
 	_direct_frontier_score()
 	if is_instance_valid(_vr_intro) and playing:
@@ -2197,7 +2184,7 @@ func _process(delta: float) -> void:
 			_sync_zone_view(player.global_position,arena.zone_at(player.global_position))
 		# Keep the stationary display feeds alive without animating
 		# previews or advancing movement while the report is described.
-		if playing and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"tick_display_mirrors"):
+		if playing and is_instance_valid(_surface_workshop) and not _materials_workshop():
 			_surface_workshop.tick_display_mirrors(delta,player.camera.global_position,not _workshop_directory_open() and int(_graphics[&"mirrors"])!=0)
 		return
 	if playing and not _workshop_directory_open():
@@ -2646,7 +2633,7 @@ func _passive_super_allowed() -> bool:
 		and not arena.open_world.command_arena_active()
 
 func _physics_process(delta: float) -> void:
-	if _world_entry_loading or _workshop_transit or is_instance_valid(_workshop_lift_picker):
+	if _world_entry_loading or _workshop_transit:
 		return
 	if is_instance_valid(arsenal):
 		arsenal.tick_passive_super(delta,_passive_super_allowed())
@@ -2815,7 +2802,7 @@ func _tick_lift_hint(delta: float) -> void:
 	var prompt := ""
 	var station := _ready_workshop_station()
 	if station != null:
-		prompt = _interact_prompt("Choose Workshop level" if station == _workshop_top_lift else "Return to Meridian")
+		prompt = _interact_prompt("Enter Workshop" if station == _workshop_top_lift else "Return to " + ShipIdentity.NAME)
 	var base: Node3D=arena.open_world.base
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and base.has_method(&"racetrack_lift_prompt"):
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
@@ -2837,7 +2824,7 @@ func _tick_lift_hint(delta: float) -> void:
 	elif prompt.is_empty() and _can_open_sky_bloom():
 		prompt = _interact_prompt("Sky Bloom arcade")
 	if prompt.is_empty() and _can_use_jukebox():
-		prompt = _interact_prompt("Meridian jukebox")
+		prompt = _interact_prompt(ShipIdentity.NAME + " jukebox")
 	if prompt.is_empty() and _can_use_crew_bunk():
 		prompt = _interact_prompt("Rest in charging pod")
 	if _lift_hint_text!=prompt:
@@ -2936,7 +2923,7 @@ func _update_atlas() -> void:
 		elif Time.get_ticks_msec()<_polish_complete_until:
 			hint = "HUB FINISH RESTORED"
 		elif _polish_elapsed>0.0:
-			hint = "POLISHING MERIDIAN  %d%%" % mini(99,roundi(100.0*_polish_elapsed/POLISH_DWELL))
+			hint = "POLISHING %s  %d%%" % [ShipIdentity.CAPS, mini(99,roundi(100.0*_polish_elapsed/POLISH_DWELL))]
 		elif _polish_held and not _polish_contact_ready:
 			hint = "MOVE CLOSE AND AIM AT HUB FLOOR, WALL OR WINDOW"
 		elif _can_polish_hub():
@@ -3088,7 +3075,7 @@ func _set_atlas_open(value: bool) -> void:
 
 func _update_atlas_waypoints() -> void:
 	var origin: Vector3 = arena.open_world.spawn_at_base()
-	var points: Array = [{"id":MERIDIAN_WAYPOINT,"title":"MERIDIAN ATRIUM","map":arena.open_world._map(origin),"unlocked":true}]
+	var points: Array = [{"id":MERIDIAN_WAYPOINT,"title":ShipIdentity.ATRIUM,"map":arena.open_world._map(origin),"unlocked":true}]
 	points.append_array(waypoint_towers.records())
 	atlas.set_waypoints(points)
 
@@ -3458,7 +3445,7 @@ func _update_score() -> void:
 		var relay: String = arena.open_world.survey_at(player.global_position)
 		var command: String = arena.open_world.command_lift_prompt(player.global_position)
 		var displayed_area: int = int(arena.open_world.map_area_sq_miles()) if arena.open_world.has_method(&"map_area_sq_miles") else 40
-		var status := threats if not nearby_bots.is_empty() and site_name != "MERIDIAN EXCHANGE" else "%d SQ MI"%displayed_area
+		var status := threats if not nearby_bots.is_empty() and site_name != ShipIdentity.EXCHANGE else "%d SQ MI"%displayed_area
 		if not relay.is_empty():
 			status = relay
 		if not command.is_empty():
@@ -3481,10 +3468,10 @@ func _update_score() -> void:
 		var instructions: String = ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else (arena.open_world.MOTORCYCLE_DISPLAY_NAME+": GHOSTLIGHT STOOP")
 		if player.motorcycle_active:
 			instructions = "STICK / UP: THROTTLE  DOWN: BRAKE, THEN REVERSE" if touch_mode else "W / THROTTLE  A D / TURN  S / BRAKE, THEN REVERSE"
-		score_label.text = "MERIDIAN TRACK  /  %s
-%s"%[threats,instructions]
+		score_label.text = (ShipIdentity.CAPS + " TRACK  /  %s
+%s")%[threats,instructions]
 	elif current_range == ARENA.RangeId.ATRIUM:
-		score_label.text = "MERIDIAN ATRIUM
+		score_label.text = ShipIdentity.ATRIUM + "
 PORT TRAINING  /  STARBOARD MUSEUM  /  RAMP EXIT"
 	else:
 		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
@@ -3673,7 +3660,7 @@ func _commit_vr_pod_exit(quarters: Node3D) -> void:
 		player.rotation.y = quarters.rest_door_yaw()
 		player._reset_view_samples()
 	_last_saveable_spawn = player.global_position
-	_world_message = "WELCOME TO THE MERIDIAN"
+	_world_message = "WELCOME TO THE " + ShipIdentity.CAPS
 	_world_message_time = 3.0
 	_sync_zone()
 	_save_campaign(false)
@@ -3761,8 +3748,6 @@ func _notification(what: int) -> void:
 			_workshop_focus_lost = false
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_screen_report_press = -1
-		if is_instance_valid(_workshop_lift_picker):
-			_close_workshop_lift_picker()
 		if _workshop_transit:
 			_workshop_focus_lost = true
 			return
@@ -3799,22 +3784,21 @@ func _install_workshop_top_lift() -> void:
 	_workshop_top_lift.set_doors(true)
 
 
-func _workshop_underground_origin(models: bool) -> Vector3:
+func _workshop_underground_origin() -> Vector3:
 	var world: Node3D = arena.open_world
 	var hub: Node3D = world.base._new_hub
-	var plan := hub.to_global(Vector3(-45.0,0,-20.0) if models else Vector3(72.0,0,30.0))
-	# The Models room has a long infrastructure wing; the ground above
-	# the cabin alone doesn't establish clearance over that second floor.
-	var footprint := Rect2(-60,-46,116,244) if models else Rect2(-24,-37,48,67)
+	var plan := hub.to_global(Vector3(-45.0,0,-20.0))
+	# Include both galleries, their connecting hall and the tall infrastructure wing.
+	var footprint := Rect2(-115,-115,310,320)
 	var low := INF
-	var columns := ceili(footprint.size.x/5.0)
-	var rows := ceili(footprint.size.y/5.0)
+	var columns := ceili(footprint.size.x/8.0)
+	var rows := ceili(footprint.size.y/8.0)
 	for row in rows+1:
 		for column in columns+1:
 			var offset := footprint.position+footprint.size*Vector2(float(column)/columns,float(row)/rows)
 			var surface: float = world._rendered_height(world._map(plan+Vector3(offset.x,0,offset.y)))
 			low = minf(low,surface)
-	plan.y = low-(20.0 if models else 12.5)
+	plan.y = low-20.0
 	return plan
 
 
@@ -3830,60 +3814,6 @@ func _ready_workshop_station() -> WorkshopElevator:
 	if absf(feet.x)<1.22 and absf(feet.y)<.38 and feet.z>-.94 and feet.z<1.28:
 		return station
 	return null
-
-
-func _open_workshop_lift_picker() -> void:
-	if is_instance_valid(_workshop_lift_picker):
-		return
-	player.active = false
-	player.velocity = Vector3.ZERO
-	player.clear_pending_mouse_look()
-	arsenal.active = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_workshop_lift_picker = CanvasLayer.new()
-	_workshop_lift_picker.name = "WorkshopLiftDestination"
-	_workshop_lift_picker.layer = 56
-	add_child(_workshop_lift_picker)
-	var center := CenterContainer.new()
-	_workshop_lift_picker.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override(&"panel",_style(Color("#14252ef6"),Color("#779b98"),12))
-	center.add_child(panel)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override(&"separation",9)
-	list.custom_minimum_size.x = 258
-	panel.add_child(list)
-	var title := Label.new()
-	title.text = "WORKSHOP ELEVATOR"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	list.add_child(title)
-	for level in ["Materials","Models","Cancel"]:
-		var button := Button.new()
-		button.text = level
-		button.custom_minimum_size.y = 44
-		list.add_child(button)
-		if level=="Cancel":
-			button.pressed.connect(_close_workshop_lift_picker)
-		else:
-			button.pressed.connect(_select_workshop_lift_level.bind(level=="Models"))
-		if level=="Materials":
-			button.grab_focus()
-
-
-func _select_workshop_lift_level(models: bool) -> void:
-	_close_workshop_lift_picker()
-	_ride_workshop_down(models,true)
-
-
-func _close_workshop_lift_picker() -> void:
-	if not is_instance_valid(_workshop_lift_picker):
-		return
-	_workshop_lift_picker.hide()
-	_workshop_lift_picker.queue_free()
-	_workshop_lift_picker = null
-	player.active = playing and capture_confirmed and not dead
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode or not playing else Input.MOUSE_MODE_CAPTURED
 
 
 func _begin_workshop_transit() -> void:
@@ -3921,15 +3851,11 @@ func _board_workshop_station(station: WorkshopElevator) -> void:
 	player._reset_view_samples()
 
 
-func _open_workshop_materials() -> void:
-	_ride_workshop_down(false,false)
-
-
 func _open_workshop_models() -> void:
-	_ride_workshop_down(true,false)
+	_ride_workshop_down()
 
 
-func _ride_workshop_down(models: bool, from_hub: bool=false) -> void:
+func _ride_workshop_down(from_hub: bool=false) -> void:
 	if _workshop_transit or _world_entry_loading or _clearing_save or dead or player.motorcycle_active \
 		or _lift_in_transit() or is_instance_valid(_surface_workshop) or not is_instance_valid(_workshop_top_lift):
 		return
@@ -3949,14 +3875,14 @@ func _ride_workshop_down(models: bool, from_hub: bool=false) -> void:
 	menu.hide()
 	_board_workshop_station(_workshop_top_lift)
 	get_viewport().disable_3d = false
-	_workshop_top_lift.set_status("LOADING MODELS" if models else "LOADING MATERIALS")
+	_workshop_top_lift.set_status("LOADING WORKSHOP")
 	_workshop_top_lift.set_doors(false)
 	while not _workshop_top_lift.doors_fully_closed():
 		await get_tree().physics_frame
 	# Render closed doors and the loading panel before the room is built.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_enter_surface_workshop(models,from_hub)
+	_enter_surface_workshop(true,from_hub)
 	if not is_instance_valid(_surface_workshop):
 		_workshop_top_lift.set_doors(true)
 		_finish_workshop_transit()
@@ -3967,7 +3893,7 @@ func _ride_workshop_down(models: bool, from_hub: bool=false) -> void:
 	_workshop_lift_visit = true
 	player.active = false
 	_board_workshop_station(_workshop_lower_lift)
-	_workshop_lower_lift.set_status("MODELS LEVEL" if models else "MATERIALS LEVEL")
+	_workshop_lower_lift.set_status("UNDERGROUND WORKSHOP")
 	# Keep the closed cabin visible for a draw before the destination
 	# opens. The handoff changes location, not the elevator's height.
 	await get_tree().process_frame
@@ -3986,7 +3912,7 @@ func _ride_workshop_up() -> void:
 	_begin_workshop_transit()
 	menu.hide()
 	_board_workshop_station(_workshop_lower_lift)
-	_workshop_lower_lift.set_status("RETURNING TO MERIDIAN")
+	_workshop_lower_lift.set_status("RETURNING TO " + ShipIdentity.CAPS)
 	_workshop_lower_lift.set_doors(false)
 	while not _workshop_lower_lift.doors_fully_closed():
 		await get_tree().physics_frame
@@ -4002,7 +3928,7 @@ func _ride_workshop_up() -> void:
 	_workshop_hub_visit = false
 	_sync_zone()
 	_apply_camera_graphics()
-	_workshop_top_lift.set_status("MERIDIAN  /  PORT DECK")
+	_workshop_top_lift.set_status(ShipIdentity.CAPS + "  /  PORT DECK")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_workshop_top_lift.set_doors(true)
@@ -4034,22 +3960,20 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 	_workshop_pitch = player._pitch
 	_workshop_started_before = started
 	_prepare_relocation()
-	if models:
-		var model_room: Script = load("res://scripts/workshop_model_room.gd")
-		_surface_workshop = model_room.new()
-		_surface_workshop.terrain_source = arena.open_world
-		_surface_workshop.waypoint_records = waypoint_towers.records() if is_instance_valid(waypoint_towers) else []
-	else:
-		_surface_workshop = SURFACE_WORKSHOP.new()
-	_surface_workshop.position = _workshop_underground_origin(models)
+	var model_room: Script = load("res://scripts/workshop_model_room.gd")
+	_surface_workshop = model_room.new()
+	_surface_workshop.include_materials = true
+	_surface_workshop.terrain_source = arena.open_world
+	_surface_workshop.waypoint_records = waypoint_towers.records() if is_instance_valid(waypoint_towers) else []
+	_surface_workshop.position = _workshop_underground_origin()
 	add_child(_surface_workshop)
 	_workshop_lower_lift = WorkshopElevator.new()
 	_workshop_lower_lift.name = "UndergroundReturnElevator"
-	_workshop_lower_lift.position = Vector3(-3.48,0,5.69) if models else Vector3(0,0,27.32)
+	_workshop_lower_lift.position = Vector3(-3.48,0,5.69)
 	_workshop_lower_lift.rotation.y = PI
 	_surface_workshop.add_child(_workshop_lower_lift)
 	_surface_workshop.show_elevator_wayfinding()
-	_workshop_lower_lift.set_status("RETURN TO MERIDIAN")
+	_workshop_lower_lift.set_status("RETURN TO " + ShipIdentity.CAPS)
 	_workshop_lower_lift.set_doors(not _workshop_transit)
 	arsenal.workshop_observer = true
 	_workshop_optics_model = Binoculars.lowered_model()
@@ -4060,7 +3984,10 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 	wildlife.set_habitat_paused(true)
 	arena.set_outdoor_view(false)
 	player.enclosed_workshop = true
-	player.relocate_player(_surface_workshop.entry_position() if not _workshop_transit else _workshop_lower_lift.board_point())
+	var entry: Vector3 = _workshop_lower_lift.board_point()
+	if not _workshop_transit:
+		entry = _surface_workshop.entry_position() if models else _surface_workshop.materials_gallery.entry_position()
+	player.relocate_player(entry)
 	if models and not _workshop_transit:
 		player.rotation.y = -PI/6.0
 		player._pitch = -.13
@@ -4075,7 +4002,7 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 
 
 func _materials_workshop() -> bool:
-	return is_instance_valid(_surface_workshop) and not _surface_workshop.has_method(&"update_case")
+	return is_instance_valid(_surface_workshop) and _surface_workshop.materials_at(player.global_position)
 
 func _workshop_directory_open() -> bool:
 	return is_instance_valid(_workshop_banks) and _workshop_banks.is_visible_in_tree()
@@ -4163,6 +4090,10 @@ func _build_workshop_directory() -> void:
 	stack.add_child(close)
 
 func _tick_surface_workshop() -> void:
+	var in_materials := _materials_workshop()
+	var clip: float = 200.0 if in_materials else _surface_workshop.detail_camera_far()
+	if not is_equal_approx(player.camera.far,clip):
+		player.camera.far = clip
 	_tick_lift_hint(get_process_delta_time())
 	arena.set_physics_process(false)
 	arsenal.active = false
@@ -4172,16 +4103,16 @@ func _tick_surface_workshop() -> void:
 		_workshop_optics_model.visible = playing and capture_confirmed and player.active and not _binoculars_active \
 			and not carrying and not player.is_ladder_climbing and not player.is_wall_climbing and not player.is_mantling
 	if is_instance_valid(touch_controls):
-		touch_controls.set_workshop_mode(true,_materials_workshop())
+		touch_controls.set_workshop_mode(true,in_materials)
 		touch_controls.set_mode(playing and capture_confirmed and not _workshop_directory_open(),false)
 		touch_controls.set_radio_skip(_can_skip_field_radio())
 	_update_utility_label()
 	if is_instance_valid(minimap):
 		minimap.hide()
 	boss_panel.hide()
-	if _surface_workshop.has_method(&"update_case"):
+	_surface_workshop.carry_tick(player.camera.global_transform)
+	if not in_materials:
 		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
-		_surface_workshop.carry_tick(player.camera.global_transform)
 		_surface_workshop.animate_previews(get_process_delta_time())
 		_surface_workshop.tick_display_mirrors(get_process_delta_time(),player.camera.global_position,capture_confirmed and not _workshop_directory_open() and int(_graphics[&"mirrors"])!=0)
 		var title: String = _surface_workshop.active_title()
@@ -4430,16 +4361,13 @@ func _pause(on_death: bool) -> void:
 	clear_save_button.visible = not started
 	clear_save_button.disabled = not _has_local_save()
 	_workshop_button.disabled = dead or player.motorcycle_active or _lift_in_transit()
-	_workshop_models_button.disabled = _workshop_button.disabled
 	_workshop_button.visible = not workshop_pause
-	_workshop_models_button.visible = not workshop_pause
 	main_menu_button.text = "LEAVE WORKSHOP" if workshop_pause else "MAIN MENU"
 	_autosave_menu_label.text = "CAMPAIGN UNCHANGED" if workshop_pause else "AUTOSAVE ON"
 	if is_instance_valid(_vr_intro):
 		subhead.text = "CHARGING POD / VIRTUAL PRACTICE"
 		save_button.hide()
 		_workshop_button.hide()
-		_workshop_models_button.hide()
 		_autosave_menu_label.text = "CHECKPOINT AFTER PRACTICE"
 	if workshop_pause:
 		subhead.text = "SURFACE WORKSHOP / MATERIALS" if _materials_workshop() else "SURFACE WORKSHOP / MODELS"
@@ -4448,7 +4376,7 @@ func _pause(on_death: bool) -> void:
 		save_button.hide()
 		clear_save_button.hide()
 	if not started and not on_death:
-		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
+		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else ShipIdentity.ATRIUM + "  /  ASHFALL BASIN"
 	if menu_card.visible or _title_screen.visible:
 		_show_menu_entry("PlayCampaign", play_button)
 
@@ -4583,7 +4511,7 @@ func _apply_camera_graphics() -> void:
 	# the existing far view budget. Only the separate preview workshop is local.
 	var clip := GRAPHICS.outdoor_clip(int(_graphics[&"distance"]),_windows_graphics())
 	if is_instance_valid(_surface_workshop):
-		clip = float(_surface_workshop.detail_camera_far()) if _surface_workshop.has_method(&"detail_camera_far") else 200.0
+		clip = 200.0 if _materials_workshop() else float(_surface_workshop.detail_camera_far())
 	if not is_equal_approx(player.camera.far,clip):
 		player.camera.far = clip
 
@@ -4868,7 +4796,6 @@ func _current_report_context() -> String:
 	return meridian_zone_title(current_range)
 
 func _open_context_report(context := "", use_marked_frame := false, marked_frame := PackedByteArray()) -> void:
-	_close_workshop_lift_picker()
 	if _playtest_marker_pressed>=0:
 		_end_playtest_marker_hold(true)
 	_report_context = _current_report_context() if context.is_empty() else context
@@ -5063,7 +4990,7 @@ func _begin_playtest_marker() -> void:
 	var ms := Time.get_ticks_msec()
 	var fps := Engine.get_frames_per_second()
 	var in_workshop := is_instance_valid(_surface_workshop)
-	var in_models := in_workshop and _surface_workshop.has_method(&"active_title")
+	var in_models := in_workshop and not _materials_workshop()
 	var actor: CharacterBody3D = null if in_models else player
 	var zone: String = meridian_zone_title(current_range)
 	if in_models:
@@ -6190,7 +6117,7 @@ func _build_ui() -> void:
 	var title_nav := {
 		"PlayCampaign": ["NEW GAME  →",_start_campaign_from_title],
 		"TitleOptions": ["OPTIONS",_open_options],
-		"TitleWorkshop": ["MODEL WORKSHOP",_open_workshop_models],
+		"TitleWorkshop": ["WORKSHOP",_open_workshop_models],
 		"TitleChangelog": ["CHANGELOG",func():
 			_open_changelog(_title_screen,_title_screen.buttons["TitleChangelog"])],
 		"TitleCredits": ["CREDITS",_open_credits],
@@ -6282,12 +6209,9 @@ func _build_ui() -> void:
 	_playtest_button = _menu_button(card,"PLAYTEST REPORT",Vector2(258,365),Vector2(213,44),false)
 	_playtest_button.name = "OpenPlaytestReport"
 	_playtest_button.pressed.connect(_open_playtest)
-	_workshop_button = _menu_button(card,"WORKSHOP: MATERIALS",Vector2(29,420),Vector2(213,42),false)
+	_workshop_button = _menu_button(card,"WORKSHOP",Vector2(29,420),Vector2(442,42),false)
 	_workshop_button.name = "SurfaceWorkshop"
-	_workshop_button.pressed.connect(_open_workshop_materials)
-	_workshop_models_button = _menu_button(card,"WORKSHOP: MODELS",Vector2(258,420),Vector2(213,42),false)
-	_workshop_models_button.name = "WorkshopModelGallery"
-	_workshop_models_button.pressed.connect(_open_workshop_models)
+	_workshop_button.pressed.connect(_open_workshop_models)
 	_changelog_menu_open = _menu_button(card,"CHANGELOG ›",Vector2(29,474),Vector2(213,42),false)
 	_changelog_menu_open.name = "OpenMenuChangelog"
 	_changelog_menu_open.accessibility_name = "Open the local game changelog"

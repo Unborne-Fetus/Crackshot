@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
 const FIELD_FINISH := preload("res://shaders/field_surfaces.gdshader")
@@ -68,8 +70,8 @@ func build() -> void:
 		_box("OverlookReturnTop",Vector3(x,10.36,-24.8),Vector3(.26,.09,4.4),_rim,false)
 	_box("OverlookTopRail",Vector3(109.5,10.36,-22.72),Vector3(12,.09,.26),_rim,false)
 
-	_sign("FrontMuseumSign",Vector3(109.5,14.58,-26.6),"MERIDIAN MUSEUM",0.0)
-	_sign("WestMuseumSign",Vector3(91.6,14.58,-38),"MERIDIAN MUSEUM",-PI*.5)
+	_sign("FrontMuseumSign",Vector3(109.5,14.58,-26.6),ShipIdentity.CAPS + " MUSEUM",0.0)
+	_sign("WestMuseumSign",Vector3(91.6,14.58,-38),ShipIdentity.CAPS + " MUSEUM",-PI*.5)
 	for z: float in [-54.,-45.,-36.]:
 		_box("RoofRib",Vector3(121.5,20.37,z),Vector3(58.1,.32,.28),_rim,false)
 		for x: float in [105.5,121.5,137.5]:

@@ -1,4 +1,6 @@
 extends Node3D
+
+const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const PartyPalette := preload("res://scripts/party_palette.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Meridian's airborne dispatch station. All station elements share the Basin
@@ -694,7 +696,7 @@ func _build_deck() -> void:
 		for s: float in [-1.0,1.0]:
 			_shaft(Vector3(s*1.3,9.052,z-0.55),Vector3(0,9.052,z+0.61),0.105,&"amber")
 	_label("STEALTH",Vector3(0,15.87,-19.56),0.0,47,0.015,INK,true,Vector2(10.1,.83))
-	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK,false,Vector2(14.1,.62))
+	_label(ShipIdentity.ATRIUM,Vector3(0,17.48,-19.55),0.0,61,0.017,INK,false,Vector2(14.1,.62))
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
 	_label("SURFACE EXIT",Vector3(NORTH_RAMP_ATRIUM.x,12.68,19.48),PI,49,.012,INK,true,Vector2(8.2,.48))
 	for h: float in [9.55,10.12]:
