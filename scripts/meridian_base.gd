@@ -254,14 +254,15 @@ func _set_materials() -> void:
 	flame.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+global uniform float crackshot_basin_motion_seconds;
 varying float falloff_y;
 void vertex(){
 	falloff_y = clamp(VERTEX.y + 0.5,0.0,1.0);
-	float flutter = 1.0 + 0.055*sin(TIME*20.0 + falloff_y*21.0);
+	float flutter = 1.0 + 0.055*sin(crackshot_basin_motion_seconds*20.0 + falloff_y*21.0);
 	VERTEX.xz *= flutter;
 }
 void fragment(){
-	float pulse = 0.78 + sin(TIME*23.0 + falloff_y*33.0)*0.11;
+	float pulse = 0.78 + sin(crackshot_basin_motion_seconds*23.0 + falloff_y*33.0)*0.11;
 	ALBEDO = mix(vec3(0.12,0.44,0.94),vec3(0.56,1.0,0.93),falloff_y);
 	ALPHA = pulse * smoothstep(0.0,0.55,falloff_y) * 0.55;
 }

@@ -5508,6 +5508,12 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	if holder!=self:
 		e.position.z -= NORTH
 	holder.add_child(e)
+	if crowd:
+		var key := _cell(pos)
+		if int(_fort_cells.get(key,[-1])[0])==GHOSTLIGHT_SITE:
+			var turn := FortDistrict.street_patrol_end(cell_origin,_cell_extent(key),site_map(GHOSTLIGHT_SITE),pos)
+			if turn.is_finite():
+				e.fixed_street_turnaround = e.spawn_pos+Vector3(turn.x-pos.x,0.0,pos.y-turn.y)
 	e.active = false
 	e.defeated.connect(func():
 		_defeated[guard_id] = true

@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 795 (v0.795.0)
+
+- Keep each Ghostlight street guard's fixed spawn and two-point walking route when the area unloads and reloads. Alert and chase behavior are unchanged.
+- Keep distant frontier signal lamps and Providence 3's thruster plumes on the paused world clock during Time Stop. Their existing animations resume afterward.
+- Add an optional Port Tutorial Atlas exercise that teaches highlighting a waypoint and closing the map safely without travel, pins, or unlocks.
+- Give Glass Crescent a faceted crescent of optics and Last Horizon a stepped survey arch, with the original movement and collision.
+
 ## Field Test 794 (v0.794.0)
 
 - Close the walkable roof gap next to the Skyway lift without narrowing the moving cabin or either landing.

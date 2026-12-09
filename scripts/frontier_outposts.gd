@@ -50,13 +50,14 @@ const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const INDICATOR_CODE := """
 shader_type spatial;
 render_mode unshaded;
+global uniform float crackshot_basin_motion_seconds;
 varying vec3 world_at;
 uniform vec4 lamp_color : source_color = vec4(0.8,0.4,0.8,1.0);
 void vertex() {
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	float phase = TIME * 1.65 + world_at.x * 0.08 + world_at.y * 0.8 + world_at.z * 0.3;
+	float phase = crackshot_basin_motion_seconds * 1.65 + world_at.x * 0.08 + world_at.y * 0.8 + world_at.z * 0.3;
 	float flash = mix(0.64,1.38,smoothstep(-0.1,0.85,sin(phase)));
 	ALBEDO = lamp_color.rgb * flash;
 }

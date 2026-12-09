@@ -206,6 +206,35 @@ static func _garrison_street(area: Rect2,site_center: Vector2) -> Array[Vector2]
 				result.append(a)
 	return result
 
+# Keep fixed patrols in the sampled service-alley lanes. Lower indoor
+# sockets can share the ground height but must not adopt a street route.
+static func street_patrol_end(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,spawn: Vector2) -> Vector2:
+	var area := build_bounds(tile_origin,tile_extent,site_center)
+	if area.size.x<16.0 or area.size.y<16.0 or not _garrison_street(area,site_center).has(spawn):
+		return Vector2.INF
+	var mid := area.get_center()
+	var along := Vector2.DOWN if absf(absf(spawn.x-mid.x)-2.1)<.002 else Vector2.RIGHT
+	var inward := 1.0 if (mid-spawn).dot(along)>=0.0 else -1.0
+	# Check the full straight segment against the same two reserved spaces
+	# protected by the spawn planner, not just its final point.
+	for length: float in [3.6,2.4,1.6]:
+		for direction: float in [inward,-inward]:
+			var travel := along*direction*length
+			var end := spawn+travel
+			if not area.grow(-1.5).has_point(end):
+				continue
+			var clear := true
+			for reserved: Vector2 in [site_center,site_center+Vector2(0,-30.0)]:
+				var nearest := spawn+travel*clampf((reserved-spawn).dot(travel)/travel.length_squared(),0.0,1.0)
+				var gap := 25.0 if reserved==site_center else 11.0
+				if nearest.distance_squared_to(reserved)<gap:
+					clear = false
+					break
+			if clear:
+				return end
+	return Vector2.INF
+
+
 static func garrison_capacity(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,site_index: int) -> int:
 	var area := build_bounds(tile_origin,tile_extent,site_center)
 	if area.size.x<16.0 or area.size.y<16.0:

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const FRONTIER_OUTPOSTS := preload("res://scripts/frontier_outposts.gd")
 const GAME := preload("res://main.tscn")
 const ARSENAL := preload("res://scripts/arsenal.gd")
 const ARENA := preload("res://scripts/arena.gd")
@@ -91,6 +92,7 @@ func _run() -> void:
 	await frames(4)
 	check(not arsenal.get_status()["time_stop"] and game.arena.process_mode==original_mode and Engine.time_scale==original_scale,
 		"expiry restores the original world mode and rate")
+	_check_world_render_clocks(game)
 	await _check_distant_basin(game,arsenal)
 	await _check_marked_fort_surface_age(game,arsenal)
 	await _check_roof_retirement(game,arsenal)
@@ -233,3 +235,12 @@ func _check_removed_world_objects() -> void:
 		hold._roots.is_empty() and hold._colliders.is_empty() and hold._rigid.is_empty(),
 		"resume restores surviving objects and tolerates already unloaded tracked nodes")
 	world.free()
+
+func _check_world_render_clocks(game: Node) -> void:
+	var ship: Node3D = game.arena.open_world.base
+	var flame: ShaderMaterial = ship._materials[&"flame"]
+	var shader_sources: Array[String] = [FRONTIER_OUTPOSTS.INDICATOR_CODE,flame.shader.code]
+	for source: String in shader_sources:
+		check(source.contains("global uniform float crackshot_basin_motion_seconds")
+			and source.count("crackshot_basin_motion_seconds")>=2 and not source.contains("TIME"),
+			"outpost indicators and ship plumes consume the world clock rather than renderer time")

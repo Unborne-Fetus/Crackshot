@@ -152,6 +152,10 @@ func _step_visible_waypoint(direction: int) -> void:
 	_keyboard_selection=-1
 
 
+func has_practice_waypoint_focus() -> bool:
+	return (_keyboard_selection>=0 and _keyboard_selection<_waypoints.size()) or _waypoint_at(_cursor)>=0
+
+
 func focus_unlocked_waypoint(id: StringName) -> void:
 	for index in _waypoints.size():
 		var point := _waypoints[index]

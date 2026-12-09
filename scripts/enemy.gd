@@ -67,6 +67,7 @@ var _crowd_probe: PhysicsShapeQueryParameters3D
 var max_health := 140.0
 var health := 140.0
 var spawn_pos := Vector3.ZERO
+var fixed_street_turnaround := Vector3.INF
 # Authored room limits keep guards off the connecting threshold even with a clear shot.
 var arena_min_z: float = -INF
 var arena_max_z: float = INF
@@ -878,6 +879,15 @@ func _wander(delta: float) -> Vector3:
 		return Vector3.ZERO
 	var to_goal := _roam_goal-global_position
 	to_goal.y = 0.0
+	if fixed_street_turnaround.is_finite():
+		if to_goal.length_squared()>.36:
+			_roam_wait = .38
+			return to_goal.normalized()*.56
+		_roam_wait -= delta
+		if _roam_wait<=0.0:
+			_roam_goal = fixed_street_turnaround if _roam_goal==spawn_pos else spawn_pos
+			_roam_wait = .38
+		return Vector3.ZERO
 	_roam_wait -= delta
 	if _roam_wait<=0.0:
 		_roam_step += 1

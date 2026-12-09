@@ -122,6 +122,9 @@ const TUTORIAL_LIGHT_DWELL := .40
 var _tutorial_light_focus := 0.0
 var _tutorial_light_done := false
 var _tutorial_light_display: Label3D
+const TUTORIAL_ATLAS_PANEL := Vector3(-6.0,1.17,-9.60)
+var _tutorial_atlas_stage := 0
+var _tutorial_atlas_display: Label3D
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
@@ -258,6 +261,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_build_port_tutorial_controls_practice()
 	_build_port_tutorial_relay_practice()
 	_build_port_tutorial_light_practice()
+	_build_port_tutorial_atlas_practice()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -498,6 +502,48 @@ func _update_port_tutorial_light_practice() -> void:
 		return
 	_tutorial_light_display.text = "MARK CONFIRMED" if _tutorial_light_done else "TAP TOOLS; LIGHT THE MARK"
 	SignFit.fit(_tutorial_light_display,Vector2(2.55,.20))
+
+func _build_port_tutorial_atlas_practice() -> void:
+	var at := TUTORIAL_ATLAS_PANEL
+	_trim(Vector3(3.36,.80,.10),at,"dark")
+	var title := _label("ATLAS  /  PRACTICE",at+Vector3(0,.215,.077),"#f6dfbd",23,.012,Vector2(3.02,.23))
+	title.name = "PortAtlasPracticeTitle"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	var hint := _label("M OPEN  /  ARROWS OR HOVER",at+Vector3(0,.006,.077),"#defff3",20,.012,Vector2(3.02,.20))
+	hint.name = "PortAtlasPracticeHint"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_tutorial_atlas_display = _label("",at+Vector3(0,-.216,.077),"#defff3",20,.012,Vector2(3.02,.20))
+	_tutorial_atlas_display.name = "PortAtlasPracticeDisplay"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_update_port_tutorial_atlas_practice()
+
+func record_port_atlas_practice(at: Vector3, closing: bool, permitted: bool) -> void:
+	if _tutorial_atlas_stage>=2 or not is_instance_valid(_tutorial_atlas_display):
+		return
+	var near_panel := false
+	if permitted and zone_at(at)==RangeId.TUTORIAL:
+		var local := tutorial_room.to_local(at)
+		var offset := Vector2(local.x-TUTORIAL_ATLAS_PANEL.x,local.z-TUTORIAL_ATLAS_PANEL.z)
+		near_panel = local.y>=-.2 and local.y<=1.0 and offset.y>=.40 and offset.length_squared()<=9.0
+	var next := _tutorial_atlas_stage
+	if closing:
+		if next==1:
+			next = 2 if near_panel else 0
+	elif near_panel:
+		next = 1
+	if next!=_tutorial_atlas_stage:
+		_tutorial_atlas_stage = next
+		_update_port_tutorial_atlas_practice()
+
+func _update_port_tutorial_atlas_practice() -> void:
+	if not is_instance_valid(_tutorial_atlas_display):
+		return
+	_tutorial_atlas_display.text = ["HIGHLIGHT A WAYPOINT", "M CLOSE  /  NO TRAVEL NEEDED", "WAYPOINT FOUND"][clampi(_tutorial_atlas_stage,0,2)]
+	SignFit.fit(_tutorial_atlas_display,Vector2(3.02,.20))
+
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
 	var mount := Node3D.new()
@@ -1309,6 +1355,8 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_tutorial_relay_stage = 0
 		_update_port_tutorial_relay_practice()
 		_tutorial_light_focus = 0.0
+		_tutorial_atlas_stage = 0
+		_update_port_tutorial_atlas_practice()
 		_tutorial_light_done = false
 		_update_port_tutorial_light_practice()
 		for plate in tutorial_targets:

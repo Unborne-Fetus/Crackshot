@@ -43,6 +43,8 @@ func _run() -> void:
 	var expected := {
 		2:["EbonyKeywayTower","KeywayColumn","EbonySlidingApron",2],
 		5:["PrismFurnaceCrucible","CrucibleFacet","FurnaceClinkerSkirt",6],
+		8:["GlassCrescentOrrery","CrescentOptic","OrrerySuspensionApron",7],
+		10:["LastHorizonSurveyArch","SurveyArchPier","SurveySplitGreave",2],
 	}
 	var silhouettes := {}
 	for profile: int in expected:
@@ -76,7 +78,12 @@ func _run() -> void:
 		boss._finisher_torso.rotate_y(.2)
 		_check(not form.global_transform.is_equal_approx(old),"custom geometry follows the normal torso transform")
 		boss._finisher_torso.rotate_y(-.2)
-		silhouettes[profile]=_bounds(form,boss._finisher_torso).size
+		var contour := _bounds(form,boss._finisher_torso)
+		silhouettes[profile]=contour.size
+		if profile==8:
+			_check(contour.get_center().x<-.12,"crescent silhouette is weighted conspicuously to one side")
+		elif profile==10:
+			_check(absf(contour.get_center().x)<.05 and contour.size.x>.82,"survey arch spans the centered shell")
 		var head := boss._head_collision.global_position
 		var hit := room.get_world_3d().direct_space_state.intersect_ray(
 			PhysicsRayQueryParameters3D.create(head+Vector3.RIGHT*2.,head,2))
@@ -92,5 +99,5 @@ func _run() -> void:
 	_check(silhouettes.has(2) and silhouettes.has(5) and silhouettes[2].y>silhouettes[5].y*1.15
 		and silhouettes[5].z>silhouettes[2].z*1.22,"tall open keyway differs from broad deep crucible in actual mesh bounds")
 	if failures==0:
-		print("CRACKSHOT SUMMIT PERSONA PASS: two distinct animated rooftop forms and stable collision")
+		print("CRACKSHOT SUMMIT PERSONA PASS: four distinct animated rooftop forms and stable collision")
 	quit(1 if failures else 0)

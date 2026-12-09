@@ -173,7 +173,7 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	if _profile not in [0,1,2,4,5,GHOSTLIGHT_PROFILE]:
+	if _profile not in [0,1,2,4,5,8,10,GHOSTLIGHT_PROFILE]:
 		var silhouette: Array = SILHOUETTES[_profile]
 		var crown_count: int = silhouette[0]
 		var crown_radius: float = silhouette[1]
@@ -222,7 +222,7 @@ func _ready() -> void:
 		_build_ghostlight_protection()
 	elif _profile==GHOSTLIGHT_PROFILE:
 		_build_ghostlight_observatory_shell()
-	elif _profile in [0,1,2,4,5]:
+	elif _profile in [0,1,2,4,5,8,10]:
 		_build_summit_persona_shell()
 
 # The rooftop Justicar reads as a walking observatory: one open back ring,
@@ -418,6 +418,53 @@ func _build_summit_persona_shell() -> void:
 				_shell(frame,Vector3(.136,.162,.482),Vector3(side*.244,.531,.335),ink,.022)
 				_shell(frame,Vector3(.105,.044,.290),Vector3(side*.244,.612,.356),ceramic,.011)
 			_shell(frame,Vector3(.153,.195,.055),Vector3(0,.273,.213),ceramic,.014)
+		8:
+			frame.name = "GlassCrescentOrrery"
+			paint = _mat(Color("#875881"),.045,.30)
+			var frost := _mat(Color("#e4acc5"),.13,.16)
+			_loft(helm,"BifocalOpalMask",Vector3.ZERO,[
+				Vector4(-.05,.068,.080,.030),Vector4(.033,.143,.128,.014),
+				Vector4(.142,.187,.153,.024),Vector4(.230,.138,.110,.044),
+				Vector4(.256,.064,.057,.066)],ink,8,1)
+			_shell(helm,Vector3(.179,.086,.039),Vector3(-.026,.132,-.132),paint,.013)
+			_shell(helm,Vector3(.105,.035,.031),Vector3(-.050,.142,-.158),frost,.010)
+			_box(helm,Vector3(.044,.031,.020),Vector3(.095,.127,-.126),accent)
+			_loft(frame,"OrreryCounterweight",Vector3.ZERO,[
+				Vector4(.014,.093,.070,.025),Vector4(.16,.119,.109,.025),
+				Vector4(.36,.194,.151,.050),Vector4(.46,.150,.126,.057)],paint,7,1)
+			for j in 7:
+				var t := float(j)/6.0
+				var a := lerpf(.25,3.40,t)
+				var blade := _pivot(frame,"CrescentOptic%d"%j,Vector3(-.055-.510*sin(a),.49-.35*cos(a),.30+.10*t))
+				blade.rotation.z = -a
+				var thickness := .072+.101*sin(PI*t)
+				_shell(blade,Vector3(thickness,.265,.155+.032*t),Vector3.ZERO,paint,.023)
+				_shell(blade,Vector3(thickness*.70,.192,.047),Vector3(-.008,0,-.080),frost,.013)
+				_box(blade,Vector3(.019,.095,.021),Vector3(.017,0,.090),accent)
+			for y: float in [.36,.59]:
+				_shell(frame,Vector3(.370,.068,.33),Vector3(-.201,y,.227),ink,.014)
+		10:
+			frame.name = "LastHorizonSurveyArch"
+			paint = _mat(Color("#40606d"),.026,.42)
+			var quartz := _mat(Color("#c1d0cb"),.075,.22)
+			_loft(helm,"RecessedSurveyMask",Vector3.ZERO,[
+				Vector4(-.047,.079,.086,.024),Vector4(.035,.137,.135,.016),
+				Vector4(.136,.177,.131,.017),Vector4(.202,.159,.106,.035)],paint,4,1)
+			_shell(helm,Vector3(.273,.051,.048),Vector3(0,.121,-.110),ink,.008)
+			_box(helm,Vector3(.198,.013,.020),Vector3(0,.124,-.140),accent)
+			_loft(frame,"SurveyBulkhead",Vector3.ZERO,[
+				Vector4(.028,.090,.079,.026),Vector4(.103,.173,.123,.030),
+				Vector4(.343,.224,.166,.024),Vector4(.468,.186,.120,.033)],ink,4,1)
+			for side: float in [-1.,1.]:
+				var foot := _pivot(frame,"SurveyArchPierWest" if side<0.0 else "SurveyArchPierEast",Vector3(side*.289,.55,.32))
+				foot.rotation.z = -side*.22
+				_shell(foot,Vector3(.123,.415,.205),Vector3.ZERO,paint,.022)
+				_shell(foot,Vector3(.076,.282,.037),Vector3(0,.020,-.104),quartz,.010)
+				_shell(frame,Vector3(.173,.109,.292),Vector3(side*.287,.354,.264),ink,.015)
+			for j in 3:
+				var t := float(j)
+				_shell(frame,Vector3(.850-.133*t,.065,.231-.034*t),Vector3(0,.757+.055*t,.315),quartz if j==1 else paint,.014)
+			_box(frame,Vector3(.580,.018,.020),Vector3(0,.801,.208),accent)
 	# Vary the lower shape as well, using the independently animated
 	# pivots so the costume follows the original gait and turn poses.
 	for side: float in [-1.,1.]:
@@ -449,6 +496,18 @@ func _build_summit_persona_shell() -> void:
 				Vector4(-.09,.108,.119,.005),Vector4(-.028,.058,.068,.015)],paint,6,1)
 			for j in 2:
 				_shell(shell,Vector3(.112,.034,.036),Vector3(0,-.18-.071*j,-.096),accent,.007)
+		elif _profile==8:
+			var reach := .48 if side<0.0 else .30
+			_loft(shell,"OrrerySuspensionApron",Vector3.ZERO,[
+				Vector4(-reach,.039,.045,.062),Vector4(-reach+.063,.113,.091,.052),
+				Vector4(-.123,.102,.104,.016),Vector4(-.026,.061,.062,.013)],paint,8,1)
+			_shell(shell,Vector3(.036,.075,.027),Vector3(side*.041,-reach+.134,-.068),accent,.006)
+		elif _profile==10:
+			_loft(shell,"SurveySplitGreave",Vector3.ZERO,[
+				Vector4(-.42,.056,.064,.038),Vector4(-.321,.089,.096,.010),
+				Vector4(-.107,.083,.104,.016),Vector4(-.016,.062,.060,.003)],paint,4,1)
+			for j in 2:
+				_shell(shell,Vector3(.036,.215,.036),Vector3((j-.5)*.065,-.225,-.078),accent,.004)
 		else:
 			_loft(shell,"FoilVentralTip",Vector3.ZERO,[
 				Vector4(-.54,.030,.050,.072),Vector4(-.42,.061,.068,.068),

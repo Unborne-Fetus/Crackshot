@@ -188,6 +188,46 @@ func _check_tutorial_light(g: Node,room: Node3D) -> void:
 	await _tap_tutorial_key(KEY_E)
 	_check(not g._utility_light.visible and arena._tutorial_light_done,"ordinary E can stow the light without undoing local practice")
 
+func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
+	var arena: Node3D = g.arena
+	var player: CharacterBody3D = g.player
+	var status := room.get_node_or_null("PortAtlasPracticeDisplay") as Label3D
+	_check(status!=null and status.text=="HIGHLIGHT A WAYPOINT","map exercise starts with a clear instruction")
+	if status==null:
+		return
+	player.relocate_player(room.to_global(Vector3(.5,.07,-6.2)))
+	await physics_frame
+	g._sync_zone()
+	await _tap_tutorial_key(KEY_M)
+	await _tap_tutorial_key(KEY_RIGHT)
+	await _tap_tutorial_key(KEY_M)
+	_check(arena._tutorial_atlas_stage==0 and not g.atlas.visible,"ordinary map use away from the exercise does not register")
+	player.relocate_player(room.to_global(Vector3(Arena.TUTORIAL_ATLAS_PANEL.x,.07,-7.75)))
+	for i in 5:
+		await physics_frame
+	g._sync_zone()
+	_check(player.is_on_floor() and g.current_range==Arena.RangeId.TUTORIAL,"tutorial atlas practice has a grounded standing position")
+	for corner: Vector2 in [Vector2(-1.58,-.34),Vector2(-1.58,.34),Vector2(1.58,.34),Vector2(1.58,-.34)]:
+		var mark := Arena.TUTORIAL_ATLAS_PANEL+Vector3(corner.x,corner.y,0)
+		var query := PhysicsRayQueryParameters3D.create(room.to_global(mark+Vector3.BACK*.17),
+			room.to_global(mark+Vector3.FORWARD*1.50),1,[player.get_rid()])
+		_check(not room.get_world_3d().direct_space_state.intersect_ray(query).is_empty(),"atlas panel edges have physical backing")
+	await _tap_tutorial_key(KEY_M)
+	await _tap_tutorial_key(KEY_M)
+	_check(arena._tutorial_atlas_stage==0,"opening and closing without highlighting a marker earns no credit")
+	g._autosave_elapsed=0.0
+	var campaign: Dictionary = g._campaign.duplicate(true)
+	var pin: Dictionary = g.atlas.checkpoint_pin().duplicate(true)
+	var unlocked: Array = g.waypoint_towers.unlocked_ids().duplicate()
+	var before := player.global_position
+	await _tap_tutorial_key(KEY_M)
+	await _tap_tutorial_key(KEY_RIGHT)
+	_check(g.atlas.visible and arena._tutorial_atlas_stage==1 and status.text.contains("NO TRAVEL"),"real keyboard waypoint focus advances practice")
+	await _tap_tutorial_key(KEY_M)
+	_check(not g.atlas.visible and arena._tutorial_atlas_stage==2 and status.text=="WAYPOINT FOUND","closing the real Atlas confirms practice")
+	_check(g._campaign==campaign and g.atlas.checkpoint_pin()==pin and g.waypoint_towers.unlocked_ids()==unlocked
+		and player.global_position.distance_to(before)<.20,"atlas practice never travels, pins, unlocks, or saves")
+
 func _check_practice_board(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
@@ -293,6 +333,7 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 		"independent inspection practice completes the board without clearing the drill")
 	await _check_tutorial_relay(g,room)
 	await _check_tutorial_light(g,room)
+	await _check_tutorial_atlas(g,room)
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
 	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
@@ -301,6 +342,8 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	_check(not arena._tutorial_light_done and is_zero_approx(arena._tutorial_light_focus)
 		and room.get_node("PortLightPracticeDisplay").text.contains("LIGHT THE MARK"),
 		"normal tutorial reset re-arms the flashlight exercise")
+	_check(arena._tutorial_atlas_stage==0 and room.get_node("PortAtlasPracticeDisplay").text=="HIGHLIGHT A WAYPOINT",
+		"normal tutorial reset restarts the Atlas exercise")
 
 func _run() -> void:
 	var g := Game.instantiate()

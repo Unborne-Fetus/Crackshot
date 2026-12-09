@@ -1345,6 +1345,10 @@ func _input(event: InputEvent) -> void:
 			_set_atlas_open(false)
 		else:
 			atlas.handle_atlas_input(event)
+			var pointing: bool = event is InputEventMouseMotion or (event is InputEventKey and event.pressed
+				and not event.echo and event.physical_keycode in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN])
+			if current_range==ARENA.RangeId.TUTORIAL and pointing and atlas.has_practice_waypoint_focus():
+				arena.record_port_atlas_practice(player.global_position,false,playing and capture_confirmed and not dead)
 		if event is InputEventMouse or event is InputEventKey:
 			get_viewport().set_input_as_handled()
 		return
@@ -3127,6 +3131,9 @@ func _set_atlas_open(value: bool) -> void:
 		return
 	if atlas.visible==value or atlas.travel_loading or (value and (gear_wheel.visible or _lift_in_transit())):
 		return
+	if current_range==ARENA.RangeId.TUTORIAL:
+		# Opening a fresh map also discards any unfinished practice attempt.
+		arena.record_port_atlas_practice(player.global_position,true,not value and playing and capture_confirmed and not dead)
 	atlas.visible = value
 	atlas.travel_blocked_hint = ""
 	if is_instance_valid(touch_controls):
