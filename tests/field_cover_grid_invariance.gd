@@ -67,6 +67,26 @@ func _check_unobstructed_cover(world: World) -> void:
 	_check(not world._core_key(outer) and world._field_cover_tile_has_exclusions(outer,world._origin(outer),world._cell_extent(outer)),
 		"outer settlements and waypoints retain foundation clearance")
 
+func _check_busy_road_cover(world: World) -> void:
+	# Both real cells have broad road bins at the south Providence exit.
+	# Retain the one-by-one original test as oracle for every draw and trial.
+	for key: Vector2i in [Vector2i(39,41),Vector2i(40,41)]:
+		world._ensure_chunk(key)
+		var origin: Vector2 = world._origin(key)
+		var extent: Vector2 = world._cell_extent(key)
+		var holder: Node3D = world.chunks[key]
+		var reference := world._prepare_field_cover(holder,key,origin,extent,true,true)
+		var indexed := world._prepare_field_cover(holder,key,origin,extent,true,true)
+		_check(indexed.check_clearance and indexed.trail_buckets!=null,
+			"real Providence road tile uses per-sample trail buckets: %s" % key)
+		reference.trail_buckets = null
+		world._sample_field_cover(reference,-1)
+		world._sample_field_cover(indexed,-1)
+		_check(reference.kept>500 and indexed.kept==reference.kept and indexed.cursor==reference.cursor
+			and indexed.scatter.state==reference.scatter.state and indexed.positions==reference.positions
+			and indexed.tones==reference.tones,
+			"road buckets preserve all seeded positions, colors, and rejection decisions on %s" % key)
+
 func _check_background_handoff(world: World) -> void:
 	# Use real terrain outside the undergrowth fade distance. Prefer the
 	# authored travel route's nonvisual queue work, not a mocked renderer.
@@ -143,6 +163,7 @@ func _run() -> void:
 	_check(world._cover_height(origin+step*.2,origin,edge,step,PackedFloat32Array())==
 		world._rendered_height(origin+step*.2),"nonresident procedural fallback is preserved")
 	_check_unobstructed_cover(world)
+	_check_busy_road_cover(world)
 	await _check_background_handoff(world)
 	world.queue_free()
 	await process_frame

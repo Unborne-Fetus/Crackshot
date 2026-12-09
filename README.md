@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 776 (v0.776.0)
+
+- Reduce grass placement work around road-heavy terrain as you leave Providence 3. Terrain, foliage positions, and collision are unchanged.
+
 ## Field Test 775 (v0.775.0)
 
 - Keep the Workshop display-detail check tied to the same exhibit after an in-game rename. No gameplay or visual changes.

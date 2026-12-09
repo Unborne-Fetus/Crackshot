@@ -2358,9 +2358,10 @@ func _index_trail(a: Vector2,b: Vector2) -> void:
 					_trail_bins[key] = []
 				_trail_bins[key].append(segment)
 
-func _trail_distance(p: Vector2, key: Vector2i) -> float:
+func _trail_distance(p: Vector2, key: Vector2i, nearby: Variant=null) -> float:
 	var distance_sq := 4096.0
-	for edge: Vector4 in _trail_bins.get(key,_empty):
+	var segments: Array = _trail_bins.get(key,_empty) if nearby==null else nearby
+	for edge: Vector4 in segments:
 		var a := Vector2(edge.x,edge.y)
 		var delta := Vector2(edge.z,edge.w)-a
 		var nearest := a+delta*clampf((p-a).dot(delta)/delta.length_squared(),0.0,1.0)
@@ -4239,7 +4240,7 @@ func _add_natural_formation(holder: Node3D,origin: Vector2,at: Vector2,height: f
 func _growth_clearance(q: Vector2, clearance: float) -> bool:
 	return _growth_clearance_in_cell(q,clearance,_cell(q))
 
-func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i) -> bool:
+func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i,local_trails: Variant=null) -> bool:
 	# The port ramp extends beyond the original station vegetation
 	# exclusion circle. Reserve the lane and its dirt runout, including
 	# the maximum footprint of the sampled tree or rock.
@@ -4253,7 +4254,7 @@ func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i) -> boo
 		not preload("res://scripts/frontier_waypoints.gd").clears_foundation(q) or
 		not preload("res://scripts/friendly_frontier.gd").clears_foundation(q)):
 		return false
-	if _trail_distance(q,key)<clearance:
+	if _trail_distance(q,key,local_trails)<clearance:
 		return false
 	for index: int in _site_bins.get(key,_empty):
 		var site: Vector2 = site_map(index)
@@ -4375,6 +4376,39 @@ func _field_cover_tile_has_exclusions(key: Vector2i,origin: Vector2,extent: Vect
 	return minf(a.x,b.x)<=7.5+margin and maxf(a.x,b.x)>=-7.5-margin \
 		and minf(a.y,b.y)<=190.0+margin and maxf(a.y,b.y)>=96.0-margin
 
+# A busy road tile can hold dozens of segments even though each grass
+# candidate can only see the ones within its fixed 12 m clearance.
+# This short-lived broad phase never changes the original precise distance
+# test or the seeded scatter pass, and is not serialized into the world.
+const FIELD_COVER_TRAIL_BUCKET := 16.0
+
+func _field_cover_trail_bins(key: Vector2i,origin: Vector2,extent: Vector2) -> Variant:
+	var edges: Array = _trail_bins.get(key,_empty)
+	if edges.size()<16:
+		return null
+	var buckets := {}
+	var last := Vector2i((extent/FIELD_COVER_TRAIL_BUCKET).floor())
+	var tile := Rect2(Vector2.ZERO,extent).grow(.05)
+	for edge: Vector4 in edges:
+		var a := Vector2(edge.x,edge.y)-origin
+		var b := Vector2(edge.z,edge.w)-origin
+		# Roundoff must not drop a boundary candidate. Degenerate geometry
+		# keeps the unfiltered sampler and its established distance behavior.
+		if a==b:
+			return null
+		var bounds := Rect2(a,b-a).abs().grow(FIELD_COVER_CLEARANCE+.05)
+		if not bounds.intersects(tile,true):
+			continue
+		var lo := Vector2i((bounds.position/FIELD_COVER_TRAIL_BUCKET).floor()).clamp(Vector2i.ZERO,last)
+		var hi := Vector2i((bounds.end/FIELD_COVER_TRAIL_BUCKET).floor()).clamp(Vector2i.ZERO,last)
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var bucket := Vector2i(x,y)
+				if not buckets.has(bucket):
+					buckets[bucket] = []
+				buckets[bucket].append(edge)
+	return buckets
+
 func _prepare_field_cover(holder: Node3D,key: Vector2i,origin: Vector2,extent: Vector2,enhanced: bool,use_resident_grid: bool) -> Dictionary:
 	# Fill suitable gaps with short, non-solid plants. Keep the original
 	# habitat roster and roaming/collision seed untouched, and leave the
@@ -4409,7 +4443,8 @@ func _prepare_field_cover(holder: Node3D,key: Vector2i,origin: Vector2,extent: V
 		candidates[i] = cell
 	return {"holder":holder,"key":key,"origin":origin,"extent":extent,"grid":grid,"lattice_step":lattice_step,
 		"tile_end":tile_end,"scatter":scatter,"positions":positions,"tones":tones,"cap":cap,"step":step,"candidates":candidates,
-		"kept":0,"cursor":0,"check_clearance":not use_resident_grid or _field_cover_tile_has_exclusions(key,origin,extent)}
+		"kept":0,"cursor":0,"check_clearance":not use_resident_grid or _field_cover_tile_has_exclusions(key,origin,extent),
+		"trail_buckets":_field_cover_trail_bins(key,origin,extent)}
 
 func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
 	var cursor: int = job.cursor
@@ -4427,6 +4462,7 @@ func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
 	var tones: Array = job.tones
 	var cap: int = job.cap
 	var check_clearance: bool = job.check_clearance
+	var trail_buckets: Variant = job.trail_buckets
 	while cursor<candidates.size() and kept<cap:
 		if deadline>=0 and cursor%16==0 and Time.get_ticks_usec()>=deadline:
 			break
@@ -4456,8 +4492,13 @@ func _sample_field_cover(job: Dictionary,deadline: int) -> bool:
 		if maxf(absf(dx),absf(dy))>.62:
 			continue
 		# Reject unsuitable ground before walking road and structure bins.
-		if check_clearance and not _growth_clearance_in_cell(cover_at,FIELD_COVER_CLEARANCE,key):
-			continue
+		if check_clearance:
+			var nearby: Variant = null
+			if trail_buckets!=null:
+				var bucket := Vector2i(((cover_at-origin)/FIELD_COVER_TRAIL_BUCKET).floor())
+				nearby = trail_buckets.get(bucket,_empty)
+			if not _growth_clearance_in_cell(cover_at,FIELD_COVER_CLEARANCE,key,nearby):
+				continue
 		var kind := biome_at(cover_at)
 		var envelope := BasinFlora.field_growth_envelope(kind)
 		var width := scatter.randf_range(envelope.x,envelope.y)
