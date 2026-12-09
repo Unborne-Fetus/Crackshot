@@ -307,6 +307,7 @@ jobs:
                 'meridian_cleanroom_geometry|TWIN KEELS PASS'
                 'ranges|CRACKSHOT RANGES PASS'
                 'meridian_fixture_seats|CRACKSHOT MERIDIAN FIXTURE SEATS PASS'
+                'meridian_cleanroom_integration|MERIDIAN CLEANROOM INTEGRATION PASS'
                 'world_plaque_bounds|CRACKSHOT WORLD PLAQUE BOUNDS PASS'
                 'meridian_public_boundaries|CRACKSHOT MERIDIAN PUBLIC BOUNDARIES PASS'
                 'meridian_sky_bloom|CRACKSHOT SKY BLOOM PASS'

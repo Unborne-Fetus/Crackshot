@@ -29,6 +29,9 @@ var stage: Node3D
 var bodies: Array[MeshInstance3D] = []
 var survey: ImageTexture
 var source_world: Node
+var focus: Rect2
+var vertical_menu := false
+var nebula: MeshInstance3D
 
 func setup(world: Node) -> void:
 	name = "LiveSolarSystem"
@@ -79,7 +82,6 @@ func setup(world: Node) -> void:
 	_add_star()
 	_add_rings(bodies[1])
 	_add_nebula()
-	_add_stars()
 	visibility_changed.connect(_visibility)
 	resized.connect(_fit)
 	_visibility()
@@ -123,10 +125,10 @@ func _add_star() -> void:
 	stage.add_child(star)
 
 func _add_nebula() -> void:
-	var nebula := MeshInstance3D.new()
+	nebula = MeshInstance3D.new()
 	nebula.name = "Nebula"
 	var backdrop := QuadMesh.new()
-	backdrop.size = Vector2(42.0,31.0)
+	backdrop.size = Vector2.ONE
 	nebula.mesh = backdrop
 	nebula.position.z = -8.0
 	var finish := ShaderMaterial.new()
@@ -177,35 +179,35 @@ func _orbit_guide(radius: float, color: Color) -> MeshInstance3D:
 	guide.material_override = material
 	return guide
 
-func _add_stars() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 63018
-	var geometry := ImmediateMesh.new()
-	geometry.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 760:
-		var center := Vector3(rng.randf_range(-24.0,24.0),rng.randf_range(-24.0,24.0),-7.0)
-		var dot_size := rng.randf_range(.012,.041)
-		geometry.surface_set_color(Color("#c2d3e0")*rng.randf_range(.36,.90))
-		geometry.surface_add_vertex(center+Vector3(-dot_size,-dot_size,0))
-		geometry.surface_add_vertex(center+Vector3(0,dot_size,0))
-		geometry.surface_add_vertex(center+Vector3(dot_size,-dot_size,0))
-	geometry.surface_end()
-	var starfield := MeshInstance3D.new()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
-	starfield.mesh = geometry
-	starfield.material_override = material
-	stage.add_child(starfield)
+func frame_orbits(area: Rect2, vertical: bool) -> void:
+	focus = area
+	vertical_menu = vertical
+	_fit()
 
 func _fit() -> void:
-	if not is_instance_valid(render_view):
+	if not is_instance_valid(render_view) or size.x<1.0 or size.y<1.0:
 		return
-	# Fit the full orbit rather than framing just the initial positions.
-	stretch_shrink = clampi(ceili(maxf(size.x/960.0,size.y/810.0)),1,4)
+	# Draw sharp at common resolutions, cap the pixel cost of large displays.
+	stretch_shrink = clampi(ceili(maxf(size.x/1920.0,size.y/1200.0)),1,16)
 	var camera := render_view.get_camera_3d()
-	camera.size = 2.0*maxf(FRAME_HALF_EXTENT.x,FRAME_HALF_EXTENT.y*size.x/maxf(1.0,size.y))
+	# Reserve a small amount under the artwork for its landscape caption.
+	var safe := focus if focus.has_area() else Rect2(Vector2.ZERO,size)
+	if not vertical_menu:
+		safe.size.y -= minf(66.0,safe.size.y*.15)
+	var pixels_per_unit := maxf(.001,minf(safe.size.x/FRAME_HALF_EXTENT.x,safe.size.y/FRAME_HALF_EXTENT.y)*.5)
+	# Pan the orthographic camera rather than cropping out the sides of its
+	# viewport. Planets have unchanged shapes at every window aspect ratio.
+	var render_aspect := float(render_view.size.x)/maxf(1.0,render_view.size.y)
+	var width := size.x/pixels_per_unit
+	var height := width/maxf(.001,render_aspect)
+	camera.size = width
+	var offset := (safe.get_center()-size*.5)/pixels_per_unit
+	camera.position.x = -offset.x
+	camera.position.y = offset.y*height*pixels_per_unit/size.y
+	nebula.position.x = camera.position.x
+	nebula.position.y = camera.position.y
+	nebula.scale = Vector3(width*1.012,height*1.012,1.0)
+	nebula.material_override.set_shader_parameter(&"screen_aspect",render_aspect)
 	_visibility()
 
 func _visibility() -> void:

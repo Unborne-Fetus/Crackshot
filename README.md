@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 759 (v0.759.0)
+
+- Fill the title screen with the four-planet solar system, with a more detailed sun and starfield and a readable menu at narrow and wide sizes.
+- Match the three companion planets in the playable sky to the title scene. Remove the standalone visible moon without changing the night lighting.
+- Fit a small BLASTA flight-agency insignia to Meridian’s arrival portal.
+
 ## Field Test 758 (v0.758.0)
 
 - Move both Workshop rooms underground beneath Meridian, with a covered Port Deck elevator that closes while the destination loads. The cars stay stationary; campaign saves remain outside the Workshop.

@@ -1,6 +1,8 @@
 extends SceneTree
 ## Real Compatibility readbacks. Run without --headless (for CI: xvfb-run).
 const Arena := preload("res://scripts/arena.gd")
+const OCHRE_BEARING := Vector3(-.89,.39,-.27)
+const FORMER_MOON_BEARING := Vector3(-.63,.41,-.70)
 const OUT := "build/basin-sky-cycle"
 var _failures := 0
 var _arena: Node3D
@@ -184,7 +186,7 @@ func _run() -> void:
 	# real production motion enabled for the earlier clock/seam captures.
 	for entry: Array in [
 		["ringed",Vector3(.40,.37,-.82),.265,42.0],
-		["rocky",Vector3(-.63,.41,-.70),.52,32.0],
+		["ochre",OCHRE_BEARING,.52,32.0],
 		["verdant",Vector3(.24,.42,.87),.52,42.0]]:
 		camera.look_at(entry[1])
 		camera.fov=float(entry[3])
@@ -201,7 +203,7 @@ func _run() -> void:
 	# surface-detail effect at the archived camera bearings.
 	_sky_material.set_shader_parameter(&"planetary_motion",0.0)
 	# Compare the new planet against the same sky sector without changing
-	# the original sky/cycle or the existing satellite render tests.
+	# the original sky/cycle or the other companion render tests.
 	camera.look_at(Vector3(.24,.42,.87))
 	camera.fov=32.0
 	var verdant := await _capture("",0.52,0.07)
@@ -210,28 +212,49 @@ func _run() -> void:
 	_sky_material.set_shader_parameter(&"verdant_planet_visibility",1.0)
 	_expect(_delta(verdant,empty_sector,.25,.75)>.005,"green planet adds a distinct disk in its fixed sky sector")
 
-	# The reported clip was zoomed into the orange satellite, not the ringed primary.
-	camera.look_at(Vector3(-0.63,0.41,-0.70))
+	# The former local moon and the new ochre planet are separate sky sectors.
 	camera.fov = 18.0
-	var satellite := await _capture("06-satellite-zoom",0.0,0.07)
-	var center := satellite.get_size()/2
-	var offset := roundi(satellite.get_height()*.073)
-	var left := satellite.get_pixel(center.x-offset,center.y)
-	var right := satellite.get_pixel(center.x+offset,center.y)
-	var off_body := satellite.get_pixel(center.x-offset*2,center.y)
+	camera.look_at(FORMER_MOON_BEARING)
+	var former_moon := await _capture("06-former-moon-sector",0.0,0.07)
+	var old_center := former_moon.get_size()/2
+	var old_offset := roundi(former_moon.get_height()*.15)
+	var old_center_color := former_moon.get_pixelv(old_center)
+	var old_edge_color := former_moon.get_pixelv(old_center+Vector2i(old_offset,0))
+	_expect(absf(old_center_color.r-old_edge_color.r)<.08,
+		"former local moon position remains open sky without an opaque disk")
+	camera.look_at(OCHRE_BEARING)
+	var ochre := await _capture("06-ochre-companion",0.0,0.07)
+	_sky_material.set_shader_parameter(&"ochre_planet_visibility",0.0)
+	var without_ochre := await _capture("",0.0,0.07)
+	_sky_material.set_shader_parameter(&"ochre_planet_visibility",1.0)
+	var ochre_contrast := _delta(ochre,without_ochre,.25,.75)
+	_expect(ochre_contrast>.005,"ochre title companion adds a distinct disk on its own bearing")
+	_sky_material.set_shader_parameter(&"rain_overcast",1.0)
+	var clouded_ochre := await _capture("",0.0,0.07)
+	_sky_material.set_shader_parameter(&"ochre_planet_visibility",0.0)
+	var clouded_empty := await _capture("",0.0,0.07)
+	_sky_material.set_shader_parameter(&"ochre_planet_visibility",1.0)
+	_sky_material.set_shader_parameter(&"rain_overcast",0.0)
+	_expect(_delta(clouded_ochre,clouded_empty,.25,.75)<ochre_contrast*.15,
+		"the new companion stays behind the existing overcast deck")
+	var center := ochre.get_size()/2
+	var offset := roundi(ochre.get_height()*.10)
+	var left := ochre.get_pixel(center.x-offset,center.y)
+	var right := ochre.get_pixel(center.x+offset,center.y)
+	var off_body := without_ochre.get_pixelv(center)
 	print("BASIN SKY SPHERE: dark/lit difference %.4f, warm-body/sky %.4f" % [
 		absf(left.get_luminance()-right.get_luminance()),maxf(left.r,right.r)-off_body.r])
 	_expect(absf(left.get_luminance()-right.get_luminance())>.055 and maxf(left.r,right.r)-off_body.r>.18,
-		"orange satellite needs clear side-to-side volume, and an opaque silhouette")
+		"ochre planet needs side-to-side volume and an opaque silhouette")
 	var detail_atlas: Texture2D = _sky_material.get_shader_parameter(&"planet_detail")
 	_expect(detail_atlas!=null and detail_atlas.get_size()==Vector2(1024,512) and detail_atlas.get_image().has_mipmaps(),
 		"both packed planetary optical fields require a single mipmapped texture")
 	# The report was produced on the ground at this pose with binoculars;
 	# only yaw/pitch/FOV affect the sky, whose body is infinitely distant.
 	camera.global_position = Vector3(-26.65,89.53,-5357.39)
-	camera.look_at(camera.global_position+Vector3(-0.63,0.41,-0.70))
+	camera.look_at(camera.global_position+OCHRE_BEARING)
 	camera.fov = 8.5
-	var moon_edit := await _compare_body("07-rocky-satellite",0.0,.07)
+	var ochre_edit := await _compare_body("07-ochre-planet",0.0,.07)
 	camera.look_at(camera.global_position+Vector3(0.40,0.37,-0.82))
 	camera.fov = 32.0
 	var giant_edit := await _compare_body("08-ringed-giant",0.52,.07)
@@ -240,8 +263,8 @@ func _run() -> void:
 	var green_edit := await _compare_body("09-verdant-world",.52,.07)
 	_expect(green_edit.x>.009,"optics resolve distinct green-world surface and weather detail")
 	_expect(green_edit.y<.0035,"green-world detail stays inside its sky sector")
-	_expect(moon_edit.x>.009 and giant_edit.x>.009,"optics must resolve authored surface detail on both planets")
-	_expect(moon_edit.y<.0025 and giant_edit.y<.0025,"planet textures must not change unrelated sky/clouds")
+	_expect(ochre_edit.x>.009 and giant_edit.x>.009,"optics must resolve authored surface detail on both planets")
+	_expect(ochre_edit.y<.0025 and giant_edit.y<.0025,"planet textures must not change unrelated sky/clouds")
 	_sky_material.set_shader_parameter(&"planetary_motion",1.0)
 	if _failures == 0:
 		print("CRACKSHOT BASIN SKY CYCLE PASS")

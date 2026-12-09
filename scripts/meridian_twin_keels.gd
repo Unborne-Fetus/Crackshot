@@ -1330,7 +1330,8 @@ func _arrival() -> void:
 	for x: float in [83.8,98.2]:
 		_box(n,"RecessedPortalJamb",Vector3(x,14.10,PORTAL_Z),Vector3(.82,6.20,.92),"panel",true)
 		_box(n,"PortalVerticalLight",Vector3(x,14.1,PORTAL_Z+.49),Vector3(.16,4.3,.12),"light")
-	_box(n,"RecessedPortalLintel",Vector3(91,17.51,PORTAL_Z),Vector3(15.22,.64,.92),"panel",true)
+	var portal_lintel := _box(n,"RecessedPortalLintel",Vector3(91,17.51,PORTAL_Z),Vector3(15.22,.64,.92),"panel",true)
+	_mount_blasta_insignia(portal_lintel)
 	var roof_a:=Vector3(67,17.85,53)
 	var roof_b:=Vector3(115,17.85,53)
 	var roof_c:=Vector3(104,17.85,91)
@@ -1438,6 +1439,43 @@ func _arrival() -> void:
 	# original light output unchanged; seat only the decorative fixture.
 	_box(n,"RecessedPortalLightSeat",Vector3(91,17.157,89),Vector3(10.59,.08,.31),"rim")
 	_box(n,"RecessedPortalLight",Vector3(91,17.093,89),Vector3(10.4,.056,.20),"light")
+
+# Small flight-agency badge, seated on a solid portal face. It does
+# not replace the Meridian nameplate or add a protruding collision volume.
+func _mount_blasta_insignia(lintel: MeshInstance3D) -> void:
+	var support := Node3D.new()
+	support.name = "BLASTAInsignia"
+	support.position = Vector3(6.25,0.0,lintel.get_aabb().end.z)
+	lintel.add_child(support)
+	var roundel := MeshInstance3D.new()
+	roundel.name = "RoundelBezel"
+	var ring := CylinderMesh.new()
+	ring.top_radius = .242
+	ring.bottom_radius = .242
+	ring.height = .026
+	ring.radial_segments = 24
+	ring.rings = 0
+	roundel.mesh = ring
+	roundel.rotation.x = PI*.5
+	roundel.position.z = .010
+	roundel.material_override = _colors["rim"]
+	support.add_child(roundel)
+	var face := MeshInstance3D.new()
+	face.name = "FlightAgencyArtwork"
+	var enamel := QuadMesh.new()
+	enamel.size = Vector2.ONE*.46
+	face.mesh = enamel
+	face.position.z = .024
+	var finish := StandardMaterial3D.new()
+	finish.albedo_texture = preload("res://art/blasta_insignia.svg")
+	finish.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	finish.alpha_scissor_threshold = .45
+	finish.roughness = .67
+	finish.metallic = .08
+	face.material_override = finish
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	support.add_child(face)
+
 
 func _arrival_bench(parent: Node3D,center: Vector3,orientation: Basis,inward: Vector3,side: String) -> void:
 	var fixture := Node3D.new()

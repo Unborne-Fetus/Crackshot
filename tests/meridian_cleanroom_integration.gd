@@ -36,6 +36,20 @@ func _run() -> void:
 	_expect(arena.find_child("*StealthTraining*",true,false)==null,"actual game does not instantiate the stealth room")
 	_expect(not game.has_method(&"_update_stealth_hud"),"actual game has no dedicated stealth HUD")
 	_expect(arena.zone_at(world.spawn_at_base())==Arena.RangeId.ATRIUM,"spawn is on the new starboard hub deck")
+	var lintel := hub.get_node_or_null("StarboardArrival/RecessedPortalLintel") as MeshInstance3D
+	var badge := lintel.get_node_or_null("BLASTAInsignia") as Node3D if lintel!=null else null
+	var artwork := badge.get_node_or_null("FlightAgencyArtwork") as MeshInstance3D if badge!=null else null
+	_expect(is_instance_valid(artwork) and artwork.mesh is QuadMesh and artwork.mesh.size.is_equal_approx(Vector2(.46,.46)),
+		"BLASTA is a small enamel insignia on the original arrival lintel")
+	if is_instance_valid(artwork):
+		_expect(absf(badge.position.z-lintel.get_aabb().end.z)<.001 and artwork.position.z>.02
+			and artwork.position.z<.04 and badge.find_children("*","CollisionObject3D",true,false).is_empty(),
+			"badge is seated on the hull without widening its collision")
+		var enamel := artwork.material_override as StandardMaterial3D
+		var tex := enamel.albedo_texture.get_image()
+		_expect(tex!=null and not tex.is_empty() and tex.get_pixel(0,0).a<.01
+			and tex.get_pixel(tex.get_width()/2,tex.get_height()/2).a>.99,
+			"actual shipped BLASTA artwork fills the roundel but leaves clean edges")
 	var sample_road:Vector3=carrier.to_global(carrier.RAMP_FOOT)
 	_expect(hub.to_global(hub.dry_ramp_foot()).distance_to(sample_road)<.03,"actual arrival road joins existing Basin datum")
 	# Match the actual screenshot location: stand at the foot and survey

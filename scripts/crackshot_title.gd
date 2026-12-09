@@ -3,6 +3,7 @@ extends Panel
 ## and credits; this node owns presentation, navigation and menu affordances.
 
 const SOLAR_SYSTEM := preload("res://scripts/title_solar_system.gd")
+const SCRIM := preload("res://shaders/title_solar_scrim.gdshader")
 const INK := Color("#161116")
 const PAPER := Color("#f4e5ca")
 const BRASS := Color("#e5ad76")
@@ -30,6 +31,10 @@ func build_title(version: String, nav: Dictionary, world: Node) -> void:
 	add_child(solar)
 	solar.setup(world)
 	veil = ColorRect.new()
+	veil.name = "SolarReadingScrim"
+	var scrim := ShaderMaterial.new()
+	scrim.shader = SCRIM
+	veil.material = scrim
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
 	masthead = _print("CRACKSHOT", 90, PAPER)
@@ -129,8 +134,8 @@ func _layout() -> void:
 		return
 	# Use the normal measured layout at a stable minimum logical size,
 	# then fit the complete composition together on compact windows.
-	# Scaling every direct visual equally preserves button hit areas,
-	# focus navigation and the existing artwork aspect ratio.
+	# Scaling only the interface preserves button hit areas and focus
+	# navigation without imposing a letterbox on the background.
 	var canvas := size
 	var factor := 1.0
 	if size.x<648.0 or size.y<648.0:
@@ -140,7 +145,7 @@ func _layout() -> void:
 		canvas = Vector2(1152,648) if ratio>=1.22 else (Vector2(648,1152) if ratio<.75 else Vector2(648,648))
 		factor = clampf(minf(size.x/canvas.x,size.y/canvas.y),.001,1.0)
 	var origin := (size-canvas*factor)*.5
-	var visuals: Array[Control] = [solar,masthead,chapter,context,status,build,caption,detail,actions]
+	var visuals: Array[Control] = [masthead,chapter,context,status,build,caption,detail,actions]
 	for visual: Control in visuals:
 		visual.scale = Vector2.ONE
 	var narrow := canvas.x/ maxf(canvas.y,1) < 1.22
@@ -172,22 +177,27 @@ func _layout() -> void:
 	if narrow:
 		art_y = masthead.get_rect().end.y+13
 	var art_height := canvas.y-art_y-gutter if not narrow else minf(canvas.y*.37,build.position.y-art_y-max_action_height-56)
-	solar.position = Vector2(art_x,art_y)
-	solar.size = Vector2(maxf(1,canvas.x-art_x-gutter),maxf(54,art_height))
+	var art := Rect2(Vector2(art_x,art_y),Vector2(maxf(1,canvas.x-art_x-gutter),maxf(54,art_height)))
+	# The full viewport shows deep space. This focus rectangle only frames
+	# the celestial bodies so they don't pass under masthead or actions.
+	solar.position = Vector2.ZERO
+	solar.size = size
+	solar.frame_orbits(Rect2(origin+art.position*factor,art.size*factor),narrow)
 
-	var status_y := solar.get_rect().end.y + 14 if narrow else context.get_rect().end.y + 22
+	var status_y := art.end.y + 14 if narrow else context.get_rect().end.y + 22
 	_place_label(status,Vector2(gutter,status_y),column)
 	actions.position = Vector2(gutter,status.get_rect().end.y+8)
 	actions.size = Vector2(column,actions.get_combined_minimum_size().y)
-	veil.color = INK
+	var scrim: ShaderMaterial = veil.material
+	scrim.set_shader_parameter(&"vertical_menu",narrow)
+	scrim.set_shader_parameter(&"art_edge",clampf((origin.x+art.position.x*factor)/maxf(size.x,1.0),.12,.65))
 	veil.position = Vector2.ZERO
 	veil.size = size
-	move_child(veil,0)
 
 	caption.visible = not narrow
 	detail.visible = not narrow
-	var art_width := solar.size.x-44
-	_place_label(caption,solar.position+Vector2(22,solar.size.y-58),art_width)
+	var art_width := art.size.x-44
+	_place_label(caption,art.position+Vector2(22,art.size.y-58),art_width)
 	_place_label(detail,Vector2(caption.position.x,caption.get_rect().end.y+3),art_width)
 	for visual: Control in visuals:
 		visual.position = origin+visual.position*factor

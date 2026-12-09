@@ -1,5 +1,7 @@
 shader_type sky;
 
+#include "res://shaders/solar_companion_palette.gdshaderinc"
+
 // Packed scalar optical fields: bank mass, billow fringe, edge erosion,
 // and an independent cirrus layer. No color-space conversion.
 uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
@@ -19,6 +21,7 @@ uniform float party_motion = 0.0;
 // reference TIME: that would dirty the radiance cubemap every frame.
 global uniform float crackshot_basin_sky_substep;
 uniform float ring_body_shadow : hint_range(0.0, 1.0) = 1.0;
+uniform float ochre_planet_visibility : hint_range(0.0, 1.0) = 1.0;
 uniform float verdant_planet_visibility : hint_range(0.0, 1.0) = 1.0;
 // Production Arena explicitly enables motion when its clock is active.
 uniform float planetary_motion : hint_range(0.0,1.0) = 0.0;
@@ -162,14 +165,12 @@ void sky() {
 			float band_angle = latitude * 24.0 + (eddies - 0.5) * 1.7 + vortex * 0.83;
 			float belts = sin(band_angle);
 			float fine_belts = sin(band_angle * 2.8 + longitude * 3.1);
-			vec3 gas = mix(vec3(0.40, 0.51, 0.76), vec3(0.91, 0.77, 0.65), 0.34 + 0.32 * belts + 0.09 * fine_belts);
+			vec3 gas = mix(vec3(.24,.39,.65), vec3(.86,.64,.42), 0.34 + 0.32 * belts + 0.09 * fine_belts);
 			gas += vec3(0.17, 0.080, 0.043) * vortex;
 			if (!AT_CUBEMAP_PASS && planet_detail_strength > 0.001) {
 				vec3 clouds = planet_packet(sphere_uv,1.0,pixel_angle,radius);
-				vec3 storm_bands = mix(vec3(0.32,0.48,0.73), vec3(0.98,0.77,0.57), smoothstep(0.22,0.68,clouds.g));
-				storm_bands *= (0.64 + 0.69*clouds.r);
-				storm_bands += vec3(0.25,0.29,0.39)*clouds.b*0.26;
-				gas = mix(gas,storm_bands,0.74*planet_detail_strength);
+				vec3 storm_bands = solar_giant_surface(clouds);
+				gas = mix(gas,storm_bands,planet_detail_strength);
 				// Nested fine jets, storm filaments and a second oval cyclone.
 				// Attenuate subpixel detail at the ordinary field of view.
 				float resolve = 1.0-smoothstep(.00035,.0025,pixel_angle);
@@ -181,25 +182,6 @@ void sky() {
 				float spiral = sin(length(cyclone)*21.0+atan(cyclone.y,cyclone.x)*2.0);
 				gas *= 1.0+planet_detail_strength*resolve*(.065*jet+.10*(filament-.5)+.12*storm*spiral);
 				gas += vec3(.12,.055,.027)*storm*planet_detail_strength*.48;
-				float elevation=sky_noise(sphere_uv*6.4+vec2(7.1,2.6))+.24*(sky_noise(sphere_uv*19.0)-.5);
-				float solid_land=smoothstep(.43,.52,elevation);
-				float ridge=1.0-abs(2.0*sky_noise(sphere_uv*vec2(31.0,47.0)+4.2)-1.0);
-				float highlands=smoothstep(.54,.75,elevation)*ridge;
-				vec3 rocky=mix(vec3(.34,.30,.24),vec3(.77,.65,.47),highlands);
-				float slope=sky_noise(sphere_uv*26.0+vec2(-.25,.13))-sky_noise(sphere_uv*26.0+vec2(.25,-.13));
-				// Continental shelves, alpine snow and eroded ridges remain
-				// attached to the projected sphere, not the screen.
-				float mountain=smoothstep(.57,.78,elevation)*ridge;
-				float alpine=smoothstep(.69,.83,elevation+.09*abs(latitude))*solid_land;
-				rocky*=1.0+resolve*.52*slope;
-				rocky=mix(rocky,vec3(.68,.72,.73),alpine*.72);
-				rocky*=1.0-resolve*mountain*.14;
-				vec3 sea=mix(vec3(.055,.16,.25),vec3(.24,.48,.54),smoothstep(.28,.46,elevation));
-				float shelf=smoothstep(.36,.43,elevation)*(1.0-smoothstep(.47,.52,elevation));
-				sea=mix(sea,vec3(.25,.49,.47),shelf*.64);
-				sea+=vec3(.24,.32,.36)*pow(max(0.0,dot(normal,normalize(planet_light+eye))),32.0);
-				float clear_sky=1.0-smoothstep(.47,.73,clouds.b);
-				gas=mix(gas,mix(sea,rocky,solid_land),planet_detail_strength*(.42+.39*clear_sky));
 			}
 			float penumbra_t = -dot(normal * radius, ring_normal) / dot(planet_light, ring_normal);
 			float shadow_r = length(normal * radius + max(0.0, penumbra_t) * planet_light) * 0.91220;
@@ -286,22 +268,24 @@ void sky() {
 		}
 	}
 
-	vec3 satellite = moving_body(vec3(-0.63,0.41,-0.70),fract(moving_phase*2.0),vec2(.19,.09),1.2);
-	const float satellite_radius = 0.037;
-	float small_d = length(d - satellite);
-	float smaller = disc(small_d, satellite_radius);
+	// The title’s ochre companion is a separate planet, not a local moon.
+
+	vec3 ochre = moving_body(vec3(-.89,.39,-.27),fract(moving_phase*2.0),vec2(.13,.07),1.2);
+	const float ochre_radius = 0.056;
+	float small_d = length(d - ochre);
+	float ochre_mask = disc(small_d, ochre_radius);
 	// Low-angle atmospheric scattering is deliberately faint and localized;
 	// use an opaque body silhouette so stars and background cannot bleed through.
-	sky += exp(-abs(small_d - satellite_radius) * 183.0) * vec3(0.028, 0.046, 0.075) * (1.0 - smaller);
-	if (smaller > 0.0) {
-		vec3 moon_x = normalize(cross(vec3(0.0, 1.0, 0.0), satellite));
-		vec3 moon_y = normalize(cross(satellite, moon_x));
-		float projected_center = dot(d, satellite);
-		float depth = sqrt(max(0.0, satellite_radius * satellite_radius - (1.0 - projected_center * projected_center)));
+	sky += exp(-abs(small_d - ochre_radius) * 183.0) * vec3(.055,.021,.009) * (1.0 - ochre_mask) * ochre_planet_visibility;
+	if (ochre_mask > 0.0 && ochre_planet_visibility > 0.0) {
+		vec3 ochre_x = normalize(cross(vec3(0.0, 1.0, 0.0), ochre));
+		vec3 ochre_y = normalize(cross(ochre, ochre_x));
+		float projected_center = dot(d, ochre);
+		float depth = sqrt(max(0.0, ochre_radius * ochre_radius - (1.0 - projected_center * projected_center)));
 		// Use the near ray-sphere intersection. Its real perspective normal
 		// drives the terminator, limb light and crater compression.
-		vec3 n = (d * (projected_center - depth) - satellite) / satellite_radius;
-		vec3 surface = normalize(vec3(dot(n, moon_x), dot(n, moon_y), -dot(n, satellite)));
+		vec3 n = (d * (projected_center - depth) - ochre) / ochre_radius;
+		vec3 surface = normalize(vec3(dot(n, ochre_x), dot(n, ochre_y), -dot(n, ochre)));
 		vec3 light_dir = normalize(vec3(-0.75, 0.34, 0.42));
 		float incident = dot(surface, light_dir);
 		// Lit dust, a narrow grazing terminator, and a faint visible night
@@ -316,18 +300,18 @@ void sky() {
 		float basin_variation = sky_noise(land * 5.6 + vec2(2.1, 4.8));
 		float granular = sky_noise(land * 28.3 + vec2(9.2, -3.1));
 		float basalt = smoothstep(0.36, 0.64, basin_variation + (granular - 0.5) * 0.26);
-		vec3 dust = mix(vec3(0.97, 0.58, 0.34), vec3(0.57, 0.24, 0.17), basalt * 0.78);
+		vec3 dust = mix(vec3(.92,.50,.24), vec3(.41,.15,.091), basalt * 0.78);
 		dust *= 0.94 + (granular - 0.5) * 0.19 + relief * 1.22;
 		if (!AT_CUBEMAP_PASS && planet_detail_strength > 0.001) {
-			vec3 ground = planet_packet(surface.xy,0.0,pixel_angle,satellite_radius);
+			vec3 ground = planet_packet(surface.xy,0.0,pixel_angle,ochre_radius);
 			vec3 slope = vec3((ground.gb-vec2(0.5)) * 2.42,0.0);
 			vec3 bumped = normalize(surface-slope+surface*dot(surface,slope));
 			float relief_light = sqrt(max(0.0,dot(bumped,light_dir)));
 			// Keep the actual optical terminator and shadow falloff; the
 			// crater lip bends local light rather than brightening the night.
 			sunlight = mix(sunlight,relief_light,planet_detail_strength*grazing*0.94);
-			vec3 dust_fields = mix(vec3(0.53,0.22,0.145),vec3(0.99,0.62,0.36),smoothstep(0.29,0.66,ground.r));
-			dust = mix(dust,dust_fields*(0.76+0.47*ground.r),planet_detail_strength*0.84);
+			vec3 dust_fields = solar_ochre_surface(ground);
+			dust = mix(dust,dust_fields,planet_detail_strength);
 			float resolve = 1.0-smoothstep(.00013,.0012,pixel_angle);
 			float local_relief = crater(surface,normalize(vec3(-.10,-.49,.86)),.095,light_dir);
 			local_relief += crater(surface,normalize(vec3(.14,.13,.98)),.067,light_dir);
@@ -355,8 +339,8 @@ void sky() {
 		}
 		float limb = pow(1.0 - max(0.0, surface.z), 3.4);
 		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);
-		vec3 glow = vec3(0.22, 0.11, 0.050) * limb * (0.14 + 0.86 * sunlight);
-		sky = mix(sky, night_side + dust * (0.14 * grazing + 0.81 * sunlight) + glow, smaller);
+		vec3 glow = vec3(.31,.123,.055) * limb * (0.14 + 0.86 * sunlight);
+		sky = mix(sky, night_side + dust * (0.14 * grazing + 0.81 * sunlight) + glow, ochre_mask * ochre_planet_visibility);
 	}
 
 	// A third, green terrestrial world follows its own apparent path.
@@ -384,11 +368,11 @@ void sky() {
 			float land=smoothstep(mix(.39,.49,strength),mix(.60,.52,strength),continent);
 			float strata=sky_noise(warped*31.0+2.8);
 			float shelf=smoothstep(.29,.49,continent)*(1.0-land);
-			vec3 ocean=mix(vec3(.029,.10,.19),vec3(.10,.36,.29),strata*.52+shelf*.48);
+			vec3 ocean=solar_verdant_ocean(strata*.52+shelf*.48);
 			ocean=mix(ocean,vec3(.20,.61,.49),shelf*.69*strength);
 			float latitude=abs(dot(n,normalize(vec3(.23,.95,.17))));
 			float moisture=sky_noise(warped*11.0+vec2(19.0,1.4));
-			vec3 forest=mix(vec3(.10,.28,.074),vec3(.49,.70,.24),strata*.48+moisture*.52);
+			vec3 forest=solar_verdant_forest(strata*.48+moisture*.52);
 			float ridges=1.0-abs(2.0*sky_noise(warped*vec2(27.0,38.0)+4.3)-1.0);
 			float highland=smoothstep(.53,.79,continent)*smoothstep(.53,.91,ridges);
 			// Directional terrain relief, not another flat color overlay.

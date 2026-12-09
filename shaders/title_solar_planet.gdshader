@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled;
 
+#include "res://shaders/solar_companion_palette.gdshaderinc"
+
 uniform sampler2D sky_detail : filter_linear_mipmap, repeat_disable;
 uniform sampler2D basin_survey : source_color, filter_linear, repeat_disable;
 uniform int body_kind = 0;
@@ -53,20 +55,20 @@ void fragment() {
 		vec2 bands=vec2(dot(n,vec3(.710,.700,0))+.23*n.z,dot(n,vec3(-.670,.660,.339)));
 		vec2 uv=clamp(bands*.468+.5,vec2(.031),vec2(.969));
 		vec3 storm=texture(sky_detail,vec2((uv.x+1.0)*.5,uv.y)).rgb;
-		base=mix(vec3(.24,.39,.65),vec3(.86,.64,.42),smoothstep(.22,.68,storm.g))*(.64+.69*storm.r);
+		base=solar_giant_surface(storm);
 		rim=vec3(.25,.36,.67);
 	} else if (body_kind==2) {
 		// Ochre cratered satellite: same relief packet as basin_sky.
 		vec2 uv=clamp(n.xy*.468+.5,vec2(.031),vec2(.969));
 		vec3 rocky=texture(sky_detail,vec2(uv.x*.5,uv.y)).rgb;
-		base=mix(vec3(.41,.15,.091),vec3(.92,.50,.24),smoothstep(.22,.71,rocky.r))*(.70+.43*rocky.r);
+		base=solar_ochre_surface(rocky);
 		rim=vec3(.48,.19,.085);
 	} else {
 		// Blue-green verdant body follows the skybox's forest/ocean palette.
 		float detail=resolved_field(projection*31.0+2.8,footprint*31.0);
 		float land=smoothstep(.47,.54,province);
-		vec3 sea=mix(vec3(.029,.10,.19),vec3(.10,.43,.38),detail);
-		vec3 forest=mix(vec3(.08,.24,.07),vec3(.48,.66,.26),detail);
+		vec3 sea=solar_verdant_ocean(detail);
+		vec3 forest=solar_verdant_forest(detail);
 		vec2 cloud_scale=vec2(7.0,17.0);
 		float cloud_weight=1.0-smoothstep(.24,1.2,length(footprint*cloud_scale));
 		// Mean of the thresholded mask, sampled over 100000 points.

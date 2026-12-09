@@ -212,9 +212,26 @@ func assert_no_type_overlap(title: Panel, viewport: Vector2, face: String) -> vo
 		rects.append(rect)
 	var masthead_rect := Rect2(title.masthead.position,title.masthead.size*title.masthead.scale)
 	var solar_rect := Rect2(title.solar.position,title.solar.size*title.solar.scale)
+	var camera: Camera3D = title.solar.render_view.get_camera_3d()
+	var target: Vector2i = title.solar.render_view.size
+	var conversion := viewport/Vector2(target)
 	var action_rect := Rect2(title.actions.position,title.actions.size*title.actions.scale)
-	check(bounds.encloses(solar_rect),"orbital artwork stays in the viewport")
-	check(not masthead_rect.intersects(solar_rect),"wordmark does not overlap the planet panel")
+	check(solar_rect==bounds,"the live background fills the entire window, independent of UI scale")
+	check(target.x<=1920 and target.y<=1200,"the background obeys its render pixel budget")
+	check(title.solar.get_index()<title.veil.get_index() and title.veil.get_index()<title.masthead.get_index(),
+		"contrast scrim renders between backdrop and wordmark, without blocking inputs")
+	var framed := true
+	for i in title.solar.bodies.size():
+		var envelope: float = title.solar.RING_ENVELOPE if i==1 else title.solar.bodies[i].mesh.radius
+		var period: float = title.solar.DISPLAY[i][3]
+		for step in 72:
+			var point: Vector3 = title.solar.orbit_position(i,period*step/72.0)
+			var corner := Vector3(envelope,envelope,0)
+			var upper := camera.unproject_position(point+Vector3(-corner.x,corner.y,0))*conversion
+			var lower := camera.unproject_position(point+Vector3(corner.x,-corner.y,0))*conversion
+			var body_rect := Rect2(upper,lower-upper)
+			framed = framed and bounds.encloses(body_rect) and not masthead_rect.intersects(body_rect) and not action_rect.intersects(body_rect)
+	check(framed,"every full orbit fits, including rings, without crossing title controls at %s"%viewport)
 	check(action_rect.end.y<title.build.position.y,"actions leave room for build info")
 	for button: Button in title.buttons.values():
 		if button.visible:
