@@ -72,7 +72,15 @@ func _run() -> void:
 				tested += 1
 	_check(tested==25 and skin.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
 		and skin.cull_mode==BaseMaterial3D.CULL_BACK,"opaque outward CRT backing covers the whole visible rear without double-sided rendering")
+	var cabinet := television.get_node("PhenolicCabinet") as MeshInstance3D
+	var inset := television.get_node("InsetFace") as MeshInstance3D
+	var cabinet_finish := cabinet.material_override as ShaderMaterial
+	var inset_finish := inset.material_override as ShaderMaterial
+	_check(cabinet_finish!=null and inset_finish!=null and cabinet_finish.shader==inset_finish.shader
+		and cabinet_finish.next_pass==null and inset_finish.next_pass==null,
+		"cabinet and inset share single-pass phenolic finish")
 	var screen := television.get_node("CRTScreen") as MeshInstance3D
+	_check(screen.material_override is StandardMaterial3D,"finish leaves the CRT video material unchanged")
 	var bounds := screen.mesh.get_aabb()
 	_check(is_equal_approx(bounds.size.x/bounds.size.y,4.0/3.0) and bounds.size.z>.01,
 		"rounded four-by-three CRT glass has real curvature")

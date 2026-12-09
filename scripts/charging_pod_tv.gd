@@ -1,5 +1,6 @@
 extends Node3D
 ## A small in-world CRT. The reel is an optional local/packaged resource.
+const PHENOLIC := preload("res://shaders/pod_tv_phenolic.gdshader")
 const DEFAULT_REEL := "res://art/pod_tv/western_loop.ogv"
 const SIZE := Vector2i(320,240)
 const RANGE_SQUARED := 100.0
@@ -21,10 +22,10 @@ var _presentation_enabled := true
 var _within_viewing_range := false
 
 func _ready() -> void:
-	var shell := _finish(Color("#302c27"),.43)
+	var shell := _cabinet_finish(Color("#302c27"),.43)
 	var back := _finish(Color("#161615"),.64)
 	var trim := _finish(Color("#c2a67e"),.35,.48)
-	var face := _finish(Color("#38312b"),.52)
+	var face := _cabinet_finish(Color("#38312b"),.52)
 	var dark := _finish(Color("#0b0c0a"),.72)
 	var steel := _finish(Color("#777269"),.39,.54)
 	var amber := _finish(Color("#a76f31"),.4)
@@ -224,6 +225,13 @@ func _add_cabinet_collision(specs: Array[Vector4]) -> void:
 	collider.shape = shape
 	body.add_child(collider)
 	add_child(body)
+
+func _cabinet_finish(tint: Color, roughness: float) -> ShaderMaterial:
+	var skin := ShaderMaterial.new()
+	skin.shader = PHENOLIC
+	skin.set_shader_parameter(&"base_tint",tint)
+	skin.set_shader_parameter(&"base_roughness",roughness)
+	return skin
 
 func _finish(tint: Color, roughness: float, metallic := 0.0) -> StandardMaterial3D:
 	var skin := StandardMaterial3D.new()
