@@ -983,6 +983,10 @@ func is_head_hit(physics_shape_index: int) -> bool:
 func finish_melee(_legacy_quiet := false) -> void:
 	take_damage(1000000.0)
 
+## Training mannequins are rigid props; retain ordinary impact cues, not liquid.
+func allows_wet_hit_residue() -> bool:
+	return exterior_creature
+
 func take_damage(amount: float) -> void:
 	if not enabled:
 		return

@@ -30,7 +30,13 @@ func _run() -> void:
 	for child in credits.get_children():
 		if child is Label:
 			actual.append(child.text)
-	_check(actual==["CREDITS","MODEL CREDITS","Kel-Tec KS7","Vasily","Desert Tech MDR","D_U","Soyuz + Apollo","Yevheniia Lenda"],"only requested credits appear in correct order")
+	_check(actual==["CREDITS","MODEL CREDITS","Kel-Tec KS7","Vasily","Desert Tech MDR","D_U","Soyuz + Apollo","Yevheniia Lenda","Anton Chigurh weapon","Salkov"],"only requested credits appear in correct order")
+	var source := credits.get_node_or_null("CinemaCreditSource") as LinkButton
+	var license := credits.get_node_or_null("CinemaCreditLicense") as LinkButton
+	_check(source!=null and source.is_visible_in_tree()
+		and source.uri=="https://sketchfab.com/models/7dbca7b376be42a997e1b07116b99e5e/embed"
+		and license!=null and license.text=="CC BY 4.0"
+		and license.uri=="https://creativecommons.org/licenses/by/4.0/","visible exhibit source and license remain available in Credits")
 	_check(game._credits_back.has_focus(),"Back receives menu focus")
 	var escape := InputEventAction.new()
 	escape.action = &"ui_cancel"

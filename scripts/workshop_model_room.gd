@@ -150,7 +150,7 @@ func _join_materials(shell: Material, tread: Material, brass: Material, mist: Ma
 		_box(Vector3(mid,LINK_HEIGHT*.5,side*(LINK_HALF_WIDTH+.16)),Vector3(LINK_LENGTH,LINK_HEIGHT,.32),shell,"GalleryLinkWall",true)
 		_box(Vector3(mid,.008,side*(LINK_HALF_WIDTH-.19)),Vector3(LINK_LENGTH,.014,.055),brass,"GalleryLinkInlay")
 	_box(Vector3(mid,LINK_HEIGHT-.015,0.),Vector3(LINK_LENGTH-.42,.03,.085),mist,"GalleryLinkLight")
-	_fill_light(Vector3(mid,-2.65,0.),Color("#e5ddd0"),.73,8.0)
+	_fill_light(Vector3(mid,LINK_HEIGHT-.86,0.),Color("#e5ddd0"),.73,8.0)
 	_box(Vector3(start-.03,3.76,0.),Vector3(.08,.50,3.48),sign_back,"MaterialsDirectoryBack")
 	var sign := _cloth_label("MATERIALS GALLERY",Vector3(start-.08,3.76,0.),Color("#ffe5bb"),.009,22.)
 	sign.rotation.y = -PI*.5

@@ -34,6 +34,8 @@ func add_impact(victim: Node3D, at: Vector3, cosmetic_direction: Vector3, defeat
 		return false
 	if not victim.is_in_group(&"arena_enemy") and not victim.is_in_group(&"basin_fauna"):
 		return false
+	if victim.has_method(&"allows_wet_hit_residue") and not victim.call(&"allows_wet_hit_residue"):
+		return false
 	var id := victim.get_instance_id()
 	if not defeated and _elapsed-float(_recent.get(id,-1.0))<.12:
 		return false

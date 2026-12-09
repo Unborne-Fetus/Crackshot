@@ -106,6 +106,26 @@ func _run() -> void:
 		var landing: Vector3 = workshop_lift.exit_point()
 		_expect(arena.zone_at(landing)==Arena.RangeId.ATRIUM,"the Workshop elevator opens into the actual Atrium")
 		_expect(landing.distance_to(workshop_lift.board_point())>2.0,"the arrival point is on the public side of the elevator")
+		_expect(hub.to_local(workshop_lift.global_position).is_equal_approx(Vector3(83,11,-55)),
+			"the cabin moved across the skybridge to the mirrored starboard hall")
+		var origin := hub.to_global(Vector3(-83,11,-55))
+		_expect(origin.distance_to(workshop_lift.global_position)>160.0,
+			"no second Workshop entrance is left in the old port slot")
+		var clearance := PhysicsShapeQueryParameters3D.new()
+		var standing := CapsuleShape3D.new()
+		standing.radius = .34
+		standing.height = 1.82
+		clearance.shape = standing
+		clearance.collision_mask = 1
+		for dz:float in [2.95,4.,5.,7.,9.]:
+			var step_at := workshop_lift.to_global(Vector3(0,0,dz))
+			clearance.transform = Transform3D(Basis.IDENTITY,step_at+Vector3.UP*.95)
+			_expect(hub.get_world_3d().direct_space_state.intersect_shape(clearance,1).is_empty(),
+				"clear walk from the starboard landing at %.2f m" % dz)
+			var floor_probe := PhysicsRayQueryParameters3D.create(step_at+Vector3.UP*.20,step_at-Vector3.UP*.20,1)
+			var floor_hit := hub.get_world_3d().direct_space_state.intersect_ray(floor_probe)
+			_expect(not floor_hit.is_empty() and floor_hit.normal.y>.95,
+				"supported approach to the starboard landing at %.2f m" % dz)
 	game.queue_free()
 	await process_frame
 	if failures==0:

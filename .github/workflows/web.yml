@@ -308,10 +308,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in surface_acoustics surface_workshop surface_workshop_entry world_surface_wear; do
+          for suite in surface_acoustics surface_workshop surface_workshop_entry workshop_lighting world_surface_wear; do
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "/tmp/crackshot-$suite.log"
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
-            grep -E '^CRACKSHOT (SURFACE ACOUSTICS|SURFACE WORKSHOP|WORKSHOP ENTRY|WORLD SURFACE WEAR) PASS' "/tmp/crackshot-$suite.log"
+            grep -E '^CRACKSHOT (SURFACE ACOUSTICS|SURFACE WORKSHOP|WORKSHOP ENTRY|WORKSHOP LIGHTING|WORLD SURFACE WEAR) PASS' "/tmp/crackshot-$suite.log"
           done
           timeout 90s godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/crackshot-smoke.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log

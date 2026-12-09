@@ -72,7 +72,8 @@ var _workshop_pitch := 0.0
 var _workshop_started_before := false
 var _workshop_hub_visit := false
 const WorkshopElevator := preload("res://scripts/workshop_access_elevator.gd")
-const WORKSHOP_TOP_POINT := Vector3(-83.0,11.0,-55.0)
+const WORKSHOP_TRANSIT_MIN_SECONDS := 3.0
+const WORKSHOP_TOP_POINT := Vector3(83.0,11.0,-55.0)
 var _workshop_top_lift: WorkshopElevator
 var _workshop_lower_lift: WorkshopElevator
 var _workshop_transit := false
@@ -626,6 +627,8 @@ static func meridian_zone_title(zone: int) -> String:
 	return RANGE_NAMES[zone]
 
 func _sync_zone_view(at:Vector3,next_zone:int) -> void:
+	if is_instance_valid(_surface_workshop):
+		return
 	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_is_enclosed()
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone),
 		arena.suppress_ramp_reflection_switch(at))
@@ -633,6 +636,11 @@ func _sync_zone_view(at:Vector3,next_zone:int) -> void:
 	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
 
 func _sync_zone() -> void:
+	# The covered galleries now sit below the Basin. Pause and other
+	# world synchronizations must not treat them as exterior terrain
+	# and keep its height fog after Workshop play resumes.
+	if is_instance_valid(_surface_workshop):
+		return
 	var at: Vector3 = player.global_position
 	var next_zone: int = arena.zone_at(at)
 	_sync_zone_view(at,next_zone)
@@ -3832,6 +3840,16 @@ func _begin_workshop_transit() -> void:
 	hud.hide()
 
 
+func _wait_for_workshop_minimum(started_usec: int, started_frame: int) -> void:
+	var deadline_usec := started_usec + int(WORKSHOP_TRANSIT_MIN_SECONDS*1000000.0)
+	var deadline_frame := started_frame + ceili(WORKSHOP_TRANSIT_MIN_SECONDS*Engine.physics_ticks_per_second)
+	# A blocking room load counts toward the ride even when it stalls physics.
+	# Headless fixed-FPS fixtures can also finish in simulated time.
+	var headless := DisplayServer.get_name()=="headless"
+	while Time.get_ticks_usec()<deadline_usec and (not headless or Engine.get_physics_frames()<deadline_frame):
+		await get_tree().physics_frame
+
+
 func _finish_workshop_transit() -> void:
 	_workshop_transit = false
 	_boot_report_busy = false
@@ -3868,6 +3886,8 @@ func _ride_workshop_down(from_hub: bool=false) -> void:
 	var prior_pitch: float = player._pitch
 	_prepare_relocation()
 	_begin_workshop_transit()
+	var ride_started_usec := Time.get_ticks_usec()
+	var ride_started_frame := Engine.get_physics_frames()
 	# A browser needs the originating click for pointer lock, not the
 	# resumed coroutine after the covered transfer.
 	if not touch_mode:
@@ -3898,6 +3918,7 @@ func _ride_workshop_down(from_hub: bool=false) -> void:
 	# opens. The handoff changes location, not the elevator's height.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _wait_for_workshop_minimum(ride_started_usec,ride_started_frame)
 	_workshop_lower_lift.set_doors(true)
 	while not _workshop_lower_lift.doors_fully_open():
 		await get_tree().physics_frame
@@ -3910,6 +3931,8 @@ func _ride_workshop_up() -> void:
 		return
 	var hub_visit := _workshop_hub_visit
 	_begin_workshop_transit()
+	var ride_started_usec := Time.get_ticks_usec()
+	var ride_started_frame := Engine.get_physics_frames()
 	menu.hide()
 	_board_workshop_station(_workshop_lower_lift)
 	_workshop_lower_lift.set_status("RETURNING TO " + ShipIdentity.CAPS)
@@ -3928,9 +3951,10 @@ func _ride_workshop_up() -> void:
 	_workshop_hub_visit = false
 	_sync_zone()
 	_apply_camera_graphics()
-	_workshop_top_lift.set_status(ShipIdentity.CAPS + "  /  PORT DECK")
+	_workshop_top_lift.set_status(ShipIdentity.CAPS + "  /  STARBOARD DECK")
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _wait_for_workshop_minimum(ride_started_usec,ride_started_frame)
 	_workshop_top_lift.set_doors(true)
 	while not _workshop_top_lift.doors_fully_open():
 		await get_tree().physics_frame
@@ -5535,6 +5559,7 @@ func _build_credits() -> void:
 		["Kel-Tec KS7","Vasily","KelTecKS7Credit","VasilyCredit"],
 		["Desert Tech MDR","D_U","DesertTechMDRCredit","DUCredit"],
 		["Soyuz + Apollo","Yevheniia Lenda","SoyuzApolloCredit","YevheniiaLendaCredit"],
+		["Anton Chigurh weapon","Salkov","CinemaPropCredit","SalkovCredit"],
 	]
 	for i in MODEL_CREDITS.size():
 		var entry: Array = MODEL_CREDITS[i]
@@ -5546,7 +5571,19 @@ func _build_credits() -> void:
 		author.name = entry[3]
 		author.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_place(author,Vector2(279,y),Vector2(192,34))
-	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,254),Vector2(123,47),false)
+	for entry: Array in [
+		["Original source","https://sketchfab.com/models/7dbca7b376be42a997e1b07116b99e5e/embed","CinemaCreditSource"],
+		["CC BY 4.0","https://creativecommons.org/licenses/by/4.0/","CinemaCreditLicense"],
+	]:
+		var link := LinkButton.new()
+		link.name = entry[2]
+		link.text = entry[0]
+		link.uri = entry[1]
+		link.add_theme_font_size_override("font_size",15)
+		link.add_theme_color_override("font_color",AQUA)
+		_credits_card.add_child(link)
+		_place(link,Vector2(29 if entry[2]=="CinemaCreditSource" else 147,266),Vector2(112,23))
+	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,304),Vector2(123,47),false)
 	_credits_back.name = "CreditsBack"
 	_credits_back.pressed.connect(_close_credits)
 	_credits_card.hide()
@@ -5557,7 +5594,7 @@ func _update_credits_layout() -> void:
 	_layout_credits_for(get_viewport().get_visible_rect().size)
 
 func _layout_credits_for(visible_size: Vector2) -> void:
-	const CARD := Vector2(500,326)
+	const CARD := Vector2(500,376)
 	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
 	_credits_card.pivot_offset = CARD*.5
 	var available := visible_size-Vector2(minf(28.0,visible_size.x*.5),minf(28.0,visible_size.y*.5))

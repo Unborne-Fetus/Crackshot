@@ -558,12 +558,11 @@ func _run() -> void:
 			var frame_bounds:AABB=cinema_display.transform*mesh_node.transform*mesh_node.get_aabb()
 			check(frame_bounds.position.x>=cinema_bounds.position.x and frame_bounds.end.x<=cinema_bounds.end.x
 				and frame_bounds.position.z>=cinema_bounds.position.z and frame_bounds.end.z<=cinema_bounds.end.z,"marquee stays within its shelf, clear of the aisle")
-	# All six static non-functional specimens now have mesh-fitted contact
+	# Museum sculptures and utility props have mesh-fitted contact
 	# above the existing shelves. Sample live rays, not just body presence.
 	var utility_display:=hall.get_node("FieldUtilityExhibit") as Node3D
 	for target:Array in [
 		[cinema_display,"GoldMemorabilia",.40,.175],
-		[cinema_display,"FilmReferencePlaque",.70,0.0],
 		[cinema_display,"CowboyHatMemorabilia",.43,0.0],
 		[utility_display,"FlashlightExhibit",.456,0.0],
 		[utility_display,"OpticsExhibit",.40,.195],
@@ -582,16 +581,22 @@ func _run() -> void:
 			var faces:PackedVector3Array=fitted.shape.get_faces()
 			var plinth_name: StringName=&"PresentationPlinth" if target[0]==utility_display else &"CinemaPlinth"
 			var source_count:=0
-			var display_only:=exhibit.get_node_or_null("SalkovFilmPropDisplay")
 			for part:MeshInstance3D in exhibit.find_children("*","MeshInstance3D",true,false):
-				if part.name!=plinth_name and part.name!=&"SalkovFilmPropCreditPlate" and part.mesh!=null \
-					and (display_only==null or not display_only.is_ancestor_of(part)):
+				if part.name!=plinth_name and part.mesh!=null:
 					source_count+=part.mesh.get_faces().size()
 			check(faces.size()==source_count and source_count>0,"collision uses actual prop triangles rather than oversized boxes")
 	var gold_bay:=cinema_display.get_node("GoldMemorabilia") as Node3D
-	var open_gold_gap:=PhysicsRayQueryParameters3D.create(
-		gold_bay.to_global(Vector3(-1.78,.40,0)),gold_bay.to_global(Vector3(.93,.40,0)),1,[player.get_rid()])
-	check(fixture_space.intersect_ray(open_gold_gap).is_empty(),"the physical gap between the middle gold bars remains open")
+	var bag_canvas := gold_bay.get_node_or_null("CoinBagCanvas") as MeshInstance3D
+	check(bag_canvas!=null and gold_bay.has_node("CoinBagTie") and gold_bay.has_node("CoinBagTieKnot")
+		and gold_bay.find_children("LooseGoldCoin*","MeshInstance3D",false,false).size()==7
+		and gold_bay.find_children("GoldIngot*","MeshInstance3D",false,false).is_empty(),
+		"gathered canvas and visible coins replace the bullion")
+	if bag_canvas!=null:
+		var bag_bounds := bag_canvas.get_aabb()
+		check(absf(bag_bounds.position.y-.16)<.002 and bag_bounds.end.y>.82,"coin bag sits on the original plinth")
+	var gold_aisle := PhysicsRayQueryParameters3D.create(
+		gold_bay.to_global(Vector3(-1.78,.4,.58)),gold_bay.to_global(Vector3(.93,.4,.58)),1,[player.get_rid()])
+	check(fixture_space.intersect_ray(gold_aisle).is_empty(),"the coin bag does not turn empty display space into collision")
 	for bay_name:String in ["GoldMemorabilia","FilmReferencePlaque","CowboyHatMemorabilia"]:
 		var bay:=cinema_display.get_node(bay_name) as Node3D
 		var plinth:=bay.get_node("CinemaPlinth") as MeshInstance3D
@@ -605,9 +610,9 @@ func _run() -> void:
 		var bay_bodies:=bay.find_children("*","StaticBody3D",true,false)
 		var protection := bay.get_node_or_null("CinemaDisplayProtection") as StaticBody3D
 		var is_film := bay_name=="FilmReferencePlaque"
-		check(plinth_body!=null and bay_bodies.size()==(3 if is_film else 2) and bay_bodies.has(plinth_body)
-			and bay_bodies.has(bay.get_node_or_null("FittedSpecimenContact"))
-			and (bay_bodies.has(protection) if is_film else protection==null),
+		var fitted_body := bay.get_node_or_null("FittedSpecimenContact")
+		check(plinth_body!=null and bay_bodies.size()==2 and bay_bodies.has(plinth_body)
+			and (bay_bodies.has(protection) and fitted_body==null if is_film else bay_bodies.has(fitted_body) and protection==null),
 			"cinema collision is limited to plinths, fitted props and the separate film shelf protection")
 		if protection!=null:
 			var fixture := protection.get_child(0) as CollisionShape3D
@@ -623,9 +628,10 @@ func _run() -> void:
 				"cinema plinth collider matches its visible, aisle-clear footprint")
 	var film_bay:=cinema_display.get_node("FilmReferencePlaque") as Node3D
 	var prop_display := film_bay.get_node_or_null("SalkovFilmPropDisplay") as Node3D
-	var prop_credit := film_bay.get_node_or_null("SalkovFilmPropCredit") as Label3D
-	check(prop_display!=null and prop_credit!=null,"the film bay contains the credited static creator exhibit")
-	if prop_display!=null and prop_credit!=null:
+	check(prop_display!=null,"the film bay contains the original static creator exhibit")
+	check(not film_bay.has_node("SalkovFilmPropCredit") and not film_bay.has_node("SalkovFilmPropCreditPlate"),
+		"creator attribution is removed from the physical display")
+	if prop_display!=null:
 		var display_meshes := prop_display.find_children("*","MeshInstance3D",true,false)
 		var staged_bounds := AABB()
 		var surface_count := 0
@@ -637,38 +643,29 @@ func _run() -> void:
 		check(surface_count>0 and prop_display.get_child_count()==1
 			and prop_display.get_child(0).scene_file_path=="res://art/cinema/salkov_movie_prop_display.glb",
 			"the original approved visual asset is actually on the shelf")
-		check(staged_bounds.has_volume() and staged_bounds.position.x>=-.565 and staged_bounds.end.x<=-.155
-			and staged_bounds.position.z>=.205 and staged_bounds.end.z<=.715
-			and absf(staged_bounds.position.y-.166)<.002 and staged_bounds.end.y<=1.15,
-			"the exhibit is seated inside the allocated shelf, off the reel and out of the aisle")
+		check(staged_bounds.has_volume() and staged_bounds.position.x>=-.491 and staged_bounds.end.x<=.491
+			and staged_bounds.position.z>=-.251 and staged_bounds.end.z<=.251
+			and absf(staged_bounds.position.y-.161)<.002 and staged_bounds.end.y<=.562
+			and absf(prop_display.basis.y.normalized().dot(Vector3.LEFT))>.999,
+			"the exhibit is horizontal, seated on the plinth and out of the aisle")
 		check(prop_display.process_mode==Node.PROCESS_MODE_DISABLED
 			and prop_display.find_children("*","CollisionObject3D",true,false).is_empty()
 			and prop_display.find_children("*","AnimationPlayer",true,false).is_empty(),
 			"the imported exhibit has no interaction, collision or playback")
 		var shield := film_bay.get_node_or_null("CinemaDisplayProtection") as StaticBody3D
 		var shield_ray := PhysicsRayQueryParameters3D.create(
-			film_bay.to_global(Vector3(-1.0,.5,.46)),film_bay.to_global(Vector3(-.25,.5,.46)),1,[player.get_rid()])
+			film_bay.to_global(Vector3(-1.4,staged_bounds.get_center().y,0.0)),
+			film_bay.to_global(Vector3(0,staged_bounds.get_center().y,0.0)),1,[player.get_rid()])
 		check(shield!=null and fixture_space.intersect_ray(shield_ray).get("collider")==shield,
-			"only the separate generic shelf protection stops contact in the allocated film vignette")
-		check(prop_credit.text=="SALKOV / CC BY 4.0" and prop_credit.basis.z.dot(Vector3.LEFT)>.999
-			and SignFit.dimensions(prop_credit).x<=.481 and SignFit.dimensions(prop_credit).y<=.105,
-			"the original creator’s attribution fits and faces the visitor")
-	check(film_bay.has_node("FilmReelDisc") and film_bay.find_children("FilmReelPerforationInset*","MeshInstance3D",false,false).size()==6,
-		"center vignette has a visible noninteractive film reel")
-	check(not film_bay.has_node("FilmReferencePlate") and not film_bay.has_node("FilmReferenceTitle"),
-		"the reel has no separate descriptive plaque")
-	var reel_disc:=film_bay.get_node("FilmReelDisc") as MeshInstance3D
-	var film_plinth:=film_bay.get_node("CinemaPlinth") as MeshInstance3D
-	var reel_surface:=reel_disc.transform*reel_disc.get_aabb()
-	var plinth_top:float=(film_plinth.transform*film_plinth.get_aabb()).end.y
-	check(absf(reel_surface.position.y-plinth_top)<.002,"the reel is still seated on its original plinth")
-	var reel_fitting := film_bay.get_node("FittedSpecimenContact") as StaticBody3D
-	var reel_center := film_bay.to_global(reel_disc.position)
-	for sight:Vector2 in [Vector2(-4.0,-.36),Vector2(-6.0,-.36),Vector2(-2.5,.18),Vector2(-4.0,.18),Vector2(-6.0,.30)]:
-		var eye := film_bay.to_global(Vector3(sight.x,sight.y,0))
-		var visible_reel := fixture_space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,reel_center,1,[player.get_rid()]))
-		check(visible_reel.get("collider")==reel_fitting,"the reel is unobscured from the normal visitor aisle")
-	check(cinema_display.get_node("GoldMemorabilia").find_children("GoldIngot*","MeshInstance3D",false,false).size()==6,"gold arrangement retains six decorative ingots")
+			"only the generic table protection stops contact with the film display")
+		if shield!=null:
+			var extent := (shield.get_child(0).shape as BoxShape3D).size
+			check(extent.distance_to(staged_bounds.size)<.001
+				and shield.position.distance_to(staged_bounds.get_center())<.001,
+				"the separate protection fits the horizontal art without phantom collision")
+	check(film_bay.find_children("FilmReel*","MeshInstance3D",false,false).is_empty()
+		and not film_bay.has_node("FilmReferencePlate") and not film_bay.has_node("FilmReferenceTitle"),
+		"the reel and its old signage are absent")
 	for part:String in ["HatBrim","HatCrown","HatBand"]:
 		check(cinema_display.get_node("CowboyHatMemorabilia").has_node(part),"hat retains its authored detail: "+part)
 	var hat := cinema_display.get_node("CowboyHatMemorabilia")
@@ -914,12 +911,16 @@ func _run() -> void:
 	_press_lift_interact()
 	check(game._workshop_transit and not game.player.active,"down trip takes control before closing the doors")
 	var stayed_above_while_open := true
+	var ride_start := Engine.get_physics_frames()
+	var ride_started_usec := Time.get_ticks_usec()
 	for _frame in 240:
 		if not game._workshop_transit:
 			break
 		if not top_station.doors_fully_closed():
 			stayed_above_while_open = stayed_above_while_open and absf(game.player.global_position.y-old_height)<.12
 		await physics_frame
+	check(Engine.get_physics_frames()-ride_start>=3*Engine.physics_ticks_per_second
+		or Time.get_ticks_usec()-ride_started_usec>=3000000,"hub descent lasts at least three seconds")
 	check(not game._workshop_transit and stayed_above_while_open,"the world changes only behind closed doors")
 	check(top_station.global_transform.is_equal_approx(top_pose),"the loading elevator does not move through the terrain")
 	var gallery: Node3D = game._surface_workshop
@@ -981,7 +982,11 @@ func _run() -> void:
 	check(await _walk_into_lift(game,lower),"ordinary forward input boards the lower cabin")
 	_press_lift_interact()
 	check(game._workshop_transit,"lift return takes the player through the enclosed transition")
+	ride_start = Engine.get_physics_frames()
+	ride_started_usec = Time.get_ticks_usec()
 	check(await _wait_for_lift(game,false),"ascending returns to Meridian, not the title")
+	check(Engine.get_physics_frames()-ride_start>=3*Engine.physics_ticks_per_second
+		or Time.get_ticks_usec()-ride_started_usec>=3000000,"hub return lasts at least three seconds")
 	check(top_station.global_transform.is_equal_approx(top_pose) and top_station.doors_fully_open(),"top cabin remains stationary and reopens")
 	check(game.playing and game.capture_confirmed and not game._workshop_hub_visit and game.current_range==game.ARENA.RangeId.ATRIUM,
 		"exit returns to live Atrium")

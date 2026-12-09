@@ -70,11 +70,19 @@ func _check_return_frame(room: Node3D, walker: CharacterBody3D, lift: Node3D) ->
 
 
 func _wait_workshop_transfer(game: Node3D) -> void:
+	var ride_started := Time.get_ticks_usec()
+	var ride_frames := 0
 	for _frame in 240:
 		if not game._workshop_transit:
 			break
+		assert(not game.player.active,"player cannot walk during the covered ride")
 		await physics_frame
+		ride_frames += 1
+	var wall_seconds := (Time.get_ticks_usec()-ride_started)/1000000.0
+	assert(ride_frames >= 3*Engine.physics_ticks_per_second or wall_seconds >= 3.0,
+		"workshop elevator takes at least three seconds, including actual loading time")
 	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+	print("WORKSHOP ELEVATOR TIMING: %d physics ticks, %.3f wall seconds" % [ride_frames,wall_seconds])
 
 
 func _run() -> void:

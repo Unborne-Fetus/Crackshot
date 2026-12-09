@@ -80,7 +80,7 @@ func _survey_layout(mode: int) -> Vector3i:
 		for face_name: String in ["BridgePortDestination","BridgeStarboardDestination"]:
 			faces += _check_face(bridge.get_parent().get_node(face_name),bridge)
 	# Individual item captions were removed at the owner's request. Check
-	# the exact remaining wayfinding and credit, not a count of old captions.
+	# the exact remaining wayfinding, not a count of old captions.
 	var cinema := keels.find_child("WesternCinemaExhibit",true,false)
 	var cinema_count := 0
 	if cinema == null:
@@ -91,7 +91,6 @@ func _survey_layout(mode: int) -> Vector3i:
 			&"CinemaMarqueeTitle": &"CinemaMarqueePlate",
 			&"CinemaAtriumWayfindingTitle": &"CinemaAtriumWayfindingPlate",
 			&"CinemaAftWayfindingTitle": &"CinemaAftWayfindingPlate",
-			&"SalkovFilmPropCredit": &"SalkovFilmPropCreditPlate",
 		}
 		for label: Label3D in cinema.find_children("*","Label3D",true,false):
 			if not expected.has(label.name) or label.text.is_empty() or not label.has_meta(&"sign_safe_area"):

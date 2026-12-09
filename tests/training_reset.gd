@@ -39,7 +39,16 @@ func _run() -> void:
 	player.relocate_player(foundry_probe)
 	await ticks(4)
 	check(game.current_range==Arena.RangeId.ROBOTS,"player starts inside the actual training Foundry")
-	foundry_guard.take_damage(1000000.0)
+	var residue: Node3D = game.arsenal._combat_residue
+	for target: CharacterBody3D in [foundry_guard,tutorial_guard,dummy]:
+		var starting_health: float = target.health
+		game.arsenal._damage_player_target(target,1.0,target.aim_point(),Vector3.BACK)
+		check(target.health==starting_health-1.0,"ordinary damage still reaches %s" % target.name)
+		check(residue._bursts.is_empty() and residue._pools.is_empty(),"%s never sprays liquid on hit" % target.name)
+		target.reset_enemy()
+	game.arsenal._damage_player_target(foundry_guard,1000000.0,foundry_guard.aim_point(),Vector3.BACK)
+	check(not foundry_guard.enabled and residue._bursts.is_empty() and residue._pools.is_empty(),
+		"defeating a live Foundry dummy still works without liquid flecks or a floor stain")
 	player.relocate_player(atrium)
 	await ticks(15)
 	player.relocate_player(foundry_probe)
@@ -139,5 +148,5 @@ func _run() -> void:
 	check(player.health==42.0 and game.arsenal.magazines[0]==4 and world._secured.get("fixture",false),
 		"tutorial return leaves health, equipment, and campaign progress intact")
 	if failures==0:
-		print("CRACKSHOT TRAINING RESET PASS: all four rooms restore after an unpaused exit, not a doorway glance")
+		print("CRACKSHOT TRAINING RESET PASS: all four rooms restore after an unpaused exit; training dummies leave no liquid")
 	quit(int(failures>0))

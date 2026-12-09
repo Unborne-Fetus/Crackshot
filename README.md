@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 761 (v0.761.0)
+
+- Keep outdoor haze out of the underground Workshop, including after pausing and resuming. Seat the passage light beneath the ceiling.
+- Move the Workshop elevator to the Starboard Deck. The enclosed trip lasts at least three seconds, including loading time.
+- Keep training dummies from leaving liquid splashes or pools, without changing damage or ordinary hit feedback.
+- Tidy the Western Cinema exhibit: remove the reel, add a bag of coins, lay the display prop on the table, and move its attribution into Credits.
+
 ## Field Test 760 (v0.760.0)
 
 - Rename the ship to Providence 3 across signs, maps, and menus. The BLASTA badge and existing save data are unchanged.

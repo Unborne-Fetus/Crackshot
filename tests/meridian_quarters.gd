@@ -249,7 +249,7 @@ func _run() -> void:
 			continue
 		var caption := captions[0] as Label3D
 		var extent := SignFit.dimensions(caption)
-		check(caption.text=="WORKSHOP LIFT  /  PORT DECK" and extent.x<=2.661 and extent.y<=.351
+		check(caption.text=="WORKSHOP LIFT  /  STARBOARD" and extent.x<=2.661 and extent.y<=.351
 			and not caption.double_sided and not caption.no_depth_test,"the exact lift direction fits its physical plaque")
 		var faces_found := [false,false]
 		var panel_center: Vector3 = signpost.position+Vector3(0,2.16,0)

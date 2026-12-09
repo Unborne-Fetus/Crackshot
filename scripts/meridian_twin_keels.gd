@@ -2063,19 +2063,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 		_box(bay,"CinemaPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim",true)
 		match i:
 			0:
-				# Stacked decorative bullion, no interactive item or reward.
-				for tier:int in range(3):
-					for j:int in range(3-tier):
-						var brick:=_box(bay,"GoldIngot",Vector3(-.12+float(tier)*.03,.24+.16*float(tier),(float(j)-float(2-tier)*.5)*.35),Vector3(.76,.16,.30),"warm")
-						brick.material_override=gold
-			1:
-				# Keep the decorative reel open to the visitor aisle.
-				var reel:=_exhibit_cylinder(bay,"FilmReelDisc",Vector3(.53,.68,0),.16,.52,.52,"keel",32)
-				_exhibit_cylinder(bay,"FilmReelHub",reel.position+Vector3.LEFT*.108,.06,.128,.128,"warm",24)
-				for offset:int in 6:
-					var angle:=float(offset)*TAU/6.0
-					var dot:=reel.position+Vector3(-.099,cos(angle)*.34,sin(angle)*.34)
-					_exhibit_cylinder(bay,"FilmReelPerforationInset",dot,.056,.105,.105,"warm",16)
+				_build_cinema_coin_bag(bay,gold)
 			2:
 				# Fold the white felt silhouette instead of stacking
 				# primitives. The upward side roll and dent remain visible
@@ -2093,9 +2081,61 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 				var ribbon:=_exhibit_cylinder(bay,"HatBand",Vector3(0,.266,0),.038,.340,.340,"wood",32,Vector3.UP)
 				ribbon.scale=Vector3(1.20,1.0,1.02)
 				ribbon.material_override=band
-		_add_gallery_specimen_contact(bay,&"CinemaPlinth")
 		if i==1:
 			_mount_cinema_prop_display(bay)
+		else:
+			_add_gallery_specimen_contact(bay,&"CinemaPlinth")
+
+func _build_cinema_coin_bag(bay:Node3D,gold:Material) -> void:
+	var canvas:=StandardMaterial3D.new()
+	canvas.albedo_color=Color("#855c39")
+	canvas.roughness=.94
+	var linen:=StandardMaterial3D.new()
+	linen.albedo_color=Color("#c99961")
+	linen.roughness=.82
+	# Flatten the base and gather the covered canvas into a pinched neck.
+	# Each folded ring shares its phase with the next; no smooth balloon silhouette.
+	var bag:=SurfaceTool.new()
+	bag.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SEGMENTS:=36
+	var rings:Array[PackedVector3Array]=[]
+	for layer:Vector4 in [
+		Vector4(.160,.002,.002,-.16),Vector4(.160,.31,.29,-.16),
+		Vector4(.205,.44,.36,-.17),Vector4(.323,.51,.405,-.19),
+		Vector4(.466,.46,.385,-.15),Vector4(.591,.35,.297,-.10),
+		Vector4(.681,.22,.187,-.065),Vector4(.736,.112,.105,-.038),
+		Vector4(.767,.148,.136,-.021),Vector4(.849,.166,.150,-.008),
+		Vector4(.846,.002,.002,-.008),
+	]:
+		var ring:=PackedVector3Array()
+		for i in SEGMENTS:
+			var angle:=TAU*float(i)/SEGMENTS
+			var radius:=1.0+sin(angle*6.0+.35)*lerpf(.025,.135,smoothstep(.48,.74,layer.x))+sin(angle*3.0)*.043
+			var lip:=sin(angle*7.0)*.014 if layer.x>.84 and layer.y>.008 else 0.0
+			ring.append(Vector3(layer.w+cos(angle)*layer.y*radius,layer.x+lip,sin(angle)*layer.z*radius))
+		rings.append(ring)
+	for j in range(rings.size()-1):
+		for i in SEGMENTS:
+			var next:=(i+1)%SEGMENTS
+			for point:Vector3 in [rings[j][i],rings[j][next],rings[j+1][next],rings[j][i],rings[j+1][next],rings[j+1][i]]:
+				bag.add_vertex(point)
+	bag.generate_normals()
+	bag.index()
+	var sack:=MeshInstance3D.new()
+	sack.name="CoinBagCanvas"
+	sack.mesh=bag.commit()
+	sack.material_override=canvas
+	bay.add_child(sack)
+	var tie:=_exhibit_cylinder(bay,"CoinBagTie",Vector3(-.037,.741,0),.026,.133,.135,"wood",24,Vector3.UP)
+	tie.material_override=linen
+	var knot:=_exhibit_cylinder(bay,"CoinBagTieKnot",Vector3(-.161,.743,.029),.086,.023,.030,"wood",10,Vector3.BACK)
+	knot.material_override=linen
+	# Small visible gold pieces beside the bag tell the story without bars.
+	for i in 7:
+		var pile:Vector3=[Vector3(.40,.172,.18),Vector3(.56,.174,.22),Vector3(.49,.174,.36),
+			Vector3(.69,.174,.33),Vector3(.64,.172,.48),Vector3(.43,.193,.19),Vector3(.49,.195,.37)][i]
+		var coin:=_exhibit_cylinder(bay,"LooseGoldCoin",pile,.022,.071,.071,"warm",20,Vector3.UP)
+		coin.material_override=gold
 
 func _mount_cinema_prop_display(bay:Node3D) -> void:
 	# The imported art stays visual only. A separate generic museum volume
@@ -2111,35 +2151,24 @@ func _mount_cinema_prop_display(bay:Node3D) -> void:
 	exhibit.add_child(prop)
 	var bounds := AABB()
 	var parts := 0
+	# Lay the unchanged, display-only asset on its side using the exhibit
+	# transform; compute bounds in that pose so its lowest face meets the table.
+	var pose := Basis(Vector3.BACK,PI*.5)
 	var into_exhibit := exhibit.global_transform.affine_inverse()
 	for item: MeshInstance3D in prop.find_children("*","MeshInstance3D",true,false):
-		var aabb := (into_exhibit*item.global_transform)*item.get_aabb()
+		var aabb := Transform3D(pose,Vector3.ZERO)*(into_exhibit*item.global_transform)*item.get_aabb()
 		bounds=aabb if parts==0 else bounds.merge(aabb)
 		parts+=1
 	if parts==0 or not bounds.has_volume():
 		exhibit.queue_free()
 		return
-	# Uniform visual normalization against the allocated museum display
-	# space, leaving the reel centered and the aisle completely untouched.
-	var fit := minf(.40/bounds.size.x,minf(.50/bounds.size.z,.98/bounds.size.y))
+	# Preserve the approved physical display scale from the upright pose.
+	var fit := minf(.98/bounds.size.x,minf(.50/bounds.size.z,.40/bounds.size.y))
 	var center := bounds.get_center()
-	exhibit.scale=Vector3.ONE*fit
-	exhibit.position=Vector3(-.36,.166,.46)-Vector3(center.x,bounds.position.y,center.z)*fit
-	_gallery_display_box(bay,"CinemaDisplayProtection",Vector3(-.36,.656,.46),Vector3(.40,.98,.50))
-	var credit_plate := _box(bay,"SalkovFilmPropCreditPlate",Vector3(-.72,.226,.46),Vector3(.066,.132,.51),"wood")
-	var credit := Label3D.new()
-	credit.name="SalkovFilmPropCredit"
-	credit.text="SALKOV / CC BY 4.0"
-	credit.font_size=27
-	credit.pixel_size=.005
-	credit.outline_size=2
-	credit.modulate=Color("#f0dbaf")
-	credit.double_sided=false
-	credit.no_depth_test=false
-	bay.add_child(credit)
-	credit.position=credit_plate.position+Vector3.LEFT*.040
-	credit.rotation.y=-PI*.5
-	SignFit.fit(credit,Vector2(.48,.104))
+	exhibit.basis=pose.scaled(Vector3.ONE*fit)
+	exhibit.position=Vector3(0,.161,0)-Vector3(center.x,bounds.position.y,center.z)*fit
+	var extent:=bounds.size*fit
+	_gallery_display_box(bay,"CinemaDisplayProtection",Vector3(0,.161+extent.y*.5,0),extent)
 
 # Ring profile in display-local space: elevation, fore/aft half-length,
 # width and rolled-side height. Crown rings lean into the center dent.
