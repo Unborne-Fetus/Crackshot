@@ -3196,7 +3196,7 @@ const CHARCOAL_HULL_PARTS := [
 	"PortFlushUpperDeck", "ChamferedSternShoulder", "IntegratedOutboardBrow", "IntegratedOutboardSill",
 	# All four physically mitered spans of the same exposed port rails.
 	"PortSternInnerBrow", "PortSternInnerSill", "PortSternOuterBrow", "PortSternOuterSill",
-	"PortBowBrow", "PortBowSill"
+	"PortBowBrow", "PortBowSill", "RoadGuardJoin", "ArrivalLensJunctionMountLeft", "ArrivalLensJunctionMountRight"
 ]
 
 func _charcoal_hull_part(label_: String) -> bool:
@@ -3258,6 +3258,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 	var charcoal: Dictionary = {}
 	var charcoal_shaders: Array[ShaderMaterial] = []
 	var bridge_coat: ShaderMaterial
+	var arrival_rail: ShaderMaterial
 	for node:Node in find_children("*","MeshInstance3D",true,false):
 		var mesh:=node as MeshInstance3D
 		for finish:String in mapping:
@@ -3271,7 +3272,17 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			mesh.material_override=game[&"deck"]
 		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("BridgeRoofTie") or label_.begins_with("BridgeCeilingRib") or label_.begins_with("PortInboardRoof") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
-		elif (label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
+		elif (label_.begins_with("RoadGuardJoin") or label_.begins_with("ArrivalLensJunctionMount")) and game.has(&"dark"):
+			# Meet the existing charcoal bow rim with exactly the same
+			# metal on the short return and its fitted mounting bracket.
+			mesh.material_override=game[&"dark"]
+		elif label_.begins_with("RoadGuard") and game.get(&"exposed_rail") is ShaderMaterial:
+			if not is_instance_valid(arrival_rail):
+				arrival_rail=(game[&"exposed_rail"] as ShaderMaterial).duplicate() as ShaderMaterial
+				arrival_rail.set_shader_parameter(&"station_arrival_rail_end",mesh.get_aabb().size.y*.5)
+				charcoal_shaders.append(arrival_rail)
+			mesh.material_override=arrival_rail
+		elif (label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
 		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang","IntegratedBowSoffit"] and game.has(&"cladding"):
 			mesh.material_override=game[&"cladding"]

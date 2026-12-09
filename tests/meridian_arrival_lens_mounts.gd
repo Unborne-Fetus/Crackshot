@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Hull := preload("res://scripts/meridian_twin_keels.gd")
+const Arena := preload("res://scripts/arena.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -58,8 +59,31 @@ func _run() -> void:
 			if not (a.x<a.y and b.x<b.y and span.x<a.y-.01 and span.y>b.x+.01 and size_matches
 					and absf(mount.position.x-lens.position.x)<.001):
 				failures+=1
+	var arena := Arena.new()
+	root.add_child(arena)
+	arena.build()
+	var base: Node3D = arena.open_world.base
+	var live: Node3D = base._new_hub
+	var starboard := live.get_node("StarboardArrival")
+	var port := live.get_node("PortArrival")
+	var coat: ShaderMaterial = live.get_node("StarboardKeel/RecessedDeckRim").material_override
+	var rail: ShaderMaterial = base._materials[&"exposed_rail"]
+	var regular_lens: Material = live.get_node("StarboardKeel/WarmRim").material_override
+	for piece: MeshInstance3D in starboard.find_children("RoadGuard*","MeshInstance3D",false,false):
+		var paint: ShaderMaterial = piece.material_override
+		if String(piece.name).begins_with("RoadGuardJoin"):
+			failures+=int(paint!=coat)
+		else:
+			failures+=int(paint==rail or not is_equal_approx(float(paint.get_shader_parameter(&"station_arrival_rail_end")),piece.get_aabb().size.y*.5))
+	for piece: MeshInstance3D in starboard.find_children("ArrivalLensJunctionMount*","MeshInstance3D",false,false):
+		failures+=int(piece.material_override!=coat)
+	for piece: MeshInstance3D in starboard.find_children("RoadEdgeLight*","MeshInstance3D",false,false):
+		failures+=int(piece.material_override!=regular_lens)
+	for piece: MeshInstance3D in port.find_children("PortRoadGuard*","MeshInstance3D",false,false):
+		failures+=int(piece.material_override!=rail)
+	failures+=int(starboard.get_node("SlopingArrivalLane").material_override!=base._materials[&"ramp"])
 	if failures>0:
-		printerr("MERIDIAN ARRIVAL LENS MOUNTS FAIL: ",failures," junctions lack fitted physical support")
+		printerr("MERIDIAN ARRIVAL LENS MOUNTS FAIL: ",failures," fitted support or live finish checks failed")
 	else:
-		print("CRACKSHOT MERIDIAN ARRIVAL LENS MOUNTS PASS: all four lenses supported without moving the rails")
+		print("CRACKSHOT MERIDIAN ARRIVAL LENS MOUNTS PASS: all four lenses supported; starboard-only finish taper leaves amber and roadway unchanged")
 	quit(0 if failures==0 else 1)

@@ -28,6 +28,10 @@ uniform float station_steel_night = 0.0;
 uniform bool station_finish_detail = false;
 // Enabled only by the renderer bindings for the outer hull plates.
 uniform bool station_exterior_charcoal = false;
+// Positive only on the measured arrival rail. The taper is in rail-local
+// metres, where +Y is the uphill end. All other meshes keep their recipe.
+uniform float station_arrival_rail_end = 0.0;
+varying float arrival_rail_y;
 uniform bool station_bridge_matte = false;
 // An optical tint over the same steel base; alpha is the tint strength.
 uniform vec4 station_treatment_tint : source_color = vec4(1.0,1.0,1.0,0.0);
@@ -44,6 +48,7 @@ uniform float surface_material_scale : hint_range(.015, 16.0) = .75;
 #include "res://shaders/surface_library.gdshaderinc"
 
 void vertex() {
+	arrival_rail_y = VERTEX.y;
 	hull_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	hull_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	// The ramp is a normalized box instanced with its real dimensions.
@@ -360,6 +365,14 @@ void fragment() {
 		ROUGHNESS = max(ROUGHNESS,.29);
 		SPECULAR = min(SPECULAR,.44);
 		EMISSION *= .45;
+	} else if (station_arrival_rail_end > 0.0) {
+		float blend = smoothstep(station_arrival_rail_end-2.3,
+			station_arrival_rail_end-.13,arrival_rail_y);
+		ALBEDO *= mix(vec3(1.0),vec3(.23,.24,.25),blend);
+		ROUGHNESS = mix(ROUGHNESS,max(ROUGHNESS,.52),blend);
+		SPECULAR = mix(SPECULAR,min(SPECULAR,.34),blend);
+		METALLIC = mix(METALLIC,min(METALLIC,.60),blend);
+		EMISSION *= mix(1.0,.45,blend);
 	}
 	// The walkable skybridge roof is painted steel rather than a mirror.
 	// Retain the authored texture, but keep sky reflections from driving

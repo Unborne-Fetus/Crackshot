@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 781 (v0.781.0)
+
+- Blend Providence 3’s marked starboard ramp joint into the charcoal rim while leaving the amber light, roadway and collision unchanged.
+
 ## Field Test 780 (v0.780.0)
 
 - Extend the marked section of Providence 3’s port entrance glass to the deck while keeping the adjacent quarters passage open.
