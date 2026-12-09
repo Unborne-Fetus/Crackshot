@@ -96,6 +96,11 @@ const SOFT_EDGE_FAMILIES := [
 	"LinkEntryGlazingSill", "LinkEntryGlazingHeader", "LinkEntryGlazingMullion",
 	"PortApproachWindowSill", "PortApproachWindowHeader", "PortInboardGallerySill", "PortInboardGalleryHeader",
 	"PortTrussBaySill", "PortTrussBayHeader", "PortTrussOpeningTrim",
+	# Skyway trims keep the real cabin and tower envelopes; glazing
+	# and the walkable landing surfaces stay deliberately flat.
+	"LiftTowerPost", "LiftFloorBand", "LiftGateSideReturn", "SkywayLiftCaptionRail",
+	"CabinCornerLeft", "CabinCornerRight", "CabinDoorMeetingStileLeft", "CabinDoorMeetingStileRight",
+	"CabinDoorSillLeft", "CabinDoorSillRight", "CabinDoorPocket",
 ]
 
 var _shape_pool: Dictionary[Vector3,BoxShape3D] = {}

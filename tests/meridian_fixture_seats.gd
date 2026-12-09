@@ -59,12 +59,40 @@ func _check_soft_edges(hub:Node3D) -> void:
 	for pane:MeshInstance3D in hub.find_children("ContinuousTurquoiseGlazing*","MeshInstance3D",true,false):
 		_check(pane.mesh is BoxMesh and not pane.has_meta(&"meridian_soft_edge"),"glass remains flat")
 
+func _check_skyway_roundover(hub:Node3D) -> void:
+	var tower:=hub.get_node("PortGlassLift")
+	for label:String in ["LiftTowerPost","LiftFloorBand","LiftGateSideReturn","SkywayLiftCaptionRail"]:
+		var colliders:=tower.find_children(label+"Body*","StaticBody3D",false,false)
+		var fixtures:=tower.find_children(label+"*","MeshInstance3D",false,false)
+		_check(not fixtures.is_empty() and colliders.size()==fixtures.size(),"all Skyway fixtures retain blockers: "+label)
+		for part:MeshInstance3D in fixtures:
+			var matching:=0
+			for body:StaticBody3D in colliders:
+				if body.transform.is_equal_approx(part.transform):
+					var shape:=body.get_child(0).shape as BoxShape3D
+					if shape!=null and part.get_aabb().size.is_equal_approx(shape.size):
+						matching+=1
+			_check(matching==1,"unchanged exact visual envelope and collision: "+String(part.name))
+			_check(part.has_meta(&"meridian_soft_edge") and part.mesh.get_faces().size()==144,
+				"visible Skyway steel has the shared rounded cross section: "+String(part.name))
+	for label:String in ["CabinCornerLeft","CabinCornerRight","CabinDoorMeetingStileLeft","CabinDoorMeetingStileRight",
+			"CabinDoorPocket","CabinDoorSillLeft","CabinDoorSillRight"]:
+		var fixtures:=tower.find_children(label+"*","MeshInstance3D",true,false)
+		_check(not fixtures.is_empty(),"cabin trim exists: "+label)
+		for part:MeshInstance3D in fixtures:
+			_check(part.has_meta(&"meridian_soft_edge") and part.mesh.get_faces().size()==144,
+				"roundover follows the actual moving car or door: "+String(part.name))
+	for label:String in ["UpperLiftGate","LowerLiftGate","FullHeightLiftGlass","OuterGlazing"]:
+		var part:=tower.get_node(label) as MeshInstance3D
+		_check(part.mesh is BoxMesh and not part.has_meta(&"meridian_soft_edge"),"Skyway glass stays flat: "+label)
+
 func _run() -> void:
 	var hub:=Hub.instantiate() as Node3D
 	root.add_child(hub)
 	await physics_frame
 	await physics_frame
 	_check_soft_edges(hub)
+	_check_skyway_roundover(hub)
 	var arrival:=hub.get_node("StarboardArrival")
 	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
 	var seat:=arrival.get_node("RecessedPortalLightSeat") as MeshInstance3D

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 756 (v0.756.0)
+
+- Round the exposed steel edges around Meridian’s Skyway lift, including the moving cabin and door trims. Glass, collision, and boarding clearance stay unchanged.
+
 ## Field Test 755 (v0.755.0)
 
 - Remove overlapping faces and smooth the lighting across Lumawing wings without changing their outlines, movement, or draw count.
