@@ -24,14 +24,17 @@ func _run() -> void:
 	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,400.0) and Room.MAX_VISIBLE==40 and is_equal_approx(Room.CAMERA_FAR,1000.0),"requested 400 m detail range, 40-model cap and 1000 m camera")
 	var room := Room.new()
 	root.add_child(room)
+	# Track the original report exhibit across presentation-title changes
+	# (Scourge Of The Caldera became The Paper Volcano in Field Test 767).
+	const REPORT_SPECIMEN_ID := "commander_7"
 	var id := -1
 	for index in room._factory.catalog.size():
-		if room._factory.catalog[index].title=="Scourge Of The Caldera":
+		if room._factory.catalog[index].id==REPORT_SPECIMEN_ID:
 			id=index
 			break
-	assert(id>=0)
+	assert(id>=0,"the original report exhibit must remain in the Workshop catalog")
 	# Use the current catalog layout, not a coordinate that may become
-	# adjacent to Scourge when a museum wing is reorganized.
+	# adjacent to the exhibit when a museum wing is reorganized.
 	var target: Vector3 = room._positions[id]
 	var axis: Vector3 = Room.AXES[room._case_wings[id]]
 	var cross := Vector3(-axis.z,0.0,axis.x)

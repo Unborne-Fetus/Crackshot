@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 775 (v0.775.0)
+
+- Keep the Workshop display-detail check tied to the same exhibit after an in-game rename. No gameplay or visual changes.
+
 ## Field Test 774 (v0.774.0)
 
 - Give the northern Basin's shoreline ice clear tips above cloudy lower layers, without changing the chunks' shape or collision.
