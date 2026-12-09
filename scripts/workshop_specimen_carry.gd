@@ -2,6 +2,7 @@ extends RefCounted
 ## Temporary, local staging. A specimen keeps its original display model
 ## and slot in the detail budget; this is not a campaign or design edit.
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const STATION := Vector3(4.50,0,4.31)
 const TABLE_HEIGHT := .88
@@ -213,8 +214,18 @@ func _put_down(room: Node3D,at: Vector3,settle: bool = false) -> void:
 	staged[specimen]=at
 	if height>0.0:
 		_settling[specimen]=Vector2(height,0.0)
+	elif settle:
+		_play_landing(room,at)
 	specimen=-1
 	_node=null
+
+func _play_landing(room: Node3D,at: Vector3) -> void:
+	# The quiet mechanical tap belongs to the validated contact, not the player.
+	var voice := FieldAudio.spatial(room,&"lift_latch",room.to_global(at+Vector3.UP*.035),-22.0,7.0)
+	if is_instance_valid(voice):
+		voice.name = &"SpecimenLandingFoley"
+		voice.unit_size = 1.85
+		voice.pitch_scale = .83
 
 func advance_drops(room: Node3D,delta: float) -> void:
 	if not is_finite(delta) or delta<=0.0:
@@ -231,6 +242,7 @@ func advance_drops(room: Node3D,delta: float) -> void:
 		payload.position=at+Vector3.UP*remaining
 		if remaining<=0.0:
 			_settling.erase(id)
+			_play_landing(room,at)
 		else:
 			_settling[id]=Vector2(state.x,elapsed)
 

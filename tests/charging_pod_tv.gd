@@ -184,6 +184,26 @@ func _run() -> void:
 				"real Resume advances from the same frame and restores quiet near audio")
 			_check(television._music_duck!=null and television._music_duck.volume_db < -4.5,
 				"resuming restores the near-TV Music duck")
+			game.arsenal.select_weapon(2)
+			game.arsenal.super_remaining = 6.0
+			await process_frame
+			await process_frame
+			var stopped_at := video.stream_position
+			_check(game._sidearm_time_stop.active and video.paused and video.volume_db==TV.AUDIO_OFF_DB
+				and television._display.render_target_update_mode==SubViewport.UPDATE_DISABLED,
+				"Time Stop holds the last CRT frame and silences its reel")
+			for i in 24:
+				await process_frame
+			_check(is_equal_approx(video.stream_position,stopped_at)
+				and AudioServer.get_bus_effect_count(music_bus)==original_effects
+				and is_equal_approx(AudioServer.get_bus_volume_db(music_bus),player_music_db),
+				"the decoder stays frozen without leaving a temporary Music effect")
+			game.arsenal.super_remaining = 0.0
+			for i in 32:
+				await process_frame
+			_check(not game._sidearm_time_stop.active and not video.paused
+				and video.stream_position>stopped_at and video.volume_db>TV.AUDIO_OFF_DB,
+				"the quiet TV resumes its original playback after Time Stop")
 			AudioServer.set_bus_volume_db(music_bus,base_music_db)
 			eye.queue_free()
 			television.set_process(false)

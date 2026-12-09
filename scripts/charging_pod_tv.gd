@@ -19,6 +19,7 @@ var _clock := 0.0
 var _look_boost := 0.0
 
 var _presentation_enabled := true
+var _time_frozen := false
 var _within_viewing_range := false
 
 func _ready() -> void:
@@ -88,7 +89,7 @@ func _ready() -> void:
 	material.albedo_texture = _display.get_texture()
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(_player) or not _presentation_enabled:
+	if not is_instance_valid(_player) or not _presentation_enabled or _time_frozen:
 		_step_music_duck(delta,0.0)
 		return
 	var eye := get_viewport().get_camera_3d()
@@ -150,7 +151,7 @@ func _exit_tree() -> void:
 
 func _physics_process(_delta: float) -> void:
 	_look_boost = 0.0
-	if not is_instance_valid(_player) or not _presentation_enabled:
+	if not is_instance_valid(_player) or not _presentation_enabled or _time_frozen:
 		return
 	var eye := get_viewport().get_camera_3d()
 	if eye==null or global_position.distance_squared_to(eye.global_position)>=AUDIO_FAR_METERS*AUDIO_FAR_METERS:
@@ -195,6 +196,19 @@ func set_presentation_enabled(enabled: bool) -> void:
 		_within_viewing_range = eye!=null and global_position.distance_squared_to(eye.global_position)<RANGE_SQUARED
 	_update_playback()
 
+# The frozen world stops this node's own tick. Explicitly release its
+# temporary audio effect and hold the decoder on the last rendered frame.
+func set_time_frozen(frozen: bool) -> void:
+	if frozen == _time_frozen:
+		return
+	_time_frozen = frozen
+	if frozen:
+		_look_boost = 0.0
+		if is_instance_valid(_player):
+			_player.volume_db = AUDIO_OFF_DB
+		_remove_music_duck()
+	_update_playback()
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED:
 		_update_playback()
@@ -206,7 +220,7 @@ func set_reel_active(active: bool) -> void:
 func _update_playback() -> void:
 	if not is_instance_valid(_player):
 		return
-	var active := _within_viewing_range and _presentation_enabled and not get_tree().paused
+	var active := _within_viewing_range and _presentation_enabled and not _time_frozen and not get_tree().paused
 	if active and not _player.is_playing():
 		_player.play()
 	_player.paused = not active

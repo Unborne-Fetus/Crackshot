@@ -2221,6 +2221,7 @@ func _process(delta: float) -> void:
 		var describing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var television := quarters.get_node_or_null("CrewBunk/ExteriorTelevision")
 		if is_instance_valid(television):
+			television.set_time_frozen(_sidearm_time_stop.active)
 			television.set_presentation_enabled(playing and capture_confirmed and not dead and not describing and not atlas.travel_loading and not _bunk_modal_active() and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop))
 		var mirror_quality: int = int(_graphics[&"mirrors"])
 		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,describing,mirror_quality,int(_graphics[&"edge_smoothing"])==1,-player.camera.global_basis.z)

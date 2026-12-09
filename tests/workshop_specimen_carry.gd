@@ -2,11 +2,20 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const Room := preload("res://scripts/workshop_model_room.gd")
 const Carry := preload("res://scripts/workshop_specimen_carry.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const Fauna := preload("res://scripts/basin_fauna_actor.gd")
 
 func _initialize() -> void:
 	call_deferred(&"_run")
+
+func _take_landing_voice(room: Node3D, at: Vector3) -> void:
+	var cue := room.get_node_or_null("SpecimenLandingFoley") as AudioStreamPlayer3D
+	assert(is_instance_valid(cue),"a validated landing emits a directional voice")
+	assert(cue.global_position.is_equal_approx(room.to_global(at+Vector3.UP*.035)))
+	assert(cue.bus==&"SFX" and cue.max_distance<=7.0 and cue.unit_size<2.0)
+	assert(cue.stream==FieldAudio.sample(&"lift_latch") and cue.is_in_group(&"field_audio_voice"))
+	cue.free()
 
 func _press_v(game: Node, echo := false) -> void:
 	var key := InputEventKey.new()
@@ -302,6 +311,8 @@ func _run() -> void:
 	game._tick_surface_workshop()
 	assert(detail.global_position.distance_to(first)>5.0 and room._payloads[id]==detail)
 	assert(game.navigation_hint.text=="V: SET MODEL ON TABLE")
+	var previous_preview := FieldAudio.allow_headless_preview
+	FieldAudio.allow_headless_preview = true
 	_press_v(game)
 	assert(room._carry.staged.has(id) and room._carry.specimen<0
 		and detail.scale.is_equal_approx(Vector3.ONE) and not room._static_specimens[id].visible)
@@ -312,8 +323,12 @@ func _run() -> void:
 	assert(table_start>table_landing.y and table_start<=table_landing.y+Carry.DROP_MAX_HEIGHT+.001)
 	room._carry.advance_drops(room,.05)
 	assert(detail.position.y<table_start and detail.position.y>table_landing.y,"table drop advances smoothly")
+	assert(room.get_node_or_null("SpecimenLandingFoley")==null,"the cue waits for actual table contact")
 	room._carry.advance_drops(room,1.0)
 	assert(detail.position.is_equal_approx(table_landing) and not room._carry._settling.has(id),"table model lands at its reserved point")
+	_take_landing_voice(room,table_landing)
+	room._carry.advance_drops(room,1.0)
+	assert(room.get_node_or_null("SpecimenLandingFoley")==null,"past contacts do not play again")
 	game._tick_surface_workshop()
 	assert(not room.is_carrying_specimen() and game._workshop_optics_model.visible,"staged model releases the lowered optics")
 	assert(not game.arsenal._view.visible,"held view stays hidden after staging")
@@ -357,8 +372,11 @@ func _run() -> void:
 	assert(is_equal_approx(dropped.position.y,start_height),"zero clock advance holds the pose")
 	room._carry.advance_drops(room,.05)
 	assert(dropped.position.y<start_height and dropped.position.y>landing.y,"fall advances without snapping")
+	assert(room.get_node_or_null("SpecimenLandingFoley")==null,"the cue waits for actual floor contact")
 	room._carry.advance_drops(room,1.0)
 	assert(dropped.position.is_equal_approx(landing) and not room._carry._settling.has(second),"land exactly at the reserved safe point")
+	_take_landing_voice(room,landing)
+	FieldAudio.allow_headless_preview = previous_preview
 	game.player.relocate_player(approach)
 	game._tick_surface_workshop()
 	# Staged specimens reserve their detail slots as the
