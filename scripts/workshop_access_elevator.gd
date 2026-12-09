@@ -1,6 +1,7 @@
 extends Node3D
 
 const ShipIdentity := preload("res://scripts/ship_identity.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const TRAVEL_GUIDE := preload("res://shaders/workshop_lift_guide.gdshader")
 ## Opaque Meridian service cabin. Travel and player ownership belong to the caller.
 ## Local floor datum is y=0; the single doorway faces +Z on both landings.
@@ -134,6 +135,18 @@ func _physics_process(delta: float) -> void:
 	if next != _door_fraction:
 		_door_fraction = next
 		_apply_door_fraction()
+		if next==0.0 or next==1.0:
+			_play_door_latches(next==1.0)
+
+
+func _play_door_latches(open: bool) -> void:
+	# Both physical leaf stops emit independently as the listener turns or passes.
+	for i in _doors.size():
+		var at := _doors[i].to_global(Vector3(0.,.82,0.))
+		var voice := FieldAudio.spatial(self,&"lift_latch",at,-20.0 if open else -18.0,9.5)
+		if is_instance_valid(voice):
+			voice.unit_size = 2.2
+			voice.pitch_scale = .94 if i==0 else 1.06
 
 
 func _apply_door_fraction() -> void:

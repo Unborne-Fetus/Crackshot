@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Elevator := preload("res://scripts/workshop_access_elevator.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const STANDING_RADIUS := .34
 const STANDING_HEIGHT := 1.82
 var failures := 0
@@ -52,6 +53,26 @@ func _wait_door(cabin: Node3D, open: bool) -> void:
 			await physics_frame
 			return
 	_check(false,"door reaches the full commanded endpoint")
+
+
+func _check_latch_sources(cabin: Node3D,other: Node3D) -> void:
+	var clip := FieldAudio.sample(&"lift_latch")
+	var local_positions: Array[Vector3] = []
+	_check(clip!=null and not clip.stereo,"mono cue supports spatial panning")
+	for source: AudioStreamPlayer3D in cabin.find_children("*","AudioStreamPlayer3D",true,false):
+		if source.stream!=clip:
+			continue
+		local_positions.append(cabin.to_local(source.global_position))
+		_check(source.bus==&"SFX" and source.max_distance<10.0 and source.unit_size<3.0
+			and source.is_in_group(&"field_audio_voice"),"leaf foley uses bounded normal spatial SFX")
+		_check(source.global_position.distance_to(other.global_position)>source.max_distance,
+			"one landing cannot be heard at the other cabin")
+	_check(local_positions.size()==2,"one endpoint creates two leaf voices")
+	if local_positions.size()==2:
+		local_positions.sort_custom(func(a: Vector3,b: Vector3) -> bool: return a.x<b.x)
+		for i in 2:
+			_check(local_positions[i].is_equal_approx(cabin._doors[i].position+Vector3(0.,.82,0.)),
+				"each voice is physically anchored to its rotated leaf")
 
 
 func _check_travel_cues(top: Node3D,bottom: Node3D) -> void:
@@ -140,9 +161,13 @@ func _run() -> void:
 		and bottom.get_node("LandingDirection").text=="WORKSHOP LEVEL",
 		"status written before/after ready appears on both actual signs")
 	await _check_travel_cues(top,bottom)
+	var saved_preview := FieldAudio.allow_headless_preview
+	FieldAudio.allow_headless_preview = true
+	_check(get_node_count_in_group(&"field_audio_voice")==0,"idle cabins have no latch voice")
 	top.set_doors(true)
 	_check(not top.doors_fully_open(),"opening is animated, not an instant collision toggle")
 	await _wait_door(top,true)
+	_check_latch_sources(top,bottom)
 	_assert_clear_walk(top,-1.25,top.to_local(top.exit_point()).z)
 	_check(bottom.doors_fully_closed(),"other station remains enclosed")
 	top.set_status("MERIDIAN ARRIVAL")
@@ -151,10 +176,13 @@ func _run() -> void:
 	top.set_doors(false)
 	_check(not top.doors_fully_closed(),"closing is animated")
 	await _wait_door(top,false)
+	_check_latch_sources(top,bottom)
 	_assert_wall(top,Vector3(-.21,1.42,.1),Vector3(-.21,1.42,2.95),"PortDoor")
 	_assert_wall(top,Vector3(.21,1.42,.1),Vector3(.21,1.42,2.95),"StarboardDoor")
 	bottom.set_doors(true)
 	await _wait_door(bottom,true)
+	_check_latch_sources(bottom,top)
+	FieldAudio.allow_headless_preview = saved_preview
 	_assert_clear_walk(bottom,-1.25,bottom.to_local(bottom.exit_point()).z)
 	_check(top.doors_fully_closed(),"one cabin goes out of public use before the opposite one opens")
 

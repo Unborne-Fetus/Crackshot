@@ -11,7 +11,7 @@ const LENGTH := {
 	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29, &"wade": .26, &"swim_stroke": .32,
 	&"tell": .42, &"hostile": .32, &"hit_metal": .32, &"hit_grit": .23,
 	&"hit_stone": .24, &"hit_panel": .27, &"hit_body": .17, &"menu": .13,
-	&"dummy_power_down": .35, &"remnant_power_down": .42, &"lift_arrived": .30,
+	&"dummy_power_down": .35, &"remnant_power_down": .42, &"lift_arrived": .30, &"lift_latch": .16,
 }
 # Ordered so the first local shots, common footfalls, and impacts are
 # already cached by deployment, without building the bank on one frame.
@@ -290,6 +290,11 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out += air*.18*when(t,.167,.019,.041)
 			&"lift_arrived":
 				out = .31*chime(t,.015,523.25,.065)+.22*chime(t,.115,659.25,.076)
+			&"lift_latch":
+				# A damped mechanical catch, separate from the arrival chime.
+				out = (warm*.54+air*.24+snap*.17)*when(t,.004,.002,.027)
+				out += sweep(t,148.0,-340.0)*when(t,.008,.007,.038)*.36
+				out += (lower-slow)*when(t,.036,.006,.023)*.38
 			&"tell":
 				out = (sweep(t,282.0,637.0)+sweep(t,414.0,960.0)*.38)*when(t,.0,.054,.22)*.30
 				out *= .71+.29*sin(TAU*(10.0+44.0*t)*t)

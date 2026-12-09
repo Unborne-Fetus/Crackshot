@@ -6,6 +6,7 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 ## Field Test 798 (v0.798.0)
 
+- Hear the workshop lift door stops from their actual left and right panels, using the existing effects volume.
 - Give Paper Volcano a broad folded-folio shell and Crimson Metronome a tall enamel lyre silhouette. Both use their existing rigs and collision.
 
 ## Field Test 797 (v0.797.0)
