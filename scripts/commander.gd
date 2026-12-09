@@ -3,18 +3,42 @@ extends "res://scripts/enemy.gd"
 const CommandArena = preload("res://scripts/commander_arena.gd")
 const AvatarMotion = preload("res://scripts/player.gd")
 const PROFILES := [
-	["CINDER WARDEN","Shard Repeater / Raking Volley",Color("#ff985d"),1660.0,2.03,0.95],
-	["THE FAULTMAKER","Seismic Mortar / Fault Bloom",Color("#ffd061"),2090.0,2.25,1.85],
-	["VEIL MARSHAL","Phase Lance / Crossfire",Color("#c8a5ff"),1610.0,1.94,1.65],
-	["LACUNA REAVER","Ion Cleaver / Impact Rush",Color("#66f0d1"),2010.0,2.23,1.85],
-	["DROWNED SERAPH","Tidal Emitter / Double Surge",Color("#7bcdff"),1850.0,2.11,1.85],
-	["THE RED BASTION","Furnace Spitter / Aegis Ward",Color("#ff6576"),2320.0,2.45,1.65],
+	["VELVET SPARK","Shard Repeater / Raking Volley",Color("#ff985d"),1660.0,2.03,0.95],
+	["THE CIRCUIT SCULPTOR","Seismic Mortar / Fault Bloom",Color("#ffd061"),2090.0,2.25,1.85],
+	["EBONY KEY","Phase Lance / Crossfire",Color("#c8a5ff"),1610.0,1.94,1.65],
+	["THE DRIFTING SPUR","Ion Cleaver / Impact Rush",Color("#66f0d1"),2010.0,2.23,1.85],
+	["THE LONG WAKE","Tidal Emitter / Double Surge",Color("#7bcdff"),1850.0,2.11,1.85],
+	["PRISM FURNACE","Furnace Spitter / Aegis Ward",Color("#ff6576"),2320.0,2.45,1.65],
 	["GHOSTLIGHT JUSTICAR","Twin Foci / Flanking Shards",Color("#d3ffe0"),1830.0,2.10,1.55],
-	["SCOURGE OF THE CALDERA","Magma Array / Stepping Traps",Color("#ffa159"),2070.0,2.27,2.05],
-	["ASH-MOON REGENT","Coronal Spinner / Blood Moon",Color("#fcbcfd"),1940.0,2.17,1.5],
-	["THE NINEFOLD SANGUINE","Drain Harp / Siphon Seal",Color("#ff819a"),1850.0,2.10,1.75],
-	["NULL SOVEREIGN","Rift Needle / Slipstep",Color("#9ef1fe"),2220.0,2.33,1.6],
+	["THE PAPER VOLCANO","Magma Array / Stepping Traps",Color("#ffa159"),2070.0,2.27,2.05],
+	["THE GLASS CRESCENT","Coronal Spinner / Blood Moon",Color("#fcbcfd"),1940.0,2.17,1.5],
+	["THE CRIMSON METRONOME","Drain Harp / Siphon Seal",Color("#ff819a"),1850.0,2.10,1.75],
+	["LAST HORIZON","Rift Needle / Slipstep",Color("#9ef1fe"),2220.0,2.33,1.6],
 ]
+# Original machine personas. These are broad performance / visual references,
+# not likenesses, voices, dialogue, choreography or licensed music.
+const PHRASES := [
+	["SIDE-STEP THE BEAT", .90, 1.45],
+	["CLEAR THE BLOOM", 1.30, 1.60],
+	["CUT BETWEEN PHRASES", .75, 1.55],
+	["CROSS THE DASH PATH", 1.20, 1.70],
+	["STAND IN THE CALM CENTER", .96, 1.40],
+	["MOVE OUT OF THE FURNACE", 1.14, 1.55],
+	["BREAK ACROSS THE SWEEP", .99, 1.60],
+	["REVERSE THE TRAP ORDER", .88, 1.40],
+	["EXIT THE FAN", .72, 1.32],
+	["BREAK THE SIPHON LINE", 1.05, 1.53],
+	["MOVE OFF THE ARRIVAL MARK", .94, 1.60],
+]
+const MIRROR_PERIOD := 4
+const MIRROR_WINDOW := 1.20
+const MIRROR_WARN := .96
+# Precision multiplier and plating multiplier during the signature phrase.
+const COUNTER_TUNING := [
+	[1.42,.87],[1.61,.75],[1.36,.91],[1.50,.82],[1.31,.93],
+	[1.55,.87],[1.00,1.0],[1.28,.91],[1.37,.92],[1.48,.86],[1.33,.92],
+]
+
 # Individually authored crown/mantle proportions: count, radial spread,
 # crown height, mantle spread, length, sweep. Cosmetic only.
 const SILHOUETTES := [
@@ -52,7 +76,7 @@ const ARENA_INTERCEPT_MIN_SPEED := 3.2
 const ARENA_LOCKED_MULTIPLIER := .30
 const ARENA_ARMOR_FLOORS := [.76,.39,.09]
 var is_commander := true
-var commander_title := "CINDER WARDEN"
+var commander_title := "VELVET SPARK"
 var commander_ability := "Shard Repeater / Raking Volley"
 var commander_color := Color("#ff985d")
 var commander_telegraph := ""
@@ -60,6 +84,12 @@ var _profile := 0
 var _boss_size := 2.0
 var _boss_hud_hold := 0.0
 var _sequence := 0
+var _authored_volley := false
+var _counter_left := 0.0
+var _mirror_left := 0.0
+var _blink_arrived := false
+var _core: Node3D
+var _core_mat: StandardMaterial3D
 var _ward := 0.0
 var _ghostlight_ward_used := false
 var _ghostlight_close_impacts := 0
@@ -176,13 +206,75 @@ func _ready() -> void:
 		var spoke := float(j)*TAU/float(1+_profile%4)
 		_cylinder(mount,.035+.009*(_profile%3),.24+.053*(_profile%4),Vector3(cos(spoke)*.105,sin(spoke)*.105,-.14),mantle,Vector3(PI*.5,0,0))
 		_box(mount,Vector3(.04,.06,.026),Vector3(cos(spoke)*.105,sin(spoke)*.105,-.31),_glow)
+	_build_persona_emblem()
 	_ward_visual = _make_ring(self,0.14,0.24,commander_color)
 	_ward_visual.position = Vector3.UP*(_boss_size*0.95)
 	_ward_visual.scale = Vector3(6,5,6)
 	_ward_visual.hide()
+	_core = _pivot(_head,"CommanderOpenCore",Vector3(0,.13,-.235))
+	_core_mat = _mat(Color("#ffecb3"),2.0,0.28)
+	_box(_core,Vector3(.24,.22,.08),Vector3.ZERO,mantle)
+	for j in 3:
+		_box(_core,Vector3(.03,.13,.09),Vector3((j-1)*.065,0,-.05),_core_mat)
+	_core.hide()
 	if _is_ghostlight_relay():
 		_build_ghostlight_justicar_shell()
 		_build_ghostlight_protection()
+
+func _build_persona_emblem() -> void:
+	# Machine badge motifs, not faces, replica costumes or borrowed logos.
+	# They sit below the core, which lights up only during a punish window.
+	var emblem := _pivot(_finisher_torso,"CommanderPersonaBadge",Vector3(0,.31,-.31))
+	var ink := _mat(commander_color.lerp(Color("#fff2c8"),.37),.65,.25)
+	var black := _mat(Color("#1f2029"),.03,.52)
+	match _profile:
+		0: # Broken gold stage-star.
+			for side: float in [-1.0,1.0]:
+				var ray := _box(emblem,Vector3(.027,.15,.028),Vector3(side*.05,.014,0),ink)
+				ray.rotation.z = side*-.49
+			_box(emblem,Vector3(.049,.06,.035),Vector3(0,-.069,-.006),ink)
+		1: # Three offset mobile vanes.
+			for j in 3:
+				var vane := _box(emblem,Vector3(.084-.008*j,.025,.028),Vector3((j-1)*.06,(j-1)*.04,0),ink)
+				vane.rotation.z = .32-.21*j
+		2: # Five ivory slivers and three raised ebony bars.
+			for j in 5:
+				_box(emblem,Vector3(.028,.095,.03),Vector3((j-2)*.038,0,0),ink)
+			for j in [0,1,3]:
+				_box(emblem,Vector3(.016,.055,.034),Vector3((j-1.5)*.038,.025,-.023),black)
+		3: # Paired ochre road-line chevrons.
+			for j in 2:
+				for side: float in [-1.0,1.0]:
+					var branch := _box(emblem,Vector3(.026,.085,.028),Vector3(side*.034,.045-j*.075,0),ink)
+					branch.rotation.z = side*-1.0
+		4: # Long low beats like layered surf.
+			for j in 3:
+				_box(emblem,Vector3(.18-.044*j,.019,.028),Vector3(0,j*.034-.034,-.004*j),ink)
+		5: # Three corners around a dark center.
+			for j in 3:
+				var a := TAU*float(j)/3.0
+				var facet := _box(emblem,Vector3(.076,.035,.03),Vector3(sin(a)*.051,cos(a)*.051,0),ink)
+				facet.rotation.z = -a
+		6: # The theatre mask remains bespoke; give it one quiet stage glyph.
+			_box(emblem,Vector3(.13,.026,.034),Vector3.ZERO,ink)
+			_box(emblem,Vector3(.026,.11,.034),Vector3.ZERO,ink)
+		7: # Paper fan in three fold angles.
+			for j in 5:
+				var fraction := float(j-2)
+				var fold := _box(emblem,Vector3(.016,.098,.026),Vector3(.028*fraction,0,-.003*j),ink)
+				fold.rotation.z = -.29*fraction
+		8: # Crescent made of short crystalline facets.
+			for j in 7:
+				var a := lerpf(-1.2,1.2,float(j)/6.0)
+				_box(emblem,Vector3(.03,.022,.033),Vector3(-cos(a)*.04,sin(a)*.068,0),ink)
+		9: # Counterweight and asymmetrical tick.
+			var needle := _box(emblem,Vector3(.021,.12,.034),Vector3(.015,0,0),ink)
+			needle.rotation.z = -.39
+			_box(emblem,Vector3(.09,.019,.05),Vector3(0,-.051,0),ink)
+		10: # Two separated pieces of a horizon.
+			_box(emblem,Vector3(.082,.025,.038),Vector3(-.063,.025,0),ink)
+			_box(emblem,Vector3(.082,.025,.038),Vector3(.063,-.025,0),ink)
+	_batch_details(emblem)
 
 func _is_ghostlight_relay() -> bool:
 	return _profile==GHOSTLIGHT_PROFILE and commander_title.ends_with(" / RELAY GUARD")
@@ -395,6 +487,14 @@ func _reset_arena_motion() -> void:
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
 func scale_projectile_hit(amount: float, role: int, critical: bool) -> float:
+	if amount>0.0 and role!=4 and _try_mirror_note(amount):
+		# One contact opens one dodgeable return, even for a pellet burst.
+		amount *= .45
+	var tuning: Array = COUNTER_TUNING[_profile]
+	if critical and (_counter_left>0.0 or (is_finite(_arena_floor) and _arena_exposed>0.0)):
+		amount *= float(tuning[0])
+	elif not critical and _authored_volley and not _events.is_empty():
+		amount *= float(tuning[1])
 	match role:
 		0:
 			var plate := 0.64 if critical else 0.52
@@ -408,6 +508,18 @@ func scale_projectile_hit(amount: float, role: int, critical: bool) -> float:
 		3: return amount*(2.7 if critical else 1.0)
 		4: return amount*(1.30 if critical else 1.0)
 	return amount
+
+func _try_mirror_note(amount: float) -> bool:
+	if _mirror_left<=0.0 or not enabled or not active or not _valid_target() or _events.size()>=ARENA_WAVE_LIMIT:
+		return false
+	var source := _sight_origin()
+	var aim := _player_center()
+	if source.distance_squared_to(aim)>32.0*32.0 or not _ray_reaches_player(source,aim):
+		return false
+	_mirror_left = 0.0
+	_queue_line(source,aim,MIRROR_WARN,clampf(amount*.23,8.0,20.0),.95,"mirror_note")
+	commander_telegraph = "RETURN NOTE QUEUED / MOVE ACROSS ITS LINE"
+	return true
 
 func take_damage(amount: float) -> void:
 	if enabled and amount>0.0:
@@ -553,15 +665,19 @@ func _physics_process(delta: float) -> void:
 		cooldown = 10.0
 	super._physics_process(delta)
 	if not enabled or not active or not _valid_target() or (is_finite(_arena_floor) and _arena_center.is_finite() and not live_duel):
-		if not _events.is_empty() or _ward>0.0 or is_instance_valid(_impact_field):
+		if not _events.is_empty() or _ward>0.0 or _counter_left>0.0 or _mirror_left>0.0 or is_instance_valid(_impact_field):
 			_clear_patterns()
 		if is_instance_valid(_ghostlight_shield):
 			_ghostlight_shield.hide()
 		return
 	_boss_hud_hold = maxf(0.0,_boss_hud_hold-delta)
 	_ward = maxf(0.0,_ward-delta)
+	_mirror_left = maxf(0.0,_mirror_left-delta)
+	_counter_left = maxf(0.0,_counter_left-delta)
+	if is_instance_valid(_core):
+		_core.visible = _counter_left>0.0 or _arena_exposed>0.0
 	_arena_recovery = maxf(0.0,_arena_recovery-delta)
-	_ward_visual.visible = _ward>0.0 or (is_finite(_arena_floor) and _arena_exposed<=0.0)
+	_ward_visual.visible = _ward>0.0 or _mirror_left>0.0 or (is_finite(_arena_floor) and _arena_exposed<=0.0)
 	if _ward_visual.visible:
 		_ward_visual.rotate_y(delta*1.4)
 	_tick_pattern_queue(delta)
@@ -569,7 +685,14 @@ func _physics_process(delta: float) -> void:
 		_tick_arena_cycle(delta)
 		_sync_ghostlight_ward(delta)
 	elif _events.is_empty():
-		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
+		if _authored_volley:
+			_authored_volley = false
+			_counter_left = float(PHRASES[_profile][2])
+		if _counter_left>0.0:
+			_core.show()
+			commander_telegraph = "CORE EXPOSED / PRECISION"
+		else:
+			commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
 
 func _tick_pattern_queue(delta: float) -> void:
 	if is_instance_valid(_impact_field):
@@ -588,6 +711,13 @@ func _tick_pattern_queue(delta: float) -> void:
 func _tick_pattern_at(index: int,delta: float) -> void:
 	var wave: Dictionary = _events[index]
 	var marker := wave.marker as MeshInstance3D
+	if bool(wave.get("requires_arrival",false)) and not _blink_arrived:
+		_events.remove_at(index)
+		marker.hide()
+		marker.queue_free()
+		return
+	if String(wave.kind)=="mirror_note":
+		commander_telegraph = "RETURN NOTE / MOVE ACROSS THE LINE"
 	wave.time = float(wave.time)-delta
 	if float(wave.time)<=.30:
 		Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
@@ -601,7 +731,7 @@ func _tick_pattern_at(index: int,delta: float) -> void:
 		marker.queue_free()
 	else:
 		var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
-		if String(wave.kind) not in ["line","drain"]:
+		if String(wave.kind) not in ["line","drain","mirror_note"]:
 			(marker.material_override as StandardMaterial3D).emission_energy_multiplier = lerpf(.55,1.75,ratio*ratio)
 
 func _append_pattern(wave: Dictionary) -> void:
@@ -609,6 +739,8 @@ func _append_pattern(wave: Dictionary) -> void:
 	# each beat its own warning and keep the original damage shapes.
 	var in_arena := is_finite(_arena_floor)
 	var wait := maxf(float(wave.duration),.72 if in_arena else .48) if _events.is_empty() else (.72 if in_arena else .54)
+	if bool(wave.get("authored",false)) or _authored_volley:
+		wait = maxf(wait, float(wave.duration))
 	wave.duration = wait
 	wave.time = wait
 	(wave.marker as Node3D).visible = _events.is_empty() and _pattern_gap<=0.0
@@ -636,7 +768,7 @@ func _show_pattern_impact(wave: Dictionary) -> void:
 	var target: Vector3 = wave.target
 	var radius: float = wave.radius
 	var kind: String = wave.kind
-	if kind in ["line","drain"]:
+	if kind in ["line","drain","mirror_note"]:
 		var source: Vector3 = wave.start
 		var line := target-source
 		var visible_end := target+line.normalized()*1.2
@@ -661,7 +793,7 @@ func _show_pattern_impact(wave: Dictionary) -> void:
 			band.add_child(walls)
 			walls.scale.y = 12.5
 			_draw_rising_band(walls,float(wave.inner_radius),radius,float(wave.ceiling),Color("#fff4d4"),.62)
-	elif kind=="ghostlight_lane":
+	elif kind in ["ghostlight_lane","signature_lane"]:
 		var axis: Vector3 = wave.axis
 		var length: float = wave.half_length
 		var pulse := _box(_impact_field,Vector3(radius*2.0,.55,length*2.0),Vector3.ZERO,mat)
@@ -769,63 +901,73 @@ func _valid_target() -> bool:
 func _shoot(destination: Vector3) -> void:
 	if is_finite(_arena_floor) and not _arena_driving_volley:
 		return
-	if not _valid_target() or not _events.is_empty() or _arena_recovery>0.0:
+	if not _valid_target() or not _events.is_empty() or _arena_recovery>0.0 or _counter_left>0.0:
 		return
 	_sequence += 1
+	_blink_arrived = false
 	_boss_hud_hold = 10.0
 	_recoil = 1.0
 	var start := cannon.global_position
 	var feet := player.global_position
 	var forward := Vector3(feet.x-global_position.x,0,feet.z-global_position.z).normalized()
 	var across := forward.cross(Vector3.UP)
-	match _profile:
-		0:
-			commander_telegraph = "RAKING VOLLEY"
-			for j in 3:
-				_queue_line(start+across*(j-1)*0.65,destination+across*(j-1)*1.6,.20+.22*j,10.0,0.48)
-		1:
-			commander_telegraph = "FAULT BLOOM"
-			_queue_zone(feet,.94,5.8,43.0,"zone")
-		2:
-			commander_telegraph = "LANCE CROSSFIRE"
-			_queue_line(start-across*2.0,destination+across*1.5,.54,25.0,0.72)
-			_queue_line(start+across*2.0,destination-across*1.5,1.02,24.0,0.72)
-		3:
-			commander_telegraph = "IMPACT RUSH"
-			_queue_zone(global_position.lerp(feet,.82),.65,3.25,34.0,"rush")
-		4:
-			commander_telegraph = "DOUBLE SURGE / LEAVE THE RING"
-			_queue_zone(feet,.48,2.55,23.0,"zone")
-			_queue_zone(feet,.98,5.05,28.0,"ring")
-		5:
-			commander_telegraph = "FURNACE WARD"
-			_ward = 1.15
-			_queue_zone(feet,.84,4.0,38.0,"zone")
-		GHOSTLIGHT_PROFILE:
-			commander_telegraph = "FLANKING SHARDS"
-			if _is_ghostlight_relay() and is_finite(_arena_floor) and _sequence%2==0:
-				_queue_ghostlight_sweep(feet)
-			else:
-				_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
-				_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")
-				_queue_line(start,destination,1.15,28.0,.58)
-		7:
-			commander_telegraph = "MAGMA STEPPING TRAPS"
-			for j in 4:
-				_queue_zone(feet+forward*(j-1)*2.9,.45+.18*j,2.15,27.0,"zone")
-		8:
-			commander_telegraph = "BLOOD MOON" if health<max_health*0.5 else "CORONAL BURST"
-			attack_repeat_delay = 0.78 if health<max_health*0.5 else 1.25
-			for j in (5 if health<max_health*.5 else 3):
-				_queue_line(start,destination+across*(j-1)*0.80,.24+j*.12,12.0,.82)
-		9:
-			commander_telegraph = "SIPHON SEAL"
-			_queue_line(start,destination,.66,32.0,.75,"drain")
-			_queue_zone(feet+forward*2.0,.97,2.15,20.0,"zone")
-		10:
-			commander_telegraph = "RIFT SLIPSTEP"
-			_queue_line(start,destination,.28,15.0,.54)
-			_queue_zone(global_position+across*(4.4 if _sequence%2==0 else -4.4),.62,2.8,27.0,"blink")
+	# The arena's adaptive lane/landing cadence must stay stable when it is
+	# already answering orbiting or repeated jumps. Do not lengthen those
+	# volleys with a separate signature.
+	var adaptive_arena := is_finite(_arena_floor) and (
+		_arena_recent_launches.size()>=2 or _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED)
+	_authored_volley = _sequence%2==0 and _profile!=GHOSTLIGHT_PROFILE and not adaptive_arena
+	if _authored_volley:
+		_queue_signature(start,destination,feet,forward,across)
+	else:
+		match _profile:
+			0:
+				commander_telegraph = "RAKING VOLLEY"
+				for j in 3:
+					_queue_line(start+across*(j-1)*0.65,destination+across*(j-1)*1.6,.20+.22*j,10.0,0.48)
+			1:
+				commander_telegraph = "FAULT BLOOM"
+				_queue_zone(feet,.94,5.8,43.0,"zone")
+			2:
+				commander_telegraph = "LANCE CROSSFIRE"
+				_queue_line(start-across*2.0,destination+across*1.5,.54,25.0,0.72)
+				_queue_line(start+across*2.0,destination-across*1.5,1.02,24.0,0.72)
+			3:
+				commander_telegraph = "IMPACT RUSH"
+				_queue_zone(global_position.lerp(feet,.82),.65,3.25,34.0,"rush")
+			4:
+				commander_telegraph = "DOUBLE SURGE / LEAVE THE RING"
+				_queue_zone(feet,.48,2.55,23.0,"zone")
+				_queue_zone(feet,.98,5.05,28.0,"ring")
+			5:
+				commander_telegraph = "FURNACE WARD"
+				_ward = 1.15
+				_queue_zone(feet,.84,4.0,38.0,"zone")
+			GHOSTLIGHT_PROFILE:
+				commander_telegraph = "FLANKING SHARDS"
+				if _is_ghostlight_relay() and is_finite(_arena_floor) and _sequence%2==0:
+					_queue_ghostlight_sweep(feet)
+				else:
+					_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
+					_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")
+					_queue_line(start,destination,1.15,28.0,.58)
+			7:
+				commander_telegraph = "MAGMA STEPPING TRAPS"
+				for j in 4:
+					_queue_zone(feet+forward*(j-1)*2.9,.45+.18*j,2.15,27.0,"zone")
+			8:
+				commander_telegraph = "BLOOD MOON" if health<max_health*0.5 else "CORONAL BURST"
+				attack_repeat_delay = 0.78 if health<max_health*0.5 else 1.25
+				for j in (5 if health<max_health*.5 else 3):
+					_queue_line(start,destination+across*(j-1)*0.80,.24+j*.12,12.0,.82)
+			9:
+				commander_telegraph = "SIPHON SEAL"
+				_queue_line(start,destination,.66,32.0,.75,"drain")
+				_queue_zone(feet+forward*2.0,.97,2.15,20.0,"zone")
+			10:
+				commander_telegraph = "RIFT SLIPSTEP"
+				_queue_line(start,destination,.28,15.0,.54)
+				_queue_zone(global_position+across*(4.4 if _sequence%2==0 else -4.4),.62,2.8,27.0,"blink")
 
 	if is_finite(_arena_floor):
 		# The arena itself powers a committed ground pulse. Standing still
@@ -865,6 +1007,78 @@ func _shoot(destination: Vector3) -> void:
 			_queue_zone(feet,pulse_wait,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
 			_promote_latest_pattern(pulse_wait)
 			commander_telegraph += " / MOVE OFF MARKER"
+
+func _queue_signature(start: Vector3, destination: Vector3, feet: Vector3, forward: Vector3, across: Vector3) -> void:
+	var cue: Array = PHRASES[_profile]
+	var warn: float = cue[1]
+	commander_telegraph = String(cue[0])
+	var floor_y := _arena_floor if is_finite(_arena_floor) else feet.y
+	var stage := Vector3(feet.x,floor_y,feet.z)
+	match _profile:
+		0: # Velvet Spark: a long count, a quick step, then a held offbeat.
+			_queue_line(start,destination-across*2.0,warn,17.0,.68)
+			_queue_line(start,destination+across*2.0,.50,17.0,.68)
+			_queue_zone(feet,1.00,2.70,24.0,"zone")
+		1: # Heavy sculpting pressure knocks back from the marked floor.
+			_queue_zone(feet,warn,4.75,33.0,"shove")
+			_queue_zone(feet,1.00,6.2,25.0,"ring")
+		2: # Ebony Key: crossing, alternating bars with deliberate rests.
+			_queue_signature_lane(stage,forward,warn,14.0,1.05,23.0)
+			_queue_signature_lane(stage,across,.92,9.0,1.32,27.0)
+			if _sequence%MIRROR_PERIOD==0:
+				_mirror_left = MIRROR_WINDOW
+				commander_telegraph = "MIRROR OPEN / WAIT FOR THE CORE"
+		3: # The Drifting Spur: a fully marked lateral dodge check and a rush.
+			var travel := (feet-global_position)
+			travel.y = 0.0
+			travel = travel.limit_length(8.5)
+			_queue_signature_lane(global_position+travel*.5,forward,warn,maxf(1.6,travel.length()*.5),1.20,26.0)
+			_queue_zone(global_position+travel,.65,2.65,29.0,"rush_shove")
+		4: # A wide undertow with a safe inner eye; the next cue moves it.
+			_queue_zone(feet,warn,7.2,31.0,"ring")
+			_queue_zone(feet+across*3.8,1.12,5.7,27.0,"ring")
+		5: # A rare return window; patience opens the vulnerable beat.
+			_ward = 1.05
+			if _sequence%MIRROR_PERIOD==0:
+				_mirror_left = MIRROR_WINDOW
+				commander_telegraph = "MIRROR OPEN / WAIT FOR THE CORE"
+			_queue_zone(feet,warn,4.15,29.0,"shove")
+		7: # Reverse ladder: farthest trap lands first, not last.
+			for j in 4:
+				_queue_zone(feet+forward*(2-j)*2.7,warn if j==0 else .57,2.25,25.0,"zone")
+		8: # Paired flanks become a center snap; aim offsets aren't tracked.
+			for j in 3:
+				var shift: float = [2.6,-2.6,0.0][j]
+				_queue_line(start,destination+across*shift,warn if j==0 else .56,19.0,.75)
+		9: # A siphon with a pause before the follow-up, pulling toward source.
+			_queue_line(start,destination,warn,29.0,.82,"drain")
+			_queue_zone(feet-forward*2.7,1.14,2.85,26.0,"draw")
+		10: # Signal the lateral landing before the blink; return from there.
+			var landing := global_position+across*(4.6 if _sequence%4==0 else -4.6)
+			_queue_zone(landing,warn,2.8,25.0,"blink")
+			_queue_line(landing+Vector3.UP*1.4,destination,.82,24.0,.82)
+			if _events.size()>=2:
+				_events.back()["requires_arrival"] = true
+
+func _queue_signature_lane(center: Vector3, axis: Vector3, wait: float, half_length: float, width: float, damage: float) -> void:
+	if axis.length_squared()<.1:
+		return
+	var deck := PlaneMesh.new()
+	deck.size = Vector2(width*2.0,half_length*2.0)
+	var marker := MeshInstance3D.new()
+	marker.name = "CommanderSignatureLane"
+	marker.mesh = deck
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := _mat(Color("#ffb86e"),.75,0.0)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color.a = .58
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker.material_override = material
+	marker.top_level = true
+	add_child(marker)
+	marker.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,axis)),center+Vector3.UP*.084)
+	_append_pattern({"marker":marker,"time":wait,"duration":wait,"target":center,"axis":axis,
+		"half_length":half_length,"radius":width,"damage":damage,"kind":"signature_lane"})
 
 # A fixed forecast for this fictional arena floor field, not a tracker.
 # Only a sustained airborne route influences it, and only before the warning.
@@ -1019,6 +1233,11 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 	mark.top_level = true
 	mark.global_position = target+Vector3.UP*.075
 	mark.scale = Vector3(radius,1,radius)
+	if kind=="ring":
+		# Show the safe eye before impact, not merely the outer boundary.
+		var eye := 2.5/radius
+		var inner := _make_ring(mark,maxf(.04,eye-.04),eye+.04,tint.lightened(.30))
+		inner.position.y = .008
 	if kind=="arena_lift_field":
 		_draw_lift_field(mark,tint,.33)
 	_append_pattern({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
@@ -1040,10 +1259,13 @@ func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: f
 	var line := end-start
 	if line.length_squared()<.01:
 		return
-	var mark := _box(self,Vector3(.052,.052,line.length()+.88),Vector3.ZERO,_glow)
+	var reflected := kind=="mirror_note"
+	var light := _mat(Color("#ffbe6e"),2.7,0.0) if reflected else _glow
+	var width := .115 if reflected else .052
+	var mark := _box(self,Vector3(width,width,line.length()+.88),Vector3.ZERO,light)
 	mark.top_level = true
 	mark.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),(start+end)*0.5)
-	_append_pattern({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind})
+	_append_pattern({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind,"authored":reflected})
 
 func _apply_pattern(wave: Dictionary) -> void:
 	if not _valid_target():
@@ -1071,7 +1293,7 @@ func _apply_pattern(wave: Dictionary) -> void:
 		from = Vector3(feet.x,target.y+.25,feet.z)
 		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
 			return
-	elif kind=="ghostlight_lane":
+	elif kind in ["ghostlight_lane","signature_lane"]:
 		var axis: Vector3 = wave.axis
 		var across := Vector3.UP.cross(axis)
 		var delta := player.global_position-target
@@ -1080,19 +1302,22 @@ func _apply_pattern(wave: Dictionary) -> void:
 		from = target+axis*delta.dot(axis)+Vector3.UP*.25
 		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
 			return
-	elif kind in ["line","drain"]:
+	elif kind in ["line","drain","mirror_note"]:
 		var direction := from.direction_to(target)
 		var nearest := Geometry3D.get_closest_point_to_segment(aim,from,target+direction*1.2)
 		if nearest.distance_squared_to(aim)>radius*radius or not _ray_reaches_player(from,aim):
 			return
 	else:
-		if kind in ["blink","rush"]:
+		if kind in ["blink","rush","rush_shove"]:
 			var travel := target-global_position
 			travel.y = 0.0
 			travel = travel.limit_length(5.5 if kind=="blink" else 8.5)
-			if absf(target.y-global_position.y)<0.95 and not test_move(global_transform,travel):
-				global_position += travel
-				reset_physics_interpolation()
+			if absf(target.y-global_position.y)>=.95 or test_move(global_transform,travel):
+				return
+			global_position += travel
+			reset_physics_interpolation()
+			if kind=="blink":
+				_blink_arrived = true
 			from = global_position+Vector3.UP*.8
 		else:
 			from = target+Vector3.UP*.25
@@ -1108,8 +1333,21 @@ func _apply_pattern(wave: Dictionary) -> void:
 		player.call(&"take_damage_from",float(wave.damage),from)
 	else:
 		player.call(&"take_damage",float(wave.damage))
-	if kind=="drain" and (old_hp<0.0 or float(player.get(&"health"))<old_hp):
+	if old_hp>=0.0 and float(player.get(&"health"))>=old_hp:
+		return
+	if kind=="drain":
 		health = minf(max_health,health+120.0)
+	elif kind in ["shove","rush_shove","draw"] and player is CharacterBody3D:
+		var displacement := player.global_position-(global_position if kind=="draw" else target)
+		displacement.y = 0.0
+		if displacement.length_squared()<.02:
+			displacement = player.global_position-global_position
+			displacement.y = 0.0
+		var motion := displacement.normalized()*(-6.0 if kind=="draw" else 7.5)
+		var body := player as CharacterBody3D
+		body.velocity += motion
+		if player.has_method(&"interrupt_sprint"):
+			player.call(&"interrupt_sprint",.2)
 
 func _clear_patterns() -> void:
 	for item: Dictionary in _events:
@@ -1119,6 +1357,11 @@ func _clear_patterns() -> void:
 			mark.queue_free()
 	_events.clear()
 	_pattern_gap = 0.0
+	_authored_volley = false
+	_mirror_left = 0.0
+	_counter_left = 0.0
+	if is_instance_valid(_core):
+		_core.hide()
 	_clear_impact_visual()
 	_arena_volley_in_flight = false
 	commander_telegraph = ""

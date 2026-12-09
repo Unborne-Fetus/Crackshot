@@ -519,6 +519,11 @@ func _ready() -> void:
 	_apply_graphics()
 	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		_install_playtest_stream()
+	if desktop_start:
+		_startup_stage("Preparing the title screen")
+		await get_tree().process_frame
+		await arena.open_world.prewarm_title_survey()
+		await get_tree().process_frame
 	_build_ui()
 	var carnival_deck: Node3D = arena.open_world.base._new_hub
 	if is_instance_valid(carnival_deck):

@@ -47,6 +47,11 @@ const REPAIRED_APPROACHES := {
 	"rainwell": [Vector2.UP],
 	"stoneweft": [Vector2.UP],
 }
+# [old face, flat corner landing in local x/z, surveyed shelf toe].
+const SHELF_APPROACHES := {
+	"coppercross": [Vector2.UP,Vector2(6.8,-8.25),Vector2(24.0,-14.0)],
+	"rainwell": [Vector2.DOWN,Vector2(8.0,8.25),Vector2(24.5,10.2)],
+}
 const RADIUS := 34.0
 const STEEL := Color("#596263")
 const DARK := Color("#2a3738")
@@ -129,6 +134,13 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 			var footing := _box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK,true,false,&"footing")
 			footing.set_meta(&"settlement_footing",true)
 	for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		if row.id=="rainwell" and direction==Vector2.LEFT:
+			_build_rainwell_west_switchback(site,p,ground)
+			continue
+		var shelf_route: Array = SHELF_APPROACHES.get(row.id,[])
+		if not shelf_route.is_empty() and direction==shelf_route[0]:
+			_fit_shelf_approach(site,p,shelf_route,ground)
+			continue
 		if direction in REPAIRED_APPROACHES.get(row.id,[]):
 			_fit_grounded_ramp(site,p,direction,ground)
 			continue
@@ -208,6 +220,125 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 				_box(site,Vector3(x,1.08,-4.0),Vector3(.17,.20,.80),DARK)
 	for x: float in [-9.0,9.0]:
 		_box(site,Vector3(x,0.10,5.9),Vector3(2.0,0.2,0.14),accent)
+
+func _build_rainwell_west_switchback(site: Node3D,origin: Vector2,ground: Callable) -> void:
+	const TOP := -.005
+	const THICKNESS := .27
+	const HALF_LANDING := 1.7
+	# Three parallel flights on the existing west shoulder, rather than a
+	# long exposed ramp across the gully. Each 180-degree turn has a level
+	# landing at its true finished height.
+	var deck := Vector3(-9.4,TOP,5.35)
+	var upper := Vector3(-13.70,TOP,deck.z)
+	var lower := Vector3(-22.30,0.,-10.50)
+	lower.y = float(ground.call(origin+Vector2(lower.x,-lower.z)))-site.position.y-.07
+	var first_run := 16.60-HALF_LANDING*2.0
+	var second_run := 17.70-HALF_LANDING*2.0
+	var third_run := 16.95-HALF_LANDING
+	var sum := first_run+second_run+third_run
+	var y1 := lerpf(TOP,lower.y,first_run/sum)
+	var y2 := lerpf(TOP,lower.y,(first_run+second_run)/sum)
+	var a := Vector3(upper.x,y1,-11.25)
+	var b := Vector3(-18.0,y1,a.z)
+	var c := Vector3(b.x,y2,6.45)
+	var d := Vector3(lower.x,y2,c.z)
+	var steps := PackedVector3Array([deck,upper,a,b,c,d,lower])
+	_box(site,Vector3(-12.81,TOP-THICKNESS*.5,upper.z),Vector3(5.18,THICKNESS,3.4),DARK,true).name = "WestSwitchbackEntry"
+	for y: float in [.47,.88]:
+		_box(site,Vector3(-13.26,TOP+y,upper.z+1.64),Vector3(4.18,.11,.12),DARK,true)
+		_box(site,upper+Vector3(-1.64,y,0),Vector3(.12,.11,3.38),DARK,true)
+	for i in [2,4]:
+		var p := steps[i]
+		var q := steps[i+1]
+		var medial := p.lerp(q,.5)
+		var width := absf(p.x-q.x)
+		_box(site,medial-Vector3.UP*THICKNESS*.5,Vector3(width+3.4,THICKNESS,3.4),DARK,true).name = "WestSwitchbackTurn"
+		for y: float in [.47,.88]:
+			_box(site,medial+Vector3(0.,y,signf(p.z)*1.64),Vector3(width+3.38,.11,.12),DARK,true)
+			_box(site,medial+Vector3(0.,y,-signf(p.z)*1.64),Vector3(width-2.82,.11,.12),DARK,true)
+			_box(site,p+Vector3(1.64,y,0.),Vector3(.12,.11,3.38),DARK,true)
+			_box(site,q+Vector3(-1.64,y,0.),Vector3(.12,.11,3.38),DARK,true)
+	for i in [1,3,5]:
+		var start := steps[i]
+		var finish := steps[i+1]
+		var sign_z := signf(finish.z-start.z)
+		start.z += sign_z*HALF_LANDING
+		if i!=5:
+			finish.z -= sign_z*HALF_LANDING
+		var ramp := _build_west_flight(site,origin,start,finish,ground)
+		if i==1:
+			ramp.name = "RainwellWestSwitchback"
+			ramp.set_meta(&"walking_route",steps)
+
+
+func _build_west_flight(site: Node3D,origin: Vector2,start: Vector3,finish: Vector3,ground: Callable) -> MeshInstance3D:
+	const THICKNESS := .27
+	var along := (finish-start).normalized()
+	var side := Vector3.UP.cross(along).normalized()
+	var normal := along.cross(side).normalized()
+	var span := start.distance_to(finish)
+	var axes := Basis(side,normal,along)
+	var middle := start.lerp(finish,.5)
+	var ramp := _box(site,middle-normal*THICKNESS*.5,Vector3(2.8,THICKNESS,span+.14),STEEL,true,false,&"ramp")
+	ramp.basis = axes
+	for offset: float in [-1.31,1.31]:
+		for y: float in [.47,.88]:
+			var rail := _box(site,middle+side*offset+Vector3.UP*y,Vector3(.12,.13,span-1.35),DARK,true)
+			rail.basis = axes
+		for weight: float in [.13,.47,.82]:
+			_box(site,start.lerp(finish,weight)+side*offset+Vector3.UP*.44,Vector3(.12,.88,.12),DARK,true)
+	for weight: float in [.08,.31,.64,.91]:
+		var step := start.lerp(finish,weight)
+		var bed := float(ground.call(origin+Vector2(step.x,-step.z)))-site.position.y-.18
+		var top := step.y-.22
+		if top-bed>.55:
+			_box(site,Vector3(step.x,(bed+top)*.5,step.z),Vector3(.49,top-bed,.49),DARK,true).name = "WestSwitchbackPier"
+	return ramp
+
+
+func _fit_shelf_approach(site: Node3D, origin: Vector2, route: Array, ground: Callable) -> void:
+	const DECK_TOP := -.005
+	const THICKNESS := .27
+	var mid: Vector2 = route[1]
+	var toe: Vector2 = route[2]
+	var path := (toe-mid).normalized()
+	var welded := mid+path*(1.70/maxf(absf(path.x),absf(path.y)))
+	var center := Vector3(mid.x,DECK_TOP,mid.y)
+	var start := Vector3(welded.x,DECK_TOP,welded.y)
+	var end_ground := float(ground.call(origin+Vector2(toe.x,-toe.y)))-site.position.y
+	var end := Vector3(toe.x,end_ground-.065,toe.y)
+	# A flat turning landing joins the original face; the flight then
+	# follows the nearby shelf, not the foot of the gully straight ahead.
+	var landing := _box(site,center-Vector3.UP*THICKNESS*.5,Vector3(3.4,THICKNESS,3.4),DARK,true)
+	landing.name = "ShelfTurnLanding"
+	for y: float in [.47,.88]:
+		_box(site,center+Vector3(0,y,signf(mid.y)*1.64),Vector3(3.39,.11,.12),DARK,true)
+		_box(site,center+Vector3(-1.64,y,0),Vector3(.12,.11,3.39),DARK,true)
+	var along := (end-start).normalized()
+	var side := Vector3.UP.cross(along).normalized()
+	var normal := along.cross(side).normalized()
+	var span := start.distance_to(end)
+	var axes := Basis(side,normal,along)
+	var ramp := _box(site,start.lerp(end,.5)-normal*THICKNESS*.5,Vector3(2.8,THICKNESS,span+.13),
+		STEEL,true,false,&"ramp")
+	ramp.name = "SupportedShelfRamp"
+	ramp.basis = axes
+	ramp.set_meta(&"walking_route",PackedVector3Array([center,start,end]))
+	for offset: float in [-1.31,1.31]:
+		var rail := _box(site,start.lerp(end,.5)+side*offset+Vector3.UP*.80,Vector3(.12,.15,span-2.35),DARK,true)
+		rail.basis = axes
+		for weight: float in [.20,.47,.74]:
+			var step := start.lerp(end,weight)+side*offset
+			var rail_post := _box(site,step+Vector3.UP*.40,Vector3(.12,.80,.12),DARK,true)
+			rail_post.name = "ShelfGuardPost"
+	for weight: float in [.06,.32,.58,.82]:
+		var step := start.lerp(end,weight)
+		var bed := float(ground.call(origin+Vector2(step.x,-step.z)))-site.position.y-.18
+		var top := step.y-.21
+		if top-bed>.55:
+			var pier := _box(site,Vector3(step.x,(bed+top)*.5,step.z),Vector3(.42,top-bed,.42),DARK,true)
+			pier.name = "ShelfRampPier"
+
 
 func _fit_grounded_ramp(site: Node3D, origin: Vector2, direction: Vector2, ground: Callable) -> void:
 	const DECK_TOP := -.005

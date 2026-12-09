@@ -818,6 +818,13 @@ func _process(delta: float) -> void:
 		_scope_presentation_blend = 0.0
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var hip := _hip_view_pose()
+	# Pull the Farline prop and its fitted gloves closer to the body on
+	# the ordinary carry pose, not the camera, optics, or reload animation.
+	var settled_farline_carry := slot==3 and active and not input_suspended \
+		and not loading and not is_inspecting() and not is_grenade_prepared() \
+		and not is_super_handling() and not is_melee_active()
+	if settled_farline_carry:
+		hip += Vector3(0.0,-.014,.025)
 	var rest: Vector3 = hip.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.080, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)

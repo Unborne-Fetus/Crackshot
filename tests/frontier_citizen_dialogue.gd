@@ -57,7 +57,8 @@ func _run() -> void:
 				if is_instance_valid(previous_post) and previous_post.get_parent()!=authored:
 					assert(part.mesh==previous_post.mesh and material!=previous_post.material_override,"posts share immutable geometry and keep distinct regional casts")
 				previous_post=part
-		assert(profiles=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},"all sixteen architectural pieces use the intended profiles")
+		assert(profiles=={&"deck":1,&"footing":4,&"ramp":6 if row.id=="rainwell" else 4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},
+			"original architecture and the Rainwell west flights use the intended profiles")
 		if row.id=="lantern":
 			var lamps := authored.get_children().filter(func(node): return node.has_meta(&"lantern_support"))
 			assert(lamps.size()==2,"both lantern supports are present")

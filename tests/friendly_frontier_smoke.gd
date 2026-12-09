@@ -78,8 +78,8 @@ func _run() -> void:
 					&"post":
 						var cast: Color = mat.get_shader_parameter(&"paint")
 						failure = _expect(cast.is_equal_approx(site_finish[2]),"regional post cast: "+id) or failure
-			failure = _expect(structure_counts=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},
-				"preserve the original number of architectural draw objects at "+id) or failure
+			failure = _expect(structure_counts=={&"deck":1,&"footing":4,&"ramp":6 if id=="rainwell" else 4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},
+				"retain site architecture and all three Rainwell switchback flights at "+id) or failure
 			failure = _expect(residents==2,"two residents at "+id) or failure
 	failure = _expect(deck_casts.size()==7 and wall_casts.size()==7 and deck_materials.size()==7 and wall_materials.size()==7,
 		"all seven stops have local structural casts and near materials") or failure
@@ -92,7 +92,7 @@ func _run() -> void:
 	failure = _expect(get_nodes_in_group(&"friendly_frontier_citizen").is_empty(),"stream-out releases all citizens") or failure
 	failure = (await _walk_surveyed_spans()) or failure
 	if not failure:
-		print("CRACKSHOT FRIENDLY FRONTIER SMOKE PASS: seven regional finishes, fourteen residents, solid two-way surveyed approaches and stream-out")
+		print("CRACKSHOT FRIENDLY FRONTIER SMOKE PASS: seven regional finishes, fourteen residents, solid two-way slopes, shelf routes and west switchback, stream-out")
 	quit(1 if failure else 0)
 
 func _height(p: Vector2) -> float:
@@ -176,6 +176,121 @@ func _walk_surveyed_spans() -> bool:
 				failure = _expect(planar>reach+1.30 and absf(walker.global_position.y-terrain)<.19,
 					"%s %s deck joins natural ground without crossing the ramp hull (distance %.2f/%.2f, height %.2f)"%[row.id,d,planar,reach+1.30,walker.global_position.y-terrain]) or failure
 			walker.active = false
+	failure = (await _walk_shelf_doglegs(world,walker)) or failure
+	failure = (await _walk_rainwell_west(world,walker)) or failure
 	walker.free()
 	world.free()
 	return failure
+
+
+func _walk_shelf_doglegs(world: World,walker: Player) -> bool:
+	var failure := false
+	for row: Dictionary in Frontier.SITES:
+		if row.id not in ["coppercross","rainwell"]:
+			continue
+		var center: Vector2 = row.position
+		var cell := world._cell(center)
+		var site: Node3D = world.chunks[cell].get_node(String(row.id))
+		var ramp := site.get_node_or_null("SupportedShelfRamp") as MeshInstance3D
+		if ramp==null:
+			failure = _expect(false,"surveyed shelf path exists at "+str(row.id)) or failure
+			continue
+		var route: PackedVector3Array = ramp.get_meta(&"walking_route")
+		var turn := site.to_global(route[0])
+		var toe := site.to_global(route[2])
+		var deck := turn-Vector3.BACK*signf(route[0].z)*3.0
+		var outward := Vector3(toe.x-turn.x,0,toe.z-turn.z).normalized()
+		var shelf := toe+outward*1.9
+		shelf.y = world._rendered_height(world._map(shelf))
+		for segment: PackedVector3Array in [PackedVector3Array([deck,turn]),PackedVector3Array([turn,shelf])]:
+			for t: float in [0.0,.2,.4,.6,.8,1.0]:
+				var point := segment[0].lerp(segment[1],t)
+				var key := world._cell(world._map(point))
+				point.y = world._rendered_height(world._map(point))
+				world._ensure_chunk(key)
+				world._set_collision(key,true)
+				failure = _expect(not world.road_supports_travel(point),"shelf path does not intrude into through traffic") or failure
+		await physics_frame
+		await physics_frame
+		walker.reset_player(shelf+Vector3.UP*.055)
+		walker.active = true
+		var up := await _walk_to_shelf_point(walker,turn)
+		var into := await _walk_to_shelf_point(walker,deck)
+		var out := await _walk_to_shelf_point(walker,turn)
+		var down := await _walk_to_shelf_point(walker,shelf)
+		failure = _expect(up and into and out and down,
+			"%s real player traverses shelf and turns both ways: %s"%[row.id,[up,into,out,down]]) or failure
+		var support := (ramp.get_child(0).get_child(0) as CollisionShape3D).shape as BoxShape3D
+		failure = _expect(support.size.is_equal_approx(ramp.mesh.get_aabb().size)
+			and site.find_children("ShelfRampPier*","MeshInstance3D",false,false).size()>=2,
+			"shelf ramp uses exact visible collider and grounded supports") or failure
+		walker.active = false
+	return failure
+
+
+func _walk_rainwell_west(world: World,walker: Player) -> bool:
+	var row: Dictionary = Frontier.SITES[2]
+	var cell := world._cell(row.position)
+	var site: Node3D = world.chunks[cell].get_node("rainwell")
+	var ramp := site.get_node_or_null("RainwellWestSwitchback") as MeshInstance3D
+	if not is_instance_valid(ramp):
+		return _expect(false,"Rainwell's west approach is a constructed switchback")
+	var route: PackedVector3Array = ramp.get_meta(&"walking_route")
+	var trail := PackedVector3Array()
+	for step: Vector3 in route:
+		trail.append(site.to_global(step))
+	var toe := trail[-1]
+	var start := toe-Vector3.BACK*1.9
+	start.y = world._rendered_height(world._map(start))
+	trail.append(start)
+	var failure := false
+	for i in range(1,trail.size()):
+		for t: float in [0.,.25,.50,.75,1.]:
+			var point := trail[i-1].lerp(trail[i],t)
+			var k := world._cell(world._map(point))
+			world._ensure_chunk(k)
+			world._set_collision(k,true)
+			point.y = world._rendered_height(world._map(point))
+			failure = _expect(not world.road_supports_travel(point),"Rainwell west stays out of roadway") or failure
+	await physics_frame
+	await physics_frame
+	walker.reset_player(start+Vector3.UP*.05)
+	walker.active = true
+	await physics_frame
+	await physics_frame
+	var reached := 0
+	for direction: int in [-1,1]:
+		for leg in range(1,trail.size()):
+			var waypoint := trail.size()-1-leg if direction<0 else leg
+			if not await _walk_to_shelf_point(walker,trail[waypoint]):
+				failure = _expect(false,"Rainwell west ordinary walking misses direction %d waypoint %d"%[direction,waypoint]) or failure
+				walker.active = false
+				return failure
+			reached+=1
+	failure = _expect(reached==2*(trail.size()-1),"all west switchback turns work uphill and downhill") or failure
+	walker.active = false
+	return failure
+
+
+func _walk_to_shelf_point(walker: Player,goal: Vector3) -> bool:
+	Input.action_press(&"move_forward")
+	var reached := false
+	for tick in 440:
+		var d := goal-walker.global_position
+		d.y = 0.0
+		if d.length()<.30:
+			reached = true
+			break
+		walker.rotation.y = atan2(-d.x,-d.z)
+		await physics_frame
+	Input.action_release(&"move_forward")
+	for tick in 7:
+		await physics_frame
+	var ok := reached and absf(walker.global_position.y-goal.y)<.18 and walker.is_on_floor()
+	if not ok:
+		var note := []
+		for i in walker.get_slide_collision_count():
+			var hit := walker.get_slide_collision(i)
+			note.append([hit.get_collider().get_parent().name,hit.get_normal()])
+		print("SHELF WITNESS goal ",goal," feet ",walker.global_position," floor ",walker.is_on_floor()," contacts ",note)
+	return ok

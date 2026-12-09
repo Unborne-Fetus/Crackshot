@@ -38,6 +38,8 @@ func _run() -> void:
 	var stages := {}
 	var sample_count := 0
 	var survey_frames := 0
+	var title_survey_frames := 0
+	var title_before_controls: ImageTexture
 	for i in 640:
 		if not is_instance_valid(game._desktop_boot_layer):
 			break
@@ -48,6 +50,11 @@ func _run() -> void:
 				survey_frames += 1
 				check(not game.player.active and not game.is_physics_processing(),
 					"the atlas is not exposed while the native relay survey is staged")
+			if stage=="Preparing the title screen":
+				title_survey_frames += 1
+				title_before_controls = game.arena.open_world._title_survey
+				check(not game.is_processing() and not game.player.active and not is_instance_valid(game._title_screen),
+					"the existing cover guards the orbital survey before title controls are created")
 		sample_count += 1
 		await process_frame
 	check(sample_count>=8 and stages.has("Building Providence 3") and stages.has("Streaming the landing area"),
@@ -61,6 +68,12 @@ func _run() -> void:
 	check(not button.disabled and game.play_button.text=="CONTINUE" and not game.playing,
 		"normal title becomes interactive only when its saved view is ready")
 	var basin: Node3D = game.arena.open_world
+	var survey: ImageTexture = game._title_screen.solar.survey
+	check(title_survey_frames>=2 and survey!=null and survey.get_size()==Vector2(48,48)
+		and survey==title_before_controls
+		and survey==basin.title_survey_texture()
+		and game._title_screen.solar.bodies[0].material_override.get_shader_parameter(&"basin_survey")==survey,
+		"the completed title material reuses the staged and cached exact map without rebaking")
 	check(basin.windows_expansion_enabled(),"the real expanded topology is used for cold Continue")
 	var center: Vector2i = basin._cell(field)
 	var present := 0

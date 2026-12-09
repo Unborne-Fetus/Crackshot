@@ -133,6 +133,19 @@ func _check_pistol_framing() -> void:
 	check(view.position.is_equal_approx(Vector3(.042,-.163,-.56))
 		and camera.global_transform.is_equal_approx(source),
 		"the role-specific hip adjustment does not move the real aim or aligned view")
+	armory.aiming=false
+	armory.select_weapon(3)
+	armory.tick_timers(.24)
+	armory._process(.65)
+	var farline_hip: Vector3 = armory._hip_view_pose()
+	check(absf(view.position.z-farline_hip.z-.025)<.002
+		and absf(view.position.y-farline_hip.y+.014)<.002,
+		"ordinary Farline prop and the fitted hands sit closer to the chest")
+	armory.aiming=true
+	armory._process(.65)
+	check(view.position.is_equal_approx(Vector3(.042,-.080,-.58))
+		and camera.global_transform.is_equal_approx(source),
+		"Farline chest carry preserves the aligned sight and real camera")
 	_check_global_width(armory,camera)
 	_check_optional_size(armory,camera)
 	var lease := SubViewport.new()

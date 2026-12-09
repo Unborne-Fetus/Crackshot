@@ -74,6 +74,35 @@ func _check_idle_title_deployment() -> void:
 		"first deployment from the idle title actually plays the packaged outdoor bed")
 	fresh.queue_free()
 
+func _check_queued_third_zone() -> void:
+	var fresh := Ambience.new()
+	root.add_child(fresh)
+	var deck := Ambience.Zone.DECK
+	var interior := Ambience.Zone.INTERIOR
+	var basin := Ambience.Zone.BASIN
+	for _i in 170:
+		fresh._process(DELTA)
+	fresh._clips[interior] = Ambience.render_bed(interior)
+	fresh._clips[basin] = Ambience.BASIN_WIND
+	fresh.set_scene(deck,true)
+	fresh._process(1.0)
+	fresh.set_scene(interior,true)
+	fresh._process(.25)
+	check(fresh._lanes[0].voice.playing and fresh._lanes[1].voice.playing,
+		"both real mixer lanes are occupied when a third zone is requested")
+	fresh.set_scene(basin,true)
+	fresh._process(.45)
+	check(fresh.is_processing(), "freeing a voice does not put a queued third zone to sleep")
+	await process_frame
+	await process_frame
+	var outdoor_playing := false
+	for lane: Dictionary in fresh._lanes:
+		outdoor_playing = outdoor_playing or (lane.scene==basin and lane.voice.playing
+			and lane.voice.stream==Ambience.BASIN_WIND)
+	check(fresh._audible_scene==basin and outdoor_playing,
+		"the newest zone starts on real SceneTree frames without another request")
+	fresh.queue_free()
+
 func _run() -> void:
 	check(Ambience.SCORE_VOLUME_DB==-6.0 and is_equal_approx(Ambience.OUTDOOR_WEATHER_MIX,.22),"quieter weather and stronger manual score have separate gain controls")
 	var bed := Ambience.new()
@@ -227,6 +256,7 @@ func _run() -> void:
 		bed._process(DELTA)
 	check(not bed.is_processing() and bed._bakes.is_empty(),"idle paused playback stops processing after its preparations finish")
 	await _check_idle_title_deployment()
+	await _check_queued_third_zone()
 	if failures==0:
 		print("CRACKSHOT AMBIENCE WARMUP PASS: silent title warmup, exact cached loops, bounded preparation and responsive crossfade")
 	# Let the dummy audio driver release its playback references before

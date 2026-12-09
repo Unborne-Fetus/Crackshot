@@ -4,6 +4,15 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 767 (v0.767.0)
+
+- Give commanders distinct robot identities, encounter rhythms, and visible openings. Two models can return an occasional, clearly marked attack.
+- Keep the title planet’s terrain survey in short slices during desktop startup without changing the rendered planet.
+- Restore the right environmental sound after crossing three spaces in quick succession.
+- Preserve the suit’s step between walking, sprinting, and crouch-walking instead of restarting the gait.
+- Reconnect three more settlement approaches with guarded routes to surveyed terrain, including the Rainwell west switchback.
+- Hold the Farline closer to the chest during ordinary carry, with its sight alignment, camera, reload, and size preference unchanged.
+
 ## Field Test 766 (v0.766.0)
 
 - Give relay-terminal gestures sole ownership of the visible hands. Restore the held view when the swipe, tune, or transmit finishes or is canceled.

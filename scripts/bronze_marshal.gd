@@ -7,6 +7,9 @@ const HipAccessory := preload("res://scripts/player_holster.gd")
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 static var _preview: ArrayMesh
 static var _reflection_parts: Dictionary = {}
+const GAIT_CLIPS := ["walk", "sprint", "crouch_walk"]
+const GAIT_START_SPEED := .37
+const GAIT_STOP_SPEED := .26
 const LOOPING := ["idle","walk","sprint","crouch","crouch_walk","fall","slide","aim","climb","ride"]
 # Pitch corrections for the six imported slide joint tracks, in degrees.
 # The left boot leads; the right heel tucks underneath a bent knee.
@@ -20,6 +23,7 @@ var _animation: AnimationPlayer
 var _current := ""
 var _grounded := true
 var _landing := 0.0
+var _gait_active := false
 
 static func available() -> bool:
 	return ResourceLoader.exists(MODEL_PATH,"PackedScene")
@@ -125,18 +129,29 @@ func locomotion(velocity: Vector3, grounded: bool, crouched: bool, sliding: bool
 	_grounded = grounded
 	_landing = maxf(0.0,_landing-maxf(0.0,delta))
 	var pace := Vector2(velocity.x,velocity.z).length()
+	# A small gap prevents rapid idle/step restarts while coasting or
+	# inching along a surface. It does not affect the controller's speed.
+	_gait_active = grounded and not sliding and pace > (GAIT_STOP_SPEED if _gait_active else GAIT_START_SPEED)
+	var clip := "idle"
 	if not grounded:
-		play_clip("jump" if velocity.y>0.0 else "fall")
+		clip = "jump" if velocity.y > 0.0 else "fall"
 	elif sliding:
-		play_clip(SLIDE_CLIP if is_instance_valid(_animation) and _animation.has_animation(SLIDE_CLIP) else "slide")
-	elif _landing>0.0:
-		play_clip("land")
+		clip = SLIDE_CLIP if is_instance_valid(_animation) and _animation.has_animation(SLIDE_CLIP) else "slide"
+	elif _landing > 0.0:
+		clip = "land"
 	elif crouched:
-		play_clip("crouch_walk" if pace>0.3 else "crouch")
-	elif pace>0.3:
-		play_clip("sprint" if sprinting else "walk")
+		clip = "crouch_walk" if _gait_active else "crouch"
+	elif _gait_active:
+		clip = "sprint" if sprinting else "walk"
+	if is_instance_valid(_animation) and _current != clip and _current in GAIT_CLIPS and clip in GAIT_CLIPS and _animation.has_animation(clip):
+		# These three loops share a left-foot contact at the start (with
+		# differing stride lengths and durations). Transfer the cycle beat,
+		# not raw seconds, and let the existing crossfade absorb the change.
+		var beat := fposmod(_animation.current_animation_position / maxf(0.001, _animation.current_animation_length), 1.0)
+		play_clip(clip)
+		_animation.seek(beat * _animation.current_animation_length)
 	else:
-		play_clip("idle")
+		play_clip(clip)
 	if is_instance_valid(_animation):
 		var speed := 1.0
 		if _current=="walk":

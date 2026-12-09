@@ -202,9 +202,10 @@ func _process(delta: float) -> void:
 		_score.volume_db = SCORE_VOLUME_DB + linear_to_db(maxf(.0008,_score_gain))
 		if not score_wanted and _score_gain <= .0008 and _score.playing:
 			_score.stop()
-	# A cold outdoor handoff may be the only work after a long title wait.
-	# Keep processing until its packaged loop gets its second tick.
-	if not moving and _basin_clip_frames==0 and _bakes.is_empty() and _score.stream != null \
+	# A cold outdoor loop or a third zone waiting for a voice may be the
+	# only remaining work. The next tick can use the voice released above.
+	var waiting_for_bed := _wanted and _manual_selection!=6 and _audible_scene!=_scene
+	if not moving and not waiting_for_bed and _basin_clip_frames==0 and _bakes.is_empty() and _score.stream != null \
 		and (not _score.playing or _score_held or (score_wanted and is_equal_approx(_score_gain,1.0))):
 		set_process(false)
 

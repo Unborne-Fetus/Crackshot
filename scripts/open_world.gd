@@ -907,24 +907,54 @@ func map_bounds() -> Rect2:
 ## Low-resolution survey of the actual playable map for the title globe.
 ## This samples the same terrain, water and pigment inputs used in gameplay;
 ## it does not instantiate or retain any additional terrain chunks.
+const TITLE_SURVEY_RESOLUTION := 48
+const TITLE_SURVEY_SLICE_USEC := 6000
+var _title_survey: ImageTexture
+var _title_survey_bounds: Rect2
+
 func title_survey_texture() -> ImageTexture:
-	const RESOLUTION := 48
 	var bounds := map_bounds()
-	var image := Image.create_empty(RESOLUTION,RESOLUTION,false,Image.FORMAT_RGB8)
-	for y in RESOLUTION:
-		for x in RESOLUTION:
-			var pos := bounds.position+bounds.size*Vector2(float(x),float(y))/float(RESOLUTION-1)
-			var cell := _cell(pos)
-			var height := _height_sample(pos,cell)
-			var ground := _ground_color(pos,height,cell)
-			ground.a = 1.0
-			if _water_depth(pos,cell)>0.0 and height<WATER_LEVEL+.25:
-				ground = ground.lerp(Color("#416672"),.72)
-			else:
-				var a := height_at(pos+Vector2(110,-110))
-				ground *= clampf(1.11+(height-a)*.003,.69,1.34)
-			image.set_pixel(x,y,ground)
-	return ImageTexture.create_from_image(image)
+	if _title_survey!=null and bounds==_title_survey_bounds:
+		return _title_survey
+	var image := Image.create_empty(TITLE_SURVEY_RESOLUTION,TITLE_SURVEY_RESOLUTION,false,Image.FORMAT_RGB8)
+	for y in TITLE_SURVEY_RESOLUTION:
+		_paint_title_survey_row(image,bounds,y)
+	return _publish_title_survey(image,bounds)
+
+func prewarm_title_survey() -> void:
+	var bounds := map_bounds()
+	if _title_survey!=null and bounds==_title_survey_bounds:
+		return
+	var image := Image.create_empty(TITLE_SURVEY_RESOLUTION,TITLE_SURVEY_RESOLUTION,false,Image.FORMAT_RGB8)
+	var deadline := Time.get_ticks_usec()+TITLE_SURVEY_SLICE_USEC
+	for y in TITLE_SURVEY_RESOLUTION:
+		_paint_title_survey_row(image,bounds,y)
+		if Time.get_ticks_usec()>=deadline:
+			await get_tree().process_frame
+			deadline = Time.get_ticks_usec()+TITLE_SURVEY_SLICE_USEC
+	_publish_title_survey(image,bounds)
+
+func _paint_title_survey_row(image: Image,bounds: Rect2,y: int) -> void:
+	for x in TITLE_SURVEY_RESOLUTION:
+		var pos := bounds.position+bounds.size*Vector2(float(x),float(y))/float(TITLE_SURVEY_RESOLUTION-1)
+		var cell := _cell(pos)
+		var height := _height_sample(pos,cell)
+		var ground := _ground_color(pos,height,cell)
+		ground.a = 1.0
+		# High terrain cannot enter the water tint branch. Skip the
+		# detailed depth lookup for those samples.
+		if height<WATER_LEVEL+.25 and _water_depth(pos,cell)>0.0:
+			ground = ground.lerp(Color("#416672"),.72)
+		else:
+			var a := height_at(pos+Vector2(110,-110))
+			ground *= clampf(1.11+(height-a)*.003,.69,1.34)
+		image.set_pixel(x,y,ground)
+
+func _publish_title_survey(image: Image,bounds: Rect2) -> ImageTexture:
+	# Publish all samples at once: the title never shows a partial map.
+	_title_survey = ImageTexture.create_from_image(image)
+	_title_survey_bounds = bounds
+	return _title_survey
 
 func map_area_sq_miles() -> int:
 	return 160 if windows_expansion_enabled() else 40
