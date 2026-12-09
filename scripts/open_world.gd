@@ -2602,7 +2602,7 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 		var approach := smoothstep(156.0,166.0,local.y) * (1.0-smoothstep(196.0,229.0,local.y))
 		h = lerpf(h,minf(h,_site_heights[HUB_SITE]),shoulder*approach)
 	# Keep the terrain lattice below the final descending lane, then
-	# support the apron on a continuous shelf. The 8m vertex grid needs
+	# blend directly into the graded Basin soil. The 8m vertex grid needs
 	# clearance beyond the 11m paved width and beyond both seam vertices.
 	var port:=_port_ramp_map_local(p)
 	if _site_heights.size()>HUB_SITE and absf(port.x)<42.0 and port.y>118.0 and port.y<230.0:
@@ -2612,10 +2612,10 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 		var datum:=float(_site_heights[HUB_SITE])
 		var rise:=11.0+MeridianBase.RIDGE_CLEARANCE_RISE
 		var ramp_grade:=datum+rise*(1.0-clampf((z-96.0)/70.0,0.0,1.0))
-		var shelf:=datum-.16
+		var shelf:=datum-.09
 		var clearance_grade:=ramp_grade-1.15
 		# Finish the cut before the apron rather than introducing an
-		# uphill terrain face at the physical slope-to-flat join.
+		# uphill terrain face at the paved-to-dirt join.
 		var target:=lerpf(minf(h,clearance_grade),shelf,smoothstep(156.0,164.0,z))
 		h=lerpf(h,target,lateral*lengthwise)
 	return _ash_ravine_escape_grade(p,_cinder_crossing_grade(p,h))
@@ -4208,7 +4208,7 @@ func _growth_clearance(q: Vector2, clearance: float) -> bool:
 
 func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i) -> bool:
 	# The port ramp extends beyond the original station vegetation
-	# exclusion circle. Reserve a continuous lane and apron, including
+	# exclusion circle. Reserve the lane and its dirt runout, including
 	# the maximum footprint of the sampled tree or rock.
 	var port:=_port_ramp_map_local(q)
 	if absf(port.x)<7.5+clearance and port.y>=96.0-clearance and port.y<=190.0+clearance:

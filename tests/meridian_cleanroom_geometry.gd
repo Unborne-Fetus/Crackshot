@@ -268,7 +268,6 @@ func _run() -> void:
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
 	for lane:float in [-3.8,0.0,3.8]:
 		_trace(Vector3(-91+lane,0,165.9),Vector3(-91+lane,11,95.99),35,"independent port ramp")
-		_trace(Vector3(-91+lane,0,166.1),Vector3(-91+lane,0,177.8),10,"port ramp apron")
 		_check(cast(Vector3(-91+lane,12.0,93.0),Vector3(-91+lane,12.0,97.0)).is_empty(),"port hull rim opening clears the actual deck")
 	for side:float in [-91.0,91.0]:
 		var foot_z:float=166.0 if side<0.0 else 151.0
@@ -281,9 +280,10 @@ func _run() -> void:
 	n.update_exterior_glazing(n.to_global(Vector3(-91,8.5,130)))
 	_check(glazing.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"camera above port ramp retains station glazing mode")
 	var port_arrival:=n.get_node("PortArrival")
-	var port_apron:=port_arrival.get_node("PortRampLanding") as MeshInstance3D
-	var port_apron_body:=port_arrival.get_node("PortRampLandingBody") as StaticBody3D
-	_check(port_apron.get_aabb().get_center().length()<.001 and port_apron.position.is_equal_approx(port_apron_body.position),"port apron render and physical origin share the local traction datum")
+	_check(not port_arrival.has_node("PortRampLanding") and not port_arrival.has_node("PortRampLandingBody"),
+		"no pavement mesh or collider extends beyond the port ramp foot")
+	for x:float in [-94.8,-91.,-87.2]:
+		_check(cast(Vector3(x,.4,171.),Vector3(x,-.4,171.)).is_empty(),"no invisible standalone ramp collider after the foot")
 	var port_shell:=port_arrival.get_node("PortArrivalRampSoffit") as MeshInstance3D
 	_check(port_shell.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"port ramp shell matches starboard shadow behavior")
 	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==4,"port access has two physical side rails and two matching end connectors")

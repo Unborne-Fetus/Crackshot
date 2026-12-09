@@ -119,20 +119,21 @@ func _run() -> void:
 				var to:=aim+radial*1.15
 				var inside:=Vector3(side*from.x,deck_y,from.y)
 				var outside:=Vector3(side*to.x,deck_y,to.y)
-				_blocked(inside,outside,"RecessedDeckRim|IntegratedOutboardSill|PortBowMullion|PortBowSill")
-				_blocked(outside,inside,"RecessedDeckRim|IntegratedOutboardSill|PortBowMullion|PortBowSill")
-	# Ordinary port ramp and flat apron have a separate length and threshold.
+				var expected: String = "RecessedDeckRim|IntegratedOutboardSill|PortBowMullion|PortBowSill"
+				# On this specific port miter, the authored stern inner sill
+				# overlaps the rim and may win the sweep from inside.
+				var inside_expected: String = expected+"|PortSternInnerSillBody" if side<0.0 and corner==Vector2(110.,-101.) else expected
+				_blocked(inside,outside,inside_expected)
+				_blocked(outside,inside,expected)
+	# Standalone port ramp retains all five clear lanes to its paved foot.
 	for x: float in [-95.,-93.5,-91.,-88.5,-87.]:
 		var threshold:=Vector3(x,deck_y,96)
-		var lower:=Vector3(x,0.,166.)
-		var apron:=Vector3(x,0.,Hub.PORT_RAMP_APRON_END-.2)
+		var lower:=Vector3(x,0.,Hub.PORT_RAMP_FOOT.z-.2)
 		var interior:=Vector3(x,deck_y,90.)
-		_walk(apron,lower,"port apron toward ramp")
 		_walk(lower,threshold,"port ramp uphill")
 		_walk(threshold,interior,"port threshold inward")
 		_walk(interior,threshold,"port threshold outward")
 		_walk(threshold,lower,"port ramp downhill")
-		_walk(lower,apron,"port apron toward basin")
 	# Lower bridge returns must remain supported across both end seams
 	# and keep the full intended aisle open in both travel directions.
 	for z: float in [-3.6,-2.,0.,2.,3.6]:

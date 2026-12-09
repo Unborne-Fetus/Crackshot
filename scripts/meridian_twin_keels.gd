@@ -43,7 +43,6 @@ const ARRIVAL_FOOT := Vector3(91,0,151)
 const ARRIVAL_THRESHOLD := Vector3(91,DECK_Y,96)
 const PORT_RAMP_THRESHOLD := Vector3(-91,DECK_Y,96)
 const PORT_RAMP_FOOT := Vector3(-91,0,166)
-const PORT_RAMP_APRON_END := 178.0
 const HUB_SPAWN := Vector3(91,DECK_Y+.05,69)
 const PORT_LANDING := Vector3(-70,DECK_Y+.05,0)
 const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
@@ -1201,16 +1200,6 @@ func _port_arrival() -> void:
 	_finish(n,"PortSlopingArrivalLane",road,"road",true)
 	(n.get_node("PortSlopingArrivalLane") as MeshInstance3D).position=midpoint
 	(n.get_node("PortSlopingArrivalLaneBody") as StaticBody3D).position=midpoint
-	var landing:=_surface()
-	var end:=Vector3(foot.x,foot.y,PORT_RAMP_APRON_END)
-	# Center the local traction coordinates on the landing itself, just
-	# as on both slopes. Keep the world-space seam and collider unchanged.
-	var landing_center:=(foot+end)*.5
-	_quad(landing,end-landing_center+Vector3.LEFT*5.5,foot-landing_center+Vector3.LEFT*5.5,
-		foot-landing_center+Vector3.RIGHT*5.5,end-landing_center+Vector3.RIGHT*5.5)
-	_finish(n,"PortRampLanding",landing,"road",true)
-	(n.get_node("PortRampLanding") as MeshInstance3D).position=landing_center
-	(n.get_node("PortRampLandingBody") as StaticBody3D).position=landing_center
 	var underside:=_surface()
 	var a:=low+Vector3.LEFT*5.5
 	var b:=low+Vector3.RIGHT*5.5
@@ -2945,13 +2934,12 @@ func _glow(parent: Node3D,at: Vector3,reach: float,intensity: float) -> void:
 # width and physical height, never the terrain directly below them.
 func arrival_supports_travel(world_at:Vector3) -> bool:
 	var p:=to_local(world_at)
-	if p.z<96.0 or p.z>PORT_RAMP_APRON_END:
+	if p.z<96.0 or p.z>PORT_RAMP_FOOT.z:
 		return false
 	var port:=p.x<0.0
 	var center:float=-91.0 if port else 91.0
 	var foot_z:float=PORT_RAMP_FOOT.z if port else ARRIVAL_FOOT.z
-	var end_z:float=PORT_RAMP_APRON_END if port else ARRIVAL_FOOT.z
-	if p.z>end_z or absf(p.x-center)>5.5:
+	if p.z>foot_z or absf(p.x-center)>5.5:
 		return false
 	var grade:=lerpf(DECK_Y,-arrival_drop,clampf((p.z-96.0)/(foot_z-96.0),0.0,1.0))
 	return absf(p.y-grade)<=1.12
@@ -3010,7 +2998,7 @@ func layout_zone(world_at: Vector3) -> StringName:
 		var height:=lerpf(DECK_Y,-arrival_drop,(p.z-96.0)/55.0)
 		if p.y>=height-.35 and p.y<height+3.8:
 			return &"arrival_ramp"
-	if p.z>=96.0 and p.z<=PORT_RAMP_APRON_END and absf(p.x+91.0)<=5.7:
+	if p.z>=96.0 and p.z<=PORT_RAMP_FOOT.z and absf(p.x+91.0)<=5.7:
 		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((p.z-96.0)/70.0,0.0,1.0))
 		if p.y>=port_grade-.35 and p.y<port_grade+3.8:
 			return &"arrival_ramp"
@@ -3211,7 +3199,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 				mesh.material_override=game[mapping[finish]]
 				break
 		var label_:=String(mesh.name)
-		if label_ in ["SlopingArrivalLane","PortSlopingArrivalLane","PortRampLanding"] and game.has(&"ramp"):
+		if label_ in ["SlopingArrivalLane","PortSlopingArrivalLane"] and game.has(&"ramp"):
 			mesh.material_override=game[&"ramp"]
 		elif label_=="BridgeDeck" and game.has(&"deck"):
 			mesh.material_override=game[&"deck"]
@@ -3250,7 +3238,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 		var mat: Material = null
 		if label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore"):
 			mat=game.get(&"exposed_rail")
-		elif label_.begins_with("SlopingArrivalLane") or label_.begins_with("PortSlopingArrivalLane") or label_.begins_with("PortRampLanding"):
+		elif label_.begins_with("SlopingArrivalLane") or label_.begins_with("PortSlopingArrivalLane"):
 			mat=game.get(&"ramp")
 		elif label_.begins_with("FlightDeck") or label_.begins_with("BridgeDeck"):
 			mat=game.get(&"deck")
@@ -3730,7 +3718,7 @@ func update_exterior_glazing(where:Vector3) -> void:
 		# gameplay zone. Keep the same pane mode through the whole landing.
 		var side_margin := lerpf(7.85,11.0,smoothstep(138.0,151.0,local.z))
 		over_arrival_ramp = absf(local.x-91.0)<=side_margin and local.y>=grade-.55 and local.y<=grade+8.1
-	if local.z>=94.0 and local.z<=PORT_RAMP_APRON_END:
+	if local.z>=94.0 and local.z<=PORT_RAMP_FOOT.z:
 		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/70.0,0.0,1.0))
 		over_arrival_ramp=over_arrival_ramp or (absf(local.x+91.0)<=7.85 and local.y>=port_grade-.55 and local.y<=port_grade+8.1)
 	var on_station := over_arrival_ramp or in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"

@@ -238,14 +238,12 @@ func _cache_station() -> void:
 		for endpoint:Vector3 in [Hub.ARRIVAL_FOOT,Hub.ARRIVAL_THRESHOLD]:
 			ramp.append(terrain._map(hub.to_global(endpoint+Vector3(x,0,0))))
 	_station_lines.append(ramp)
-	# Port arrival has a longer slope and a flat apron. Use their shared
-	# deck datum and actual 11 m pavement width, not the starboard width.
+	# Port arrival has a longer slope but no pavement beyond its foot.
+	# Map the two edges using the actual pavement endpoints.
 	var port_ramp:=PackedVector2Array()
 	for x:float in [-5.5,5.5]:
-		for endpoint:Vector3 in [Hub.PORT_RAMP_THRESHOLD,Vector3(Hub.PORT_RAMP_FOOT.x,0,Hub.PORT_RAMP_APRON_END)]:
+		for endpoint:Vector3 in [Hub.PORT_RAMP_THRESHOLD,Hub.PORT_RAMP_FOOT]:
 			port_ramp.append(terrain._map(hub.to_global(endpoint+Vector3(x,0,0))))
-	port_ramp.append(terrain._map(hub.to_global(Vector3(Hub.PORT_RAMP_FOOT.x-5.5,0,Hub.PORT_RAMP_APRON_END))))
-	port_ramp.append(terrain._map(hub.to_global(Vector3(Hub.PORT_RAMP_FOOT.x+5.5,0,Hub.PORT_RAMP_APRON_END))))
 	_station_lines.append(port_ramp)
 	for r:float in [Hub.ROAD_INNER,Hub.ROAD_OUTER]:
 		var ring:=PackedVector2Array()

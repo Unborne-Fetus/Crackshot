@@ -112,7 +112,7 @@ func _run() -> void:
 			_expect(surface.get("collider")==hub.get_node("PortArrival/PortSlopingArrivalLaneBody"),"port ramp floor on integrated terrain")
 			_expect(level.open_world.road_supports_travel(at),"port ramp is recognized as paved support")
 		# Sample the actual terrain lattice at the last few metres and
-		# across the apron, rather than only casting from above its deck.
+		# through the dirt runout, not only across the suspended ramp.
 		for z:float in [156.0,160.0,164.0,166.0,170.0,174.0,178.0]:
 			var y:=lerpf(11.0,-hub.arrival_drop,clampf((z-96.0)/70.0,0.0,1.0))
 			var surface_at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
@@ -121,9 +121,17 @@ func _run() -> void:
 			_expect(mapped.distance_to(Vector2(x_offset,z))<.02,"grade coordinates match the rotated live station")
 			var terrain_y:float=level.open_world._rendered_height(map_at)
 			_expect(terrain_y<=surface_at.y+.02,"terrain stays below port pavement at "+str(z)+" lane="+str(x_offset)+" clearance="+str(surface_at.y-terrain_y))
-			_expect(not level.open_world._growth_clearance(map_at,9.5),"port landing reserves vegetation clearance")
-		var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,173.0))
-		_expect(_cast(level,landing+Vector3.UP*.5,landing-Vector3.UP*.5).get("collider")==hub.get_node("PortArrival/PortRampLandingBody"),"port apron clears streamed Basin terrain")
+			_expect(not level.open_world._growth_clearance(map_at,9.5),"port ramp and dirt runout reserve vegetation clearance")
+		# Exact reported strip: the former twelve-metre port landing is
+		# native walkable terrain, not invisible asphalt collision.
+		for z:float in [166.3,170.0,174.0,177.8]:
+			var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,z))
+			var ground_hit:=_cast(level,landing+Vector3.UP*.4,landing-Vector3.UP*.45)
+			var body:=ground_hit.get("collider") as StaticBody3D
+			_expect(body!=null and not hub.is_ancestor_of(body) and not level.open_world.road_supports_travel(landing),
+				"former port strip is solid Basin dirt rather than ramp or roadway at "+str(z))
+			_expect(hub.layout_zone(hub.to_local(landing))==&"outside","former strip is outside the ramp zone")
+
 	# Both independent approaches must carry the real player and vehicle.
 	for side:float in [91.0,-91.0]:
 		var lower_z:=156.0 if side>0.0 else 173.0

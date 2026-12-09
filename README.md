@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 762 (v0.762.0)
+
+- Remove the short asphalt strip at the bottom of Providence 3’s port ramp. The ramp now meets continuous Basin dirt, and remains passable in both directions.
+
 ## Field Test 761 (v0.761.0)
 
 - Keep outdoor haze out of the underground Workshop, including after pausing and resuming. Seat the passage light beneath the ceiling.
