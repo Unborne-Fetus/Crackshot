@@ -73,10 +73,13 @@ var _workshop_started_before := false
 var _workshop_hub_visit := false
 const WorkshopElevator := preload("res://scripts/workshop_access_elevator.gd")
 const WORKSHOP_TRANSIT_MIN_SECONDS := 3.0
+const WORKSHOP_CONTROL_BEAT_SECONDS := .60
+const WORKSHOP_CABIN_WALK_SPEED := 2.75
 const WORKSHOP_TOP_POINT := Vector3(83.0,11.0,-55.0)
 var _workshop_top_lift: WorkshopElevator
 var _workshop_lower_lift: WorkshopElevator
 var _workshop_transit := false
+var _workshop_ride_station: WorkshopElevator
 var _workshop_lift_visit := false
 var _workshop_focus_lost := false
 var _clearing_save := false
@@ -1047,6 +1050,17 @@ func _input(event: InputEvent) -> void:
 				_mark_report_screen(_loading_report_context())
 				_open_held_screen_report(_screen_report_generation)
 				get_viewport().set_input_as_handled()
+		if _workshop_transit and not _workshop_focus_lost:
+			# Movement axes are read directly from Input; only the look and
+			# walking-touch events may reach the passenger controls.
+			if touch_mode and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+				return
+			if not touch_mode and player.active:
+				var captured := Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name()=="headless"
+				if event is InputEventMouseMotion and captured:
+					player._apply_mouse_motion(event,OS.has_feature("web"))
+				elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not captured:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if _world_entry_loading or _workshop_transit:
 			get_viewport().set_input_as_handled()
 		return
@@ -2649,7 +2663,10 @@ func _passive_super_allowed() -> bool:
 		and not arena.open_world.command_arena_active()
 
 func _physics_process(delta: float) -> void:
-	if _world_entry_loading or _workshop_transit:
+	if _workshop_transit:
+		_tick_workshop_passenger(delta)
+		return
+	if _world_entry_loading:
 		return
 	if is_instance_valid(arsenal):
 		arsenal.tick_passive_super(delta,_passive_super_allowed())
@@ -3762,10 +3779,14 @@ func _notification(what: int) -> void:
 			_world_entry_lost_focus = false
 		if _workshop_transit:
 			_workshop_focus_lost = false
+			_enable_workshop_passenger()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		_screen_report_press = -1
 		if _workshop_transit:
 			_workshop_focus_lost = true
+			player.active = false
+			if is_instance_valid(touch_controls):
+				touch_controls.set_mode(false,false)
 			return
 		if _world_entry_loading:
 			_world_entry_lost_focus = true
@@ -3848,19 +3869,76 @@ func _begin_workshop_transit() -> void:
 	hud.hide()
 
 
+func _workshop_cabin_feet(local_feet: Vector3) -> Vector3:
+	# Leave a margin for the entire capsule, the handrails and the moving
+	# leaves even while the actual doorway is still closing/opening.
+	return Vector3(clampf(local_feet.x,-1.26,1.26),.035,clampf(local_feet.z,-1.23,1.24))
+
+
+func _workshop_passenger_pose(station: WorkshopElevator) -> Vector3:
+	var local := station.to_local(player.global_position)
+	return Vector3(local.x,wrapf(player.rotation.y-station.global_rotation.y,-PI,PI),local.z)
+
+
+func _enable_workshop_passenger() -> void:
+	if _workshop_focus_lost or not is_instance_valid(_workshop_ride_station):
+		return
+	player.set_lift_passenger(true)
+	player.directional_input_suspended = false
+	player.atlas_forward_only = false
+	player.active = true
+	if is_instance_valid(touch_controls):
+		touch_controls.set_elevator_mode(true)
+		touch_controls.set_mode(touch_mode,false)
+
+
+func _place_workshop_passenger(station: WorkshopElevator,pose: Vector3,pitch: float) -> void:
+	_workshop_ride_station = station
+	player.relocate_player(station.to_global(_workshop_cabin_feet(Vector3(pose.x,0.,pose.z))))
+	player.rotation.y = station.global_rotation.y+pose.y
+	player._pitch = pitch
+	player._head.rotation.x = pitch
+	player._reset_view_samples()
+	_enable_workshop_passenger()
+
+
+func _tick_workshop_passenger(delta: float) -> void:
+	if _workshop_focus_lost or not is_instance_valid(_workshop_ride_station) or not player.lift_passenger:
+		return
+	var station := _workshop_ride_station
+	var local: Vector3 = station.to_local(player.global_position)
+	var wish: Vector3 = station.global_basis.inverse()*player.lift_walk_wish()
+	player.global_position = station.to_global(_workshop_cabin_feet(local+wish*WORKSHOP_CABIN_WALK_SPEED*delta))
+	player._update_view_samples_after_motion(delta)
+
+
+func _workshop_motion_cue(station: WorkshopElevator,direction: int,started_usec: int=0) -> void:
+	if station.has_method(&"set_travel_cue"):
+		var elapsed := (Time.get_ticks_usec()-started_usec)/1000000.0 if started_usec>0 else 0.0
+		station.call(&"set_travel_cue",direction,elapsed)
+
+
 func _wait_for_workshop_minimum(started_usec: int, started_frame: int) -> void:
 	var deadline_usec := started_usec + int(WORKSHOP_TRANSIT_MIN_SECONDS*1000000.0)
 	var deadline_frame := started_frame + ceili(WORKSHOP_TRANSIT_MIN_SECONDS*Engine.physics_ticks_per_second)
-	# A blocking room load counts toward the ride even when it stalls physics.
-	# Headless fixed-FPS fixtures can also finish in simulated time.
+	var control_beat_end := Engine.get_physics_frames()+ceili(WORKSHOP_CONTROL_BEAT_SECONDS*Engine.physics_ticks_per_second)
+	# Loading still counts toward the minimum. If it took nearly the whole
+	# ride, leave a short playable beat before opening the destination.
+	# Headless fixed-FPS fixtures can otherwise finish in simulated time.
 	var headless := DisplayServer.get_name()=="headless"
-	while Time.get_ticks_usec()<deadline_usec and (not headless or Engine.get_physics_frames()<deadline_frame):
+	while Engine.get_physics_frames()<control_beat_end or (Time.get_ticks_usec()<deadline_usec \
+		and (not headless or Engine.get_physics_frames()<deadline_frame)):
 		await get_tree().physics_frame
 
 
 func _finish_workshop_transit() -> void:
 	_workshop_transit = false
+	_workshop_ride_station = null
 	_boot_report_busy = false
+	player.set_lift_passenger(false)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_elevator_mode(false)
+		touch_controls.set_mode(touch_mode and playing and capture_confirmed and not _workshop_focus_lost,false)
 	if playing and _workshop_focus_lost:
 		_pause(false)
 	elif playing:
@@ -3871,10 +3949,9 @@ func _finish_workshop_transit() -> void:
 		_open_context_report("Workshop Elevator / Loading",true,_boot_report_photo)
 
 
-func _board_workshop_station(station: WorkshopElevator) -> void:
-	player.relocate_player(station.board_point())
-	player.rotation.y = station.global_rotation.y+PI
-	player._reset_view_samples()
+func _board_workshop_station(station: WorkshopElevator,keep_pose: bool) -> void:
+	var pose := _workshop_passenger_pose(station) if keep_pose else Vector3(0.,PI,.10)
+	_place_workshop_passenger(station,pose,player._pitch if keep_pose else 0.)
 
 
 func _open_workshop_models() -> void:
@@ -3901,16 +3978,21 @@ func _ride_workshop_down(from_hub: bool=false) -> void:
 	if not touch_mode:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	menu.hide()
-	_board_workshop_station(_workshop_top_lift)
+	_board_workshop_station(_workshop_top_lift,from_hub)
 	get_viewport().disable_3d = false
 	_workshop_top_lift.set_status("LOADING WORKSHOP")
 	_workshop_top_lift.set_doors(false)
 	while not _workshop_top_lift.doors_fully_closed():
 		await get_tree().physics_frame
+	var cue_started := Time.get_ticks_usec()
+	_workshop_motion_cue(_workshop_top_lift,-1,cue_started)
 	# Render closed doors and the loading panel before the room is built.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var arrival_pose := _workshop_passenger_pose(_workshop_top_lift)
+	var arrival_pitch: float = player._pitch
 	_enter_surface_workshop(true,from_hub)
+	_workshop_motion_cue(_workshop_top_lift,0)
 	if not is_instance_valid(_surface_workshop):
 		_workshop_top_lift.set_doors(true)
 		_finish_workshop_transit()
@@ -3919,14 +4001,15 @@ func _ride_workshop_down(from_hub: bool=false) -> void:
 	_workshop_pose = prior_pose
 	_workshop_pitch = prior_pitch
 	_workshop_lift_visit = true
-	player.active = false
-	_board_workshop_station(_workshop_lower_lift)
+	_place_workshop_passenger(_workshop_lower_lift,arrival_pose,arrival_pitch)
 	_workshop_lower_lift.set_status("UNDERGROUND WORKSHOP")
+	_workshop_motion_cue(_workshop_lower_lift,-1,cue_started)
 	# Keep the closed cabin visible for a draw before the destination
 	# opens. The handoff changes location, not the elevator's height.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _wait_for_workshop_minimum(ride_started_usec,ride_started_frame)
+	_workshop_motion_cue(_workshop_lower_lift,0)
 	_workshop_lower_lift.set_doors(true)
 	while not _workshop_lower_lift.doors_fully_open():
 		await get_tree().physics_frame
@@ -3938,31 +4021,42 @@ func _ride_workshop_up() -> void:
 		or not is_instance_valid(_workshop_lower_lift) or not is_instance_valid(_workshop_top_lift):
 		return
 	var hub_visit := _workshop_hub_visit
+	var already_in_cabin := playing and capture_confirmed
 	_begin_workshop_transit()
 	var ride_started_usec := Time.get_ticks_usec()
 	var ride_started_frame := Engine.get_physics_frames()
+	if not touch_mode:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	menu.hide()
-	_board_workshop_station(_workshop_lower_lift)
+	_board_workshop_station(_workshop_lower_lift,already_in_cabin)
 	_workshop_lower_lift.set_status("RETURNING TO " + ShipIdentity.CAPS)
 	_workshop_lower_lift.set_doors(false)
 	while not _workshop_lower_lift.doors_fully_closed():
 		await get_tree().physics_frame
+	var cue_started := Time.get_ticks_usec()
+	_workshop_motion_cue(_workshop_lower_lift,1,cue_started)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var arrival_pose := _workshop_passenger_pose(_workshop_lower_lift)
+	var arrival_pitch: float = player._pitch
 	var prior_position := _workshop_origin
 	var prior_pose := _workshop_pose
 	var prior_pitch := _workshop_pitch
 	_workshop_origin = _workshop_top_lift.board_point()
 	_workshop_pose = Vector3(0,_workshop_top_lift.global_rotation.y+PI,0)
 	_workshop_pitch = 0.
+	_workshop_motion_cue(_workshop_lower_lift,0)
 	_exit_surface_workshop()
+	_place_workshop_passenger(_workshop_top_lift,arrival_pose,arrival_pitch)
 	_workshop_hub_visit = false
 	_sync_zone()
 	_apply_camera_graphics()
 	_workshop_top_lift.set_status(ShipIdentity.CAPS + "  /  STARBOARD DECK")
+	_workshop_motion_cue(_workshop_top_lift,1,cue_started)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _wait_for_workshop_minimum(ride_started_usec,ride_started_frame)
+	_workshop_motion_cue(_workshop_top_lift,0)
 	_workshop_top_lift.set_doors(true)
 	while not _workshop_top_lift.doors_fully_open():
 		await get_tree().physics_frame

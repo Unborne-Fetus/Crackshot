@@ -69,19 +69,73 @@ func _check_return_frame(room: Node3D, walker: CharacterBody3D, lift: Node3D) ->
 	return ok
 
 
-func _wait_workshop_transfer(game: Node3D) -> void:
+func _wait_workshop_transfer(game: Node3D, touch: bool=false) -> void:
 	var ride_started := Time.get_ticks_usec()
 	var ride_frames := 0
+	var origin: Node3D = game._workshop_ride_station
+	var initial: Vector3 = origin.to_local(game.player.global_position)
+	var yaw: float = game.player.rotation.y
+	var pitch: float = game.player._pitch
+	var start_ammo: Array = game.arsenal.magazines.duplicate()
+	var limit := 18
+	if touch:
+		var pad = game.touch_controls
+		assert(pad._elevator and pad._gameplay and not pad._region_allowed(&"pause") and not pad._region_allowed(&"fire"))
+		var stick: Vector2 = pad._stick_center+Vector2(pad._stick_radius*.83,0)
+		var look: Vector2 = pad._surface.size*Vector2(.72,.38)
+		assert(pad.button_touch(31,stick,true) and pad.button_touch(32,look,true))
+		assert(pad._stick_id==31 and pad._look_id==32,"touch stick and free-look both receive the fingers")
+		assert(pad.drag_touch(32,look+Vector2(68,-38),Vector2(68,-38)))
+	else:
+		var motion := InputEventMouseMotion.new()
+		motion.screen_relative = Vector2(68,-38)
+		root.push_input(motion,true)
+		Input.action_press(&"move_right")
+		_press(KEY_ESCAPE)
+	assert(absf(angle_difference(yaw,game.player.rotation.y))>.04 and absf(game.player._pitch-pitch)>.025,
+		"desktop mouse or mobile look updates the in-cabin camera")
+	Input.action_press(&"jump")
+	Input.action_press(&"dash")
+	Input.action_press(&"fire")
+	var station_id := origin.get_instance_id()
+	var witness := initial
+	var witness_view := Vector2.ZERO
+	var crossed := false
 	for _frame in 240:
 		if not game._workshop_transit:
 			break
-		assert(not game.player.active,"player cannot walk during the covered ride")
+		assert(game.player.active and game.player.lift_passenger and not game.arsenal.active,
+			"look and walking stay active but combat and ordinary traversal do not")
+		var current: Node3D = game._workshop_ride_station
+		var feet: Vector3 = current.to_local(game.player.global_position)
+		var view := Vector2(angle_difference(current.global_rotation.y,game.player.rotation.y),game.player._pitch)
+		assert(absf(feet.x)<=1.265 and absf(feet.z)<=1.245 and absf(feet.y-.035)<.005,
+			"the capsule stays on the enclosed floor even while the leaves move")
+		if current.get_instance_id()!=station_id:
+			assert(feet.distance_to(witness)<.12 and absf(angle_difference(witness_view.x,view.x))<.01
+				and absf(witness_view.y-view.y)<.01,"the closed handoff preserves the local floor and look")
+			crossed = true
+		if ride_frames==limit:
+			assert(feet.distance_to(initial)>.25,"ordinary directional or touch input walks inside the cabin")
+			if touch:
+				game.touch_controls.button_touch(31,Vector2.ZERO,false)
+				game.touch_controls.button_touch(32,Vector2.ZERO,false)
+			else:
+				Input.action_release(&"move_right")
+		station_id = current.get_instance_id()
+		witness = feet
+		witness_view = view
 		await physics_frame
 		ride_frames += 1
+	Input.action_release(&"move_right")
+	Input.action_release(&"jump")
+	Input.action_release(&"dash")
+	Input.action_release(&"fire")
 	var wall_seconds := (Time.get_ticks_usec()-ride_started)/1000000.0
 	assert(ride_frames >= 3*Engine.physics_ticks_per_second or wall_seconds >= 3.0,
 		"workshop elevator takes at least three seconds, including actual loading time")
-	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+	assert(crossed and not game._workshop_transit and not game.player.lift_passenger
+		and start_ammo==game.arsenal.magazines,"sealed handoff preserves controls, elapsed time and ammunition")
 	print("WORKSHOP ELEVATOR TIMING: %d physics ticks, %.3f wall seconds" % [ride_frames,wall_seconds])
 
 
@@ -205,7 +259,7 @@ func _run() -> void:
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
-	await _wait_workshop_transfer(game)
+	await _wait_workshop_transfer(game,true)
 	assert(not game.started and not game.playing and not is_instance_valid(game._surface_workshop))
 	assert(not game.arsenal.workshop_observer and not is_instance_valid(game._workshop_optics_model))
 	assert(pad._regions[&"atlas"][2]=="MAP" and game._workshop_bank_choices.is_empty())
@@ -213,7 +267,7 @@ func _run() -> void:
 	assert(not FileAccess.file_exists(State) and game._surface_age.checkpoint()==age)
 	game.free()
 	assert(Save.clear([State,State+".rewards"]))
-	print("CRACKSHOT WORKSHOP ENTRY PASS: mipmapped atlases, seven safe banks, real keyboard/touch routes, no campaign write")
+	print("CRACKSHOT WORKSHOP ENTRY PASS: mipmapped atlases, seven safe banks, in-cabin mouse, walking and touch, closed handoff, no campaign write")
 	quit(0)
 
 

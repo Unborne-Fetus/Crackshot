@@ -1,6 +1,7 @@
 extends Node3D
 
 const ShipIdentity := preload("res://scripts/ship_identity.gd")
+const TRAVEL_GUIDE := preload("res://shaders/workshop_lift_guide.gdshader")
 ## Opaque Meridian service cabin. Travel and player ownership belong to the caller.
 ## Local floor datum is y=0; the single doorway faces +Z on both landings.
 const FRONT := 1.70
@@ -12,6 +13,9 @@ const PORTAL_HEIGHT := 2.40
 const DOOR_HALF_WIDTH := 1.17
 const DOOR_TRAVEL := 1.23
 const DOOR_SECONDS := .56
+const CUE_NOMINAL_SECONDS := 3.0
+const CUE_METER_WIDTH := .82
+const CUE_SWEEPS_PER_SECOND := .64
 
 var _wanted_open := false
 var _door_fraction := 0.0
@@ -29,6 +33,11 @@ var _floor: StandardMaterial3D
 var _black: StandardMaterial3D
 var _lamp: StandardMaterial3D
 var _amber: StandardMaterial3D
+var _travel_direction := 0
+var _travel_elapsed := 0.0
+var _travel_guides: Node3D
+var _travel_finish: ShaderMaterial
+var _travel_meter_fills: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -40,10 +49,12 @@ func _ready() -> void:
 	add_child(_solid_shell)
 	_build_shell()
 	_build_trim()
+	_build_travel_cue()
 	for side: float in [-1.0,1.0]:
 		_build_door(side)
 	_apply_door_fraction()
 	set_status(_status_text)
+	_apply_travel_cue()
 
 
 func board_point() -> Vector3:
@@ -68,12 +79,54 @@ func doors_fully_closed() -> bool:
 
 func set_status(status: String) -> void:
 	_status_text = status
-	if is_instance_valid(_indicator):
-		_indicator.text = status
 	if is_instance_valid(_landing_indicator):
 		_landing_indicator.text = status
+	_refresh_cabin_status()
+
+
+# The caller can transfer the current elapsed time between the two
+# stationary shells, so the guide motion doesn't restart at handoff.
+func set_travel_cue(direction: int, elapsed: float=0.0) -> void:
+	_travel_direction = clampi(direction,-1,1)
+	_travel_elapsed = maxf(0.0,elapsed) if is_finite(elapsed) else 0.0
+	if is_node_ready():
+		_apply_travel_cue()
+
+
+func _refresh_cabin_status() -> void:
+	var message := _status_text
+	if _travel_direction!=0:
+		message = "ASCENDING" if _travel_direction>0 else "DESCENDING"
+	if is_instance_valid(_indicator):
+		_indicator.text = message
 	if is_instance_valid(_door_indicator):
-		_door_indicator.text = status
+		_door_indicator.text = message
+
+
+func _apply_travel_cue() -> void:
+	var active := _travel_direction!=0
+	_travel_guides.visible = active
+	set_process(active)
+	_refresh_cabin_status()
+	if active:
+		_update_travel_cue()
+
+
+func _process(delta: float) -> void:
+	_travel_elapsed += delta
+	_update_travel_cue()
+
+
+func _update_travel_cue() -> void:
+	# UV travels downward. The visual marks move opposite the cabin.
+	_travel_finish.set_shader_parameter(&"guide_head",fposmod(.18+float(_travel_direction)*_travel_elapsed*CUE_SWEEPS_PER_SECOND,1.0))
+	# This is an indicator of the timed ride, not a claim the room
+	# finished loading. Hold short of the end until the doors release.
+	var progress := clampf(_travel_elapsed/CUE_NOMINAL_SECONDS,.025,.96)
+	for i in _travel_meter_fills.size():
+		var fill := _travel_meter_fills[i]
+		fill.scale.x = progress
+		fill.position.x = (-1.0 if i==0 else 1.0)*CUE_METER_WIDTH*(1.0-progress)*.5
 
 
 func _physics_process(delta: float) -> void:
@@ -188,6 +241,38 @@ func _build_trim() -> void:
 	cabin_light.omni_range = 3.55
 	cabin_light.shadow_enabled = false
 	add_child(cabin_light)
+
+
+func _build_travel_cue() -> void:
+	_travel_guides = Node3D.new()
+	_travel_guides.name = "CabinTravelCues"
+	add_child(_travel_guides)
+	_travel_finish = ShaderMaterial.new()
+	_travel_finish.shader = TRAVEL_GUIDE
+	var rail := QuadMesh.new()
+	rail.size = Vector2(.075,1.96)
+	# The slim front and rear pairs are in the side reveals, not on
+	# the sliding leaves. There are no new collision objects or lights.
+	for side: float in [-1.0,1.0]:
+		for facing_front: bool in [false,true]:
+			var panel := MeshInstance3D.new()
+			panel.name = ("DoorGuide" if facing_front else "RearGuide")+("Left" if side<0.0 else "Right")
+			panel.mesh = rail
+			panel.material_override = _travel_finish
+			panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			panel.position = Vector3(side*1.50,1.38,1.758 if facing_front else -1.661)
+			panel.rotation.y = PI if facing_front else 0.0
+			_travel_guides.add_child(panel)
+	var meter_finish := _material("#dba66d",0.,.68)
+	meter_finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for face: float in [1.0,-1.0]:
+		var y := 1.405 if face>0.0 else 2.452
+		var z := -1.603 if face>0.0 else FRONT-.140
+		var slot := _box(_travel_guides,"TravelMeterTrack",Vector3(0,y,z),Vector3(CUE_METER_WIDTH,.019,.009),_edge)
+		var fill := _box(_travel_guides,"TravelMeterFill",Vector3(0,y,z+face*.007),Vector3(CUE_METER_WIDTH,.012,.005),meter_finish)
+		slot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_travel_meter_fills.append(fill)
 
 
 func _text(label: String, copy: String, center: Vector3, lettering: int, scale_px: float, ink: Color) -> Label3D:

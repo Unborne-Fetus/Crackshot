@@ -51,6 +51,7 @@ var _has_kit := false
 var _radio_skip := false
 var _materials_banks := false
 var _workshop := false
+var _elevator := false
 var _gear_drag: Callable
 var _optics: Callable
 var _optics_zoom: Callable
@@ -130,6 +131,15 @@ func set_workshop_mode(enabled: bool, banks: bool) -> void:
 	if is_instance_valid(_surface):
 		_layout()
 
+# Keep the stick and free-look region, but no modal, combat, or
+# traversal buttons during the opaque Workshop transfer.
+func set_elevator_mode(enabled: bool) -> void:
+	if _elevator==enabled:
+		return
+	_elevator = enabled
+	release_all()
+
+
 func refresh_optics() -> void:
 	if is_instance_valid(_surface):
 		_surface.queue_redraw()
@@ -206,7 +216,7 @@ func _hit(at: Vector2) -> StringName:
 	return &""
 
 func _region_allowed(key: StringName) -> bool:
-	if key==&"close_map":
+	if _elevator or key==&"close_map":
 		return false
 	if key==&"atlas" and _workshop:
 		return _materials_banks

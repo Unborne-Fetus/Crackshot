@@ -54,6 +54,49 @@ func _wait_door(cabin: Node3D, open: bool) -> void:
 	_check(false,"door reaches the full commanded endpoint")
 
 
+func _check_travel_cues(top: Node3D,bottom: Node3D) -> void:
+	var upper_pose := top.global_transform
+	var lower_pose := bottom.global_transform
+	for cabin: Node3D in [top,bottom]:
+		_check(not cabin._travel_guides.visible and not cabin.is_processing(),"stationary idle cabins have no running travel cue")
+		_check(cabin._travel_guides.get_child_count()==8 and cabin._travel_guides.find_children("*","CollisionObject3D",true,false).is_empty(),
+			"front/rear guide pairs and progress indicators have no collision or shell edits")
+	top.set_travel_cue(-1,.15)
+	var before_down := float(top._travel_finish.get_shader_parameter(&"guide_head"))
+	var width_before: float = top._travel_meter_fills[0].scale.x
+	await process_frame
+	await process_frame
+	var down := float(top._travel_finish.get_shader_parameter(&"guide_head"))
+	_check(top._travel_guides.visible and top.get_node("CabinDirection").text=="DESCENDING"
+		and top.get_node("DoorDirection").text=="DESCENDING","downward travel reads both facing directions")
+	_check(down<before_down and top._travel_meter_fills[0].scale.x>width_before,
+		"downward travel moves the guide upward and advances the progress bar")
+	var carried: float = top._travel_elapsed
+	bottom.set_travel_cue(-1,carried)
+	_check(is_equal_approx(float(bottom._travel_finish.get_shader_parameter(&"guide_head")),down)
+		and is_equal_approx(bottom._travel_meter_fills[0].scale.x,top._travel_meter_fills[0].scale.x),
+		"stationary handoff preserves both guide phase and progress")
+	top.set_travel_cue(0)
+	bottom.set_status("ARRIVED BELOW")
+	_check(bottom.get_node("DoorDirection").text=="DESCENDING","landing status doesn't erase the active cabin direction")
+	bottom.set_travel_cue(0)
+	_check(bottom.get_node("DoorDirection").text=="ARRIVED BELOW","arrival restores the exact station caption")
+	bottom.set_travel_cue(1,.15)
+	var before_up := float(bottom._travel_finish.get_shader_parameter(&"guide_head"))
+	await process_frame
+	await process_frame
+	_check(float(bottom._travel_finish.get_shader_parameter(&"guide_head"))>before_up
+		and bottom.get_node("DoorDirection").text=="ASCENDING","upward travel moves the guide downward and shows ascending")
+	bottom.set_travel_cue(1,4.)
+	_check(is_equal_approx(bottom._travel_meter_fills[0].scale.x,.96),"extra loading time does not overrun the bar")
+	bottom.set_travel_cue(0)
+	_check(top.global_transform.is_equal_approx(upper_pose) and bottom.global_transform.is_equal_approx(lower_pose)
+		and top.doors_fully_closed() and bottom.doors_fully_closed(),
+		"neither visual travel mode moves a cabin or opens a door")
+	_check(not top._travel_guides.visible and not bottom._travel_guides.visible
+		and not top.is_processing() and not bottom.is_processing(),"arrival leaves both idle cues hidden and sleeping")
+
+
 func _run() -> void:
 	# Independent identical cabins at different station transforms.
 	var top := Elevator.new()
@@ -87,6 +130,8 @@ func _run() -> void:
 		var opaque := cabin.find_children("*","MeshInstance3D",true,false)
 		_check(opaque.size()>=20,"built visible detailed cabin shell and doors")
 		for item: MeshInstance3D in opaque:
+			if cabin._travel_guides.is_ancestor_of(item):
+				continue
 			var mat := item.material_override as StandardMaterial3D
 			_check(mat!=null and mat.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
 				and is_equal_approx(mat.albedo_color.a,1.),"opaque finish: "+str(item.name))
@@ -94,6 +139,7 @@ func _run() -> void:
 	_check(top.get_node("CabinDirection").text=="DESCENT READY"
 		and bottom.get_node("LandingDirection").text=="WORKSHOP LEVEL",
 		"status written before/after ready appears on both actual signs")
+	await _check_travel_cues(top,bottom)
 	top.set_doors(true)
 	_check(not top.doors_fully_open(),"opening is animated, not an instant collision toggle")
 	await _wait_door(top,true)
@@ -114,7 +160,7 @@ func _run() -> void:
 
 	if failures==0:
 		print("CRACKSHOT WORKSHOP ACCESS ELEVATOR PASS: ",_solid_checks,
-			" shell/door rays; two opaque landings, standing entry and animated solid doors")
+			" shell/door rays; two opaque landings, standing entry, solid doors and both motion cues")
 	top.queue_free()
 	bottom.queue_free()
 	await process_frame

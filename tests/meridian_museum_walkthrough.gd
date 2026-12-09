@@ -81,6 +81,42 @@ func _walk_workshop_link(game: Node3D, room: Node3D, toward_materials: bool) -> 
 	return false
 
 
+# Exercise regular movement and an actual viewport MouseMotion event
+# while the player is enclosed, not just after the destination reopens.
+func _exercise_lift_controls(game: Node3D, direction: int) -> bool:
+	var actor: Node3D = game.player
+	var cabin: Node3D
+	for _frame in 100:
+		if not game._workshop_transit:
+			return false
+		var candidate: Node3D = game._workshop_lower_lift if is_instance_valid(game._surface_workshop) else game._workshop_top_lift
+		if is_instance_valid(candidate) and candidate.doors_fully_closed() and actor.active:
+			cabin = candidate
+			break
+		await physics_frame
+	if not is_instance_valid(cabin):
+		return false
+	var initial: Vector3 = cabin.to_local(actor.global_position)
+	var yaw: float = actor.rotation.y
+	var pitch: float = actor._pitch
+	var look := InputEventMouseMotion.new()
+	look.relative = Vector2(58,-27)
+	look.screen_relative = look.relative
+	root.push_input(look)
+	Input.action_press(&"move_right")
+	for _frame in 12:
+		await physics_frame
+	Input.action_release(&"move_right")
+	var current: Node3D = game._workshop_lower_lift if is_instance_valid(game._surface_workshop) else game._workshop_top_lift
+	if not is_instance_valid(current):
+		return false
+	var feet: Vector3 = current.to_local(actor.global_position)
+	return game._workshop_transit and current.doors_fully_closed() \
+		and current._travel_direction==direction and current._travel_guides.visible and absf(feet.x)<1.8 \
+		and feet.z>-1.69 and feet.z<1.73 and Vector2(feet.x-initial.x,feet.z-initial.z).length()>.12 \
+		and absf(angle_difference(yaw,actor.rotation.y))>.05 and absf(pitch-actor._pitch)>.02
+
+
 func _wait_for_lift(game: Node3D, underground: bool) -> bool:
 	for _i in 240:
 		if not game._workshop_transit:
@@ -924,16 +960,20 @@ func _run() -> void:
 	check(not is_instance_valid(game._surface_workshop),"boarding alone never teleports")
 	var old_height: float = game.player.global_position.y
 	_press_lift_interact()
-	check(game._workshop_transit and not game.player.active,"down trip takes control before closing the doors")
+	check(game._workshop_transit and not game.arsenal.active,"down trip seals the cabin and blocks combat")
 	var stayed_above_while_open := true
 	var ride_start := Engine.get_physics_frames()
 	var ride_started_usec := Time.get_ticks_usec()
+	var exercised_down := false
 	for _frame in 240:
 		if not game._workshop_transit:
 			break
 		if not top_station.doors_fully_closed():
 			stayed_above_while_open = stayed_above_while_open and absf(game.player.global_position.y-old_height)<.12
+		elif not exercised_down:
+			exercised_down = await _exercise_lift_controls(game,-1)
 		await physics_frame
+	check(exercised_down,"ordinary strafe and mouse look work before the cabin opens downstairs")
 	check(Engine.get_physics_frames()-ride_start>=3*Engine.physics_ticks_per_second
 		or Time.get_ticks_usec()-ride_started_usec>=3000000,"hub descent lasts at least three seconds")
 	check(not game._workshop_transit and stayed_above_while_open,"the world changes only behind closed doors")
@@ -999,15 +1039,17 @@ func _run() -> void:
 	check(game._workshop_transit,"lift return takes the player through the enclosed transition")
 	ride_start = Engine.get_physics_frames()
 	ride_started_usec = Time.get_ticks_usec()
+	check(await _exercise_lift_controls(game,1),"ordinary strafe and mouse look work before the cabin opens upstairs")
 	check(await _wait_for_lift(game,false),"ascending returns to Meridian, not the title")
 	check(Engine.get_physics_frames()-ride_start>=3*Engine.physics_ticks_per_second
 		or Time.get_ticks_usec()-ride_started_usec>=3000000,"hub return lasts at least three seconds")
-	check(top_station.global_transform.is_equal_approx(top_pose) and top_station.doors_fully_open(),"top cabin remains stationary and reopens")
+	check(top_station.global_transform.is_equal_approx(top_pose) and top_station.doors_fully_open() and top_station._travel_direction==0,
+		"top cabin stays stationary and clears its travel cue before reopening")
 	check(game.playing and game.capture_confirmed and not game._workshop_hub_visit and game.current_range==game.ARENA.RangeId.ATRIUM,
 		"exit returns to live Atrium")
-	var back: Vector3 = game.player.global_position
-	check(minf(back.distance_to(top_station.exit_point()),back.distance_to(top_station.board_point()))<.42,
-		"return lands inside or just in front of the same Meridian elevator")
+	var back: Vector3 = top_station.to_local(game.player.global_position)
+	check(absf(back.x)<1.79 and absf(back.y)<.32 and back.z>-1.69 and back.z<top_station.FRONT+1.65,
+		"return lands safely inside or just in front of the same Meridian elevator")
 	for n in 6:
 		await physics_frame
 	check(not is_instance_valid(game._surface_workshop) and not game._workshop_transit,"return does not retrigger entry")

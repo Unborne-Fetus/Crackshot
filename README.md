@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 765 (v0.765.0)
+
+- Walk and look around inside the Workshop elevator during its covered ride. Moving guide lights and an up/down display suggest travel while the cabin stays stationary and the doors remain closed for the loading transition.
+
 ## Field Test 764 (v0.764.0)
 
 - Split the Windows relay survey across startup frames before building the atlas, while preserving waypoint placement and save loading.
