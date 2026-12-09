@@ -438,7 +438,7 @@ func _run() -> void:
 				_check(attached and inward and outward,"eye crosses the actual face surface rather than floating: "+actor.species_name)
 		if i in [1,2,3,5,6,8,9,10,11,13,18]:
 			var facial_roots: PackedVector3Array = body.get_meta(&"facial_roots",PackedVector3Array())
-			var expected_roots := 4 if i==1 else (1 if i==3 else (3 if i==13 else 2))
+			var expected_roots := 4 if i==1 else (1 if i==3 else (3 if i in [8,13] else 2))
 			var facial_triangles: PackedVector3Array = actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
 			_check(facial_roots.size()==expected_roots*2,"all facial appendages have fitted roots: "+actor.species_name)
 			for k in range(0,facial_roots.size(),2):
@@ -458,6 +458,25 @@ func _run() -> void:
 						break
 				_check(matched_seat and matched_root and root_point.distance_to(seat_point)>.002,
 					"facial ornament root is embedded behind its actual face intersection: "+actor.species_name)
+		if i==8:
+			var crown_species := Species.info(i)
+			var crown_h: float = crown_species[4]
+			var crown_l: float = crown_species[5]
+			var tip := Vector3(0,crown_h*(.72+.61),-crown_l*.32)
+			var keeps_tip := false
+			for vertex: Vector3 in vertices:
+				keeps_tip = keeps_tip or vertex.distance_to(tip)<.001
+			var crown_faces := body.get_faces()
+			var front := INF
+			var back := -INF
+			var ray := Vector3(0,crown_h*(.72+.52),-2.0)
+			for j in range(0,crown_faces.size(),3):
+				var hit: Variant = Geometry3D.ray_intersects_triangle(ray,Vector3.BACK,crown_faces[j],crown_faces[j+1],crown_faces[j+2])
+				if hit is Vector3 and absf(hit.z-tip.z)<.09:
+					front=minf(front,hit.z)
+					back=maxf(back,hit.z)
+			_check(keeps_tip and back-front>.026,"Crown Mantis keeps its pointed crown with real front-to-back thickness")
+
 		if is_instance_valid(actor._skeleton):
 			var leg_roots:PackedVector3Array=body.get_meta(&"leg_roots",PackedVector3Array())
 			_check(leg_roots.size()==actor._leg_chains.size(),"each skinned leg has an authored embedded root: "+actor.species_name)

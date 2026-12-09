@@ -1009,7 +1009,11 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 				_loft(body,[jaw_root,jaw.lerp(point,.52)+Vector3(side*w*.23,h*.21,.01),point,point+Vector3(-side*.22*w,-h*.19,-l*.14)],
 					[w*.38,w*.52,w*.29,.008],[h*.16,h*.14,h*.12,.006],skin.lerp(flash,.46),dark,8,.06,kind)
 			if kind==8:
-				_tri(body,Vector3(-w*.44,base,-l*.41),Vector3(0,base+h*.61,-l*.32),Vector3(w*.44,base,-l*.41),flash)
+				# Give the folded forehead crest a fitted seat and two readable sides.
+				var crown_tip := Vector3(0,base+h*.61,-l*.32)
+				var crown_root := _fitted_ornament_root(face,face_center,crown_tip,w*.23,roots)
+				_loft(body,[crown_root,crown_root.lerp(crown_tip,.37),crown_root.lerp(crown_tip,.74),crown_tip],
+					[w*.20,w*.43,w*.28,.003],[h*.035,h*.052,h*.039,.003],flash,dark,8,.04,kind)
 		6,18:
 			for side: float in [-1.0,1.0]:
 				var start := Vector3(side*w*.31,base+h*.18,-l*.40)

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 799 (v0.799.0)
+
+- Fit Crown Mantis with a solid, pointed crest that remains visible from the side. The player-facing behavior, animation, and collision are unchanged.
+
 ## Field Test 798 (v0.798.0)
 
 - Hear the workshop lift door stops from their actual left and right panels, using the existing effects volume.
