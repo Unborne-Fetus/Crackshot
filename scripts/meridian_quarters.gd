@@ -334,6 +334,8 @@ func _miniature_bounds(node: Node3D,pose: Transform3D) -> AABB:
 	return bounds
 
 func museum_at(world_point: Vector3) -> int:
+	if _rebuilt_layout:
+		return -1
 	var at := to_local(world_point)
 	for i in _museum_doors.size():
 		var door: Vector3 = _museum_doors[i]
@@ -342,6 +344,8 @@ func museum_at(world_point: Vector3) -> int:
 	return -1
 
 func museum_corridor_at(world_point: Vector3) -> int:
+	if _rebuilt_layout:
+		return -1
 	var at := to_local(world_point)
 	for i in _museum_doors.size():
 		var local: Vector3 = at-_museum_doors[i]
@@ -376,6 +380,7 @@ func _build_workshop_lift_directions() -> void:
 		_part(signpost,"GuideStem",Vector3(0,1.02,0),Vector3(.16,2.04,.18),_frame,.018)
 		_part(signpost,"GuidePanel",Vector3(0,2.16,0),Vector3(2.86,.55,.14),_metal,.018)
 		var sign := _label(signpost,"WORKSHOP LIFT  /  PORT DECK",Vector3(0,2.16,.076),.011,Color("#dcefea"))
+		sign.rotation.y = 0.0
 		SignFit.fit(sign,Vector2(2.66,.35))
 
 

@@ -28,7 +28,13 @@ func _walk_into_lift(game: Node3D, lift: Node3D) -> bool:
 		await physics_frame
 		if lift.to_local(game.player.global_position).z < .70:
 			Input.action_release(&"move_forward")
-			return true
+			# The opening panels become passable before the station accepts
+			# Interact. Wait for the same fully-open state a player sees.
+			for _door_frame in 60:
+				if lift.doors_fully_open():
+					return true
+				await physics_frame
+			return false
 	Input.action_release(&"move_forward")
 	return false
 

@@ -237,29 +237,33 @@ func _run() -> void:
 		check(rooms.can_use_jukebox(rooms.to_global(Q.JUKEBOX_SITE+Vector3(0,0,-1.1))),"front of the jukebox remains accessible")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
-	# Confirm ten decorative pieces were actually baked, not merely
-	# authored as temporary nodes. Probe the five non-overlapping regions
-	# per entrance, and preserve the walk-through aperture.
-	for origin: Vector3 in rooms._museum_doors:
-		var hits := [0,0,0,0,0]
+	# Both obsolete entrances now carry directions rather than hidden
+	# teleports. Test the live captions and the backing in the baked mesh.
+	var wayfinding := rooms.find_children("WorkshopLiftWayfinding*","Node3D",false,false)
+	check(wayfinding.size()==2 and not rooms.has_node("MaterialMuseumEntrance") and not rooms.has_node("ModelMuseumEntrance"),
+		"the two old gallery locations now host only lift directions")
+	for signpost: Node3D in wayfinding:
+		var captions := signpost.find_children("*","Label3D",false,false)
+		check(captions.size()==1,"each wayfinding post has exactly one live caption")
+		if captions.size()!=1:
+			continue
+		var caption := captions[0] as Label3D
+		var extent := SignFit.dimensions(caption)
+		check(caption.text=="WORKSHOP LIFT  /  PORT DECK" and extent.x<=2.661 and extent.y<=.351
+			and not caption.double_sided and not caption.no_depth_test,"the exact lift direction fits its physical plaque")
+		var faces_found := [false,false]
+		var panel_center: Vector3 = signpost.position+Vector3(0,2.16,0)
 		for surface in silhouette.mesh.get_surface_count():
 			var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 			for vertex in points:
-				var p := vertex-origin
-				if absf(p.z-.172)<.022:
-					for side in 2:
-						var x := -1.45 if side==0 else 1.45
-						if absf(p.x-x)<.050 and absf(p.y-1.62)<1.44 and p.y<3.06:
-							hits[side]+=1
-						if absf(p.x-x)<.085 and absf(p.y-3.19)<.05:
-							hits[side+2]+=1
-				# The header rule was moved forward to meet the revised frame face.
-				if absf(p.z-.298)<.016 and absf(p.y-3.235)<.018 and absf(p.x)<1.14:
-					hits[4]+=1
-		check(hits.all(func(count): return count>=8),"five additional trim details are baked at each museum entrance")
-		for height: float in [.30,1.0,2.1]:
-			var opening := ray(base,origin+Vector3(0,height,.50),origin+Vector3(0,height,-2.30))
-			check(opening.is_empty(),"museum entry remains clear at three walking heights")
+				var p := vertex-panel_center
+				if absf(p.x)>1.45 or absf(p.x)<1.0 or absf(p.y)>.27:
+					continue
+				faces_found[0] = faces_found[0] or absf(p.z-.07)<.001
+				faces_found[1] = faces_found[1] or absf(p.z+.07)<.001
+		check(faces_found.all(func(face): return face),"both sides of the direction plaque are in the static furniture batch")
+		check(caption.basis.z.dot(Vector3.BACK)>.999 and caption.position.z>.071 and caption.position.z<.09,
+			"the caption faces the hall from just outside the opaque plaque")
 	# The old table was baked into the shared static mesh. A missing group
 	# alone would not establish that the furniture and screen contours are gone.
 	var table_footprint := AABB(Vector3(-14.89,8.99,-16.83),Vector3(3.98,1.48,1.62))
@@ -275,9 +279,11 @@ func _run() -> void:
 		if silhouette.mesh.surface_get_material(surface)==rooms._display_light:
 			light_surfaces+=1
 	check(light_surfaces==1 and rooms._display_light.emission_enabled,"white display strips batch into one emissive surface")
-	for i in rooms._museum_doors.size():
-		var door: Vector3 = rooms._museum_doors[i]
-		check(rooms.museum_at(rooms.to_global(door+Vector3.BACK))==i,"museum entrance selects the correct destination")
+	for door: Vector3 in rooms._museum_doors:
+		for depth: float in [1.36,.5,0.,-.38,-1.72,-2.70,-3.25]:
+			var old_path: Vector3 = rooms.to_global(door+Vector3(0,.08,depth))
+			check(rooms.museum_at(old_path)==-1 and rooms.museum_corridor_at(old_path)==-1 and rooms.museum_crossing_at(old_path)==-1,
+				"no obsolete workshop trigger remains at the former approach or crossing")
 	check(rooms.museum_at(rooms.to_global(Vector3(0,9,0)))==-1,"no remote museum activation")
 	var wall_mirrors = rooms._wall_mirrors
 	check(wall_mirrors._panels.size()==2 and not is_instance_valid(wall_mirrors._view),"two panels share a lazy reflection target")
