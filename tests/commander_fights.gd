@@ -66,6 +66,12 @@ func _run() -> void:
 		var ray := PhysicsRayQueryParameters3D.create(actual_head+Vector3.RIGHT*2.0,actual_head,2,[actor.get_rid()])
 		var head := boss.get_world_3d().direct_space_state.intersect_ray(ray)
 		check(head.get("collider")==boss and boss.is_head_hit(int(head.get("shape",-1))),"actual elevated head collider: %s"%boss.commander_title)
+		if id==BOSS.GHOSTLIGHT_PROFILE:
+			var crown := boss.find_child("OpenAstrolabe",true,false) as MeshInstance3D
+			check(crown!=null and crown.mesh is TorusMesh and boss.find_child("SummitObservatoryMask",true,false)!=null,
+				"Ghostlight summit has an open observatory silhouette, distinct from the relay guard")
+			check(boss.find_child("JusticarShoulderAureoleL",true,false)==null and boss._ghostlight_shield==null,
+				"the summit does not inherit the relay guard's shell or protective logic")
 		if id==8:
 			boss.health = boss.max_health*.43
 		boss._shoot(actor.global_position+Vector3.UP*.9)

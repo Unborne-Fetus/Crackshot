@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 791 (v0.791.0)
+
+- Give the summit Ghostlight Justicar a separate observatory silhouette, with an articulated ivory mask and an open astrolabe frame. The relay guard keeps its existing appearance and both encounters keep their existing mechanics.
+
 ## Field Test 790 (v0.790.0)
 
 - Stop distant Atlas pin pulses while Time Stop holds the Basin clock. Verify an active outdoor patrol holds position and pose and resumes normally.

@@ -43,7 +43,8 @@ func _run() -> void:
 		expect(is_instance_valid(boss),"commander spawned at %d"%site)
 		if is_instance_valid(boss):
 			expect(not world.command_tower_can_depart(),"active summit challenge cannot be skipped by Atlas")
-			expect(boss.max_health>=2010.0 and boss.find_child("CommanderCrown",true,false)!=null,"armored commander has a distinct rank and health")
+			var rank_mesh := "OpenAstrolabe" if boss._profile==WORLD.Commander.GHOSTLIGHT_PROFILE else "CommanderCrown"
+			expect(boss.max_health>=2010.0 and boss.find_child(rank_mesh,true,false)!=null,"armored commander has a distinct rank and health")
 			_check_arena_signs(world._command_arena,String(WORLD.POIS[site][0]))
 			world.update_view(landing,true)
 			await physics_frame

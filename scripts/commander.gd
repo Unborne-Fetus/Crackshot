@@ -173,7 +173,7 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	if not _is_ghostlight_relay():
+	if _profile!=GHOSTLIGHT_PROFILE:
 		var silhouette: Array = SILHOUETTES[_profile]
 		var crown_count: int = silhouette[0]
 		var crown_radius: float = silhouette[1]
@@ -220,6 +220,71 @@ func _ready() -> void:
 	if _is_ghostlight_relay():
 		_build_ghostlight_justicar_shell()
 		_build_ghostlight_protection()
+	elif _profile==GHOSTLIGHT_PROFILE:
+		_build_ghostlight_observatory_shell()
+
+# The rooftop Justicar reads as a walking observatory: one open back ring,
+# an inset horizontal mask and broad ceramic housings. Keep the relay
+# guard's paired shoulder wheels and all gameplay/collision separate.
+func _build_ghostlight_observatory_shell() -> void:
+	var enamel := _mat(Color("#d3e6cb"),.10,.22)
+	enamel.roughness = .55
+	var frame := _mat(Color("#233544"),.04,.43)
+	var seam := _mat(Color("#b58c56"),.06,.45)
+	var fen := _mat(Color("#9aeab8"),.82,.10)
+	var mask := _pivot(_head,"SummitObservatoryMask",Vector3.ZERO)
+	for piece: Node3D in _head.get_children():
+		if piece!=mask and piece!=_core and piece is MeshInstance3D:
+			piece.hide()
+	_loft(mask,"IvoryObservatory",Vector3.ZERO,[
+		Vector4(-.04,.085,.072,.01),Vector4(.025,.145,.094,.005),
+		Vector4(.114,.202,.144,.026),Vector4(.194,.222,.132,.021),
+		Vector4(.230,.142,.091,.046)],enamel,8,1)
+	_shell(mask,Vector3(.326,.065,.046),Vector3(0,.146,-.117),frame,.014)
+	_shell(mask,Vector3(.257,.018,.027),Vector3(0,.146,-.144),fen,.006)
+	_shell(mask,Vector3(.088,.044,.062),Vector3(0,.045,-.105),seam,.011)
+	_batch_details(mask)
+	var chest := _pivot(_finisher_torso,"SummitInstrumentCase",Vector3.ZERO)
+	for piece: Node3D in _finisher_torso.get_children():
+		if piece is MeshInstance3D and piece.material_override==body_mat:
+			piece.hide()
+	_loft(chest,"RecessedInstrumentHousing",Vector3.ZERO,[
+		Vector4(.028,.087,.091,.025),Vector4(.107,.159,.132,.010),
+		Vector4(.267,.254,.189,-.004),Vector4(.401,.271,.181,.007),
+		Vector4(.478,.157,.114,.035)],frame,8,1)
+	for side: float in [-1.0,1.0]:
+		var plate := _justicar_plate(chest,Vector3(.113,.264,.061),Vector3(side*.153,.250,-.179),enamel,.023)
+		plate.rotation.z = side*-.27
+		_shell(chest,Vector3(.036,.089,.032),Vector3(side*.168,.294,-.215),fen,.008)
+		_shell(chest,Vector3(.064,.139,.062),Vector3(side*.095,.296,.178),seam,.014)
+	_batch_details(chest)
+	var yoke := _pivot(_finisher_torso,"SummitObservatoryYoke",Vector3(0,.62,.31))
+	var halo := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = .54
+	ring.outer_radius = .64
+	ring.rings = 36
+	ring.ring_segments = 7
+	halo.name = "OpenAstrolabe"
+	halo.mesh = ring
+	halo.material_override = enamel
+	halo.rotation.x = PI*.5
+	yoke.add_child(halo)
+	for notch in 8:
+		var angle := TAU*float(notch)/8.0
+		var chip := _box(yoke,Vector3(.030,.054,.023),Vector3(sin(angle)*.591,cos(angle)*.591,-.045),fen if notch%2==0 else seam)
+		chip.rotation.z = -angle
+	for side: float in [-1.0,1.0]:
+		var shell := _pivot(yoke,"IvoryCoupler",Vector3(side*.31,-.28,-.04))
+		shell.rotation.z = side*.22
+		_loft(shell,"TaperedCeramicCoupler",Vector3.ZERO,[
+			Vector4(-.25,.055,.092,.0),Vector4(-.16,.096,.114,.0),
+			Vector4(.06,.132,.143,-.045),Vector4(.15,.104,.103,-.05),
+			Vector4(.20,.063,.066,-.048)],frame,8,1)
+		_shell(shell,Vector3(.152,.190,.090),Vector3(0,.035,-.142),enamel,.026)
+		_shell(shell,Vector3(.044,.089,.036),Vector3(0,.028,-.194),fen,.01)
+		_shell(shell,Vector3(.074,.234,.062),Vector3(0,-.023,.126),seam,.015)
+		_batch_details(shell)
 
 func _build_persona_emblem() -> void:
 	# Machine badge motifs, not faces, replica costumes or borrowed logos.
