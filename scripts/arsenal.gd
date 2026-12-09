@@ -1838,7 +1838,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	Awareness.report_nearby_pass(_actor,origin,nearby_path_tip,cues)
 	var flare := float([0.19,0.071,0.026,0.17][slot])
 	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
-		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side,trail_tip)
+		0.0 if _uses_gridline_beam() else float([.10,.071,.067,.085][slot]),{},_pistol_shot_side,trail_tip)
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
@@ -2746,9 +2746,17 @@ func _flush_shot_visuals() -> void:
 			if int(shot["slot"])==0 and flight.is_empty():
 				_eject_shotgun_case()
 		if float(shot["smoke"])>0.0:
-			# A faint local wisp, not an opaque white sphere on the shot line.
-			_puff(at+aim*.18+Vector3.UP*.08,Color("#85766b"),float(shot["smoke"])*.61,.16,1.4,null,.18)
+			_shot_wisp(at,aim,float(shot["smoke"]))
 	_shot_visuals.clear()
+
+func _shot_wisp(at: Vector3,aim: Vector3,size: float) -> void:
+	var width := clampf(size*2.4,.17,.34)
+	var wisp := _impact_feedback.wisp(width)
+	add_child(wisp)
+	wisp.global_position = at+aim*.19+Vector3.UP*.085
+	var lifetime := .29
+	_effects.append({"mesh":wisp,"life":lifetime,"total":lifetime,"grow":0.0,
+		"scale_base":width,"opacity":.34,"velocity":aim*.63+Vector3.UP*.51})
 
 func _kinetic_streak(muzzle: Vector3, hit: Vector3, aim: Vector3) -> void:
 	var travel := hit-muzzle
@@ -2757,16 +2765,16 @@ func _kinetic_streak(muzzle: Vector3, hit: Vector3, aim: Vector3) -> void:
 	var ray := travel.normalized()
 	var reach := travel.length()
 	# One short warm glint per trigger pull, not a connected energy beam.
-	var length := minf(3.2,reach*.29)
-	var leading := minf(reach-.025,12.0)
+	var length := minf(4.0,reach*.32)
+	var leading := minf(reach-.025,7.0)
 	var midpoint := muzzle+ray*(leading-length*.5)
 	var streak := _impact_feedback.streak()
 	add_child(streak)
 	streak.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,ray)),midpoint)
 	streak.scale.y = length
-	var seconds := .108
+	var seconds := .138
 	_effects.append({"mesh":streak,"life":seconds,"total":seconds,"grow":0.0,
-		"opacity":.64,"velocity":ray*minf(21.0,maxf(0.0,reach-leading-.025)/seconds)})
+		"opacity":.86,"velocity":ray*minf(21.0,maxf(0.0,reach-leading-.025)/seconds)})
 
 func _tracer(from: Vector3, end: Vector3, life: float, radius: float) -> void:
 	var direction: Vector3 = end - from
@@ -2979,6 +2987,8 @@ func _tick_effects(delta: float) -> void:
 		var progress: float = 1.0 - float(e["life"]) / float(e["total"])
 		if float(e["grow"]) > 0.0:
 			model.scale = Vector3.ONE * (0.25 + progress * float(e["grow"]))
+		if e.has("scale_base"):
+			model.scale = Vector3.ONE*float(e["scale_base"])*(1.0+.90*progress)
 		if e.has("velocity"):
 			model.global_position += Vector3(e["velocity"])*delta
 		var opacity: float = e.get("opacity",1.0)

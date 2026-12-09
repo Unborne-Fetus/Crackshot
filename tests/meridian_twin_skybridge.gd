@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Arena := preload("res://scripts/arena.gd")
+const Player := preload("res://scripts/player.gd")
 const Hub := preload("res://scripts/meridian_twin_keels.gd")
 var failures := 0
 
@@ -65,6 +66,52 @@ func _bridge_wayfinding(hub: Node3D, bridge: Node, exclude: RID) -> void:
 	_check(_trace(hub,Vector3(-18.,Hub.DECK_Y+3.5,0),Vector3(18.,Hub.DECK_Y+3.5,0),exclude).is_empty(),
 		"new board does not obstruct the center clearance")
 
+# Check the exterior roof bay captured by the playtest, separately from
+# the enclosed corridor below. Keep both a walkable top and a solid bowl.
+func _marked_roof_bay(hub: Node3D,bridge: Node,exclude: RID) -> void:
+	var roof: StaticBody3D = bridge.get_node("BridgeRoofBody")
+	var bowl: StaticBody3D = hub.get_node("OpenSkyCircularTrack/StructuralRaceBowlBody")
+	var feet_y := Hub.DECK_Y+5.495
+	var shape := CapsuleShape3D.new()
+	shape.height = Player.STAND_HEIGHT
+	shape.radius = Player.BODY_RADIUS
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	query.exclude = [exclude]
+	var state := hub.get_world_3d().direct_space_state
+	var clear := 0
+	var total := 0
+	for col in range(-12,13):
+		for row in range(-5,6):
+			var p := Vector3(-57.11+float(col)*.2,feet_y,2.048+float(row)*.2)
+			var foot := _trace(hub,p+Vector3.UP*.4,p-Vector3.UP*.4,exclude)
+			var above := _trace(hub,p+Vector3.UP*.4,p+Vector3.UP*12.0,exclude)
+			total += 1
+			if foot.get("collider")!=roof or absf(hub.to_local(foot.position).y-feet_y)>.03 or above.get("collider")!=bowl:
+				continue
+			# The same concave bowl is solid from its other side too; the
+			# top roadway can be hit first by a ray from above the structure.
+			var hit: Vector3 = hub.to_local(above.position)
+			var below := _trace(hub,hit+Vector3.UP*.10,hit-Vector3.UP*.10,exclude)
+			if below.get("collider")!=bowl or hit.y-feet_y<Player.STAND_HEIGHT+.1:
+				continue
+			var center := p+Vector3.UP*(Player.STAND_HEIGHT*.5+.06)
+			query.transform = Transform3D(Basis.IDENTITY,hub.to_global(center))
+			query.motion = Vector3.ZERO
+			if not state.intersect_shape(query,1).is_empty():
+				continue
+			var free := true
+			for heading in 8:
+				var theta := TAU*float(heading)/8.0
+				query.motion = hub.global_basis*Vector3(cos(theta),0,sin(theta))*.23
+				if state.cast_motion(query)[0]<.999:
+					free = false
+					break
+			clear += int(free)
+	_check(clear==total,"marked roof bay: %d/%d solid floor, two-sided bowl and eight-way standing clearance"%[clear,total])
+
+
 func _run() -> void:
 	var arena := Arena.new()
 	root.add_child(arena)
@@ -96,6 +143,7 @@ func _run() -> void:
 		actor.move_and_slide()
 	var excluded := actor.get_rid()
 	_bridge_wayfinding(hub,bridge,excluded)
+	_marked_roof_bay(hub,bridge,excluded)
 	var rays := 0
 	for x: float in [-66.54,-54.0,-38.0,-21.0,2.0,22.0,44.0,65.0,69.5]:
 		for z: float in [-3.2,0.0,3.2]:

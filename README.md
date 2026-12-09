@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 792 (v0.792.0)
+
+- Make kinetic shot trails brighter and easier to see without giving them full-length energy beams. Add a brief, feathered smoke wisp; the Gridline energy effect and gameplay are unchanged.
+- Add standing-capsule and two-sided collision checks for the marked skybridge roof bay alongside the existing full-span bridge traversal test.
+
 ## Field Test 791 (v0.791.0)
 
 - Give the summit Ghostlight Justicar a separate observatory silhouette, with an articulated ivory mask and an open astrolabe frame. The relay guard keeps its existing appearance and both encounters keep their existing mechanics.

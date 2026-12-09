@@ -94,22 +94,30 @@ func _run() -> void:
 		var flashes := 0
 		var lines := 0
 		var kinetic := 0
+		var wisp := 0
 		for effect: Dictionary in arsenal._effects:
 			var fx: MeshInstance3D = effect.mesh
 			if fx.name==&"MuzzleFlash":
 				flashes += 1
 				check(fx.mesh is CylinderMesh and fx.mesh.bottom_radius<fx.mesh.top_radius*.2 and float(effect.life)<.05,
 					"barrel feedback is brief and tapered, not a white sphere")
-			if fx.mesh is SphereMesh and fx.global_position.distance_to(arsenal._barrel_end.global_position)<.4:
-				check(float(effect.get("opacity",1.0))<=.2,"near-barrel wisps are translucent")
+			if fx.name==&"FeatheredShotWisp":
+				wisp += 1
+				var paint := fx.material_override as StandardMaterial3D
+				var mask := paint.albedo_texture.get_image()
+				check(fx.mesh is QuadMesh and not paint.no_depth_test and float(effect.opacity)<.4
+					and effect.has("velocity") and float(effect.life)<.32
+					and mask.get_pixel(0,0).a==0.0 and mask.get_pixel(24,24).a>.25,
+					"one soft-edged, depth-tested wisp stays local and translucent")
 			lines += int(fx.name==&"ShotTracer")
 			if fx.name==&"KineticStreak":
 				kinetic += 1
-				check(fx.scale.y<=3.201 and is_equal_approx(float(effect.opacity),.64) and effect.has("velocity")
-					and fx.mesh is CylinderMesh and fx.mesh.top_radius>=.013 and float(effect.life)<=.109,
+				check(fx.scale.y<=4.001 and is_equal_approx(float(effect.opacity),.86) and effect.has("velocity")
+					and fx.mesh is CylinderMesh and fx.mesh.top_radius>=.029 and float(effect.life)<=.139,
 					"brighter kinetic streaks stay short, tapered and moving rather than becoming full-length beams")
 		check(flashes==1 and lines==(1 if role==1 else 0),"actual emitted effects keep a short flash and only the Gridline optic")
 		check(kinetic==(0 if role==1 else 1),"each standard kinetic trigger adds at most one streak")
+		check(wisp==(0 if role==1 else 1),"the kinetic roles get one wisp; Gridline keeps only its energy effect")
 		check(arsenal._sidearm_cases.size()==case_count+(1 if role==0 else 0),"only Breakbeam ejects a decorative shell on discharge")
 		if role==0 and arsenal._sidearm_cases.size()>case_count:
 			var shell: Node3D = arsenal._sidearm_cases.back().node
