@@ -1,0 +1,225 @@
+extends Node3D
+## Opaque Meridian service cabin. Travel and player ownership belong to the caller.
+## Local floor datum is y=0; the single doorway faces +Z on both landings.
+const FRONT := 1.70
+const CLEAR_HALF_WIDTH := 1.16
+const INTERIOR_HALF_WIDTH := 1.80
+const CLEAR_HEIGHT := 2.90
+const OUTER_HALF_WIDTH := 2.59
+const PORTAL_HEIGHT := 2.40
+const DOOR_HALF_WIDTH := 1.17
+const DOOR_TRAVEL := 1.23
+const DOOR_SECONDS := .56
+
+var _wanted_open := false
+var _door_fraction := 0.0
+var _doors: Array[AnimatableBody3D] = []
+var _status_text := "STANDING BY"
+var _indicator: Label3D
+var _door_indicator: Label3D
+var _landing_indicator: Label3D
+var _solid_shell: StaticBody3D
+var _steel: StandardMaterial3D
+var _wall: StandardMaterial3D
+var _door: StandardMaterial3D
+var _edge: StandardMaterial3D
+var _floor: StandardMaterial3D
+var _black: StandardMaterial3D
+var _lamp: StandardMaterial3D
+var _amber: StandardMaterial3D
+
+
+func _ready() -> void:
+	_make_materials()
+	_solid_shell = StaticBody3D.new()
+	_solid_shell.name = "CabinShell"
+	_solid_shell.collision_layer = 1
+	_solid_shell.collision_mask = 0
+	add_child(_solid_shell)
+	_build_shell()
+	_build_trim()
+	for side: float in [-1.0,1.0]:
+		_build_door(side)
+	_apply_door_fraction()
+	set_status(_status_text)
+
+
+func board_point() -> Vector3:
+	return to_global(Vector3(0.0,.035,.10))
+
+
+func exit_point() -> Vector3:
+	return to_global(Vector3(0.0,.035,FRONT+1.25))
+
+
+func set_doors(open: bool) -> void:
+	_wanted_open = open
+
+
+func doors_fully_open() -> bool:
+	return _door_fraction >= 1.0
+
+
+func doors_fully_closed() -> bool:
+	return _door_fraction <= 0.0
+
+
+func set_status(status: String) -> void:
+	_status_text = status
+	if is_instance_valid(_indicator):
+		_indicator.text = status
+	if is_instance_valid(_landing_indicator):
+		_landing_indicator.text = status
+	if is_instance_valid(_door_indicator):
+		_door_indicator.text = status
+
+
+func _physics_process(delta: float) -> void:
+	var next := move_toward(_door_fraction,1.0 if _wanted_open else 0.0,delta/DOOR_SECONDS)
+	if next != _door_fraction:
+		_door_fraction = next
+		_apply_door_fraction()
+
+
+func _apply_door_fraction() -> void:
+	var shift := smoothstep(0.,1.,_door_fraction)*DOOR_TRAVEL
+	for i in _doors.size():
+		_doors[i].position.x = (-1.0 if i==0 else 1.0)*(DOOR_HALF_WIDTH*.5+shift)
+
+
+func _make_materials() -> void:
+	_steel = _material("#4b555d",.60,.36)
+	_wall = _material("#343d42",.36,.56)
+	_door = _material("#515c60",.53,.44)
+	_edge = _material("#ad845b",.61,.42)
+	_floor = _material("#44474a",.32,.67)
+	_black = _material("#161e21",.19,.58)
+	_lamp = _material("#aed9d2",.1,.48,.88)
+	_amber = _material("#edb67b",.18,.54,.48)
+
+
+func _material(hex: String, metal: float, rough: float, luminance := 0.) -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = Color(hex)
+	result.metallic = metal
+	result.roughness = rough
+	# Both sides of the enclosed vehicle stay opaque in either hallway.
+	result.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if luminance > 0.:
+		result.emission_enabled = true
+		result.emission = Color(hex)
+		result.emission_energy_multiplier = luminance
+	return result
+
+
+func _solid(label: String, center: Vector3, size: Vector3, finish: Material) -> void:
+	_box(_solid_shell,label,center,size,finish)
+	var collider := CollisionShape3D.new()
+	collider.name = label+"Collision"
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	_solid_shell.add_child(collider)
+	collider.position = center
+
+
+func _box(parent: Node3D, label: String, center: Vector3, size: Vector3, finish: Material) -> MeshInstance3D:
+	var visuals := MeshInstance3D.new()
+	visuals.name = label
+	var piece := BoxMesh.new()
+	piece.size = size
+	visuals.mesh = piece
+	visuals.material_override = finish
+	parent.add_child(visuals)
+	visuals.position = center
+	return visuals
+
+
+func _build_shell() -> void:
+	_solid("CabinFloor",Vector3(0,-.14,.02),Vector3(3.96,.28,3.91),_floor)
+	_solid("CoveredRoof",Vector3(0,CLEAR_HEIGHT+.14,-.02),Vector3(3.96,.28,3.91),_steel)
+	_solid("RearWall",Vector3(0,CLEAR_HEIGHT*.5,-1.79),Vector3(3.96,CLEAR_HEIGHT,.22),_wall)
+	for side: float in [-1.0,1.0]:
+		var label := "Port" if side<0.0 else "Starboard"
+		_solid(label+"Wall",Vector3(side*(INTERIOR_HALF_WIDTH+.11),CLEAR_HEIGHT*.5,-.015),
+			Vector3(.22,CLEAR_HEIGHT,3.58),_wall)
+		# From either station, solid returns hide retracting panels outside
+		# the walk opening. The actual doorway never becomes a side gap.
+		var return_width := OUTER_HALF_WIDTH-CLEAR_HALF_WIDTH
+		_solid(label+"DoorPocket",Vector3(side*(CLEAR_HALF_WIDTH+return_width*.5),CLEAR_HEIGHT*.5,FRONT+.17),
+			Vector3(return_width,CLEAR_HEIGHT,.19),_steel)
+		_box(self,label+"PocketCap",Vector3(side*(OUTER_HALF_WIDTH-.04),CLEAR_HEIGHT*.5,FRONT+.03),
+			Vector3(.08,CLEAR_HEIGHT,.37),_black)
+	_solid("PortalLintel",Vector3(0,(PORTAL_HEIGHT+CLEAR_HEIGHT)*.5,FRONT+.10),
+		Vector3(CLEAR_HALF_WIDTH*2.,CLEAR_HEIGHT-PORTAL_HEIGHT,.4),_steel)
+
+
+func _build_trim() -> void:
+	_box(self,"RearInset",Vector3(0,1.77,-1.664),Vector3(2.82,1.17,.048),_black)
+	_box(self,"RearInsetMargin",Vector3(0,2.37,-1.631),Vector3(2.86,.045,.046),_edge)
+	_box(self,"RearInsetLight",Vector3(0,2.30,-1.629),Vector3(2.18,.036,.044),_lamp)
+	_box(self,"RearBaseRail",Vector3(0,.19,-1.651),Vector3(3.6,.14,.058),_black)
+	for side: float in [-1.0,1.0]:
+		var label := "Port" if side<0.0 else "Starboard"
+		_box(self,label+"HandRail",Vector3(side*1.70,1.05,-.06),Vector3(.083,.079,2.42),_edge)
+		_box(self,label+"WaistBand",Vector3(side*1.784,1.05,-.04),Vector3(.037,.24,3.28),_black)
+		_box(self,label+"UpperBand",Vector3(side*1.779,2.48,-.04),Vector3(.04,.076,3.27),_edge)
+		_box(self,label+"CeilingLight",Vector3(side*1.06,2.867,-.22),Vector3(.21,.052,2.50),_lamp)
+		_box(self,label+"DoorLiner",Vector3(side*1.203,1.20,FRONT+.277),Vector3(.086,2.40,.076),_edge)
+		_box(self,label+"PortalLight",Vector3(side*1.25,2.29,FRONT+.279),Vector3(.068,.064,.047),_lamp)
+	_box(self,"ThresholdBand",Vector3(0,.006,FRONT+.13),Vector3(2.25,.009,.17),_edge)
+	_box(self,"HeaderLight",Vector3(0,2.426,FRONT+.315),Vector3(2.34,.038,.026),_lamp)
+	_box(self,"ExteriorDisplayBack",Vector3(0,2.625,FRONT+.315),Vector3(1.68,.31,.048),_black)
+	_text("CabinTitle","MERIDIAN  /  WORKSHOP LIFT",Vector3(0,1.98,-1.588),37,.0033,Color("#bed7ce"))
+	_indicator = _text("CabinDirection","",Vector3(0,1.64,-1.58),42,.0039,Color("#edb67b"))
+	_landing_indicator = _text("LandingDirection","",Vector3(0,2.624,FRONT+.353),32,.00265,Color("#b8ded3"))
+	_box(self,"InteriorDisplayBack",Vector3(0,2.53,FRONT-.12),Vector3(1.76,.24,.03),_black)
+	_door_indicator = _text("DoorDirection","",Vector3(0,2.53,FRONT-.142),36,.00325,Color("#edb67b"))
+	_door_indicator.rotation.y = PI
+	# Emissive strips communicate the geometry even when the containing
+	# world has night lighting. Keep the fill inside 3.5m and shadowless.
+	var cabin_light := OmniLight3D.new()
+	cabin_light.name = "CabinFill"
+	cabin_light.position = Vector3(0,2.48,-.16)
+	cabin_light.light_color = Color("#c5e6dc")
+	cabin_light.light_energy = .63
+	cabin_light.omni_range = 3.55
+	cabin_light.shadow_enabled = false
+	add_child(cabin_light)
+
+
+func _text(label: String, copy: String, center: Vector3, lettering: int, scale_px: float, ink: Color) -> Label3D:
+	var item := Label3D.new()
+	item.name = label
+	item.text = copy
+	item.position = center
+	item.font_size = lettering
+	item.pixel_size = scale_px
+	item.modulate = ink
+	item.outline_size = 0
+	item.shaded = false
+	add_child(item)
+	return item
+
+
+func _build_door(side: float) -> void:
+	var leaf := AnimatableBody3D.new()
+	leaf.name = "PortDoor" if side<0.0 else "StarboardDoor"
+	leaf.collision_layer = 1
+	leaf.collision_mask = 0
+	leaf.sync_to_physics = false
+	leaf.position = Vector3(side*DOOR_HALF_WIDTH*.5,PORTAL_HEIGHT*.5,FRONT+.035)
+	add_child(leaf)
+	_doors.append(leaf)
+	var leaf_size := Vector3(DOOR_HALF_WIDTH,PORTAL_HEIGHT,.128)
+	_box(leaf,"OpaqueLeaf",Vector3.ZERO,leaf_size,_door)
+	var solid := CollisionShape3D.new()
+	var proxy := BoxShape3D.new()
+	proxy.size = leaf_size
+	solid.shape = proxy
+	leaf.add_child(solid)
+	for face: float in [-1.0,1.0]:
+		var suffix := "Interior" if face<0.0 else "Landing"
+		_box(leaf,suffix+"BaseRail",Vector3(0,-.90,face*.072),Vector3(1.15,.28,.022),_black)
+		_box(leaf,suffix+"Shoulder",Vector3(0,.79,face*.073),Vector3(1.15,.042,.023),_edge)
+		_box(leaf,suffix+"SeamLight",Vector3(-side*.341,.61,face*.073),Vector3(.035,.30,.019),_amber)

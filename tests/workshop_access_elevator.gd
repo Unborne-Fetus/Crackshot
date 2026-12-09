@@ -1,0 +1,121 @@
+extends SceneTree
+
+const Elevator := preload("res://scripts/workshop_access_elevator.gd")
+const STANDING_RADIUS := .34
+const STANDING_HEIGHT := 1.82
+var failures := 0
+var _solid_checks := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("WORKSHOP ACCESS ELEVATOR FAIL: ",what)
+
+
+func _ray(cabin: Node3D, from: Vector3, to: Vector3) -> Dictionary:
+	return root.world_3d.direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(cabin.to_global(from),cabin.to_global(to),1))
+
+
+func _assert_wall(cabin: Node3D, from: Vector3, to: Vector3, prefix: String) -> void:
+	var hit := _ray(cabin,from,to)
+	var owner: Node3D = hit.get("collider",null)
+	_check(is_instance_valid(owner) and cabin.is_ancestor_of(owner)
+		and str(owner.name).begins_with(prefix),"solid "+prefix+" from "+str(from)+" to "+str(to))
+	_solid_checks += 1
+
+
+func _assert_clear_walk(cabin: Node3D, from_z: float, to_z: float) -> void:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = STANDING_RADIUS
+	capsule.height = STANDING_HEIGHT
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.collision_mask = 1
+	for x: float in [-.65,0.0,.65]:
+		for step in 15:
+			var at := Vector3(x,STANDING_HEIGHT*.5+.04,lerpf(from_z,to_z,step/14.0))
+			query.transform = Transform3D(Basis.IDENTITY,cabin.to_global(at))
+			_check(root.world_3d.direct_space_state.intersect_shape(query,1).is_empty(),
+				"standing player clearance across the opening at "+str(at))
+
+
+func _wait_door(cabin: Node3D, open: bool) -> void:
+	for frame in 70:
+		await physics_frame
+		if cabin.doors_fully_open() if open else cabin.doors_fully_closed():
+			await physics_frame
+			return
+	_check(false,"door reaches the full commanded endpoint")
+
+
+func _run() -> void:
+	# Independent identical cabins at different station transforms.
+	var top := Elevator.new()
+	top.position = Vector3(21.6,14.2,-8.0)
+	top.rotation.y = deg_to_rad(29.)
+	top.set_status("DESCENT READY")
+	root.add_child(top)
+	var bottom := Elevator.new()
+	bottom.position = top.position+Vector3.DOWN*80.
+	bottom.rotation = top.rotation
+	root.add_child(bottom)
+	bottom.set_status("WORKSHOP LEVEL")
+	await physics_frame
+	await physics_frame
+
+	_check((bottom.board_point()-top.board_point()).is_equal_approx(Vector3.DOWN*80.)
+		and (bottom.exit_point()-top.exit_point()).is_equal_approx(Vector3.DOWN*80.),
+		"station transfer preserves the boarding and doorway-relative feet coordinates")
+	for cabin: Node3D in [top,bottom]:
+		_check(cabin.doors_fully_closed() and not cabin.doors_fully_open(),"arrival cabin is enclosed")
+		for y: float in [.12,1.0,1.8,2.34]:
+			_assert_wall(cabin,Vector3(-.42,y,.10),Vector3(-.42,y,2.95),"PortDoor")
+			_assert_wall(cabin,Vector3(.42,y,.10),Vector3(.42,y,2.95),"StarboardDoor")
+		for x: float in [-1.4,0.0,1.4]:
+			_assert_wall(cabin,Vector3(x,1.45,.1),Vector3(x,4.,.1),"CabinShell")
+			_assert_wall(cabin,Vector3(x,1.45,.1),Vector3(x,-1.,.1),"CabinShell")
+			_assert_wall(cabin,Vector3(x,1.45,.1),Vector3(x,1.45,-2.6),"CabinShell")
+		for z: float in [-1.4,.0,1.4]:
+			for side: float in [-1.,1.]:
+				_assert_wall(cabin,Vector3(.0,1.45,z),Vector3(side*3.1,1.45,z),"CabinShell")
+		var opaque := cabin.find_children("*","MeshInstance3D",true,false)
+		_check(opaque.size()>=20,"built visible detailed cabin shell and doors")
+		for item: MeshInstance3D in opaque:
+			var mat := item.material_override as StandardMaterial3D
+			_check(mat!=null and mat.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
+				and is_equal_approx(mat.albedo_color.a,1.),"opaque finish: "+str(item.name))
+
+	_check(top.get_node("CabinDirection").text=="DESCENT READY"
+		and bottom.get_node("LandingDirection").text=="WORKSHOP LEVEL",
+		"status written before/after ready appears on both actual signs")
+	top.set_doors(true)
+	_check(not top.doors_fully_open(),"opening is animated, not an instant collision toggle")
+	await _wait_door(top,true)
+	_assert_clear_walk(top,-1.25,top.to_local(top.exit_point()).z)
+	_check(bottom.doors_fully_closed(),"other station remains enclosed")
+	top.set_status("MERIDIAN ARRIVAL")
+	_check(top.get_node("CabinDirection").text=="MERIDIAN ARRIVAL"
+		and top.get_node("LandingDirection").text=="MERIDIAN ARRIVAL","both panels show current station")
+	top.set_doors(false)
+	_check(not top.doors_fully_closed(),"closing is animated")
+	await _wait_door(top,false)
+	_assert_wall(top,Vector3(-.21,1.42,.1),Vector3(-.21,1.42,2.95),"PortDoor")
+	_assert_wall(top,Vector3(.21,1.42,.1),Vector3(.21,1.42,2.95),"StarboardDoor")
+	bottom.set_doors(true)
+	await _wait_door(bottom,true)
+	_assert_clear_walk(bottom,-1.25,bottom.to_local(bottom.exit_point()).z)
+	_check(top.doors_fully_closed(),"one cabin goes out of public use before the opposite one opens")
+
+	if failures==0:
+		print("CRACKSHOT WORKSHOP ACCESS ELEVATOR PASS: ",_solid_checks,
+			" shell/door rays; two opaque landings, standing entry and animated solid doors")
+	top.queue_free()
+	bottom.queue_free()
+	await process_frame
+	quit(int(failures>0))

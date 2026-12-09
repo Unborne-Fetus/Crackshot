@@ -57,6 +57,14 @@ func _check_preview_budget() -> void:
 	assert(not fits.is_empty() and fits==Room.PreviewBake._cluster(points,pigments,Vector3.ZERO,1.0,false),
 		"an exact-budget preview keeps every packed geometry channel and index")
 
+func _wait_workshop_transfer(game: Node3D) -> void:
+	for _frame in 240:
+		if not game._workshop_transit:
+			break
+		await physics_frame
+	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+
+
 func _run() -> void:
 	_check_preview_tints()
 	_check_preview_budget()
@@ -82,6 +90,7 @@ func _run() -> void:
 	game.waypoint_towers.set_unlocked([relay_rows[0].id])
 	var build_start := Time.get_ticks_usec()
 	game._workshop_models_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	var build_ms := (Time.get_ticks_usec()-build_start)/1000.0
 	var room: Room = game._surface_workshop
 	assert(is_equal_approx(game.player.camera.far,Room.CAMERA_FAR),"Museum camera covers the requested detail range")
@@ -95,7 +104,7 @@ func _run() -> void:
 	var feet: Vector3 = game.player.global_position
 	var space := room.get_world_3d().direct_space_state
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(feet+Vector3.UP,feet-Vector3.UP,1,[game.player.get_rid()]))
-	assert(not deck_hit.is_empty() and absf(deck_hit.position.y-Room.ROOM_ORIGIN.y)<.02)
+	assert(not deck_hit.is_empty() and absf(deck_hit.position.y-room.global_position.y)<.02)
 	var west_wall_start := room.to_global(Vector3(0,1,-Room.HALF_WIDTH-3.0))
 	# The original ray now passes through a collidable museum specimen.
 	# Test the structural shell independently, without disabling any collider
@@ -677,7 +686,8 @@ func _run() -> void:
 	_key(KEY_ESCAPE,false)
 	assert(is_instance_valid(room) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
-	assert(not is_instance_valid(game._surface_workshop) and room.is_queued_for_deletion(),"leave clears the active room immediately")
+	await _wait_workshop_transfer(game)
+	assert(not is_instance_valid(game._surface_workshop) and (not is_instance_valid(room) or room.is_queued_for_deletion()),"leave clears the active room after the enclosed transfer")
 	# queue_free runs at the end of the frame, not at the process_frame signal.
 	await process_frame
 	await process_frame
@@ -686,11 +696,13 @@ func _run() -> void:
 	assert(not game.playing and not game.started and not FileAccess.file_exists(State))
 	assert(game.player.global_position.is_equal_approx(origin))
 	game._workshop_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	await process_frame
 	assert(game.playing and game._surface_workshop.contains_position(game.player.global_position))
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	assert(game.player.global_position.is_equal_approx(origin))
 	assert(not FileAccess.file_exists(State))
 	print("CRACKSHOT WORKSHOP GALLERY PASS: ",distinct.size()," fixed models, ",families.size()," walkable sections, always-visible baked geometry, actual scale fit, bounded nearby originals, no campaign writes")

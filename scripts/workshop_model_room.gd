@@ -81,7 +81,8 @@ var _map_show_origin:=Vector3.ZERO
 var _map_show_beams:Array[MeshInstance3D]=[]
 
 func _ready() -> void:
-	position = ROOM_ORIGIN
+	if position.is_zero_approx():
+		position = ROOM_ORIGIN
 	build()
 
 func _exit_tree() -> void:

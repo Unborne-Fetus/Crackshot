@@ -38,6 +38,14 @@ func _touch(pad: CanvasLayer, id: int, action: StringName) -> void:
 	event.pressed = false
 	root.push_input(event,true)
 
+func _wait_workshop_transfer(game: Node3D) -> void:
+	for _frame in 240:
+		if not game._workshop_transit:
+			break
+		await physics_frame
+	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+
+
 func _run() -> void:
 	var game: Node3D = Game.instantiate()
 	game.campaign_save_path = State
@@ -50,6 +58,7 @@ func _run() -> void:
 	var original_slot: int = game.arsenal.slot
 	game._binoculars_step = 4
 	game._workshop_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	game._apply_capture_state(1.,true)
 	await process_frame
 	assert(not game.arsenal.active and not game._binoculars_active and game._can_use_binoculars())
@@ -88,6 +97,7 @@ func _run() -> void:
 	assert(game._binoculars_active and game.player.observation_fov)
 	_key(KEY_ESCAPE)
 	game.main_menu_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	assert(game.player.global_position.is_equal_approx(original_pose))
 
 	var touch := Mobile.new()
@@ -119,6 +129,7 @@ func _run() -> void:
 		_touch(touch,8,&"pause")
 		assert(not game.playing and not game._binoculars_active and touch._workshop and not touch._gameplay)
 		game.main_menu_button.pressed.emit()
+		await _wait_workshop_transfer(game)
 		assert(not touch._workshop and game.player.global_position.is_equal_approx(original_pose) and game._workshop_optics_step==0)
 		await process_frame
 	assert(not game.arsenal.observing and game._utility_selected==original_tool)

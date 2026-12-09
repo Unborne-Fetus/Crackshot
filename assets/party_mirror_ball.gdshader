@@ -74,6 +74,21 @@ float continent_distance_squared(vec2 p,vec2 center,vec2 radii,float tilt) {
 	vec2 scaled=q/radii;
 	return dot(scaled,scaled);
 }
+// A broad moving highlight still reads as polished mirror tile, but it
+// must not be driven by off-surface 12-energy reflection projectors.
+// Those lights cast the show onto the rest of the world.
+vec3 folding_globe_gloss(vec3 plate_normal, vec3 curved_normal, vec3 viewer,
+		vec3 rainbow, vec3 map_light, float coverage, float stage) {
+	// Normal follows the actual plate while opening, then gently picks
+	// up the curvature of the deployed Earth without removing real seams.
+	vec3 normal=normalize(mix(plate_normal,curved_normal,smoothstep(.76,1.0,stage)*.91));
+	float sweep=palette_phase*6.2831853;
+	vec3 key=normalize(vec3(.37*cos(sweep),.41+.09*sin(sweep),1.0));
+	float reflected=max(0.0,dot(normal,normalize(viewer+key)));
+	float gloss=.13*smoothstep(.54,.97,reflected)+.17*pow(reflected,24.0);
+	float map_peak=max(map_light.r,max(map_light.g,map_light.b));
+	return mix(vec3(.78,.88,1.0),rainbow,.16)*gloss*coverage*(1.0-clamp(map_peak,0.0,1.0));
+}
 void fragment() {
 	vec2 globe_uv=UV;
 	if (folding_tiles) {
@@ -167,6 +182,16 @@ void fragment() {
 		SPECULAR=mix(0.5,0.0,far_detail);
 		ROUGHNESS=mix(clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90),0.85,far_detail);
 		vec3 mirror_light=mix(surface_tone,rainbow,mix(.11,.24,globe_face))*tile*1.10*(1.0+terrain_relief*detail*.16);
+		if (folding_tiles) {
+			// A black zero-specular receiver prevents nearby colored beam and
+			// reflection lights from clipping whole tiles. The independent
+			// geographic emission, tiled seams and proxy depth are unchanged.
+			ALBEDO=vec3(0.0);
+			METALLIC=0.0;
+			SPECULAR=0.0;
+			mirror_light+=folding_globe_gloss(normalize(NORMAL),normalize(sphere_radius_view),
+				normalize(VIEW),rainbow,mirror_light,tile,unfold);
+		}
 		EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail)*plate_light;
 	}
 }

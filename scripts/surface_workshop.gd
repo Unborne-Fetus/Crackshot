@@ -50,6 +50,12 @@ func is_carrying_specimen() -> bool:
 func entry_position() -> Vector3:
 	return to_global(ENTRY)
 
+func show_elevator_wayfinding() -> void:
+	if is_instance_valid(_exit_wayfinding):
+		_exit_wayfinding.text = "MERIDIAN  /  RETURN ELEVATOR"
+		SignFit.fit(_exit_wayfinding,_exit_wayfinding_area)
+
+
 func open_museum_return() -> void:
 	if _museum_return_center.is_finite():
 		return

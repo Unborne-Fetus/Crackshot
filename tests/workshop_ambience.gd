@@ -18,6 +18,14 @@ func frames(amount: int) -> void:
 	for i in amount:
 		await process_frame
 
+func _wait_workshop_transfer(game: Node3D) -> void:
+	for _frame in 240:
+		if not game._workshop_transit:
+			break
+		await physics_frame
+	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+
+
 func _run() -> void:
 	var game := GAME.instantiate()
 	game.campaign_save_path="user://qa_workshop_ambience.cfg"
@@ -41,6 +49,7 @@ func _run() -> void:
 	check(not bed._lanes[0].voice.playing and not bed._lanes[1].voice.playing,
 		"the undecided title has no environmental bed")
 	game._workshop_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	game._apply_capture_state(1.0,true)
 	await frames(70)
 	check(game.playing and game._materials_workshop() and bed._audible_scene==AMBIENCE.Zone.INTERIOR and bed._wanted,
@@ -51,7 +60,11 @@ func _run() -> void:
 	check(music.audible and not music.requested_title.is_empty(),"an explicit jukebox manual selection remains allowed")
 	game._jukebox_ambience=-1
 	game._pause(false)
-	await frames(36)
+	# Judge release against elapsed time, not an unbounded headless frame
+	# rate: the galleries can arrive after a real elevator transfer now.
+	var fade_deadline := Time.get_ticks_msec()+900
+	while Time.get_ticks_msec()<fade_deadline and (bed._lanes[0].voice.playing or bed._lanes[1].voice.playing):
+		await process_frame
 	check(not bed._lanes[0].voice.playing and not bed._lanes[1].voice.playing and not bed._wanted,
 		"pausing inside the Workshop releases its ambient voices")
 	game.play_button.pressed.emit()
@@ -64,6 +77,7 @@ func _run() -> void:
 	game._exit_surface_workshop()
 	await frames(2)
 	game._workshop_models_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	game._apply_capture_state(1.0,true)
 	await frames(38)
 	check(game.playing and is_instance_valid(game._surface_workshop) and not game._materials_workshop()

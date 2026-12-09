@@ -260,6 +260,7 @@ var _grapple_time := 0.0
 var _grapple_point := Vector3.ZERO
 var _motorcycle_added_enemy_mask := false
 var _frontier_ground: Node3D
+var enclosed_workshop := false
 var _pavement_snap_remaining := 0.0
 var _bike_drift_blend := 0.0
 var motorcycle_radio_boost: Callable
@@ -1005,6 +1006,8 @@ func _bike_throttle() -> float:
 	return 0.0 if directional_input_suspended else Input.get_axis(&"move_back",&"move_forward")
 
 func _tick_swim(delta: float,wish: Vector3) -> bool:
+	if enclosed_workshop:
+		return false
 	var surface := INF
 	if global_position.y<0.0:
 		if not is_instance_valid(_frontier_ground):

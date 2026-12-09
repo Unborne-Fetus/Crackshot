@@ -18,15 +18,49 @@ func check(ok: bool, claim: String) -> void:
 		failures+=1
 		printerr("MUSEUM WALKTHROUGH FAIL: ",claim)
 
-func _walk_until(game: Node3D, inside: bool, limit: int) -> bool:
+func _walk_into_lift(game: Node3D, lift: Node3D) -> bool:
+	game.player.relocate_player(lift.exit_point())
+	game.player.rotation.y = lift.global_rotation.y
+	game.player._reset_view_samples()
+	game.player.active = true
 	Input.action_press(&"move_forward")
-	for i in limit:
+	for _i in 100:
 		await physics_frame
-		if is_instance_valid(game._surface_workshop)==inside:
+		if lift.to_local(game.player.global_position).z < .70:
 			Input.action_release(&"move_forward")
 			return true
 	Input.action_release(&"move_forward")
 	return false
+
+
+func _press_lift_interact() -> void:
+	var action := InputEventAction.new()
+	action.action = &"dispatch_relay"
+	action.pressed = true
+	root.push_input(action)
+	action = action.duplicate()
+	action.pressed = false
+	root.push_input(action)
+
+
+func _choose_workshop(game: Node3D, label: String) -> bool:
+	var picker: CanvasLayer = game._workshop_lift_picker
+	if not is_instance_valid(picker):
+		return false
+	for button: Button in picker.find_children("*","Button",true,false):
+		if button.text==label:
+			button.pressed.emit()
+			return true
+	return false
+
+
+func _wait_for_lift(game: Node3D, underground: bool) -> bool:
+	for _i in 240:
+		if not game._workshop_transit:
+			return is_instance_valid(game._surface_workshop)==underground
+		await physics_frame
+	return false
+
 
 func _run() -> void:
 	Save.clear([State,State+".rewards"])
@@ -36,18 +70,18 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var rooms: Node3D = game._crew_quarters()
-	# Verify the retained non-interactive furniture and both public
-	# museum entrances in the actual rebuilt station.
-	for fixture: String in ["CrewBunk","MeridianJukebox","AtriumWallMirrors","MaterialMuseumEntrance","ModelMuseumEntrance"]:
+	# The two old walk-through alcoves are replaced by one fully covered
+	# Workshop elevator; leave the unrelated atrium furniture untouched.
+	for fixture: String in ["CrewBunk","MeridianJukebox","AtriumWallMirrors"]:
 		check(rooms.has_node(fixture),"legacy furnishing remains present: "+fixture)
+	var top_station: Node3D = game._workshop_top_lift
+	check(is_instance_valid(top_station),"Meridian has a single Workshop lift")
+	check(not rooms.has_node("MaterialMuseumEntrance") and not rooms.has_node("ModelMuseumEntrance"),
+		"old teleport alcoves are no longer public routes")
 	# Two archived reports explicitly requested removing these display captions.
-	# Check actual scene descendants rather than merely checking source strings.
 	for title: String in ["MotorcycleBerth","GearDisplay"]:
 		var display := rooms.get_node_or_null(title)
 		check(display!=null and display.find_children("*","Label3D",true,false).is_empty(),"display remains text-free: "+title)
-	for sample: Vector3 in [Vector3.ZERO,Vector3(0,2,4),Vector3(3,-2,4),Vector3(-3,0,4),Vector3(2,1,-5),Vector3(-2,-1,-5),Vector3(0,0,20),Vector3(20,0,20),Vector3(-20,0,20),Vector3(0,10,-20)]:
-		var expected := Vector3(sample.x,0.,maxf(0.,sample.z)).limit_length(11.)
-		check((rooms.global_basis.inverse()*rooms.museum_return_motion(sample)).is_equal_approx(expected),"doorway motion preserves sideways speed and bounds forward speed")
 	game._start(false)
 	game._apply_capture_state(1.,true)
 	var hub:Node3D=rooms.get_parent()._new_hub
@@ -852,44 +886,55 @@ func _run() -> void:
 	check(not reported_roof.is_empty() and String(reported_roof.collider.name).begins_with("PortFlushUpperDeck"),"marked port roof retains its matched visible collision surface")
 	var rail:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(0,11.7,0)),hub.to_global(Vector3(0,11.7,9)),1,[game.player.get_rid()])
 	check(not space.intersect_ray(rail).is_empty(),"bridge side guards against drops")
+	if not is_instance_valid(top_station):
+		game.free()
+		Save.clear([State,State+".rewards"])
+		quit(1)
+		return
+	var top_pose: Transform3D = top_station.global_transform
+	var world: Node3D = game.arena.open_world
 	for i in 2:
-		var marker: Vector3 = rooms._museum_doors[i]
-		var toe: Vector3 = rooms.to_global(marker+Vector3(0,.08,1.36))
-		game.player.relocate_player(toe)
-		game.player.active = true
-		game.player.rotation.y = rooms.global_rotation.y
-		game.player._reset_view_samples()
-		game._sync_zone()
-		await physics_frame
-		await physics_frame
-		var far: Vector3 = rooms.to_global(marker+Vector3(0,1.00,-2.39))
-		var path := PhysicsRayQueryParameters3D.create(toe+Vector3.UP*.92,far,1,[game.player.get_rid()])
-		check(rooms.get_world_3d().direct_space_state.intersect_ray(path).is_empty(),"museum arch is physically open for %s"%i)
-		check(game._museum_crossing()==-1 and not is_instance_valid(game._surface_workshop),"approach doesn't open a menu or transfer from the atrium")
-		check(await _walk_until(game,true,115),"ordinary forward input enters museum %s without Interact"%i)
+		check(await _walk_into_lift(game,top_station),"ordinary forward input boards the Meridian lift")
+		check(not is_instance_valid(game._surface_workshop),"boarding alone never teleports")
+		var old_height: float = game.player.global_position.y
+		_press_lift_interact()
+		check(is_instance_valid(game._workshop_lift_picker) and not game.player.active,"Interact opens a two-destination panel inside the cabin")
+		if i == 0:
+			check(_choose_workshop(game,"Cancel") and not game._workshop_transit and game.player.active,
+				"cancel closes only the destination picker and restores walking")
+			_press_lift_interact()
+		check(_choose_workshop(game,"Models" if i==1 else "Materials"),"selected the requested level through the public picker")
+		check(game._workshop_transit and not game.player.active,"down trip takes control before closing the doors")
+		var stayed_above_while_open := true
+		for _frame in 240:
+			if not game._workshop_transit:
+				break
+			if not top_station.doors_fully_closed():
+				stayed_above_while_open = stayed_above_while_open and absf(game.player.global_position.y-old_height)<.12
+			await physics_frame
+		check(not game._workshop_transit and stayed_above_while_open,"the world changes only behind closed doors")
+		check(top_station.global_transform.is_equal_approx(top_pose),"the loading elevator does not move through the terrain")
 		var gallery: Node3D = game._surface_workshop
+		check(is_instance_valid(gallery),"the selected workshop loads")
 		if not is_instance_valid(gallery):
 			continue
-		check(game._workshop_hub_visit and game.playing and game.capture_confirmed and game.player.active,"capture and walking remain active through the entrance")
+		var lower: Node3D = game._workshop_lower_lift
+		check(is_instance_valid(lower) and lower.doors_fully_open(),"the destination cabin opens after the room is ready")
+		if not is_instance_valid(lower):
+			game.free()
+			Save.clear([State,State+".rewards"])
+			quit(1)
+			return
+		check(game._workshop_hub_visit and game.playing and game.capture_confirmed and game.player.active,"capture and walking resume after the transfer")
 		check(game._materials_workshop()==(i==0) and gallery.contains_position(game.player.global_position),"entered the intended physical gallery")
+		var at: Vector2 = world._map(gallery.global_position)
+		check(gallery.global_position.y+6.35<world.height_at(at),"the actual gallery is below terrain level")
 		var exit_sign := gallery.get_node_or_null("MuseumExitWayfinding") as Label3D
-		check(exit_sign!=null and exit_sign.text=="ATRIUM / WALK BACK THROUGH ENTRANCE",
-			"hub entrance shows the physical return route instead of pause-only instructions")
+		check(exit_sign!=null and "ELEVATOR" in exit_sign.text,"the return sign points to the covered elevator")
 		if exit_sign!=null:
 			var bounds: Vector2 = gallery.SignFit.dimensions(exit_sign)
 			var area: Vector2 = gallery._exit_wayfinding_area
 			check(bounds.x<=area.x+.001 and bounds.y<=area.y+.001,"return sign fits the original sign face")
-		if i==0:
-			var return_caption := gallery.get_node_or_null("AtriumReturnSign") as Label3D
-			var return_canopy := gallery.get_node_or_null("MuseumReturnCanopy") as MeshInstance3D
-			check(return_caption!=null and return_canopy!=null,"material museum return caption has its original canopy backing")
-			if return_caption!=null and return_canopy!=null:
-				var fascia := return_canopy.mesh.get_aabb().size
-				var extent := SignFit.dimensions(return_caption)
-				var delta := return_caption.position-return_canopy.position
-				check(absf(delta.x)+extent.x*.5<=fascia.x*.5-.02 and absf(delta.y)+extent.y*.5<=fascia.y*.5-.015,"material museum return lettering fits the actual fascia")
-				var gap := -delta.z-fascia.z*.5
-				check(gap>.002 and gap<.015 and return_caption.basis.z.dot(Vector3.FORWARD)>.999 and not return_caption.double_sided and not return_caption.no_depth_test,"return caption seats just outside the entrance-facing canopy surface")
 		if i==1:
 			var title := gallery.get_node_or_null("BasinSurveyTitle") as Label3D
 			var plaque := gallery.get_node_or_null("BasinSurveyPlaque") as MeshInstance3D
@@ -914,21 +959,19 @@ func _run() -> void:
 					check(is_equal_approx(caption.visibility_range_end,ModelRoom.SPECIMEN_SIZE_RANGE),"secondary text appears only at close inspection")
 			check(names>0 and names==scales and names==2*gallery._positions.size(),"all exhibits have paired name and scale captions")
 		check(not game._save_campaign(false),"museum visit cannot replace campaign save")
-		game.player.rotation.y = PI
-		game.player._pitch = -.19 if i==0 else .17
-		game.player._head.rotation.x = game.player._pitch
-		var expected_pitch: float = game.player._pitch
-		game.player.velocity = Vector3.ZERO
-		game.player._reset_view_samples()
-		check(await _walk_until(game,false,115),"walking back through the matching alcove returns without Interact")
-		check(is_equal_approx(game.player._pitch,expected_pitch),"return preserves view pitch through each doorway")
-		check(absf(angle_difference(game.player.rotation.y,rooms.global_rotation.y+PI))<.001,"return maintains doorway-relative facing")
+		check(await _walk_into_lift(game,lower),"ordinary forward input boards the lower cabin")
+		_press_lift_interact()
+		check(game._workshop_transit,"lift return takes the player through the enclosed transition")
+		check(await _wait_for_lift(game,false),"ascending returns to Meridian, not the title")
+		check(top_station.global_transform.is_equal_approx(top_pose) and top_station.doors_fully_open(),"top cabin remains stationary and reopens")
 		check(game.playing and game.capture_confirmed and not game._workshop_hub_visit and game.current_range==game.ARENA.RangeId.ATRIUM,
 			"exit returns to live Atrium")
-		check(game.player.global_position.distance_to(rooms.museum_return_feet(i))<.35,"return matches the entrance used")
+		var back: Vector3 = game.player.global_position
+		check(minf(back.distance_to(top_station.exit_point()),back.distance_to(top_station.board_point()))<.42,
+			"return lands inside or just in front of the same Meridian elevator")
 		for n in 6:
 			await physics_frame
-		check(not is_instance_valid(game._surface_workshop),"return does not retrigger entry")
+		check(not is_instance_valid(game._surface_workshop) and not game._workshop_transit,"return does not retrigger entry")
 	var museum_pane := hub.get_node("StarboardPanoramicMuseum/MuseumGalleryGlass") as MeshInstance3D
 	var bridge_pane := bridge.get_node("ContinuousTurquoiseGlazing") as MeshInstance3D
 	check(museum_pane.material_override==glass and bridge_pane.material_override==glass,
@@ -947,5 +990,5 @@ func _run() -> void:
 	check(not FileAccess.file_exists(State),"no new campaign saved during the navigation check")
 	Save.clear([State,State+".rewards"])
 	if failures==0:
-		print("CRACKSHOT MERIDIAN MUSEUM WALKTHROUGH PASS: physical doors removed, both directions need only normal walking")
+		print("CRACKSHOT MERIDIAN MUSEUM WALKTHROUGH PASS: one covered lift and both underground round trips")
 	quit(int(failures>0))

@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 758 (v0.758.0)
+
+- Move both Workshop rooms underground beneath Meridian, with a covered Port Deck elevator that closes while the destination loads. The cars stay stationary; campaign saves remain outside the Workshop.
+- Prepare the Windows field-radio recordings and receiver sound without blocking the game thread when a show starts. Songs and show cues are unchanged.
+- Keep harsh searchlight glare off the YMCA globe while retaining its moving gloss, tile seams, and beams on the landscape.
+
 ## Field Test 757 (v0.757.0)
 
 - On Windows, show a loading screen while entering a saved world or leaving the opening practice for Meridian. Give nearby terrain and the first world renders time to prepare before handing over control.

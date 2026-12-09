@@ -35,6 +35,56 @@ var _cue_waves: Array[AudioStreamWAV] = []
 var _festival_track := -1
 var _festival_last_time := -1.0
 var _festival_since := -1.0
+# The desktop player can load the one requested recording in the resource
+# worker. Browser exports remain single-threaded.
+var _force_async_transport_for_test := false
+var _worker_path := ""
+var _worker_ticket := -1
+var _worker_index := -1
+var _crackle_bake: CrackleBake
+var _crackle_wave: AudioStreamWAV
+const CRACKLE_SLICE := 4096
+
+class CrackleBake:
+	var rng := RandomNumberGenerator.new()
+	var samples: int
+	var rate: int
+	var bytes := PackedByteArray()
+	var cursor := 0
+	var mark: int
+	var envelope := 0.0
+	var prior := 0.0
+
+	func _init(p_rate: int,p_samples: int) -> void:
+		rate=p_rate
+		samples=p_samples
+		rng.seed=50981
+		bytes.resize(samples*2)
+		mark=floori(rate/5.0)
+
+	func step(count: int) -> bool:
+		var end:=mini(samples,cursor+count)
+		for i in range(cursor,end):
+			if i==mark:
+				envelope=rng.randf_range(.10,.27)
+				mark+=rng.randi_range(floori(rate/6.0),rate)
+			var next:=rng.randf_range(-1.0,1.0)
+			var edge:=clampf((next-prior)*.7,-1.0,1.0)
+			prior=next
+			envelope*=.979
+			var end_fade:=minf(1.0,float(mini(i,samples-i-1))/(rate*.035))
+			bytes.encode_s16(2*i,roundi(32767.0*edge*(.005+envelope)*end_fade))
+		cursor=end
+		return cursor==samples
+
+	func stream() -> AudioStreamWAV:
+		var wav:=AudioStreamWAV.new()
+		wav.format=AudioStreamWAV.FORMAT_16_BITS
+		wav.mix_rate=rate
+		wav.data=bytes
+		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		wav.loop_end=samples
+		return wav
 
 func _ready() -> void:
 	_station_rng.randomize()
@@ -43,7 +93,30 @@ func _ready() -> void:
 	volume_db = STATION_DB
 	playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	finished.connect(_next_track)
-	set_process(false)
+	if _uses_resource_worker():
+		_crackle_bake=CrackleBake.new(CRACKLE_RATE,CRACKLE_RATE*CRACKLE_SECONDS)
+	_refresh_process()
+
+func _uses_resource_worker() -> bool:
+	return _force_async_transport_for_test or (OS.has_feature("windows") and DisplayServer.get_name()!="headless")
+
+func _refresh_process() -> void:
+	set_process(_death_fade_left>0.0 or not _worker_path.is_empty() or _crackle_bake!=null)
+
+func _exit_tree() -> void:
+	if not _worker_path.is_empty():
+		# A scene reload may delete the receiver during a read. Hand off
+		# the disposal to the tree instead of blocking shutdown on the disk.
+		_discard_recording(get_tree(),_worker_path)
+		_worker_path=""
+
+static func _discard_recording(tree: SceneTree,path: String) -> void:
+	var status:=ResourceLoader.load_threaded_get_status(path)
+	while status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await tree.process_frame
+		status=ResourceLoader.load_threaded_get_status(path)
+	if status in [ResourceLoader.THREAD_LOAD_LOADED,ResourceLoader.THREAD_LOAD_FAILED]:
+		ResourceLoader.load_threaded_get(path)
 
 func _install_speaker_bus() -> void:
 	if AudioServer.get_bus_index(SPEAKER_BUS)>=0:
@@ -269,6 +342,13 @@ func clear_station_with_fade() -> void:
 	station_changed.emit()
 
 func _process(delta: float) -> void:
+	if not _worker_path.is_empty():
+		_poll_recording()
+	if _crackle_bake!=null and _crackle_bake.step(CRACKLE_SLICE):
+		_crackle_wave=_crackle_bake.stream()
+		_crackle_bake=null
+		_sync_crackle()
+	_refresh_process()
 	if _death_fade_left<=0.0:
 		return
 	_death_fade_left=maxf(0.0,_death_fade_left-maxf(0.0,delta))
@@ -293,7 +373,7 @@ func status_text() -> String:
 func stop_station() -> void:
 	_death_fade_left=0.0
 	_track_trim_db=0.0
-	set_process(false)
+	_refresh_process()
 	volume_db=STATION_DB
 	if is_instance_valid(_crackle):
 		_crackle.volume_db=CRACKLE_DB
@@ -353,9 +433,47 @@ func _load_packaged_track(ticket: int, index: int) -> void:
 	if ticket!=_load_ticket or not tuned or _suspended or manually_paused or index!=track_index:
 		return
 	var path := Catalogue.track_path(index)
+	if _uses_resource_worker():
+		# Keep only one worker request in flight. A newly selected station
+		# supersedes old intent without blocking or leaking the old request.
+		if not _worker_path.is_empty():
+			if _worker_path==path:
+				_worker_ticket=ticket
+			return
+		if ResourceLoader.exists(path,"AudioStreamOggVorbis") and ResourceLoader.load_threaded_request(
+				path,"AudioStreamOggVorbis",false,ResourceLoader.CACHE_MODE_IGNORE)==OK:
+			_worker_path=path
+			_worker_ticket=ticket
+			_worker_index=index
+			_refresh_process()
+		else:
+			_commit_recording(ticket,index,null)
+		return
 	var recording: AudioStreamOggVorbis
 	if ResourceLoader.exists(path,"AudioStreamOggVorbis"):
 		recording = ResourceLoader.load(path,"AudioStreamOggVorbis",ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamOggVorbis
+	_commit_recording(ticket,index,recording)
+
+func _poll_recording() -> void:
+	var status:=ResourceLoader.load_threaded_get_status(_worker_path)
+	if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	var ticket:=_worker_ticket
+	var index:=_worker_index
+	# get consumes the loader token. Never invoke it while still loading.
+	var recording: AudioStreamOggVorbis
+	if status in [ResourceLoader.THREAD_LOAD_LOADED,ResourceLoader.THREAD_LOAD_FAILED]:
+		recording=ResourceLoader.load_threaded_get(_worker_path) as AudioStreamOggVorbis
+	_worker_path=""
+	_worker_ticket=-1
+	_worker_index=-1
+	_commit_recording(ticket,index,recording)
+	if loading and _worker_path.is_empty():
+		_load_packaged_track(_load_ticket,track_index)
+
+func _commit_recording(ticket: int,index: int,recording: AudioStreamOggVorbis) -> void:
+	if ticket!=_load_ticket or not tuned or _suspended or manually_paused or index!=track_index:
+		return
 	if recording==null or recording.get_length()<60.0:
 		stop_station()
 		unavailable = true
@@ -376,11 +494,15 @@ func _sync_crackle() -> void:
 			_crackle.stream_paused = true
 		return
 	if not is_instance_valid(_crackle):
+		# Receiver bed is optional during the first fractions of a second.
+		# Never delay the music or its show cue while the bed is prepared.
+		if _uses_resource_worker() and _crackle_wave==null:
+			return
 		_crackle = AudioStreamPlayer.new()
 		_crackle.name = "SpeakerCrackle"
 		_crackle.bus = SPEAKER_BUS
 		_crackle.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-		_crackle.stream = _make_crackle()
+		_crackle.stream = _crackle_wave if _crackle_wave!=null else _make_crackle()
 		add_child(_crackle)
 	_crackle.volume_db=CRACKLE_DB+_track_trim_db
 	_crackle.stream_paused = false
@@ -388,31 +510,7 @@ func _sync_crackle() -> void:
 		_crackle.play()
 
 static func _make_crackle() -> AudioStreamWAV:
-	# Tiny irregular receiver clicks over a very quiet high-passed bed.
-	# This is a separate local signal; the recordings are not modified.
-	var noise_rng := RandomNumberGenerator.new()
-	noise_rng.seed = 50981
-	var samples := CRACKLE_RATE*CRACKLE_SECONDS
-	var bytes := PackedByteArray()
-	bytes.resize(samples*2)
-	var mark := floori(CRACKLE_RATE/5.0)
-	var envelope := 0.0
-	var prior := 0.0
-	for i in samples:
-		if i==mark:
-			envelope = noise_rng.randf_range(.10,.27)
-			mark += noise_rng.randi_range(floori(CRACKLE_RATE/6.0),CRACKLE_RATE)
-		var next := noise_rng.randf_range(-1.0,1.0)
-		var edge := clampf((next-prior)*.7,-1.0,1.0)
-		prior = next
-		# Very short, soft attacks with a seam-free loop.
-		envelope *= .979
-		var end_fade := minf(1.0,float(mini(i,samples-i-1))/(CRACKLE_RATE*.035))
-		bytes.encode_s16(2*i,roundi(32767.0*edge*(.005+envelope)*end_fade))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = CRACKLE_RATE
-	wav.data = bytes
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = samples
-	return wav
+	# Identical receiver noise for single-threaded browser exports.
+	var bake:=CrackleBake.new(CRACKLE_RATE,CRACKLE_RATE*CRACKLE_SECONDS)
+	bake.step(bake.samples)
+	return bake.stream()

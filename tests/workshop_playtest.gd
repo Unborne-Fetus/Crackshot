@@ -14,6 +14,14 @@ func _key(code: Key, down: bool) -> InputEventKey:
 	event.pressed = down
 	return event
 
+func _wait_workshop_transfer(game: Node3D) -> void:
+	for _frame in 240:
+		if not game._workshop_transit:
+			break
+		await physics_frame
+	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+
+
 func _run() -> void:
 	assert(Save.clear([State,State+".rewards"]))
 	var game: Node3D = Game.instantiate()
@@ -47,6 +55,7 @@ func _run() -> void:
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	assert(game.player.global_position.is_equal_approx(origin))
 	assert(not game.playing and not game.started and not FileAccess.file_exists(State))
 	assert(game._surface_age.checkpoint()==age)
@@ -55,6 +64,7 @@ func _run() -> void:
 	game._playtest_opt_toggled(false)
 	game._playtest_opt_toggled(true)
 	game._open_workshop_models()
+	await _wait_workshop_transfer(game)
 	await process_frame
 	game._apply_capture_state(1.0,true)
 	var room: Node3D = game._surface_workshop
@@ -140,6 +150,7 @@ func _run() -> void:
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	assert(not is_instance_valid(game._surface_workshop) and not game._playtest_marker_hint.visible)
 	assert(game.player.global_position.is_equal_approx(origin))
 	assert(not FileAccess.file_exists(State) and game._surface_age.checkpoint()==age)

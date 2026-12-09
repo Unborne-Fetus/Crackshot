@@ -71,10 +71,12 @@ func _run() -> void:
 		"an old stealth save recovers onto the new hub")
 	var world_marker:Vector3=carrier.to_global(Vector3(230,4.2,230))
 	_expect(arena.recover_meridian_room_checkpoint(world_marker)==world_marker,"Basin positions are not migrated")
-	for i in 2:
-		var exit:Vector3=carrier._quarters.museum_return_feet(i)
-		_expect(carrier._quarters.museum_corridor_at(exit)==i and carrier._quarters.museum_hall_at(exit),
-			"old workshop interaction returns to actual new museum "+str(i))
+	var workshop_lift: Node3D = game._workshop_top_lift
+	_expect(is_instance_valid(workshop_lift),"the rebuilt Meridian contains the Workshop elevator")
+	if is_instance_valid(workshop_lift):
+		var landing: Vector3 = workshop_lift.exit_point()
+		_expect(arena.zone_at(landing)==Arena.RangeId.ATRIUM,"the Workshop elevator opens into the actual Atrium")
+		_expect(landing.distance_to(workshop_lift.board_point())>2.0,"the arrival point is on the public side of the elevator")
 	game.queue_free()
 	await process_frame
 	if failures==0:

@@ -109,7 +109,10 @@ func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := f
 	_build_bike_berth()
 	_build_gear_wall()
 	_build_jukebox()
-	_build_museum_entrances()
+	if _rebuilt_layout:
+		_build_workshop_lift_directions()
+	else:
+		_build_museum_entrances()
 	_wall_mirrors=WallMirrors.new()
 	_wall_mirrors.name="AtriumWallMirrors"
 	add_child(_wall_mirrors)
@@ -366,6 +369,15 @@ func museum_hall_at(world_point: Vector3) -> bool:
 	if _rebuilt_layout:
 		return AABB(Vector3(-18,8.8,-130),Vector3(38,10.7,118)).has_point(p)
 	return MuseumHall.HALL_BOUNDS.has_point(p) or MuseumHall.FRONT_LANDING_BOUNDS.has_point(p)
+
+func _build_workshop_lift_directions() -> void:
+	for i in _museum_doors.size():
+		var signpost := _zone("WorkshopLiftWayfinding",_museum_doors[i]+Vector3(0,0,-.4))
+		_part(signpost,"GuideStem",Vector3(0,1.02,0),Vector3(.16,2.04,.18),_frame,.018)
+		_part(signpost,"GuidePanel",Vector3(0,2.16,0),Vector3(2.86,.55,.14),_metal,.018)
+		var sign := _label(signpost,"WORKSHOP LIFT  /  PORT DECK",Vector3(0,2.16,.076),.011,Color("#dcefea"))
+		SignFit.fit(sign,Vector2(2.66,.35))
+
 
 func _build_museum_entrances() -> void:
 	# The two public galleries use their original walk-through vestibules in the shared museum hall.

@@ -42,43 +42,40 @@ func _fitted_exit_sign(room: Workshop) -> bool:
 		return false
 	return true
 
-func _check_return_frame(room: Workshop, walker: CharacterBody3D) -> bool:
-	var spaces:=room.get_world_3d().direct_space_state
-	var ok:=true
-	for side: int in [-1,1]:
-		var tag:="ReturnPortalPost"+str(side)
-		var post:=room.get_node(tag) as MeshInstance3D
-		var face:float=(post.mesh as BoxMesh).size.z*.5
-		# Approach each leg along both lateral routes. The rear wall is
-		# closer than a player diameter, so use rays for back-face contact.
-		for direction: float in [-1.0,1.0]:
-			var local_start:=post.position+Vector3(-direction*.70,.07-post.position.y,0.0)
-			var pose:=Transform3D(walker.global_basis,room.to_global(local_start))
-			var contact:=KinematicCollision3D.new()
-			if not walker.test_move(pose,room.global_basis.x*(direction*1.40),contact,.002) or String(contact.get_collider().name)!=tag+"Body":
-				printerr("WORKSHOP RETURN CONTACT FAIL: player walks through ",tag," direction ",direction)
-				ok=false
-			var ray_z:=post.position.z-direction*.35
-			var motion:=room.global_basis.z*(direction*.70)
-			for y: float in [.45,1.40,2.6]:
-				var a:=room.to_global(Vector3(post.position.x,y,ray_z))
-				var hit:=spaces.intersect_ray(PhysicsRayQueryParameters3D.create(a,a+motion,1,[walker.get_rid()]))
-				if hit.is_empty() or String(hit.collider.name)!=tag+"Body" or absf(room.to_local(hit.position).z-(post.position.z-direction*face))>.003:
-					printerr("WORKSHOP RETURN CONTACT FAIL: no visible post-face contact at ",y," / ",direction)
-					ok=false
-	var header:=room.get_node("ReturnPortalHeader") as MeshInstance3D
-	for x: float in [-2.8,0.0,2.8]:
-		var base:=Vector3(x,0.0,header.position.z)
-		var hit:=spaces.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(base+Vector3.UP*2.78),room.to_global(base+Vector3.UP*3.18),1,[walker.get_rid()]))
-		if hit.is_empty() or String(hit.collider.name)!="ReturnPortalHeaderBody" or absf(room.to_local(hit.position).y-3.0)>.003:
-			printerr("WORKSHOP RETURN CONTACT FAIL: header lacks its visible underside at ",x)
-			ok=false
-		for direction: float in [-1.0,1.0]:
-			var pose:=Transform3D(walker.global_basis,room.to_global(base+Vector3(0.0,.07,-direction*.25)))
-			if walker.test_move(pose,room.global_basis.z*(direction*.50),null,.002):
-				printerr("WORKSHOP RETURN CONTACT FAIL: clear doorway is obstructed at ",x)
-				ok=false
+func _check_return_frame(room: Workshop, walker: CharacterBody3D, lift: Node3D) -> bool:
+	if not is_instance_valid(lift) or not room.is_ancestor_of(lift) or not lift.doors_fully_open():
+		printerr("WORKSHOP RETURN CONTACT FAIL: the actual lower lift must be open inside the gallery")
+		return false
+	var spaces := room.get_world_3d().direct_space_state
+	var ok := true
+	for offset: float in [-.49,0.0,.49]:
+		var approach: Vector3 = lift.exit_point()+lift.global_basis.x*offset
+		var target: Vector3 = lift.board_point()+lift.global_basis.x*offset
+		var pose := Transform3D(walker.global_basis,approach)
+		if walker.test_move(pose,target-approach,null,.002):
+			printerr("WORKSHOP RETURN CONTACT FAIL: the open lift doorway obstructs a player capsule")
+			ok = false
+		pose.origin = target
+		if walker.test_move(pose,approach-target,null,.002):
+			printerr("WORKSHOP RETURN CONTACT FAIL: a player cannot leave the open lift")
+			ok = false
+	for side: float in [-1.0,1.0]:
+		var from := lift.to_global(Vector3(0,1.2,0))
+		var to := lift.to_global(Vector3(side*2.3,1.2,0))
+		var hit := spaces.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,1,[walker.get_rid()]))
+		if hit.is_empty() or not lift.is_ancestor_of(hit.collider):
+			printerr("WORKSHOP RETURN CONTACT FAIL: the enclosed cabin side is not solid")
+			ok = false
 	return ok
+
+
+func _wait_workshop_transfer(game: Node3D) -> void:
+	for _frame in 240:
+		if not game._workshop_transit:
+			break
+		await physics_frame
+	assert(not game._workshop_transit,"workshop elevator transfer finishes within four physics seconds")
+
 
 func _run() -> void:
 	assert(Save.clear([State,State+".rewards"]))
@@ -95,6 +92,7 @@ func _run() -> void:
 		assert(atlas.get_size()==Vector2(1024,1280) and atlas.get_image().has_mipmaps())
 	assert(game.get_node_or_null("CanvasLayer")!=null or is_instance_valid(game._workshop_button))
 	game._workshop_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	await process_frame
 	assert(game._surface_workshop.contains_position(game.player.global_position))
 	await physics_frame
@@ -115,7 +113,7 @@ func _run() -> void:
 	game._tick_surface_workshop()
 	assert(game._workshop_optics_model.visible and not game.arsenal._view.visible)
 	var room: Workshop = game._surface_workshop
-	if not _fitted_exit_sign(room) or not _check_return_frame(room,game.player):
+	if not _fitted_exit_sign(room) or not _check_return_frame(room,game.player,game._workshop_lower_lift):
 		quit(1)
 		return
 	var bounds := room.get_world_3d().direct_space_state
@@ -188,14 +186,14 @@ func _run() -> void:
 	assert(game._workshop_directory_open() and not game.atlas.visible and not pad._gameplay)
 	game._workshop_bank_choices[0].pressed.emit()
 	assert(game.player.global_position.distance_to(room.entry_position())<.02 and not game._workshop_directory_open())
-	room.open_museum_return()
-	if not _fitted_exit_sign(room) or room._exit_wayfinding.text!="ATRIUM / WALK BACK THROUGH ENTRANCE":
+	if not _fitted_exit_sign(room) or not "ELEVATOR" in room._exit_wayfinding.text:
 		quit(1)
 		return
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()
+	await _wait_workshop_transfer(game)
 	assert(not game.started and not game.playing and not is_instance_valid(game._surface_workshop))
 	assert(not game.arsenal.workshop_observer and not is_instance_valid(game._workshop_optics_model))
 	assert(pad._regions[&"atlas"][2]=="MAP" and game._workshop_bank_choices.is_empty())
