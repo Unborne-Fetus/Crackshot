@@ -62,7 +62,7 @@ static func _vertex(surface: SurfaceTool,point: Vector3,normal: Vector3,tint: Co
 ## rather than a row of identical cones.
 static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Array,
 		top: Color, underside: Color,sides: int=10,distort: float=.10,seed: int=0,bind: Array=[],
-		rib_pigments: Array[Color]=[]) -> void:
+		rib_pigments: Array[Color]=[],end_cap_pigment: Color=Color.TRANSPARENT) -> void:
 	var rings: Array[PackedVector3Array] = []
 	for i in points.size():
 		var a: Vector3 = points[maxi(0,i-1)]
@@ -95,7 +95,8 @@ static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Ar
 			nn.append(normal)
 			var shade := .47 + .34*normal.y + .048*sin(float(i)*1.14+float(j)*.62+float(seed))
 			var rib_top := rib_pigments[i] if i<rib_pigments.size() else top
-			cc.append(underside.lerp(rib_top,clampf(shade,.05,.95)))
+			cc.append(end_cap_pigment if i==rings.size()-1 and end_cap_pigment.a!=0.0
+				else underside.lerp(rib_top,clampf(shade,.05,.95)))
 		normals.append(nn)
 		pigments.append(cc)
 	for i in rings.size()-1:
@@ -107,7 +108,7 @@ static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Ar
 	for j in sides:
 		var nxt := (j+1)%sides
 		_tri(surface,points[0],rings[0][j],rings[0][nxt],underside,bind,0.0 if bind.is_empty() else float(bind[1][0]))
-		_tri(surface,points[-1],rings[-1][nxt],rings[-1][j],top,bind,0.0 if bind.is_empty() else float(bind[1][-1]))
+		_tri(surface,points[-1],rings[-1][nxt],rings[-1][j],top if end_cap_pigment.a==0.0 else end_cap_pigment,bind,0.0 if bind.is_empty() else float(bind[1][-1]))
 
 static func _ellipsoid(surface: SurfaceTool,center: Vector3,dim: Vector3,top: Color,bottom: Color,seed: int=0) -> void:
 	var rings: Array = []
@@ -708,9 +709,16 @@ static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 	var rim := dark.darkened(.36)
 	var iris := flash.lerp(Color("#927347"),.53) if kind==18 else flash.lerp(dark,.27)
 	var pupil := Color("#15171a")
+	var aperture := Vector2(.29,.27) # Round on the small and aerial fauna.
+	match kind:
+		3,6,15,18: aperture = Vector2(.45,.19) # Panoramic grazing and wading eyes.
+		8,9,16: aperture = Vector2(.18,.43) # Narrow vertical pupils on the low stalkers.
+	# The generic loft closed its front face in iris pigment, putting a
+	# bright dot back in the middle of the dark ring. Color the terminal
+	# ring and cap consistently, while keeping the same closed topology.
 	_loft(light,[seat-axis*r*.70,seat,seat+axis*r*.40,seat+axis*r*.68],
-		[r*.82,r,r*.67,r*.29],[r*.74,r*.86,r*.59,r*.27],
-		iris,rim,8 if kind==18 else 6,.0,kind,[],[rim,rim,iris,pupil])
+		[r*.82,r,r*.67,r*aperture.x],[r*.74,r*.86,r*.59,r*aperture.y],
+		iris,rim,8 if kind==18 else 6,.0,kind,[],[rim,rim,iris,pupil],pupil)
 	return seat
 
 # Integrated surface relief adds detail without new materials or draw calls.

@@ -11,6 +11,11 @@ const SIGNAL := 4
 const SERVICE := 5
 const HAZARD := 6
 const CABLE := 7
+const LANDMARK_Z := -33.0
+const LANDMARK_DECK_DEPTH := 7.8
+const LANDMARK_DECK_THICKNESS := .26
+const LANDMARK_DECK_OFFSET := -.10
+const ROUTE_RAMP_THICKNESS := .24
 const FOUNDRY_PALETTE := {
 	SHELL: Color("#693b38"), PANEL: Color("#9d4d43"), FRAME: Color("#282530"),
 	SERVICE: Color("#a66d57"), HAZARD: Color("#e1ba84"),
@@ -92,8 +97,8 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 		stalls_center = Vector3(-15,0,-4)
 	_market(stalls_center, variant, village)
 	_utility(service_center, variant)
-	_landmark(Vector3(0,0,-33), variant, village)
-	_upper_route(variant)
+	_landmark(Vector3(0,0,LANDMARK_Z), variant, village)
+	_upper_route(variant,title=="TWIN VESICLES")
 	_supply_yard(Vector3(24,0,29), variant)
 	_supply_yard(Vector3(-24,0,-31), (variant+1)%3)
 	_visibility()
@@ -352,7 +357,7 @@ func _landmark(a: Vector3, variant: int, village: bool) -> void:
 			_pipe(p+Vector3(-4.8,10.3,0),p+Vector3(6.8,13.14,0),0.26,CABLE,false)
 			_pipe(p+Vector3(5.6,12.48,0),p+Vector3(5.6,8.05,0),0.10,FRAME,false)
 			_rotor(p+Vector3(5.6,7.0,0),1.41,false)
-	_box(Vector3(10.5,0.26,7.8),p+Vector3.DOWN*0.10,DECK)
+	_box(Vector3(10.5,LANDMARK_DECK_THICKNESS,LANDMARK_DECK_DEPTH),p+Vector3.UP*LANDMARK_DECK_OFFSET,DECK)
 	if _oxide_chapel:
 		_slope_footings(p,10.5,7.8,p.y-.23)
 
@@ -408,7 +413,7 @@ func _foundation_box(size: Vector3, at: Vector3, category: int) -> void:
 	_box(size,at,category,false)
 	_foundation_boxes.append([size,at])
 
-func _upper_route(variant: int) -> void:
+func _upper_route(variant: int, meet_reclamation_deck: bool) -> void:
 	# One continuous route from the yard into a second-floor crossing. Ramps
 	# and all real guardrails are solid; their edges and stripe inserts are not.
 	var base := _surface(0,-9)
@@ -439,6 +444,15 @@ func _upper_route(variant: int) -> void:
 	# Opposite ramp runs clear of the control bay and utility yard.
 	start = Vector3(5.0,h,-11)
 	end = Vector3(5.0,_surface(5,-30)-0.15,-30)
+	if meet_reclamation_deck:
+		# Twin Vesicles' uphill deck extends into the old ground-aligned
+		# ramp, leaving its solid 0.75 m face across the only exit.
+		var deck_edge_z := LANDMARK_Z + LANDMARK_DECK_DEPTH*.5
+		var deck_top := _surface(0.0,LANDMARK_Z)+LANDMARK_DECK_OFFSET+LANDMARK_DECK_THICKNESS*.5
+		var grade := (deck_top-start.y)/absf(deck_edge_z-start.z)
+		# Convert the ramp's normal half-thickness to a vertical offset
+		# so the two walking surfaces meet, not their center planes.
+		end = Vector3(5.0,deck_top-ROUTE_RAMP_THICKNESS*.5*sqrt(1.0+grade*grade),deck_edge_z)
 	_ramp(start,end,3.03)
 	if variant != 2:
 		var x := 15.38 if variant == 0 else -13.2
@@ -467,7 +481,7 @@ func _ramp(a: Vector3, b: Vector3, width: float) -> void:
 	var y := z.cross(x).normalized()
 	var basis := Basis(x,y,z)
 	var length := delta.length()
-	_box(Vector3(width,0.24,length+0.15),a.lerp(b,0.5),DECK,true,basis)
+	_box(Vector3(width,ROUTE_RAMP_THICKNESS,length+0.15),a.lerp(b,0.5),DECK,true,basis)
 	for side: float in [-1,1]:
 		_box(Vector3(0.10,0.63,length),a.lerp(b,0.5)+x*side*(width*0.5-0.05)+y*0.37,PANEL,true,basis)
 	for i in 6:

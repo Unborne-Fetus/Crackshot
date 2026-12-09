@@ -165,6 +165,6 @@ func _check_exterior_glass(base: Node3D,hub: Node3D) -> void:
 		_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA
 			and glass.albedo_color==tint,"glazing stays transparent across the actual walkable station sites")
 	base.update_exterior_glazing(hub.to_global(Vector3(-125,20.42,-98)))
-	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"outside the port roof footprint retains reflective panes")
+	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"outside the port roof footprint retains clear panes")
 	base.update_exterior_glazing(hub.to_global(Vector3(26,12.65,-52)))
-	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"Basin/exterior view retains reflective panes")
+	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"Basin/exterior view retains clear panes")

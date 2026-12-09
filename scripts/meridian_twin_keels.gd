@@ -252,6 +252,8 @@ func _style() -> void:
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		_colors[spec[0]]=mat
 	var glass_mat: StandardMaterial3D=_colors["glass"]
+	# Both sides keep the same optical transmission, even off the ship.
+	# Never switch live panes to solid hull panels based on the camera.
 	glass_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass_mat.albedo_color.a=.29*GLASS_TINT_STRENGTH
 	# Closed box panes tint once, just like single-face diagonal panes.
@@ -2218,6 +2220,8 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		_box(display,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 	_box(display,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,5.6),"rim",true)
 	_box(display,"UtilityDisplayLight",Vector3(1.395,2.91,0),Vector3(.12,.10,5.2),"light")
+	# The emissive strip is visible but does not light the three utility bays.
+	_glow(display,Vector3(-.30,2.68,0),6.6,.66)
 	for i in 3:
 		var bay:=Node3D.new()
 		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
@@ -3672,63 +3676,6 @@ func set_cabin_night(amount:float) -> void:
 		if not _rainbow_active:
 			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),night)
 		lamp.light_energy=lerpf(day,day*.73,night)*lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*smoothstep(0.0,1.0,_party_strength))
-
-func update_exterior_glazing(where:Vector3) -> void:
-	if not where.is_finite() or not _colors.has("glass"):
-		return
-	var local := to_local(where)
-	# The glass lift spans both decks, including heights that are not
-	# classified as a room. Retain transparent glazing throughout its ride.
-	var in_lift := local.x>=-92.0 and local.x<=-80.7 and absf(local.z)<5.25 \
-		and local.y>=DECK_Y-.3 and local.y<=32.1
-	# The side paths are open-air (and keep Basin lighting) but still on
-	# the physical keel. A room/portal boundary here must not switch every
-	# pane from transparent to opaque as someone walks past the gallery.
-	var along_gallery := local.x>=INNER_X and local.x<=OUTER_X \
-		and local.z>=-82.0 and local.z<=37.0 \
-		and local.y>=DECK_Y-.3 and local.y<=25.64
-	# Preserve the glass mode across the pitched gallery canopy and the
-	# chamfered bow roof. These are outdoor observer positions, not rooms.
-	var shoulder:=_bow_shoulder_profile(1.0)
-	var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
-	var on_gallery_canopy:=false
-	if local.z>=35.80 and local.z<=join.z:
-		var t:=clampf((local.z-35.80)/(join.z-35.80),0.0,1.0)
-		var canopy_height:=lerpf(22.20,17.85,t)
-		var half_width:=lerpf(19.20,join.x-91.0+.18,t)
-		on_gallery_canopy=absf(local.x-91.0)<=half_width and local.y>=canopy_height-.24 and local.y<=canopy_height+3.0
-	var on_bow_roof:=false
-	if local.z>=53.0 and local.z<=91.0:
-		var bow_width:=lerpf(24.0,13.0,(local.z-53.0)/38.0)
-		on_bow_roof=absf(local.x-91.0)<=bow_width and local.y>=17.61 and local.y<=20.85
-	# A rider can land on the bridge roof after jumping off the track.
-	# Treat this narrow, walkable surface as station for glazing only.
-	var on_bridge_roof := local.x>=-67.06 and local.x<=72.30 and absf(local.z)<=4.50 \
-		and local.y>=DECK_Y+5.29 and local.y<=DECK_Y+8.5
-	# The port roof is itself walkable. Keep panes clear while standing
-	# on its covered footprint, without changing its outdoor lighting.
-	var on_port_roof := local.y>=PORT_ROOF_Y and local.y<=PORT_ROOF_Y+3.0 and _port_roof_contains(local)
-	# A camera is above the player's feet and can cross the narrow
-	# gameplay trigger while still directly over the same ramp panel.
-	# Use the physical ramp grade and a bounded air strip for optics.
-	var over_arrival_ramp := false
-	if local.z>=94.0 and local.z<=168.0:
-		var grade := lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
-		# The apron is on the Basin plane, outside the narrow ramp's
-		# gameplay zone. Keep the same pane mode through the whole landing.
-		var side_margin := lerpf(7.85,11.0,smoothstep(138.0,151.0,local.z))
-		over_arrival_ramp = absf(local.x-91.0)<=side_margin and local.y>=grade-.55 and local.y<=grade+8.1
-	if local.z>=94.0 and local.z<=PORT_RAMP_FOOT.z:
-		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/70.0,0.0,1.0))
-		over_arrival_ramp=over_arrival_ramp or (absf(local.x+91.0)<=7.85 and local.y>=port_grade-.55 and local.y<=port_grade+8.1)
-	var on_station := over_arrival_ramp or in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
-	var glass: StandardMaterial3D = _colors["glass"]
-	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
-	# Keep the authored tint, wear, roughness and material identity. Only
-	# update the render mode when the observer crosses the station boundary.
-	if glass.transparency!=mode:
-		glass.transparency=mode
-		_sheet_glass.transparency=mode
 
 func build_track_targets(from: Script) -> void:
 	_dummy_source=from

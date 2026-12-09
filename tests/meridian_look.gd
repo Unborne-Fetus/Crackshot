@@ -94,14 +94,14 @@ func _run() -> void:
 		"moving across the old ramp side cutoff blends continuously")
 	for point: Vector3 in [Vector3(89.15,14.8,98.38),Vector3(84.23,12.8,100.80),
 			Vector3(83.83,-18.55,147.14),Vector3(86.36,-21.08,151.81),Vector3(91.04,-21.39,151.20)]:
-		hub.update_exterior_glazing(hub.to_global(point))
+		switch(game,hub.to_global(point))
 		expect(hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,
 			"glass stays stable for the camera on the marked ramp jump or landing: "+str(point))
 	var far_front: Vector3 = hub.to_global(Vector3(91.0,-hub.arrival_drop,230.0))
 	switch(game,far_front)
 	expect(a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY
-		and hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,
-		"while away in the Basin, normal sky reflections and dark station glass return")
+		and hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,
+		"Basin sky reflections return independently of clear ship windows")
 	var inside:Vector3=hub.to_global(Vector3(91,11.10,92.))
 	expect(switch(game,inside)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 		"whole bow deck stays dark up to the actual ramp join")

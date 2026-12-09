@@ -1,6 +1,7 @@
 extends SceneTree
 
 const World := preload("res://scripts/open_world.gd")
+const Player := preload("res://scripts/player.gd")
 const Atlas := preload("res://scripts/basin_atlas.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
 const Friendly := preload("res://scripts/friendly_frontier.gd")
@@ -142,7 +143,57 @@ func _run() -> void:
 		wide.close_command_arena()
 	map.free()
 	web.free()
+	await _walk_twin_vesicles_ramp(wide)
 	wide.free()
 	if failures==0:
 		print("CRACKSHOT WINDOWS OUTPOST RELAYOUT PASS: separated physical forts, Web legacy layout, boss/reward identity and safe old checkpoints")
 	quit(int(failures>0))
+
+func _walk_twin_vesicles_ramp(world: World) -> void:
+	for key: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"jump",&"dash"]:
+		if not InputMap.has_action(key):
+			InputMap.add_action(key)
+	var site := 34
+	var map_at := world.site_map(site)
+	var origin := world._world(map_at,world.height_at(map_at))
+	var cell := world._cell(map_at)
+	for offset: Vector2i in [Vector2i.ZERO,Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+		world._ensure_chunk(cell+offset)
+	var walker := Player.new()
+	root.add_child(walker)
+	for frame in 4:
+		await physics_frame
+	var state := world.get_world_3d().direct_space_state
+	var seam := origin+Vector3(5.0,0.0,-29.1)
+	var height_witness: Array[float] = []
+	for dz: float in [-.09,.09]:
+		var witness := seam + Vector3.BACK*dz
+		var hit := state.intersect_ray(PhysicsRayQueryParameters3D.create(witness+Vector3.UP*20.0,witness-Vector3.UP*15.0,1,[walker.get_rid()]))
+		expect(not hit.is_empty() and hit.collider.name==&"FrontierCollision","Twin Vesicles crossing has actual solid support at both sides of the seam")
+		if not hit.is_empty():
+			height_witness.append(hit.position.y)
+	var lip := absf(height_witness[1]-height_witness[0]) if height_witness.size()==2 else INF
+	expect(lip<.065,"Twin Vesicles ramp and reclamation deck have a flush colliding join (%.3f m)"%lip)
+	print("TWIN VESICLES RAMP WITNESS: %.3f m lip"%lip)
+	for outwards in [true,false]:
+		var start := origin+Vector3(5.0,0.0,-9.3 if outwards else -31.0)
+		var hit := state.intersect_ray(PhysicsRayQueryParameters3D.create(start+Vector3.UP*20.0,start-Vector3.UP*15.0,1,[walker.get_rid()]))
+		if hit.is_empty():
+			expect(false,"real Twin Vesicles route has a solid walking start")
+			continue
+		walker.reset_player(hit.position+Vector3.UP*.04)
+		walker.rotation.y = 0.0 if outwards else PI
+		for frame in 12:
+			await physics_frame
+		Input.action_press(&"move_forward")
+		var reached := false
+		for frame in 360:
+			await physics_frame
+			var z := walker.global_position.z-origin.z
+			if (outwards and z<=-31.0) or (not outwards and z>=-9.3):
+				reached = true
+				break
+		Input.action_release(&"move_forward")
+		expect(reached and walker.is_on_floor(),
+			"Twin Vesicles ramp plays through without jumping or climbing (%s; local z %.2f)"%["out" if outwards else "back",walker.global_position.z-origin.z])
+	walker.free()

@@ -2793,21 +2793,27 @@ func _drop_sidearm_cases() -> void:
 		_sidearm_case_mesh.top_radius = .013
 		_sidearm_case_mesh.bottom_radius = .017
 		_sidearm_case_mesh.height = .071
-		_sidearm_case_mesh.radial_segments = 10
-		_sidearm_case_mesh.material = _mat(Color("#c49a55"), .76, .36)
+		_sidearm_case_mesh.radial_segments = 20
+		# Scene-only effect art. Leave the capped base but give the
+		# discarded prop an open end instead of a painted-on dark dot.
+		_sidearm_case_mesh.cap_top = false
+		_sidearm_case_mesh.material = _mat(Color("#b98b4a"), .78, .32)
 		_sidearm_case_lip = TorusMesh.new()
 		_sidearm_case_lip.inner_radius = .010
 		_sidearm_case_lip.outer_radius = .015
-		_sidearm_case_lip.rings = 12
-		_sidearm_case_lip.ring_segments = 6
-		_sidearm_case_lip.material = _mat(Color("#deb06a"),.64,.37)
+		_sidearm_case_lip.rings = 20
+		_sidearm_case_lip.ring_segments = 8
+		_sidearm_case_lip.material = _mat(Color("#e0b779"),.80,.30)
 		_sidearm_case_inset = CylinderMesh.new()
 		_sidearm_case_inset.top_radius = .0108
 		_sidearm_case_inset.bottom_radius = .0108
-		_sidearm_case_inset.height = .0018
-		_sidearm_case_inset.radial_segments = 10
+		_sidearm_case_inset.height = .018
+		_sidearm_case_inset.radial_segments = 20
 		_sidearm_case_inset.rings = 0
-		_sidearm_case_inset.material = _mat(Color("#4f3827"),.27,.69)
+		_sidearm_case_inset.cap_top = false
+		var lining := _mat(Color("#594538"),.27,.76)
+		lining.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_sidearm_case_inset.material = lining
 	var right := _camera.global_basis.x.normalized()
 	var ahead := -_camera.global_basis.z
 	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
@@ -2831,7 +2837,7 @@ func _drop_sidearm_cases() -> void:
 		case_mesh.name = "SpentCase"
 		case_mesh.mesh = _sidearm_case_mesh
 		case_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for part in [["Rim",_sidearm_case_lip,.035],["DarkInset",_sidearm_case_inset,.036]]:
+		for part in [["Rim",_sidearm_case_lip,.035],["DarkInset",_sidearm_case_inset,.026]]:
 			var accent := MeshInstance3D.new()
 			accent.name = part[0]
 			accent.mesh = part[1]

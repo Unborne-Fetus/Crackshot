@@ -277,8 +277,7 @@ func _run() -> void:
 			_check(n.arrival_supports_travel(n.to_global(at)),"authored ramp recognized as paved")
 			_check(not n.arrival_supports_travel(n.to_global(at-Vector3.UP*2.0)),"underlying terrain is not the ramp")
 			_check(not n.arrival_supports_travel(n.to_global(at+Vector3.RIGHT*6.5)),"outside guard is not paved ramp")
-	n.update_exterior_glazing(n.to_global(Vector3(-91,8.5,130)))
-	_check(glazing.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"camera above port ramp retains station glazing mode")
+	_check(glazing.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"new hub glazing starts with optical transmission")
 	var port_arrival:=n.get_node("PortArrival")
 	_check(not port_arrival.has_node("PortRampLanding") and not port_arrival.has_node("PortRampLandingBody"),
 		"no pavement mesh or collider extends beyond the port ramp foot")

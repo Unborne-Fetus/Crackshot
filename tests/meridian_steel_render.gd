@@ -57,7 +57,6 @@ func _soffit_comparison(hub: Node3D,camera: Camera3D,soffit: MeshInstance3D) -> 
 	var eye := Vector3(95.21,12.6165,62.6675)
 	camera.global_position = hub.to_global(eye)
 	camera.look_at(hub.to_global(eye+Vector3(-.99619,.44593,-.08716).normalized()*48.0))
-	hub.update_exterior_glazing(camera.global_position)
 	var intact := await _frame()
 	soffit.hide()
 	var missing := await _frame()
@@ -79,6 +78,61 @@ func _soffit_comparison(hub: Node3D,camera: Camera3D,soffit: MeshInstance3D) -> 
 	_check(hits>=20,"visible roof fills the marked central sightline: "+str(hits)+"/25")
 	_check(missing.save_png(OUTPUT+"03-arrival-roof-before.png")==OK,"save original arrival underside")
 	_check(restored.save_png(OUTPUT+"03-arrival-roof-after.png")==OK,"save repaired arrival underside")
+
+func _fixed_glazing_transmission(arena: Node3D,hub: Node3D,camera: Camera3D) -> void:
+	# Sight through the original outboard museum pane, not a test pane.
+	var base: Node3D = arena.open_world.base
+	var sight: Vector3 = hub.to_global(Vector3(110,17.5,-13.))
+	camera.global_position=hub.to_global(Vector3(128,17.5,-13.))
+	camera.look_at(sight)
+	arena.set_outdoor_view(true,true)
+	base.update_exterior_glazing(camera.global_position)
+	var pane: MeshInstance3D
+	for glass: MeshInstance3D in hub.get_node("StarboardPanoramicMuseum").find_children("MuseumGalleryGlass*","MeshInstance3D",false,false):
+		if is_equal_approx(glass.position.x,110.):
+			pane=glass
+			break
+	if pane==null:
+		_check(false,"real outboard pane missing")
+		return
+	var live := pane.material_override as StandardMaterial3D
+	_check(live!=null and live.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and live.albedo_color.a<.11,
+		"outside observer retains the exact low tint on the real pane")
+	if live==null:
+		return
+	var witness := MeshInstance3D.new()
+	var sample := BoxMesh.new()
+	sample.size=Vector3(.1,1.0,1.0)
+	witness.mesh=sample
+	var signal_finish := StandardMaterial3D.new()
+	signal_finish.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	signal_finish.albedo_color=Color("#ff10ee")
+	witness.material_override=signal_finish
+	hub.add_child(witness)
+	witness.position=Vector3(106.,17.5,-13.)
+	var clear := await _frame()
+	var old := live.duplicate() as StandardMaterial3D
+	old.transparency=BaseMaterial3D.TRANSPARENCY_DISABLED
+	pane.material_override=old
+	var opaque := await _frame()
+	pane.material_override=live
+	witness.queue_free()
+	if clear==null or opaque==null or clear.get_size()!=FRAME_SIZE or opaque.get_size()!=FRAME_SIZE:
+		_check(false,"valid outside-window comparison frames")
+		return
+	var visible := 0
+	var blocked := 0
+	var center := FRAME_SIZE/2
+	for y in range(center.y-8,center.y+9,4):
+		for x in range(center.x-8,center.x+9,4):
+			var through := clear.get_pixel(x,y)
+			var stopped := opaque.get_pixel(x,y)
+			visible+=int(minf(through.r,through.b)-through.g>.32)
+			blocked+=int(minf(stopped.r,stopped.b)-stopped.g<.16)
+	print("PROVIDENCE 3 GLAZING: ",visible," transmitted center samples of 25; old opacity blocked ",blocked)
+	_check(visible>=20 and blocked>=20,"camera sees the interior witness through the original intact pane only with clear glazing")
+	_check(clear.save_png(OUTPUT+"04-ship-window-clear.png")==OK and opaque.save_png(OUTPUT+"04-ship-window-previous.png")==OK,
+		"save glass transmission comparison")
 
 func _validate_soffit(hub: Node3D) -> MeshInstance3D:
 	var arrival := hub.get_node("StarboardArrival")
@@ -181,6 +235,7 @@ func _run() -> void:
 		camera.look_at(hub.to_global(beam.position+Vector3(0,-1.3,0)))
 		await _pair("02-exposed-museum-mullion",beam,base._materials[&"trim"])
 		await _soffit_comparison(hub,camera,soffit)
+		await _fixed_glazing_transmission(arena,hub,camera)
 		camera.free()
 	arena.free()
 	if failures==0:

@@ -25,6 +25,13 @@ const ROWS := [
 	["Needle Gate",5,1,4.2,.47,.17,"#797b94"],
 	["Glacial Spines",1,5,2.45,.42,.41,"#9dbbc9"],
 ]
+# Local deposits contrast with the approved base minerals; untouched
+# formations retain the original seam color and every existing mesh face.
+const MINERAL_SEAMS := {
+	2: Color("#2f715b"), # Copper pillows: oxidized green.
+	3: Color("#527e89"), # Salt cathedral: cool brine at the seams.
+	5: Color("#a34924"), # Cinder blades: iron-rich rust.
+}
 static var _cache: Dictionary = {}
 static var _collision_cache: Dictionary[int,ConcavePolygonShape3D] = {}
 static var _paint: StandardMaterial3D
@@ -56,6 +63,7 @@ static func mesh(kind: int) -> ArrayMesh:
 	var radius: float=row[4]
 	var lean: float=row[5]
 	var color:=Color(row[6])
+	var seam_color: Color = MINERAL_SEAMS.get(kind,Color("#443e51"))
 	var s:=SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	s.set_material(_material())
@@ -111,7 +119,7 @@ static func mesh(kind: int) -> ArrayMesh:
 					var width:=r*widths[k]*rng.randf_range(.86,1.13)
 					var point := center+Vector3(cos(a)*width,0,sin(a)*width)
 					points.append(point)
-					tones.append(_strata_color(color,point-root,t,r,angle))
+					tones.append(_strata_color(color,seam_color,point-root,t,r,angle))
 				rings.append(points)
 				pigments.append(tones)
 			for k in rings.size()-1:
@@ -128,7 +136,7 @@ static func mesh(kind: int) -> ArrayMesh:
 			for v in top:
 				center_top+=v
 			center_top/=float(sides)
-			var cap_color := _strata_color(color,center_top-root,1.,r,angle)
+			var cap_color := _strata_color(color,seam_color,center_top-root,1.,r,angle)
 			for n in sides:
 				var nxt := (n+1)%sides
 				_tri(s,[top[n],center_top,top[nxt]],[pigments[-1][n],cap_color,pigments[-1][nxt]])
@@ -140,13 +148,13 @@ static func mesh(kind: int) -> ArrayMesh:
 # Sample the same pigment on both sides of every shared mesh edge.
 # An oblique mineral seam and a softer weathering gradient avoid the
 # former triangle-shaped highlights without changing the rock geometry.
-static func _strata_color(base: Color,q: Vector3,t: float,radius: float,angle: float) -> Color:
+static func _strata_color(base: Color,seam_color: Color,q: Vector3,t: float,radius: float,angle: float) -> Color:
 	var az := Vector2(q.x,q.z)/maxf(radius,.01)
 	var band := t+az.x*.18-az.y*.11+.052*sin(az.y*2.6+angle)
 	var seam := 1.-smoothstep(.035,.155,absf(band-(.47+.058*sin(angle))))
 	var leach := smoothstep(.2,.88,t)*(.33+.43*smoothstep(-.8,.8,az.x+az.y*.44))
 	var grain := .5+.5*sin(az.x*5.1+az.y*4.7+t*4.0+angle)
-	return base.lerp(Color("#443e51"),seam*.47).lerp(base.lightened(.22),leach).lerp(base.darkened(.15),grain*.20)
+	return base.lerp(seam_color,seam*.47).lerp(base.lightened(.22),leach).lerp(base.darkened(.15),grain*.20)
 
 static func _tri(s: SurfaceTool,points: Array,tones: Array) -> void:
 	for i in 3:

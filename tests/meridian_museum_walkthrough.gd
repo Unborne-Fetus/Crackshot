@@ -383,23 +383,16 @@ func _run() -> void:
 		"closed windows tint only the facing surface while one-face diagonal panes remain visible from both sides")
 	var original_tint := glass.albedo_color
 	var original_roughness := glass.roughness
-	for local_eye: Vector3 in [Vector3(91,4,0),Vector3(140,15,0),Vector3(0,9,120)]:
-		hub.update_exterior_glazing(hub.to_global(local_eye))
-		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"outside view cannot see through station windows")
-		hub.update_exterior_glazing(Vector3.INF)
-		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"invalid observer does not change glazing")
-	for local_eye: Vector3 in [Vector3(91,13,0),Vector3(0,13,0),Vector3(-86.5,21,0),Vector3(54,26,0),Vector3(91,13,65)]:
-		hub.update_exterior_glazing(hub.to_global(local_eye))
-		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"museum, skybridge, lift, track and arrival retain transparent views")
-	# Reproduce roof and bridge-neck observations independently of
-	# the indoor/outdoor gameplay zone classification.
-	for local_eye:Vector3 in [Vector3(91,24.2,0),Vector3(115,19,-20),Vector3(91,19.45,70),Vector3(91,22.4,43),Vector3(69,17.8,0),Vector3(-66.7,17.8,0)]:
-		hub.update_exterior_glazing(hub.to_global(local_eye))
-		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"station roof and side observer keeps glazing clear: "+str(local_eye))
-	for local_eye:Vector3 in [Vector3(140,24.2,0),Vector3(91,30,70),Vector3(0,20.2,10)]:
-		hub.update_exterior_glazing(hub.to_global(local_eye))
-		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"remote observer still sees opaque external glass: "+str(local_eye))
-	hub.update_exterior_glazing(hub.to_global(Vector3(91,13,0)))
+	# Same finished glass through adjacent air, deck, sky, and Basin views.
+	var glazing_base: Node3D = game.arena.open_world.base
+	for local_eye: Vector3 in [Vector3(91,4,0),Vector3(140,15,0),Vector3(0,9,120),
+			Vector3(91,13,0),Vector3(0,13,0),Vector3(-86.5,21,0),Vector3(54,26,0),Vector3(91,13,65),
+			Vector3(91,24.2,0),Vector3(115,19,-20),Vector3(91,19.45,70),Vector3(91,22.4,43),Vector3(69,17.8,0),
+			Vector3(-66.7,17.8,0),Vector3(140,24.2,0),Vector3(91,30,70),Vector3(0,20.2,10)]:
+		glazing_base.update_exterior_glazing(hub.to_global(local_eye))
+		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"window keeps optical transmission: "+str(local_eye))
+	glazing_base.update_exterior_glazing(Vector3.INF)
+	check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"invalid observer does not change glazing")
 	check(glass.albedo_color.is_equal_approx(original_tint) and is_equal_approx(glass.roughness,original_roughness),"view changes do not overwrite original glass tint or wear")
 	check(sheet.transparency==glass.transparency and sheet.albedo_color.is_equal_approx(glass.albedo_color),
 		"near/far modes keep the same optical properties in each pane")
@@ -561,6 +554,16 @@ func _run() -> void:
 	# Museum sculptures and utility props have mesh-fitted contact
 	# above the existing shelves. Sample live rays, not just body presence.
 	var utility_display:=hall.get_node("FieldUtilityExhibit") as Node3D
+	var utility_lamps:=utility_display.find_children("*","OmniLight3D",false,false)
+	check(utility_lamps.size()==1,"utility shelf has a local display lamp")
+	if utility_lamps.size()==1:
+		var lamp:=utility_lamps[0] as OmniLight3D
+		check(is_equal_approx(lamp.omni_range,6.6) and is_equal_approx(float(lamp.get_meta(&"day_energy",-1.0)),.66),
+			"utility light uses the shared station lighting policy")
+		for key:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
+			var specimen:=utility_display.get_node(key) as Node3D
+			check(lamp.global_position.distance_to(specimen.to_global(Vector3(0,.45,0)))<lamp.omni_range*.5,
+				"the localized fill reaches "+key)
 	for target:Array in [
 		[cinema_display,"GoldMemorabilia",.40,.175],
 		[cinema_display,"CowboyHatMemorabilia",.43,0.0],
@@ -842,7 +845,7 @@ func _run() -> void:
 		check(framed_link.find_children(side_name+"WindowMullion*","StaticBody3D",false,false).size()==3,"each exposed glazing profile has a matching collider")
 	for at:Vector3 in [Vector3(65.92,12.14,63.5),Vector3(-65.92,12.14,63.5)]:
 		check(hub.layout_zone(hub.to_global(at))==&"hub","reported rim position retains station zone")
-		hub.update_exterior_glazing(hub.to_global(at+Vector3.UP*1.6))
+		game.arena.open_world.base.update_exterior_glazing(hub.to_global(at+Vector3.UP*1.6))
 		check(hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"rim observer never turns every window opaque")
 	var return_exclusions:Array[RID]=bow_frame_exclusions.duplicate()
 	for frame_body:StaticBody3D in framed_link.find_children("OutboardWindowMullion*","StaticBody3D",false,false):

@@ -211,6 +211,16 @@ func _run() -> void:
 		var casing := entry.node as MeshInstance3D
 		expect(casing.has_node("Rim") and casing.has_node("DarkInset"),
 			"each ejected casing looks empty rather than like another reload prop")
+		var body := casing.mesh as CylinderMesh
+		var inset := casing.get_node("DarkInset") as MeshInstance3D
+		var lining := inset.mesh as CylinderMesh
+		expect(not body.cap_top and body.cap_bottom and not lining.cap_top and lining.cap_bottom,
+			"the existing cosmetic envelope has an open rim and a visibly recessed inner floor")
+		expect(inset.position.y + lining.height * .5 < body.height * .5
+			and inset.position.y - lining.height * .5 < body.height * .5 - .014
+			and lining.material.cull_mode == BaseMaterial3D.CULL_DISABLED
+			and casing.get_child_count() == 2,
+			"lining shades at oblique angles without adding a fourth draw or a collider")
 	sample(arsenal, sidearm_duration * .25)
 	expect(arsenal._sidearm_cases.size() == 6 and arsenal.magazines[2] == 0,
 		"drop fires only once and cannot alter actual ammo")

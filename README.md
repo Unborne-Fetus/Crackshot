@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 763 (v0.763.0)
+
+- Keep Providence 3’s windows see-through from outside without changing the tint, colliders, or dark hull. Give the museum’s three utility displays their own warm fill light.
+- Fix a raised seam that blocked the north ramp at Twin Vesicles. The crossing now works on foot in both directions without jumping.
+- Give dropped sidearm casings a rounder outline, brighter lip, and visible recessed interior. Reload timing and motion are unchanged.
+- Sharpen the pupils on 17 wildlife species and vary the mineral seams on three rock families without changing their shapes or collision.
+
 ## Field Test 762 (v0.762.0)
 
 - Remove the short asphalt strip at the bottom of Providence 3’s port ramp. The ramp now meets continuous Basin dirt, and remains passable in both directions.

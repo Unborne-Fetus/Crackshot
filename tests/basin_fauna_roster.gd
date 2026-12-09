@@ -13,6 +13,39 @@ func _check(value: bool, reason: String) -> void:
 		fails += 1
 		printerr("FAUNA ROSTER FAIL: ",reason)
 
+func _check_eye_caps(eye_mesh: Mesh,seats: PackedVector3Array,kind: int,label: String) -> void:
+	var arrays := eye_mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var pigment: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	_check(eye_mesh.get_surface_count()==1 and indices.size()<=(384 if kind==18 else 288),
+		"fit pupil shape without extra draw or triangles: "+label)
+	for seat: Vector3 in seats:
+		var axis := Vector3.RIGHT*signf(seat.x)
+		var front := -INF
+		for point: Vector3 in points:
+			if point.distance_to(seat)<.075:
+				front=maxf(front,(point-seat).dot(axis))
+		var cap := AABB()
+		var dark_count := 0
+		var bright_count := 0
+		for i: int in points.size():
+			if points[i].distance_to(seat)>=.075 or absf((points[i]-seat).dot(axis)-front)>.0001:
+				continue
+			if pigment[i].get_luminance()>.14:
+				bright_count+=1
+			else:
+				cap=AABB(points[i],Vector3.ZERO) if dark_count==0 else cap.expand(points[i])
+				dark_count+=1
+		var pupil_shape := cap.size.z/maxf(.0001,cap.size.y)
+		_check(dark_count>=7 and bright_count==0,"iris cannot refill the outer pupil cap: "+label)
+		if kind in [3,6,15,18]:
+			_check(pupil_shape>1.7,"wide pupil reads across the grazing animal eye: "+label)
+		elif kind in [8,9,16]:
+			_check(pupil_shape<.58,"narrow upright pupil reads through the bright iris: "+label)
+		else:
+			_check(pupil_shape>.64 and pupil_shape<1.4,"round pupil stays distinct from the rim: "+label)
+
 func _check_lumawing_membranes(actor: Node3D) -> void:
 	# The first 70 actual visible faces per wing are the shell; the
 	# attached veins that follow may overlap it by design.
@@ -331,6 +364,8 @@ func _run() -> void:
 			var faces: PackedVector3Array = eye_mesh.get_meta(&"eye_head_faces",PackedVector3Array())
 			_check(seats.size()==2 and not faces.is_empty(),"paired eyes use the actual head or torso geometry: "+actor.species_name)
 			var eye_points: PackedVector3Array = eye_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			if i>=Species.FIRST:
+				_check_eye_caps(eye_mesh,seats,i,actor.species_name)
 			for seat: Vector3 in seats:
 				var attached := false
 				for j in range(0,faces.size(),3):
