@@ -72,6 +72,13 @@ func _run() -> void:
 				"Ghostlight summit has an open observatory silhouette, distinct from the relay guard")
 			check(boss.find_child("JusticarShoulderAureoleL",true,false)==null and boss._ghostlight_shield==null,
 				"the summit does not inherit the relay guard's shell or protective logic")
+		var persona := {0:"VelvetStageFins",1:"SculptorQuarriedMantle",4:"LongWakeHydrofoil"}
+		if persona.has(id):
+			var visual: Node3D = boss.find_child(persona[id],true,false)
+			check(visual!=null and visual.get_parent()==boss._finisher_torso and
+				visual.find_children("*","MeshInstance3D",true,false).size()>=2 and
+				visual.find_children("*","CollisionObject3D",true,false).is_empty(),
+				"distinct, torso-attached cosmetic silhouette with no added collision: "+boss.commander_title)
 		if id==8:
 			boss.health = boss.max_health*.43
 		boss._shoot(actor.global_position+Vector3.UP*.9)

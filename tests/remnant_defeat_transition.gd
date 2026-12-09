@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Enemy := preload("res://scripts/enemy.gd")
+const Commander := preload("res://scripts/commander.gd")
 var failures := 0
 
 class PreviousRemnant extends "res://scripts/enemy.gd":
@@ -58,7 +59,77 @@ func _run() -> void:
 		unit.reset_enemy()
 		_check(unit.visible and unit.enabled,"encounter still resets for practice")
 		unit.free()
+	await _test_cooled_shells()
 	if failures==0:
 		print("CRACKSHOT REMNANT DEFEAT PASS: first-frame joint delta %.3f to %.3f, ember scale %.3f to %.3f, same defeat timing" %
 			[old_jump,new_jump,old_ember,new_ember])
 	quit(1 if failures else 0)
+
+func _test_cooled_shells() -> void:
+	var tile := Node3D.new()
+	root.add_child(tile)
+	var floor := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	var size := BoxShape3D.new()
+	size.size = Vector3(80,.2,80)
+	box.shape = size
+	box.position.y = -.1
+	floor.add_child(box)
+	tile.add_child(floor)
+	await physics_frame
+	await physics_frame
+	var units: Array[CharacterBody3D] = []
+	for k in Enemy.COOLED_SHELL_CAP+2:
+		var unit := Enemy.new()
+		unit.exterior_creature = true
+		unit.remnant_archetype = k%Enemy.RemnantSculpt.FORM_COUNT
+		unit.position.x = float(k)*2.0
+		unit.fortress_crowd = k%2==0
+		tile.add_child(unit)
+		unit.set_physics_process(false)
+		unit.take_damage(unit.max_health+1.0)
+		unit._advance_shot_death(unit._shot_death_duration)
+		units.append(unit)
+		_check(not unit.visible and not unit.can_lock(),"ordinary and garrison Remnant hides on the original terminal frame")
+	_check(get_nodes_in_group(Enemy.COOLED_SHELL_GROUP).size()==Enemy.COOLED_SHELL_CAP,
+		"bounded number of decorations; oldest shells are removed immediately")
+	var first: MeshInstance3D = units.front()._cooled_shell
+	_check(is_instance_valid(first) and not first.visible and not first.is_in_group(Enemy.COOLED_SHELL_GROUP),
+		"oldest decoration is evicted even before deferred free")
+	var recent: CharacterBody3D = units.back()
+	var shell: MeshInstance3D = recent._cooled_shell
+	_check(is_instance_valid(shell) and shell.visible and shell.get_parent()==tile and shell.get_child_count()==0
+		and shell.mesh.get_surface_count()==1 and shell.global_position.y<.9,
+		"exact existing carapace is a single low mesh, with no collision or processing child")
+	var min_y := INF
+	for point: Vector3 in shell.mesh.get_faces():
+		min_y = minf(min_y,shell.to_global(point).y)
+	_check(absf(min_y-.008)<.002,"actual carapace surface seats onto the ground without hover or clipping")
+	var unstreamed: CharacterBody3D = units[-2]
+	unstreamed.free()
+	_check(get_nodes_in_group(Enemy.COOLED_SHELL_GROUP).size()==Enemy.COOLED_SHELL_CAP-1,
+		"streaming a guard out removes its decoration")
+	recent.reset_enemy()
+	_check(not is_instance_valid(recent._cooled_shell) and recent.enabled and recent.visible,
+		"reset removes the shell before respawning original actor")
+	recent.take_damage(recent.max_health+1.0)
+	recent._advance_shot_death(recent._shot_death_duration)
+	var timed: MeshInstance3D = recent._cooled_shell
+	var now := 0.0
+	while now<Enemy.COOLED_SHELL_SECONDS-.25:
+		await process_frame
+		now += get_root().get_process_delta_time()
+	_check(is_instance_valid(timed) and timed.visible,"cooled shell stays visible for the eight-second aftermath")
+	while now<Enemy.COOLED_SHELL_SECONDS+.35:
+		await process_frame
+		now += get_root().get_process_delta_time()
+	_check(not is_instance_valid(timed) and not recent.visible and not recent.enabled,
+		"cooled shell expires without reviving or exposing collision")
+	for unit in [Enemy.new(),Commander.new()]:
+		tile.add_child(unit)
+		unit.take_damage(unit.max_health+1.0)
+		unit._advance_shot_death(unit._shot_death_duration)
+		_check(not is_instance_valid(unit._cooled_shell),"training and boss aftermath visuals are unchanged")
+	tile.free()
+	await process_frame
+	_check(get_nodes_in_group(Enemy.COOLED_SHELL_GROUP).is_empty(),"scene exit leaves no detached shells")

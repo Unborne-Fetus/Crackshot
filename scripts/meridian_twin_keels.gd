@@ -2876,6 +2876,19 @@ func _lift_tower() -> void:
 			# even while the pale glass gate is open. The steel owns collision.
 			_box(n,"LiftGateReturnLens",Vector3(GATE_X+GATE_DEPTH*.5+.005,y+GATE_HEIGHT*.5,side*(GATE_HALF_WIDTH+.18)),
 				Vector3(.012,GATE_HEIGHT-.40,.07),"light")
+	# The gate closes the pedestrian aperture, not the whole front of
+	# the shaft. Fit glazed transoms above both apertures so a jump or
+	# mantle cannot enter the undocked shaft over a closed gate. Their
+	# rear face is ahead of the moving car header at x = -84.345.
+	const TRANSOM_X := -84.17
+	const TRANSOM_DEPTH := .18
+	const CROWN_UNDERSIDE := 32.23
+	for landing: float in [DECK_Y,TRACK_Y]:
+		var sill := landing+GATE_HEIGHT
+		var cap := TRACK_Y if landing==DECK_Y else CROWN_UNDERSIDE
+		var name_suffix := "Lower" if landing==DECK_Y else "Upper"
+		_box(n,name_suffix+"LiftFrontTransom",Vector3(TRANSOM_X,(sill+cap)*.5,0),
+			Vector3(TRANSOM_DEPTH,cap-sill,INNER_GLASS_Z*2.0),"glass",true)
 	var gate_size := Vector3(GATE_DEPTH,GATE_HEIGHT,GATE_HALF_WIDTH*2.0)
 	_upper_warning=_box(n,"UpperLiftGate",Vector3(GATE_X,TRACK_Y+GATE_HEIGHT*.5,0),gate_size,"glass",true)
 	_upper_landing_guard=n.get_node("UpperLiftGateBody") as StaticBody3D

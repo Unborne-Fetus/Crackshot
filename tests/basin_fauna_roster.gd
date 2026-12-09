@@ -262,6 +262,58 @@ func _ash_face_height(faces: PackedVector3Array,at: Vector3,bottom: bool) -> flo
 			result=minf(result,contact.y) if bottom else maxf(result,contact.y)
 	return result
 
+
+func _check_shard_tortoise_crystals(body: Mesh) -> void:
+	var witness: PackedVector3Array = body.get_meta(&"dorsal_crystal_contacts",PackedVector3Array())
+	var faces := body.get_faces()
+	_check(witness.size()==40 and body.get_surface_count()==1,"four solved crystals on the existing Tortoise torso draw")
+	var signed_sides := {}
+	for start in range(0,witness.size(),10):
+		var seat := witness[start]
+		var top := witness[start+1]
+		signed_sides[signf(seat.x)]=true
+		var shape := witness.slice(start+1,start+10)
+		var indexed := {}
+		var center := Vector3.ZERO
+		for j in shape.size():
+			indexed[Vector3i((shape[j]*10000.0).round())]=j
+			center += shape[j]/float(shape.size())
+		var border := {}
+		var skin_error := INF
+		var panels := 0
+		var normals := {}
+		for i in range(0,faces.size(),3):
+			var points := [faces[i],faces[i+1],faces[i+2]]
+			var ids: Array[int] = []
+			for v: Vector3 in points:
+				ids.append(int(indexed.get(Vector3i((v*10000.0).round()),-1)))
+			if ids[0]>=0 and ids[1]>=0 and ids[2]>=0:
+				panels += 1
+				var normal: Vector3 = (points[2]-points[0]).cross(points[1]-points[0]).normalized()
+				normals[Vector3i(normal*20.0)] = true
+				var outward: Vector3 = (points[0]+points[1]+points[2])/3.0-center
+				_check(normal.dot(outward)>.001,"mineral facets face out of the solid")
+				for j in 3:
+					var a: int = ids[j]
+					var b: int = ids[(j+1)%3]
+					var edge := Vector2i(mini(a,b),maxi(a,b))
+					border[edge] = int(border.get(edge,0))+1
+				continue
+			var contact: Variant = Geometry3D.ray_intersects_triangle(seat+Vector3.UP*1.1,Vector3.DOWN,points[0],points[1],points[2])
+			if contact is Vector3:
+				skin_error = minf(skin_error,contact.distance_to(seat))
+		_check(skin_error<.0001 and top.y-seat.y>.045,"crystal station is set into the actual dome and has visible height")
+		var shoulders := 0
+		for j in 4:
+			_check(shape[j+1].y<seat.y-.015,"all crystal base corners sit below the shell seat")
+			shoulders += int(shape[j+5].y>seat.y+.013)
+		_check(shoulders>=3,"most shoulder corners rise above the shell, without leaving a gap")
+		_check(panels==14 and normals.size()>=9,"each real crystal has a closed multi-facet volume, not a flat card")
+		for count: int in border.values():
+			_check(count==2,"crystal facets are welded along every edge")
+	_check(signed_sides.size()==2,"distinct exposed formations on both shell flanks")
+
+
 func _check_mire_hip_motion(actor: Node3D, body: Mesh) -> void:
 	var roots: PackedVector3Array = body.get_meta(&"leg_roots")
 	var faces := body.get_faces()
@@ -356,6 +408,8 @@ func _run() -> void:
 			_check_dorsal_skin_detail(actor,body)
 		if i==4:
 			_check_ash_mantle(actor,body)
+		if i==15:
+			_check_shard_tortoise_crystals(body)
 		if i==7:
 			_check_mire_hip_motion(actor,body)
 		if i>0:

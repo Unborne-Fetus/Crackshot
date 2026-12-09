@@ -58,8 +58,46 @@ func _run() -> void:
 		var upper := Vector3(-83.8, hub.TRACK_Y+1.5, z)
 		_check(_trace(hub,player,lower,lower+Vector3.LEFT*4.0).is_empty(), "docked car still has clear lower entry at %s" % z)
 		_check(_trace(hub,player,upper,upper+Vector3.LEFT*4.0).get("collider") == shaft.get_node("UpperLiftGateBody"), "undocked upper gate stays solid at %s" % z)
+	# The closed gate used to stop only a grounded player. Try an actual
+	# airborne player capsule above both landing gates, not just rays
+	# through the original aperture.
+	var cabin := shaft.get_node("LiftCar") as AnimatableBody3D
+	var moving_front := -INF
+	for child in cabin.get_children():
+		if child is CollisionShape3D and child.shape is BoxShape3D:
+			moving_front = maxf(moving_front,cabin.position.x+child.position.x+child.shape.size.x*.5)
+	for upper: bool in [true, false]:
+		if not upper:
+			hub.call_deferred(&"call_lift",true)
+			await physics_frame
+			for i in 255:
+				if not hub.in_transit():
+					break
+				await physics_frame
+			_check(not hub.in_transit() and absf(cabin.position.y-hub.TRACK_Y)<.25,
+				"new transoms do not obstruct the real cabin's trip")
+		var floor_y: float = hub.TRACK_Y if upper else hub.DECK_Y
+		var name_prefix := "Upper" if upper else "Lower"
+		var transom := shaft.get_node(name_prefix+"LiftFrontTransom") as MeshInstance3D
+		var body := shaft.get_node(name_prefix+"LiftFrontTransomBody") as StaticBody3D
+		var box := body.get_child(0) as CollisionShape3D
+		_check(transom.position.is_equal_approx(body.position) and
+			transom.mesh.size.is_equal_approx(box.shape.size),
+			"airborne barrier matches the physical glazing")
+		_check(transom.position.x-transom.mesh.size.x*.5>moving_front+.06,
+			"glazing stays outboard of every cabin solid")
+		for z: float in [-3.2,0.0,3.2]:
+			for y: float in [2.60,3.25,4.70]:
+				player.global_position = hub.to_global(Vector3(-83.7,floor_y+y,z))
+				var stop := player.move_and_collide(hub.global_basis*Vector3.LEFT*3.0,true)
+				var collider: Node = stop.get_collider() if stop!=null else null
+				_check(collider==body,"airborne approach at %s / %s / %s must hit the fitted transom" % [name_prefix,y,z])
+		player.global_transform = saved_pose
+	for z: float in [-2.8, 0., 2.8]:
+		var upper := Vector3(-83.8, hub.TRACK_Y+1.5, z)
+		_check(_trace(hub,player,upper,upper+Vector3.LEFT*4.0).is_empty(), "open upper landing stays walkable at %s" % z)
 	game.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT MERIDIAN LIFT GUARD RETURNS PASS: 48 side contacts, four real capsule sweeps, clear cabin entry and closed opposite gate")
+		print("CRACKSHOT MERIDIAN LIFT GUARD RETURNS PASS: 48 side contacts, 22 capsule sweeps, both open mouths and safe cabin travel")
 	quit(int(failures>0))

@@ -71,6 +71,66 @@ func _check_tutorial_exit_cue(space: PhysicsDirectSpaceState3D,hub: Node3D,room:
 			_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(start,finish,1,excluded)).is_empty(),
 				"physical opening still permits ordinary pedestrian return travel at each height")
 
+func _tap_tutorial_use() -> void:
+	for down in [true,false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_X
+		key.physical_keycode = KEY_X
+		key.pressed = down
+		Input.parse_input_event(key)
+		await process_frame
+
+func _check_tutorial_relay(g: Node,room: Node3D) -> void:
+	var arena: Node3D = g.arena
+	var player: CharacterBody3D = g.player
+	var terminal := room.get_node_or_null("PortRelayPracticeDisplay") as Label3D
+	_check(terminal!=null and terminal.text.contains("OFFLINE"),"relay practice starts with an offline, visible operation")
+	if terminal==null:
+		return
+	var panel := room.to_global(Arena.TUTORIAL_RELAY_LOCAL)
+	var start := room.to_global(Vector3(1.10,.06,-7.82))
+	var far := room.to_global(Vector3(1.10,.06,-5.30))
+	player.relocate_player(far)
+	player.look_at(Vector3(panel.x,far.y,panel.z))
+	await physics_frame
+	await _tap_tutorial_use()
+	_check(arena._tutorial_relay_stage==0,"normal USE from outside the stand-off range does not advance the protocol")
+	player.relocate_player(start)
+	player.look_at(start+room.global_basis.z)
+	await physics_frame
+	await _tap_tutorial_use()
+	_check(arena._tutorial_relay_stage==0,"standing nearby while looking away does not intercept ordinary USE")
+	player.look_at(Vector3(panel.x,start.y,panel.z))
+	g._sync_zone()
+	for i in 5:
+		await physics_frame
+	g._autosave_elapsed = 0.0
+	var save_before: Dictionary = g._campaign.duplicate(true)
+	var unlocks_before: Array = g.waypoint_towers.unlocked_ids().duplicate()
+	var pending_before: Array = g.waypoint_towers.pending_ids().duplicate()
+	g._lift_poll = 0.0
+	g._tick_lift_hint(0.0)
+	_check(g.lift_hint.visible and g.lift_hint.text.ends_with("Tune training relay"),"normal gameplay displays the current USE prompt")
+	await _tap_tutorial_use()
+	_check(arena._tutorial_relay_stage==1 and terminal.text.contains("LINK TUNED")
+		and g.lift_hint.text.ends_with("Transmit practice signal"),"first X tunes locally and shows the next step")
+	# No auto-advance from waiting, releasing, or an OS key repeat.
+	var repeat := InputEventKey.new()
+	repeat.keycode = KEY_X
+	repeat.physical_keycode = KEY_X
+	repeat.pressed = true
+	repeat.echo = true
+	Input.parse_input_event(repeat)
+	await process_frame
+	_check(arena._tutorial_relay_stage==1,"key repeat cannot transmit the drill")
+	await _tap_tutorial_use()
+	_check(terminal.text.contains("ACKNOWLEDGED") and not g.lift_hint.visible,
+		"a second X visibly transmits the practice signal without replacing other prompts")
+	await _tap_tutorial_use()
+	_check(arena._tutorial_relay_stage==2 and g._campaign==save_before
+		and g.waypoint_towers.unlocked_ids()==unlocks_before and g.waypoint_towers.pending_ids()==pending_before,
+		"completed drill is inert and never writes a save or touches the real relays")
+
 func _check_practice_board(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
@@ -174,9 +234,12 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await process_frame
 	_check(handling!=null and handling.text.contains("INSPECT ✓") and arena._tutorial_controls_flags==7,
 		"independent inspection practice completes the board without clearing the drill")
+	await _check_tutorial_relay(g,room)
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
 	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
+	_check(arena._tutorial_relay_stage==0 and room.get_node("PortRelayPracticeDisplay").text.contains("OFFLINE"),
+		"normal tutorial reset re-arms the local practice relay")
 
 func _run() -> void:
 	var g := Game.instantiate()

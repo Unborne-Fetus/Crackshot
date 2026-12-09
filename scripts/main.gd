@@ -1365,6 +1365,12 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if current_range==ARENA.RangeId.TUTORIAL and player.active and not dead and not arsenal.is_melee_active() \
+					and arena.use_port_tutorial_relay(player.global_position,-player.camera.global_basis.z):
+				_lift_poll = 0.0
+				_tick_lift_hint(0.0)
+				get_viewport().set_input_as_handled()
+				return
 			if _open_sky_bloom():
 				get_viewport().set_input_as_handled()
 				return
@@ -2264,7 +2270,7 @@ func _process(delta: float) -> void:
 		var local_eye: Vector3 = arena.open_world.base.to_local(player.camera.global_position)
 		if Vector2(local_eye.x,local_eye.z).length_squared()<220.0*220.0:
 			hull_rain = _basin_weather.intensity
-	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading,hull_rain)
+	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading and not _sidearm_time_stop.active,hull_rain)
 	_tick_hub_polisher(delta,playtest_active)
 	if playtest_active:
 		var now := Time.get_ticks_msec()
@@ -2854,6 +2860,11 @@ func _tick_lift_hint(delta: float) -> void:
 	var station := _ready_workshop_station()
 	if station != null:
 		prompt = _interact_prompt("Enter Workshop" if station == _workshop_top_lift else "Return to " + ShipIdentity.NAME)
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and not dead and player.active \
+			and current_range==ARENA.RangeId.TUTORIAL and not arsenal.is_melee_active():
+		var drill_prompt: String = arena.port_tutorial_relay_prompt(player.global_position,-player.camera.global_basis.z)
+		if not drill_prompt.is_empty():
+			prompt = _interact_prompt(drill_prompt)
 	var base: Node3D=arena.open_world.base
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and base.has_method(&"racetrack_lift_prompt"):
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))

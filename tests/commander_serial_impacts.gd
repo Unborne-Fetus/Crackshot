@@ -50,11 +50,52 @@ func _check_warning_lock(boss: Boss,actor: Runner,wave: Dictionary,mark: Node3D,
 		and float(wave.time)>.65,
 		"a visible ring stays on the same tile and still gives its normal full warning")
 
+func _check_long_wake_warning(room: Arena,actor: Runner) -> void:
+	var boss := Boss.new()
+	boss.configure_commander(4)
+	boss.position = Arena.BOSS
+	room.add_child(boss)
+	boss.set_arena_combat(0,room.global_position)
+	boss.set_physics_process(false)
+	boss.active = true
+	boss.player = actor
+	actor.commander = boss
+	await physics_frame
+	var original := actor.global_position
+	boss._queue_signature(boss.global_position,original,original,Vector3.FORWARD,Vector3.RIGHT)
+	check(boss._events.size()==2,"Long Wake uses its authored two-wave arena cue")
+	var first: Dictionary = boss._events[0]
+	var follow: Dictionary = boss._events[1]
+	var mark := follow.marker as Node3D
+	var old: Vector3 = follow.target
+	check(first.marker.visible and not mark.visible and follow.has("unrevealed_flank"),"only the Long Wake follow-up waits for a live floor tile")
+	actor.global_position += Vector3.LEFT*11.0
+	var current := actor.global_position
+	for i in 100:
+		boss._tick_pattern_queue(1.0/60.0)
+		if mark.visible:
+			break
+	var locked: Vector3 = follow.target
+	check(mark.visible and locked.distance_to(old)>10.9 and absf(locked.x-current.x-3.8)<.01
+		and float(follow.time)>.65,"delayed Long Wake ring reveals on the current lane with a full warning")
+	actor.global_position += Vector3.FORWARD*7.0
+	boss._tick_pattern_queue(1.0/60.0)
+	check(locked.is_equal_approx(follow.target) and mark.global_position.is_equal_approx(locked+Vector3.UP*.075),
+		"Long Wake visible warning stays locked to its impact tile")
+	boss._clear_patterns()
+	boss.free()
+	actor.global_position = original
+	actor.hits.clear()
+	actor.visible_sources.clear()
+	await physics_frame
+
+
 func _run() -> void:
 	var room := Arena.new()
 	root.add_child(room)
 	room.build("Controlled Ghostlight",Color.WHITE)
 	var actor := _runner(room)
+	await _check_long_wake_warning(room,actor)
 	var boss := Boss.new()
 	boss.configure_commander(Boss.GHOSTLIGHT_PROFILE)
 	boss.commander_title += " / RELAY GUARD"

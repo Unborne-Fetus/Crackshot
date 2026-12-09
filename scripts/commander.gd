@@ -173,7 +173,7 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	if _profile!=GHOSTLIGHT_PROFILE:
+	if _profile not in [0,1,4,GHOSTLIGHT_PROFILE]:
 		var silhouette: Array = SILHOUETTES[_profile]
 		var crown_count: int = silhouette[0]
 		var crown_radius: float = silhouette[1]
@@ -222,6 +222,8 @@ func _ready() -> void:
 		_build_ghostlight_protection()
 	elif _profile==GHOSTLIGHT_PROFILE:
 		_build_ghostlight_observatory_shell()
+	elif _profile in [0,1,4]:
+		_build_summit_persona_shell()
 
 # The rooftop Justicar reads as a walking observatory: one open back ring,
 # an inset horizontal mask and broad ceramic housings. Keep the relay
@@ -285,6 +287,107 @@ func _build_ghostlight_observatory_shell() -> void:
 		_shell(shell,Vector3(.044,.089,.036),Vector3(0,.028,-.194),fen,.01)
 		_shell(shell,Vector3(.074,.234,.062),Vector3(0,-.023,.126),seam,.015)
 		_batch_details(shell)
+
+# Additional silhouette families use the original pose anchors. These are
+# solid decorative meshes, not additional collision, reach or abilities.
+func _build_summit_persona_shell() -> void:
+	var helm := _pivot(_head,"CommanderCrown",Vector3.ZERO)
+	helm.set_meta(&"silhouette_profile",_profile)
+	var frame := _pivot(_finisher_torso,"SummitPersonaFrame",Vector3.ZERO)
+	for item: Node3D in _head.get_children():
+		if item is MeshInstance3D:
+			item.hide()
+	for item: Node3D in _finisher_torso.get_children():
+		if item is MeshInstance3D and item.material_override==body_mat:
+			item.hide()
+	var ink := _mat(Color("#172028"),.01,.34)
+	var paint: StandardMaterial3D
+	var accent := _mat(commander_color,.56,.17)
+	match _profile:
+		0:
+			frame.name = "VelvetStageFins"
+			paint = _mat(Color("#944145"),.08,.27)
+			_loft(helm,"ClippedStageVisor",Vector3.ZERO,[
+				Vector4(-.03,.084,.079,.018),Vector4(.029,.105,.112,.02),
+				Vector4(.146,.191,.153,.008),Vector4(.218,.163,.096,.036)],paint,6,1)
+			_shell(helm,Vector3(.232,.037,.057),Vector3(0,.14,-.131),ink,.012)
+			for i in 3:
+				_box(helm,Vector3(.034,.017,.024),Vector3((i-1)*.053,.141,-.167),accent)
+			_loft(frame,"SlopingVelvetBib",Vector3.ZERO,[
+				Vector4(.018,.070,.075,.018),Vector4(.091,.150,.139,.021),
+				Vector4(.328,.245,.158,-.012),Vector4(.453,.156,.111,.024)],ink,6,1)
+			# Rising fan only on the left, legible from either side of the arena.
+			for i in 4:
+				var fin := _justicar_plate(frame,Vector3(.108,.49-.063*float(i),.10),
+					Vector3(-.27-.09*float(i),.61-.043*float(i),.18+.018*float(i)),paint,.021)
+				fin.rotation.z = .35+float(i)*.18
+				var pin := _box(frame,Vector3(.021,.112,.031),fin.position+Vector3(0,.02,-.063),accent)
+				pin.rotation.z = fin.rotation.z
+		1:
+			frame.name = "SculptorQuarriedMantle"
+			paint = _mat(Color("#c7a477"),.045,.14)
+			_loft(helm,"CounterweightMask",Vector3.ZERO,[
+				Vector4(-.04,.126,.076,.015),Vector4(.048,.182,.124,.015),
+				Vector4(.166,.192,.139,.001),Vector4(.234,.128,.116,.019)],paint,4,1)
+			_shell(helm,Vector3(.192,.122,.039),Vector3(0,.112,-.110),ink,.014)
+			_shell(helm,Vector3(.065,.082,.019),Vector3(0,.115,-.135),accent,.010)
+			_loft(frame,"BlockMasonBodice",Vector3.ZERO,[
+				Vector4(.01,.10,.09,.015),Vector4(.17,.222,.137,.00),
+				Vector4(.36,.267,.161,.00),Vector4(.49,.201,.129,.02)],ink,4,1)
+			for side: float in [-1.,1.]:
+				var pier := _justicar_plate(frame,Vector3(.33,.35,.30),Vector3(side*.34,.50,.11),paint,.037)
+				pier.rotation.z = side*.13
+				_shell(frame,Vector3(.237,.056,.062),Vector3(side*.35,.64,-.055),accent,.010)
+				_shell(frame,Vector3(.195,.101,.277),Vector3(side*.363,.739,.115),paint,.019)
+		4:
+			frame.name = "LongWakeHydrofoil"
+			paint = _mat(Color("#498b9d"),.047,.29)
+			_loft(helm,"SweptWakeVisor",Vector3.ZERO,[
+				Vector4(-.042,.074,.103,.043),Vector4(.038,.143,.141,.055),
+				Vector4(.153,.184,.189,.068),Vector4(.202,.104,.126,.093)],paint,8,1)
+			_shell(helm,Vector3(.243,.035,.050),Vector3(0,.14,-.12),accent,.011)
+			_loft(frame,"DeepTealHull",Vector3.ZERO,[
+				Vector4(.015,.105,.082,.017),Vector4(.13,.148,.111,.000),
+				Vector4(.326,.208,.183,-.022),Vector4(.457,.156,.144,.036)],ink,8,1)
+			for side: float in [-1.,1.]:
+				var wing := _pivot(frame,"KeelBlade",Vector3(side*.27,.31,.16))
+				wing.rotation.z = side*.72
+				wing.rotation.y = -side*.53
+				_loft(wing,"SweptMarinePlate",Vector3.ZERO,[
+					Vector4(-.36,.026,.04,.051),Vector4(-.30,.08,.068,.05),
+					Vector4(-.08,.139,.084,.019),Vector4(.09,.126,.104,.012),
+					Vector4(.18,.059,.047,.00)],paint,6,1)
+				_shell(wing,Vector3(.03,.194,.029),Vector3(0,-.078,-.089),accent,.008)
+				_shell(wing,Vector3(.07,.129,.037),Vector3(0,-.184,.096),accent,.011)
+	# Vary the lower shape as well, using the independently animated
+	# pivots so the costume follows the original gait and turn poses.
+	for side: float in [-1.,1.]:
+		var leg: Node3D = leg_left if side<0.0 else leg_right
+		for item: Node3D in leg.get_children():
+			if item is MeshInstance3D or String(item.name).begins_with("CinderMantle"):
+				item.hide()
+		var shell := _pivot(leg,"PersonaLowerShell",Vector3.ZERO)
+		_shell(shell,Vector3(.095,.205,.115),Vector3(0,.052,-.029),ink,.019)
+		if _profile==0:
+			var length := .42 if side<0.0 else .32
+			_loft(shell,"AngledVelvetPetticoat",Vector3.ZERO,[
+				Vector4(-length,.061,.055,.037),Vector4(-length+.050,.136,.083,.022),
+				Vector4(-.19,.125,.095,.004),Vector4(-.035,.063,.058,.014)],paint,6,1)
+			_shell(shell,Vector3(.08,.051,.032),Vector3(side*.034,-length+.12,-.067),accent,.006)
+			shell.rotation.z = side*.11
+		elif _profile==1:
+			_shell(shell,Vector3(.25,.36,.21),Vector3(0,-.218,.012),paint,.031)
+			_shell(shell,Vector3(.21,.056,.23),Vector3(0,-.127,.015),ink,.008)
+			_shell(shell,Vector3(.18,.037,.029),Vector3(0,-.324,-.103),accent,.006)
+		else:
+			_loft(shell,"FoilVentralTip",Vector3.ZERO,[
+				Vector4(-.54,.030,.050,.072),Vector4(-.42,.061,.068,.068),
+				Vector4(-.19,.108,.101,.026),Vector4(-.04,.058,.060,.013)],paint,7,1)
+			_shell(shell,Vector3(.027,.165,.023),Vector3(0,-.294,-.057),accent,.008)
+			shell.rotation.z = side*.14
+		_batch_details(shell)
+	_batch_details(helm)
+	_batch_details(frame)
 
 func _build_persona_emblem() -> void:
 	# Machine badge motifs, not faces, replica costumes or borrowed logos.
@@ -1130,7 +1233,10 @@ func _queue_signature(start: Vector3, destination: Vector3, feet: Vector3, forwa
 			_queue_zone(global_position+travel,.65,2.65,29.0,"rush_shove")
 		4: # A wide undertow with a safe inner eye; the next cue moves it.
 			_queue_zone(feet,warn,7.2,31.0,"ring")
-			_queue_zone(feet+across*3.8,1.12,5.7,27.0,"ring")
+			var offset := across*3.8
+			# The hidden follow-up uses the gate already used by Ghostlight:
+			# commit once at reveal on valid arena floor, then never track.
+			_queue_zone(feet+offset,1.12,5.7,27.0,"ring",offset if is_finite(_arena_floor) else Vector3.INF)
 		5: # A rare return window; patience opens the vulnerable beat.
 			_ward = 1.05
 			if _sequence%MIRROR_PERIOD==0:

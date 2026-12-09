@@ -569,7 +569,8 @@ static func _new_species(kind: int) -> Dictionary:
 	var facial_roots: Array[Vector3] = []
 	var leg_roots:=PackedVector3Array()
 	var dorsal_contacts := _fit_dorsal_shell(body,kind,profile,skin,dark,flash,torso_faces) if kind in [5,9,15] else PackedVector3Array()
-	var mantle_fit := _new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots,torso_faces)
+	var shard_fit: Array[Vector3] = []
+	var mantle_fit := _new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots,torso_faces,shard_fit)
 	var flank_torso := torso_faces.duplicate()
 	if face_mesh!=authored_torso:
 		flank_torso.append_array(face_mesh.get_faces())
@@ -653,6 +654,8 @@ static func _new_species(kind: int) -> Dictionary:
 	art.body.set_meta(&"flank_seats",flank_seats)
 	art.body.set_meta(&"flank_skin_triangles",flank_torso.size()/3)
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
+	if not shard_fit.is_empty():
+		art.body.set_meta(&"dorsal_crystal_contacts",PackedVector3Array(shard_fit))
 	if not mantle_fit.is_empty():
 		art.body.set_meta(&"dorsal_mantle_fit",mantle_fit)
 	if not dorsal_contacts.is_empty():
@@ -929,8 +932,49 @@ static func _fitted_ornament_root(face: ArrayMesh,center: Vector3,target: Vector
 	roots.append(anchor)
 	return anchor
 
+
+# Replace the four blade-shaped flat faces with faceted mineral growths.
+# Each base crosses the real roof surface; tops remain within the old
+# height envelope. Bake the solids into the same single torso draw.
+static func _shard_tortoise_crystals(body: SurfaceTool,dome: PackedVector3Array,p: Vector3,base: float,
+		skin: Color,dark: Color,flash: Color,contacts: Array[Vector3]) -> void:
+	for side: float in [-1.0,1.0]:
+		for row in 2:
+			var xz := Vector2(side*p.x*(.44+.15*row),p.z*(.26-.20*row))
+			var seat := _dorsal_seat(dome,xz)
+			if not seat.is_finite():
+				continue
+			var root := seat-Vector3.UP*p.y*.081
+			var peak := Vector3(xz.x+side*p.x*(.106-.014*row),base+p.y*(.91-.078*row),xz.y-p.z*.084)
+			var shoulder := root.lerp(peak,.59)
+			var axis := root.direction_to(peak)
+			var side_axis := axis.cross(Vector3.BACK).normalized()
+			var fore_axis := side_axis.cross(axis).normalized()
+			var bottom := PackedVector3Array()
+			var top := PackedVector3Array()
+			var radius := p.x*(.089+.014*row)
+			# Unequal facets expose alternating glassy and dark mineral faces.
+			var tint: Array[Color] = [
+				skin.lerp(flash,.88),skin.lerp(flash,.47),skin.lerp(dark,.24),skin.lerp(flash,.65)]
+			for index in 4:
+				var turn := float(index)*TAU/4.0 + .27*side - .21*float(row)
+				var off := side_axis*cos(turn)*radius + fore_axis*sin(turn)*radius*1.36
+				bottom.append(root+off*.80)
+				top.append(shoulder+off)
+			for index in 4:
+				var next := (index+1)%4
+				_tri(body,bottom[index],top[next],top[index],tint[index])
+				_tri(body,bottom[index],bottom[next],top[next],tint[index])
+				_tri(body,top[index],top[next],peak,tint[index].lerp(flash,.18))
+			_tri(body,bottom[0],bottom[2],bottom[1],dark)
+			_tri(body,bottom[0],bottom[3],bottom[2],dark)
+			contacts.append(seat)
+			contacts.append(peak)
+			for ring in [bottom,top]:
+				contacts.append_array(Array(ring))
+
 static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
-		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3],torso: PackedVector3Array) -> PackedVector3Array:
+		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3],torso: PackedVector3Array,shards: Array[Vector3]) -> PackedVector3Array:
 	var mantle_fit := PackedVector3Array()
 	var w := p.x
 	var h := p.y
@@ -944,17 +988,19 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			_loft(body,[Vector3(0,base,.38*l),Vector3(0,base+h*.26,.60*l),Vector3(0,base+h*.14,.92*l)],
 				[w*.24,w*.12,.014],[h*.12,h*.075,.008],skin.lerp(flash,.45),dark,8,.08,kind)
 		4,15: # Broad dorsal shield or high crystalline dome.
-			var cap := _surface() if kind==4 else body
+			var cap := _surface()
 			_loft(cap,[Vector3(0,base+.05,.60*l),Vector3(0,base+h*.45,.28*l),Vector3(0,base+h*.54,-.07*l),Vector3(0,base+.02,-.51*l)],
 				[w*.13,w*.90,w*.90,w*.18],[h*.13,h*.28,h*.27,h*.062],skin.lerp(flash,.42),dark,10,.14,kind)
+			var shell := _finish(cap)
+			_append_body_geometry(body,shell)
 			if kind==4:
-				var shell := _finish(cap)
-				_append_body_geometry(body,shell)
 				mantle_fit = _fit_ash_mantle(body,torso,shell.get_faces(),p,skin,dark,flash)
-			for side: float in [-1.0,1.0]:
-				for i in (3 if kind==4 else 2):
-					var at := Vector3(side*w*(.41+.17*i),base+h*(.55-.09*i),(.26-i*.20)*l)
-					_tri(body,at,at+Vector3(side*w*.30,h*.09,l*.15),at+Vector3(-side*w*.10,h*(.36 if kind==15 else .18),-.12*l),flash)
+				for side: float in [-1.0,1.0]:
+					for i in 3:
+						var at := Vector3(side*w*(.41+.17*i),base+h*(.55-.09*i),(.26-i*.20)*l)
+						_tri(body,at,at+Vector3(side*w*.30,h*.09,l*.15),at+Vector3(-side*w*.10,h*.18,-.12*l),flash)
+			else:
+				_shard_tortoise_crystals(body,shell.get_faces(),p,base,skin,dark,flash,shards)
 		5,8,9: # Orb-weaver mandibles, mantis hooks, or stone-shovel claws.
 			for side: float in [-1.0,1.0]:
 				var jaw := Vector3(side*w*.37,base-h*.03,-l*.38)

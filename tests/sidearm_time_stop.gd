@@ -91,6 +91,7 @@ func _run() -> void:
 	check(not arsenal.get_status()["time_stop"] and game.arena.process_mode==original_mode and Engine.time_scale==original_scale,
 		"expiry restores the original world mode and rate")
 	await _check_distant_basin(game,arsenal)
+	await _check_marked_fort_surface_age(game,arsenal)
 	game.free()
 	SAVE.clear([profile,profile+".rewards"])
 	if failures==0:
@@ -144,3 +145,34 @@ func _check_distant_basin(game: Node, arsenal: ARSENAL) -> void:
 	await frames(17)
 	check(patrol.can_process() and not is_equal_approx(patrol.phase,frozen_pose)
 		and game.arena._environment_motion_seconds>frozen_clock,"distant actors and materials resume from the held state")
+
+func _check_marked_fort_surface_age(game: Node, arsenal: ARSENAL) -> void:
+	# Use the marked Basin street. Seed just before one of the wear
+	# material's normal five-second updates to observe it during a Super.
+	var world: Node3D = game.arena.open_world
+	var marked: Vector2 = world._map(Vector3(-404.02,14.66,-6997.42))
+	var site: Vector2 = marked-world.GHOSTLIGHT_WINDOWS_CENTER+world.site_map(world.GHOSTLIGHT_SITE)
+	game.player.relocate_player(world._world(site,world._rendered_height(site)+.17))
+	game.arena.set_ai_active(false)
+	await frames(42)
+	check(game.current_range==ARENA.RangeId.WORLD and game.player.is_on_floor() and world.fort_index_at(site)==world.GHOSTLIGHT_SITE,
+		"the marked fort street is grounded and rendered")
+	var age: RefCounted = game._surface_age
+	var prev_seconds: float = age.seconds
+	var prev_hub_seconds: float = age.hub_seconds
+	age.restore(1799.5,1799.5)
+	arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
+	check(arsenal.activate_super(),"start Time Stop shortly before the next fort material update")
+	await frames(4)
+	var held_seconds: float = age.seconds
+	var held_factor: float = age.factor()
+	var held_hub_seconds: float = age.hub_seconds
+	await frames(60)
+	check(game._sidearm_time_stop.active and is_equal_approx(age.seconds,held_seconds)
+		and is_equal_approx(age.factor(),held_factor) and is_equal_approx(age.hub_seconds,held_hub_seconds),
+		"the fort wear clock and visible material factor stay unchanged during Time Stop (%.3f to %.3f)"%[held_factor,age.factor()])
+	arsenal.tick_timers(arsenal.super_remaining+.02)
+	await frames(42)
+	check(not game._sidearm_time_stop.active and age.seconds>held_seconds and age.factor()>held_factor,
+		"the fort material progresses naturally after Time Stop")
+	age.restore(prev_seconds,prev_hub_seconds)

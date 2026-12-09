@@ -4,6 +4,15 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 793 (v0.793.0)
+
+- Close the gaps above both Skyway elevator gates with fitted solid transoms. The door openings and moving cabin keep their existing clearance.
+- Add an optional local relay practice station in Port Tutorial. It teaches Tune and Send without writing to the campaign or unlocking a real relay.
+- Hold surface wear ages during Time Stop, then resume the normal update when the effect ends.
+- Let a cooled outdoor Remnant shell linger briefly as a noninteractive visual, with a fixed scene-wide cap and no collision or saved state.
+- Give Velvet Spark, the Circuit Sculptor, and the Long Wake distinct ceramic and metal silhouettes. The Long Wake's delayed ring commits to a valid floor position at reveal and never moves after its warning appears.
+- Give the Shard Tortoise seated, solid mineral fins rather than flat shell cards, without changing its movement, collision, or silhouette bounds.
+
 ## Field Test 792 (v0.792.0)
 
 - Make kinetic shot trails brighter and easier to see without giving them full-length energy beams. Add a brief, feathered smoke wisp; the Gridline energy effect and gameplay are unchanged.

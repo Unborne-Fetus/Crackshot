@@ -29,6 +29,11 @@ const BODY_SEARCH_RADIUS := 6.8
 const BODY_SEARCH_MAX_SECONDS := 24.0
 const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
 const FINISHER_RETREAT_MAX_TIME := 1.08
+const COOLED_SHELL_GROUP := &"transient_remnant_shell"
+const COOLED_SHELL_CAP := 10
+const COOLED_SHELL_SECONDS := 8.0
+static var _cooled_shell_paint: StandardMaterial3D
+static var _cooled_shell_seats := {}
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
 const SUSPICION_FADE := 0.87
 const REMNANT_SUSPICION_FADE := 1.50
@@ -104,6 +109,8 @@ var _shot_death_count := 0
 var _shot_death_style := 0
 var _shot_death_direction := 1.0
 var _shot_death_duration := 0.9
+var _cooled_shell: MeshInstance3D
+var _cooled_shell_expiry: Tween
 var _shot_death_live_pose := PackedVector3Array()
 var _shot_death_live_embers: Array[Transform3D] = []
 var _dummy_defeat_pivots: Array[Node3D] = []
@@ -932,6 +939,7 @@ func _guard_steer_shoulders_clear(world: PhysicsDirectSpaceState3D, ray: Physics
 	return true
 
 func reset_enemy() -> void:
+	_clear_cooled_shell()
 	ContactFX.clear_actor(self)
 	if is_in_group(Awareness.BODY_GROUP):
 		remove_from_group(Awareness.BODY_GROUP)
@@ -1217,8 +1225,71 @@ func _advance_shot_death(delta: float) -> void:
 		_dummy_defeat_pivots.clear()
 		_dummy_defeat_live.clear()
 		hide()
+		if exterior_creature and not has_method(&"commander_engaged"):
+			_leave_cooled_shell()
 		if _is_crowd():
 			set_physics_process(false)
+
+func _leave_cooled_shell() -> void:
+	# A decorative unpowered carapace outlives the existing dissolve, not
+	# the encounter. It has no collider, sensing group, or persistent ID.
+	var holder := get_parent() as Node3D
+	if holder==null or not is_inside_tree():
+		return
+	var support := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.38,
+		global_position-Vector3.UP*1.45,SIGHT_MASK,[get_rid()])
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(support)
+	if floor_hit.is_empty() or (floor_hit.normal as Vector3).y<.68:
+		return
+	_clear_cooled_shell()
+	var visible_shells := get_tree().get_nodes_in_group(COOLED_SHELL_GROUP)
+	if visible_shells.size()>=COOLED_SHELL_CAP:
+		var oldest := visible_shells[0] as MeshInstance3D
+		for node in visible_shells:
+			if int(node.get_meta(&"deployed_at"))<int(oldest.get_meta(&"deployed_at")):
+				oldest = node as MeshInstance3D
+		oldest.remove_from_group(COOLED_SHELL_GROUP)
+		oldest.hide()
+		oldest.queue_free()
+	if _cooled_shell_paint==null:
+		_cooled_shell_paint = _mat(Color("#99948d"),0.0,.04)
+		_cooled_shell_paint.roughness = .89
+		_cooled_shell_paint.vertex_color_use_as_albedo = true
+		_cooled_shell_paint.vertex_color_is_srgb = true
+	var form := posmod(remnant_archetype,RemnantSculpt.FORM_COUNT)
+	_cooled_shell = RemnantSculpt.part(holder,"ThoraxCarapace",form,0.0,_cooled_shell_paint,true)
+	_cooled_shell.name = "CooledRemnantShell"
+	_cooled_shell.add_to_group(COOLED_SHELL_GROUP)
+	_cooled_shell.set_meta(&"deployed_at",Time.get_ticks_usec())
+	var up: Vector3 = floor_hit.normal
+	var lean := Basis(Vector3.RIGHT,1.29)
+	var posture := Basis(Vector3.UP,global_rotation.y)*lean
+	if not _cooled_shell_seats.has(form):
+		var lowest := INF
+		for point: Vector3 in _cooled_shell.mesh.get_faces():
+			lowest = minf(lowest,(lean*point).y)
+		_cooled_shell_seats[form] = lowest
+	_cooled_shell.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,up))*posture,
+		floor_hit.position+up*(.008-float(_cooled_shell_seats[form])))
+	# Bound to this actor, so menus/Time Stop and stream cleanup keep
+	# their normal lifetime semantics; no per-shell processing node.
+	_cooled_shell_expiry = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+	_cooled_shell_expiry.tween_interval(COOLED_SHELL_SECONDS)
+	_cooled_shell_expiry.tween_callback(_clear_cooled_shell)
+
+func _clear_cooled_shell() -> void:
+	if _cooled_shell_expiry and _cooled_shell_expiry.is_valid():
+		_cooled_shell_expiry.kill()
+	_cooled_shell_expiry = null
+	if is_instance_valid(_cooled_shell):
+		if _cooled_shell.is_in_group(COOLED_SHELL_GROUP):
+			_cooled_shell.remove_from_group(COOLED_SHELL_GROUP)
+		_cooled_shell.hide()
+		_cooled_shell.queue_free()
+	_cooled_shell = null
+
+func _exit_tree() -> void:
+	_clear_cooled_shell()
 
 func _present_remnant_aftermath(t: float) -> void:
 	# Later styles have authored arm/head tracks; hand off from the exact

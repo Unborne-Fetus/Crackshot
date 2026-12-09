@@ -113,6 +113,9 @@ var _tutorial_field_flags := 0
 var _tutorial_field_practice: Label3D
 var _tutorial_controls_flags := 0
 var _tutorial_controls_practice: Label3D
+var _tutorial_relay_stage := 0
+var _tutorial_relay_display: Label3D
+const TUTORIAL_RELAY_LOCAL := Vector3(1.10,1.12,-9.61)
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
@@ -247,6 +250,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_build_port_tutorial_practice()
 	_build_port_tutorial_field_practice()
 	_build_port_tutorial_controls_practice()
+	_build_port_tutorial_relay_practice()
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
 	# The return pad and the physical exit are separate destinations.
 	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
@@ -391,6 +395,49 @@ func _update_port_tutorial_controls_practice() -> void:
 		entries.append(("%s ✓" if (_tutorial_controls_flags & (1<<i))!=0 else "%s ○") % labels[i])
 	_tutorial_controls_practice.text = "HANDLING  /  "+"     ".join(entries)
 	SignFit.fit(_tutorial_controls_practice,Vector2(7.22,.46))
+
+# A wall-mounted rehearsal only: no relay IDs, inventory, saves or network.
+func _build_port_tutorial_relay_practice() -> void:
+	var at := TUTORIAL_RELAY_LOCAL
+	_trim(Vector3(3.30,.76,.11),at,"dark")
+	_trim(Vector3(.034,.62,.03),at+Vector3(-1.58,0,.062),"foundation")
+	_trim(Vector3(.034,.62,.03),at+Vector3(1.58,0,.062),"foundation")
+	var title := _label("RELAY PRACTICE  /  SIMULATION",at+Vector3(0,.177,.080),"#f6dfbd",27,.012,Vector2(3.0,.25))
+	title.name = "PortRelayPracticeTitle"
+	# Practice is read from arm's length, unlike the oversized plaques.
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_tutorial_relay_display = _label("",at+Vector3(0,-.146,.080),"#defff3",23,.012,Vector2(3.0,.23))
+	_tutorial_relay_display.name = "PortRelayPracticeDisplay"
+	_signs.back().near_distance = 0.0
+	_signs.back().clear_distance = .66
+	_update_port_tutorial_relay_practice()
+
+func port_tutorial_relay_prompt(feet: Vector3, look: Vector3) -> String:
+	if _tutorial_relay_stage>=2 or not is_instance_valid(_tutorial_relay_display) or zone_at(feet)!=RangeId.TUTORIAL:
+		return ""
+	var standing := tutorial_room.to_local(feet)
+	var approach := Vector2(TUTORIAL_RELAY_LOCAL.x-standing.x,TUTORIAL_RELAY_LOCAL.z-standing.z)
+	if standing.y<-.2 or standing.y>1.0 or approach.y>-.38 or approach.length_squared()>5.76:
+		return ""
+	var horizontal_look := Vector2(look.x,look.z)
+	var toward := tutorial_room.global_basis*Vector3(approach.x,0,approach.y)
+	if horizontal_look.normalized().dot(Vector2(toward.x,toward.z).normalized())<.71:
+		return ""
+	return "Tune training relay" if _tutorial_relay_stage==0 else "Transmit practice signal"
+
+func use_port_tutorial_relay(feet: Vector3, look: Vector3) -> bool:
+	if port_tutorial_relay_prompt(feet,look).is_empty():
+		return false
+	_tutorial_relay_stage += 1
+	_update_port_tutorial_relay_practice()
+	return true
+
+func _update_port_tutorial_relay_practice() -> void:
+	if not is_instance_valid(_tutorial_relay_display):
+		return
+	_tutorial_relay_display.text = ["OFFLINE  /  TUNE LINK", "LINK TUNED  /  SEND SIGNAL", "PRACTICE SIGNAL ACKNOWLEDGED"][clampi(_tutorial_relay_stage,0,2)]
+	SignFit.fit(_tutorial_relay_display,Vector2(3.0,.23))
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:
 	var mount := Node3D.new()
@@ -1199,6 +1246,8 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_update_port_tutorial_field_practice()
 		_tutorial_controls_flags = 0
 		_update_port_tutorial_controls_practice()
+		_tutorial_relay_stage = 0
+		_update_port_tutorial_relay_practice()
 		for plate in tutorial_targets:
 			plate.call("restore")
 		for bot in tutorial_enemies:
