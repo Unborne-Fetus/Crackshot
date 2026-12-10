@@ -283,6 +283,50 @@ func check_grazer_foley() -> void:
 	Foley.allow_headless_preview = false
 	await process_frame
 
+func check_wing_foley() -> void:
+	Foley.allow_headless_preview = true
+	var floor_panel := block(Vector3(420,7.5,0),Vector3(34,1,28))
+	var listener := Actor.new()
+	listener.position = Vector3(420,8,8.5)
+	root.add_child(listener)
+	var heard: Dictionary = {}
+	for kind: int in [2,12]:
+		var animal := spawn(kind,Vector3(420,8.10,0),listener)
+		animal._roam_at=100.0
+		animal._roam_target=Vector3(427,8,0)
+		var first_voice := false
+		for i in 102:
+			await physics_frame
+			var wing_voices := get_nodes_in_group(&"basin_wing_foley")
+			expect(wing_voices.size()<=1,"wing rustles share one incidental voice")
+			for voice: AudioStreamPlayer3D in wing_voices:
+				if voice.get_parent()!=animal or heard.has(voice.get_instance_id()):
+					continue
+				heard[voice.get_instance_id()]=true
+				first_voice = true
+				var phase := fposmod(float(animal._wing_phase),TAU)
+				expect(phase>=PI and phase<PI+.26 and animal._glide<.58,
+					"an audible stroke is locked to the moving outer wings, not a separate timer")
+				expect(voice.bus==&"SFX" and voice.max_distance==12.0 and is_equal_approx(voice.unit_size,3.3)
+					and voice.stream==Foley.sample(&"wing_rustle") and voice.volume_db<=-25.0 and voice.global_position.distance_to(animal._rig.global_position)<.23,
+					"the quiet source is localized to the actual animal")
+		expect(first_voice,"a nearby moving winged species produces an audible stroke: %d"%kind)
+		animal._roam_target=animal.global_position
+		await frames(80)
+		expect(get_node_count_in_group(&"basin_wing_foley")==0,"stationary wing poses do not repeatedly emit")
+		listener.position.z=35.0
+		animal._roam_target=Vector3(416,8,0)
+		await frames(60)
+		expect(get_node_count_in_group(&"basin_wing_foley")==0,"no stroke is created beyond hearing range")
+		animal.get_parent().queue_free()
+		listener.position.z=8.5
+		await process_frame
+	print("BASIN WING FOLEY: %d distinct phase-locked strokes"%heard.size())
+	listener.queue_free()
+	floor_panel.queue_free()
+	Foley.allow_headless_preview = false
+	await process_frame
+
 func _run() -> void:
 	if "--idle-render" in OS.get_cmdline_user_args():
 		if DisplayServer.get_name()=="headless":
@@ -429,6 +473,7 @@ func _run() -> void:
 	expect(edge.global_position.y>-.15 and edge.global_position.z<240.1,"floor probes steer a fleeing animal away from an actual ledge")
 	await check_stationary_idle_clock()
 	await check_grazer_foley()
+	await check_wing_foley()
 	if failures==0:
 		print("CRACKSHOT FAUNA ACTOR PASS: three distinct silhouettes, hostile LOS, defensive provocation, passive flight, and safe footing")
 	quit(1 if failures else 0)

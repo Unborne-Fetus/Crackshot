@@ -20,6 +20,8 @@ const DREDGER_RUN_OFFSETS := [0.00,.51,.55,.05,.11,.61]
 const WEAVER_WALK_OFFSETS := [0.0,.50,.22,.72,.40,.90]
 const WEAVER_RUN_OFFSETS := [0.0,.50,.52,.02,.04,.54]
 const PASSIVE := 2
+const TIDE_MANTA := 12
+const WING_FOLEY_RANGE := 12.0
 enum State { ROAM, CHASE, WINDUP, FLEE, RETURN, DOWN, ALERT }
 const SPECIES_NAMES := ["EMBERBACK", "GLASSHORN", "LUMAWING"]
 const HEALTH := [105.0, 79.0, 34.0]
@@ -130,6 +132,7 @@ var _idle_phase := 0.0
 var _idle_break_phase := 0.0
 var _stride_phase := 0.0
 var _grazer_foley_delay := 0.0
+var _wing_foley_delay := 0.0
 var _moving_mix := 0.0
 var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
@@ -186,6 +189,7 @@ func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 	# Can be called before insertion; the saved home is in world coordinates.
 	ContactFX.clear_actor(self)
 	_grazer_foley_delay = 0.0
+	_wing_foley_delay = 0.0
 	_configure_profile(kind)
 	home = where
 	player = actor
@@ -736,7 +740,31 @@ func _physics_process(delta: float) -> void:
 		# specimens and render-only idle updates do not call this path.
 		var hear_hooves := _gait==Species.Gait.GRAZE and distance<=14.0 and vertical<=4.0 \
 			and was_supported and is_on_floor() and speed_now>.45 and _grazer_foley_delay<=0.0
+		var previous_wing_phase := _wing_phase
 		_update_rig(delta,speed_now,direction,hear_hooves)
+		if species==PASSIVE or species==TIDE_MANTA:
+			_wing_foley_delay = maxf(0.0,_wing_foley_delay-delta)
+			if distance<=WING_FOLEY_RANGE and vertical<=5.0 and speed_now>.45 and _glide<.58:
+				_play_wing_downstroke(previous_wing_phase)
+
+func _play_wing_downstroke(previous: float) -> void:
+	# The lead wing's sinusoid crosses the midline on its downstroke.
+	# Compare phase buckets rather than issuing a sound on a free-running timer.
+	if _wing_foley_delay>0.0 or floori((previous+PI)/TAU)==floori((_wing_phase+PI)/TAU) \
+		or fposmod(_wing_phase,TAU)<PI or get_tree().get_node_count_in_group(&"basin_wing_foley")>=1:
+		return
+	var source := _rig.global_position
+	var at := player.global_position+Vector3.UP*.82
+	var listener_ray := PhysicsRayQueryParameters3D.create(at,source,1,[get_rid(),(player as CollisionObject3D).get_rid()])
+	if not get_world_3d().direct_space_state.intersect_ray(listener_ray).is_empty():
+		return
+	_wing_foley_delay = .34
+	var manta := species==TIDE_MANTA
+	var voice := Foley.spatial(self,&"wing_rustle",source,-26.0 if manta else -29.0,WING_FOLEY_RANGE)
+	if voice!=null:
+		voice.add_to_group(&"basin_wing_foley")
+		voice.unit_size = 3.3
+		voice.pitch_scale = .78 if manta else 1.13
 
 func _play_grazer_hoof(point: Vector3) -> void:
 	# Keep at most two small incidental voices, below warnings and impacts.

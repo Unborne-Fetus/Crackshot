@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 828 (v0.828.0)
+
+- Nearby Lumawings and Tide Mantas now have quiet, directional wing sounds timed to their downstrokes. They stay quiet while gliding, stationary, behind solid scenery, or out of range. The soundtrack is unchanged.
+
 ## Field Test 827 (v0.827.0)
 
 - On touch controls, the Port Tutorial practice ledge now tells players to push the stick forward and hold Jump. The desktop prompt and movement are unchanged.

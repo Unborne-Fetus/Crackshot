@@ -2,6 +2,8 @@ extends RefCounted
 ## Original sound recipes: shaped air shocks, resonant materials, moving fabric
 ## and mechanical layers. Small, deterministic mono clips, cached on demand.
 const RATE := 24000
+# Baked, original short broadband membrane rustle: no tone or timed loop.
+const WING_RUSTLE: AudioStreamWAV = preload("res://audio/ambience/basin_wing_rustle.res")
 const LENGTH := {
 	&"scatter": .24, &"automatic": .13, &"pistol": .185, &"long": .32,
 	&"minigun": .115, &"rocket": .49, &"blast": .66, &"blade": .22, &"swing": .22,
@@ -115,6 +117,8 @@ static func _rifle_report(take: int) -> AudioStreamWAV:
 	return wav
 
 static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
+	if cue==&"wing_rustle":
+		return WING_RUSTLE
 	if not LENGTH.has(cue):
 		return null
 	var key := "%s:%d" % [cue,take]
