@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 819 (v0.819.0)
+
+- Spread the Providence 3 utility exhibits across both walls of the panoramic gallery. The binocular stand now faces across the room from the inboard wall, with its lighting, markings, and collision moved together. The cinema and main walkway stay unchanged.
+
 ## Field Test 818 (v0.818.0)
 
 - Replace outpost command-tower warps with physical, gated ore-cage rides. Board at the signed approach, ride to a larger roof, and take the same lift back. Existing relay lifts and unlocked Atlas arrival points stay in place.

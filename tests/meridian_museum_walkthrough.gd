@@ -531,9 +531,15 @@ func _run() -> void:
 		var shelf_bounds:AABB=utility_display.transform*furniture.transform*shelf.transform*shelf.get_aabb()
 		check(is_equal_approx(furniture.position.z,specimen.position.z) and specimen.position.z-previous_z>=40.0,
 			"each utility is centered on a dedicated station at least 40 meters along the gallery")
-		check(shelf_bounds.position.x>99.0 and 109.89-shelf_bounds.end.x>2.5
+		var station_on_inboard := i==1
+		check(shelf_bounds.position.x>74.61 and shelf_bounds.end.x<107.39
+			and (shelf_bounds.end.x<82.0 if station_on_inboard else shelf_bounds.position.x>99.0)
 			and shelf_bounds.position.z>-81.7 and shelf_bounds.end.z<35.0 and not shelf_bounds.intersects(cinema_bounds),
 			"utility furniture stays within the gallery and clear of both aisles and cinema")
+		var caption := specimen.get_node("UtilityCaption") as Label3D
+		var toward_gallery: Vector3 = hall.to_global(Vector3(91,hub.DECK_Y+2.0,specimen.position.z))-caption.global_position
+		check(caption.global_basis.z.normalized().dot(toward_gallery.normalized())>.98,
+			"utility captions face the main gallery walk from either wall")
 		inlay_shelves.append(shelf_bounds)
 		previous_z=specimen.position.z
 		var lamps:=furniture.find_children("*","OmniLight3D",false,false)
@@ -732,11 +738,23 @@ func _run() -> void:
 			if is_equal_approx(bounds.get_center().z,shelf_bounds.get_center().z):
 				matches+=1
 				check(is_equal_approx(bounds.size.z,shelf_bounds.size.z)
-					and is_equal_approx(shelf_bounds.position.x-bounds.get_center().x,.62)
+					and is_equal_approx(
+						bounds.get_center().x-shelf_bounds.end.x if shelf_bounds.get_center().x<91.0
+						else shelf_bounds.position.x-bounds.get_center().x,.62)
 					and is_equal_approx(bounds.end.y,hub.DECK_Y+.027),
 					"floor inlay aligns with its surviving shelf without a raised obstruction")
 		check(matches==1,"each surviving shelf has exactly one aligned floor inlay")
 	var space:=hub.get_world_3d().direct_space_state
+	for x:float in [91.0,98.0]:
+		for height:float in [.35,1.45,2.25]:
+			var aisle := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,hub.DECK_Y+height,-77.0)),
+				hub.to_global(Vector3(x,hub.DECK_Y+height,34.0)),1,[game.player.get_rid()])
+			var aisle_hit := space.intersect_ray(aisle)
+			check(aisle_hit.is_empty(),"central gallery remains clear end to end at x=%.0f y=%.2f: %s"%[x,height,str(aisle_hit.get("collider"))])
+	for z:float in [-77.0,-32.0,29.0]:
+		var lateral := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(80.0,hub.DECK_Y+1.45,z)),
+			hub.to_global(Vector3(101.0,hub.DECK_Y+1.45,z)),1,[game.player.get_rid()])
+		check(space.intersect_ray(lateral).is_empty(),"visitor can cross the entire aisle at each display station")
 	for x:float in [83.8,91.0,98.2]:
 		var entry_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,12.5,72)),hub.to_global(Vector3(x,12.5,88)),1,[game.player.get_rid()])
 		check(space.intersect_ray(entry_ray).is_empty(),"the old chunky jamb positions no longer obstruct the atrium floor")

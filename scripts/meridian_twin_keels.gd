@@ -2037,10 +2037,10 @@ func _museum() -> void:
 	_build_utility_exhibit(n)
 	_build_western_cinema_exhibit(n)
 
-func _museum_exhibit_inlay(parent:Node3D,center_z:float,shelf_depth:float,shelf_width:float) -> void:
+func _museum_exhibit_inlay(parent:Node3D,center:Vector3,shelf_depth:float,shelf_width:float,face:float=-1.0) -> void:
 	# A shallow inlay identifies actual stands, not the retired row of
 	# material samples. Match the stand's span and leave a visual lead-in.
-	_box(parent,"ExhibitLaneBezel",Vector3(MUSEUM_EXHIBIT_X-shelf_depth*.5-.62,DECK_Y+.022,center_z),
+	_box(parent,"ExhibitLaneBezel",Vector3(center.x+face*(shelf_depth*.5+.62),DECK_Y+.022,center.z),
 		Vector3(.105,.010,shelf_width),"frame")
 
 func _build_western_cinema_exhibit(parent:Node3D) -> void:
@@ -2051,7 +2051,7 @@ func _build_western_cinema_exhibit(parent:Node3D) -> void:
 	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,-2.5)
 	const SHELF := Vector3(3.5,.18,5.6)
 	_box(display,"CinemaShelf",Vector3(0,1.38,0),SHELF,"frame",true)
-	_museum_exhibit_inlay(parent,display.position.z,SHELF.x,SHELF.z)
+	_museum_exhibit_inlay(parent,display.position,SHELF.x,SHELF.z)
 	for z:float in [-2.2,2.2]:
 		_box(display,"CinemaShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 	# A shallow, framed header distinguishes this collection from the finish
@@ -2276,17 +2276,20 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 	display.name="FieldUtilityExhibit"
 	parent.add_child(display)
 	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,0)
-	# Three compact stations serve the rear, middle and forward gallery.
-	# The bridge approach and the separate cinema bay stay open.
+	# Alternate walls while still serving the rear, middle and forward
+	# gallery. All three fronts face the central walk, not the glass.
 	const UTILITY_STATION_Z := [-77.0,-32.0,29.0]
+	const INBOARD_STATION_X := 76.5
 	const SHELF := Vector3(3.5,.18,2.40)
 	for i in 3:
 		var furniture:=Node3D.new()
 		furniture.name="StationFurniture%d"%i
 		display.add_child(furniture)
-		furniture.position.z=UTILITY_STATION_Z[i]
+		var inboard := i==1
+		furniture.position=Vector3(INBOARD_STATION_X-MUSEUM_EXHIBIT_X if inboard else 0.0,0,UTILITY_STATION_Z[i])
+		furniture.rotation.y=PI if inboard else 0.0
 		_box(furniture,"UtilityShelf",Vector3(0,1.38,0),SHELF,"frame",true)
-		_museum_exhibit_inlay(parent,furniture.position.z,SHELF.x,SHELF.z)
+		_museum_exhibit_inlay(parent,display.position+furniture.position,SHELF.x,SHELF.z,1.0 if inboard else -1.0)
 		for z:float in [-.88,.88]:
 			_box(furniture,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 		_box(furniture,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,2.40),"rim",true)
@@ -2295,7 +2298,8 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		var bay:=Node3D.new()
 		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
 		display.add_child(bay)
-		bay.position=Vector3(0,1.47,UTILITY_STATION_Z[i])
+		bay.position=furniture.position+Vector3.UP*1.47
+		bay.rotation.y=furniture.rotation.y
 		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim",true)
 		match i:
 			0:
