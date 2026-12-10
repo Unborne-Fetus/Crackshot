@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 823 (v0.823.0)
+
+- Blend the Providence 3 lighting where the starboard racetrack supports meet the keel, so a small move near a support no longer flips the scene between indoor and outdoor light.
+
 ## Field Test 822 (v0.822.0)
 
 - Hear the outpost lift latch on departure and chime when it docks. Both cues come from the lift, and its steel platforms and cage sound like metal underfoot.

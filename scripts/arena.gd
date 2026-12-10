@@ -826,6 +826,16 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 		var influence:=smoothstep(-71.0,-68.0,local.x)*(1.0-smoothstep(2.0,4.5,truss_z))*smoothstep(14.0,15.5,local.y)
 		var exposed:=maxf(smoothstep(-69.0,-66.5,local.x),smoothstep(17.5,18.65,local.y))
 		return lerpf(zone_mix,exposed,influence)
+	# The starboard truss foot crosses the 65.38 m lower keel rim at the
+	# height of the recorded lighting snap. Fade across exposed air into
+	# the sheltered deck without using its binary HUD boundary at that seam.
+	if local.x>62.0 and local.x<72.0 and truss_z<4.0 and local.y>11.9 and local.y<18.8:
+		var zone_mix:=1.0 if _zone in [RangeId.EXTERIOR,RangeId.WORLD,RangeId.RACETRACK] else 0.0
+		var weight:float=(1.0-smoothstep(2.0,4.0,truss_z))*smoothstep(11.9,13.3,local.y)
+		weight*=smoothstep(62.0,63.5,local.x)*(1.0-smoothstep(70.75,72.0,local.x))
+		weight*=1.0-smoothstep(17.5,18.8,local.y)
+		var shelter:=smoothstep(63.75,69.0,local.x)*(1.0-smoothstep(15.7,17.4,local.y))
+		return lerpf(zone_mix,1.0-shelter,weight)
 	# The moving glass car rises from the sheltered port deck into open air.
 	# Its HUD zone can be WORLD mid-ride; use the actual shaft and landing
 	# instead of that zone or the old binary lift-floor interaction radius.
@@ -860,6 +870,10 @@ func suppress_ramp_reflection_switch(world_position: Vector3) -> bool:
 	if not is_instance_valid(open_world) or not is_instance_valid(open_world.base) or not is_instance_valid(open_world.base._new_hub):
 		return false
 	var local: Vector3 = open_world.base._new_hub.to_local(world_position)
+	# Keep a single reflection mode across the truss and its blend, rather
+	# than toggling at the first fully outdoor sample inside the crossing.
+	if local.x>=61.0 and local.x<=73.0 and absf(absf(local.z)-18.0)<=4.5 and local.y>=11.75 and local.y<=19.0:
+		return true
 	# Reflection source is discrete. Keep one mode throughout the physical
 	# ramp and its immediate approach, not at the 99→100% light boundary.
 	var port:=local.x<0.0

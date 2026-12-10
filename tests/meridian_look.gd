@@ -167,6 +167,35 @@ func _run() -> void:
 			var at:Vector3=hub.to_global(descent[i].lerp(descent[i+1],float(step)/10.0))
 			switch(game,at)
 			expect(a._applied_outdoor_mix>.98 and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY,"exposed port truss descent retains the daylight rig: "+str(hub.to_local(at)))
+	# Original marked starboard truss point, and both directions across
+	# the exact two metres where the current lighting rig snaps.
+	var starboard_mark := Vector3(24.39,124.93,-5211.90)
+	var change := 0.0
+	var key_change := 0.0
+	for lane: float in [-.45,0.0,.45]:
+		for level: float in [-.30,0.0,.42]:
+			for direction: float in [-1.0,1.0]:
+				var prev := -1.0
+				var previous_key := -1.0
+				var reflection_consistent := true
+				for step in range(26):
+					switch(game,starboard_mark+Vector3(1.25+(step-12.5)*.10*direction,level,lane))
+					var mix:float=a._applied_outdoor_mix
+					var energy:float=a._key_light.light_energy
+					reflection_consistent = reflection_consistent and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED
+					if prev>=0.0:
+						change=maxf(change,absf(mix-prev))
+						key_change=maxf(key_change,absf(energy-previous_key))
+					prev=mix
+					previous_key=energy
+				expect(reflection_consistent,"marked starboard truss does not switch reflection source")
+	print("MERIDIAN STARBOARD TRUSS LIGHT: largest 10 cm mix jump %.4f, key jump %.4f"%[change,key_change])
+	expect(change<.065 and key_change<.07,"starboard truss ambient and key lighting follow a smooth gradient")
+	switch(game,hub.to_global(Vector3(73.0,13.98,17.21)))
+	expect(rig(a).is_equal_approx(indoor),"starboard museum still reaches the same indoor profile")
+	switch(game,hub.to_global(Vector3(54.0,14.0,17.21)))
+	expect(rig(a).is_equal_approx(exterior) and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY,
+		"open air beyond the starboard truss retains the sky profile")
 	switch(game,hub.to_global(Vector3(-78.0,11.05,18.0)))
 	expect(rig(a).is_equal_approx(indoor),"port deck beneath the roof remains indoors")
 	_check_keel_perimeters(game,hub,indoor)
