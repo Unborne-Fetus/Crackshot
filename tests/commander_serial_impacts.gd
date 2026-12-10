@@ -219,6 +219,28 @@ func _run() -> void:
 	_check_warning_lock(boss,actor,follow,mark,old_target,acquired)
 	boss._clear_patterns()
 	actor.global_position = first_anchor
+	# A delayed warning's normal lateral offset leaves the deck near
+	# the perimeter. It should reveal inward on the current lane, not
+	# flash back to the starting tile or track after becoming visible.
+	boss._queue_zone(first_anchor+Vector3.LEFT*12.0,.75,2.0,20.0,"arena_pulse")
+	boss._queue_zone(first_anchor+Vector3.RIGHT*2.7,.76,2.95,24.0,"zone",Vector3.RIGHT*2.7)
+	var edge_wave: Dictionary = boss._events.back()
+	actor.position = Vector3(Arena.HALF_WIDTH-1.8,.04,8.0)
+	for i in 95:
+		boss._tick_pattern_queue(1.0/60.0)
+		if edge_wave.marker.visible:
+			break
+	var edge_tile: Vector3 = edge_wave.target
+	check(edge_wave.marker.visible and absf(edge_tile.x-(actor.global_position.x-2.7))<.01
+		and absf(edge_tile.z-actor.global_position.z)<.01 and float(edge_wave.time)>.65,
+		"later edge warning mirrors its offset onto the current deck at reveal")
+	actor.position += Vector3.BACK*3.0
+	boss._tick_pattern_queue(1.0/60.0)
+	check((edge_wave.target as Vector3).is_equal_approx(edge_tile)
+		and edge_wave.marker.global_position.is_equal_approx(edge_tile+Vector3.UP*.075),
+		"the edge warning remains fixed once seen")
+	boss._clear_patterns()
+	actor.global_position = first_anchor
 	await physics_frame
 	# Use a sustained orbit of normal sprint speed on the actual deck.
 	var radius := 19.0

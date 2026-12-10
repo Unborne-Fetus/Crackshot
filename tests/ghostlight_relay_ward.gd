@@ -71,7 +71,9 @@ func _run() -> void:
 	var alternating := 0
 	var intercepts := 0
 	for n in 4:
-		boss._arena_drift = Vector3(13,0,0)
+		# Sample a straight outward route. Tangential motion at a fixed radius
+		# is covered by commander_rising_band, not the intercept path here.
+		boss._arena_drift = Vector3(0,0,13)
 		boss._shoot(actor.global_position+Vector3.UP)
 		_check(boss._events.size()<=5,"five-event cap is preserved")
 		var lanes: Array[Dictionary] = []

@@ -1107,9 +1107,14 @@ func _commit_unrevealed_floor_mark(wave: Dictionary) -> void:
 	var room := get_parent() as CommandArena
 	if not is_instance_valid(room) or not _valid_target() or not room.contains_feet(player.global_position):
 		return
-	var mark_at := Vector3(player.global_position.x,_arena_floor,player.global_position.z)+offset
+	var current_tile := Vector3(player.global_position.x,_arena_floor,player.global_position.z)
+	var mark_at := current_tile+offset
 	if not room.contains_feet(mark_at):
-		return
+		# At the outside rail keep the warning on the current lane.
+		# Mirror the offset rather than reuse the obsolete queued tile.
+		mark_at = current_tile-offset
+		if not room.contains_feet(mark_at):
+			return
 	var excluded: Array[RID] = [get_rid()]
 	if player is CollisionObject3D:
 		excluded.append((player as CollisionObject3D).get_rid())

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 806 (v0.806.0)
+
+- Keep hidden Ghostlight floor warnings on the active lane near the arena rail instead of jumping back to an old tile. Visible warnings never move.
+
 ## Field Test 805 (v0.805.0)
 
 - Align the Providence 3 gallery floor inlays with the relocated utility stands and the cinema shelf instead of the retired finish displays.
