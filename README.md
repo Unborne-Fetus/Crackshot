@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 831 (v0.831.0)
+
+- Inactive Remnant shells now linger for up to 45 seconds instead of 22, with a gentler two-second retraction. The ten-shell limit, collision and enemy behavior are unchanged.
+
 ## Field Test 830 (v0.830.0)
 
 - Touch players can now hold Kit to practice the gear wheel in the Port Tutorial before earning gear. Outside the tutorial, Kit still follows the normal unlock rules.

@@ -116,12 +116,12 @@ func _test_cooled_shells() -> void:
 	recent._advance_shot_death(recent._shot_death_duration)
 	var timed: MeshInstance3D = recent._cooled_shell
 	var now := 0.0
-	while now<20.8:
+	while now<42.75:
 		await process_frame
 		now += get_root().get_process_delta_time()
 	var full_size := is_instance_valid(timed) and timed.visible and timed.global_basis.get_scale().is_equal_approx(Vector3.ONE)
-	_check(full_size,"cooled shell holds its full shape for at least twenty seconds")
-	while now<21.55:
+	_check(full_size,"cooled shell holds its full shape for over forty seconds")
+	while now<44.0:
 		await process_frame
 		now += get_root().get_process_delta_time()
 	if is_instance_valid(timed):
@@ -133,7 +133,7 @@ func _test_cooled_shells() -> void:
 			"the last beat retracts the visual smoothly while keeping ground contact")
 	else:
 		_check(false,"cooled shell is still visible late in its retraction")
-	while now<22.35:
+	while now<45.35:
 		await process_frame
 		now += get_root().get_process_delta_time()
 	_check(not is_instance_valid(timed) and not recent.visible and not recent.enabled,
