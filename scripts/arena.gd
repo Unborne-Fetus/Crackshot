@@ -530,7 +530,7 @@ func _build_port_tutorial_atlas_practice() -> void:
 	title.name = "PortAtlasPracticeTitle"
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
-	var hint := _label("M OPEN  /  ARROWS OR HOVER",at+Vector3(0,.006,.077),"#defff3",20,.012,Vector2(3.02,.20))
+	var hint := _label("MAP / M  :  FIND A WAYPOINT",at+Vector3(0,.006,.077),"#defff3",20,.012,Vector2(3.02,.20))
 	hint.name = "PortAtlasPracticeHint"
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
@@ -540,14 +540,17 @@ func _build_port_tutorial_atlas_practice() -> void:
 	_signs.back().clear_distance = .66
 	_update_port_tutorial_atlas_practice()
 
+func can_practice_port_atlas(at: Vector3) -> bool:
+	if _tutorial_atlas_stage>=2 or not is_instance_valid(_tutorial_atlas_display) or zone_at(at)!=RangeId.TUTORIAL:
+		return false
+	var local := tutorial_room.to_local(at)
+	var offset := Vector2(local.x-TUTORIAL_ATLAS_PANEL.x,local.z-TUTORIAL_ATLAS_PANEL.z)
+	return local.y>=-.2 and local.y<=1.0 and offset.y>=.40 and offset.length_squared()<=9.0
+
 func record_port_atlas_practice(at: Vector3, closing: bool, permitted: bool) -> void:
 	if _tutorial_atlas_stage>=2 or not is_instance_valid(_tutorial_atlas_display):
 		return
-	var near_panel := false
-	if permitted and zone_at(at)==RangeId.TUTORIAL:
-		var local := tutorial_room.to_local(at)
-		var offset := Vector2(local.x-TUTORIAL_ATLAS_PANEL.x,local.z-TUTORIAL_ATLAS_PANEL.z)
-		near_panel = local.y>=-.2 and local.y<=1.0 and offset.y>=.40 and offset.length_squared()<=9.0
+	var near_panel := permitted and can_practice_port_atlas(at)
 	var next := _tutorial_atlas_stage
 	if closing:
 		if next==1:
@@ -561,7 +564,7 @@ func record_port_atlas_practice(at: Vector3, closing: bool, permitted: bool) -> 
 func _update_port_tutorial_atlas_practice() -> void:
 	if not is_instance_valid(_tutorial_atlas_display):
 		return
-	_tutorial_atlas_display.text = ["HIGHLIGHT A WAYPOINT", "M CLOSE  /  NO TRAVEL NEEDED", "WAYPOINT FOUND"][clampi(_tutorial_atlas_stage,0,2)]
+	_tutorial_atlas_display.text = ["HIGHLIGHT A WAYPOINT", "CLOSE MAP  /  NO TRAVEL NEEDED", "WAYPOINT FOUND"][clampi(_tutorial_atlas_stage,0,2)]
 	SignFit.fit(_tutorial_atlas_display,Vector2(3.02,.20))
 
 

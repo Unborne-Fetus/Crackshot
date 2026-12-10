@@ -228,6 +228,29 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	_check(g._campaign==campaign and g.atlas.checkpoint_pin()==pin and g.waypoint_towers.unlocked_ids()==unlocked
 		and player.global_position.distance_to(before)<.20,"atlas practice never travels, pins, unlocks, or saves")
 
+	# Exercise the absolute input that Godot dispatches for a map tap.
+	arena._tutorial_atlas_stage = 0
+	arena._update_port_tutorial_atlas_practice()
+	g.touch_mode = true
+	g._touch_map_button()
+	var marker: Vector2 = g.atlas.get_global_transform_with_canvas()*g.atlas._waypoint_screen(
+		g.atlas._waypoints[0],g.atlas._map_rect())
+	for down: bool in [true,false]:
+		var tap := InputEventMouseButton.new()
+		tap.position = marker
+		tap.global_position = marker
+		tap.button_index = MOUSE_BUTTON_LEFT
+		tap.pressed = down
+		root.push_input(tap,true)
+		await process_frame
+	_check(arena._tutorial_atlas_stage==1 and not g.atlas.travel_loading,
+		"touch map waypoint tap highlights safely instead of traveling")
+	g._touch_map_button()
+	_check(arena._tutorial_atlas_stage==2 and not g.atlas.visible and g._campaign==campaign
+		and g.atlas.checkpoint_pin()==pin and player.global_position.distance_to(before)<.20,
+		"touch MAP and CLOSE complete the same practice without mutating the run")
+	g.touch_mode = false
+
 func _check_port_ladder(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player

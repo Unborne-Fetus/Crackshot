@@ -3,6 +3,8 @@ extends Control
 
 signal travel_requested(id: StringName)
 signal pin_changed
+signal practice_marker_tapped
+var practice_touch_map := false
 const World = preload("res://scripts/open_world.gd")
 const Road = preload("res://scripts/frontier_road.gd")
 const RoadRoute = preload("res://scripts/atlas_route.gd")
@@ -402,6 +404,11 @@ func _gui_input(event: InputEvent) -> void:
 			_use_virtual_cursor = false
 			_keyboard_selection = -1
 			_cursor = event.position
+			if practice_touch_map:
+				if event.button_index==MOUSE_BUTTON_LEFT and _waypoint_at(_cursor)>=0:
+					practice_marker_tapped.emit()
+				queue_redraw()
+				return
 			_pointer_action(event.position,event.button_index==MOUSE_BUTTON_RIGHT)
 
 
@@ -409,6 +416,8 @@ func handle_atlas_input(event: InputEvent) -> bool:
 	if not is_visible_in_tree():
 		return false
 	if travel_loading:
+		return true
+	if practice_touch_map:
 		return true
 	# Relative motion moves an in-game pointer without disrupting Web pointer lock.
 	if event is InputEventMouseMotion:

@@ -3138,6 +3138,8 @@ func _set_atlas_open(value: bool) -> void:
 	if current_range==ARENA.RangeId.TUTORIAL:
 		# Opening a fresh map also discards any unfinished practice attempt.
 		arena.record_port_atlas_practice(player.global_position,true,not value and playing and capture_confirmed and not dead)
+	atlas.practice_touch_map = value and touch_mode and current_range==ARENA.RangeId.TUTORIAL \
+		and playing and capture_confirmed and not dead and arena.can_practice_port_atlas(player.global_position)
 	atlas.visible = value
 	atlas.travel_blocked_hint = ""
 	if is_instance_valid(touch_controls):
@@ -6192,6 +6194,9 @@ func _build_ui() -> void:
 	get_viewport().size_changed.connect(_layout_atlas)
 	_layout_atlas()
 	atlas.travel_requested.connect(_atlas_travel)
+	atlas.practice_marker_tapped.connect(func():
+		if current_range==ARENA.RangeId.TUTORIAL and atlas.practice_touch_map:
+			arena.record_port_atlas_practice(player.global_position,false,playing and capture_confirmed and not dead))
 	atlas.hide()
 	atlas.visibility_changed.connect(_sync_modal_directional_input)
 	utility_wheel = Utility.new()
