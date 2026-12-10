@@ -314,8 +314,16 @@ func check_wing_foley() -> void:
 		animal._roam_target=animal.global_position
 		await frames(80)
 		expect(get_node_count_in_group(&"basin_wing_foley")==0,"stationary wing poses do not repeatedly emit")
-		listener.position.z=35.0
+		var behind_wall := block(Vector3(420,10,4.25),Vector3(32,6,.5))
 		animal._roam_target=Vector3(416,8,0)
+		var moved_from: Vector3 = animal.global_position
+		for quiet_tick in 60:
+			await physics_frame
+			expect(get_node_count_in_group(&"basin_wing_foley")==0,"solid cover screens a moving wing source")
+		expect(animal.global_position.distance_to(moved_from)>.5,"occluded species still moves")
+		behind_wall.queue_free()
+		listener.position.z=35.0
+		animal._roam_target=Vector3(426,8,0)
 		await frames(60)
 		expect(get_node_count_in_group(&"basin_wing_foley")==0,"no stroke is created beyond hearing range")
 		animal.get_parent().queue_free()
@@ -471,6 +479,10 @@ func _run() -> void:
 	var edge := spawn(Fauna.PASSIVE,Vector3(0,.08,237),actor)
 	await frames(180)
 	expect(edge.global_position.y>-.15 and edge.global_position.z<240.1,"floor probes steer a fleeing animal away from an actual ledge")
+	# The ledge encounter has its own nearby listener. Remove it before
+	# enabling the shared audio bus for the dedicated, single-listener fixture.
+	edge.get_parent().queue_free()
+	await process_frame
 	await check_stationary_idle_clock()
 	await check_grazer_foley()
 	await check_wing_foley()
