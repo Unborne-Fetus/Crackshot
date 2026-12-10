@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 820 (v0.820.0)
+
+- Empty outpost lifts pause during Time Stop and resume from the same position. An occupied lift still carries its passenger safely to the landing.
+
 ## Field Test 819 (v0.819.0)
 
 - Spread the Providence 3 utility exhibits across both walls of the panoramic gallery. The binocular stand now faces across the room from the inboard wall, with its lighting, markings, and collision moved together. The cinema and main walkway stay unchanged.

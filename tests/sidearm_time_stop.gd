@@ -96,6 +96,7 @@ func _run() -> void:
 	_check_world_render_clocks(game)
 	await _check_distant_basin(game,arsenal)
 	await _check_marked_fort_surface_age(game,arsenal)
+	await _check_outpost_empty_recall(game,arsenal)
 	await _check_roof_retirement(game,arsenal)
 	_check_removed_world_objects()
 	game.free()
@@ -182,6 +183,49 @@ func _check_marked_fort_surface_age(game: Node, arsenal: ARSENAL) -> void:
 	check(not game._sidearm_time_stop.active and age.seconds>held_seconds and age.factor()>held_factor,
 		"the fort material progresses naturally after Time Stop")
 	age.restore(prev_seconds,prev_hub_seconds)
+
+func _check_outpost_empty_recall(game: Node, arsenal: ARSENAL) -> void:
+	# Start an ordinary lower-dock recall with the cage parked upstairs.
+	# Its tick is driven by Main, unlike the frozen actor physics above.
+	var world: Node3D = game.arena.open_world
+	var site: int = world.GHOSTLIGHT_SITE
+	world._ensure_outpost_lift(site,true)
+	var lift: Node3D = world._outpost_lift
+	lift.abort()
+	var apron := lift.to_global(Vector3(0,.2,-3.45))
+	game.player.relocate_player(apron)
+	world.update_view(apron,true)
+	await frames(18)
+	check(game.player.is_on_floor() and lift.prompt(game.player.global_position)=="Call command lift",
+		"the actual Ghostlight outpost apron offers an empty-cage recall")
+	if not game._use_command_lift() or not lift.transit() or lift.carrying():
+		check(false,"normal interaction begins the call without boarding")
+		return
+	await frames(36)
+	var warm_y: float = lift._cage.position.y
+	check(warm_y<lift._rise-.15,"the empty cage actually descends before Time Stop")
+	var far_point: Vector2 = world._map(apron)+Vector2(36,0)
+	game.player.relocate_player(world._world(far_point,world._rendered_height(far_point)+.18))
+	await frames(8)
+	check(is_instance_valid(lift) and game.player.global_position.distance_to(lift.global_position)>30.0,
+		"the active lift stays instantiated outside the immediate interaction distance")
+	if not is_instance_valid(lift):
+		return
+	arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
+	check(arsenal.activate_super(),"start Time Stop while the distant empty lift is moving")
+	game._sync_sidearm_time_stop()
+	var held_y: float = lift._cage.position.y
+	var held_elapsed: float = lift._elapsed
+	await frames(64)
+	check(game._sidearm_time_stop.active and is_equal_approx(lift._cage.position.y,held_y)
+		and is_equal_approx(lift._elapsed,held_elapsed) and lift.transit() and not lift.carrying(),
+		"both the empty cage and its trip clock hold throughout Time Stop")
+	arsenal.tick_timers(arsenal.super_remaining+.02)
+	await frames(42)
+	check(not game._sidearm_time_stop.active and lift._cage.position.y<held_y-.2
+		and lift._elapsed>held_elapsed,"the existing empty recall resumes without jumping phases")
+	world._forget_outpost_lift()
+
 
 func _check_roof_retirement(game: Node,arsenal: ARSENAL) -> void:
 	var world: Node3D = game.arena.open_world

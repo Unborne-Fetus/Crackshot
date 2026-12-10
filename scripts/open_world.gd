@@ -5402,6 +5402,11 @@ func use_outpost_lift(rider: CharacterBody3D) -> bool:
 func step_outpost_lift(delta: float, rider: CharacterBody3D) -> int:
 	if not is_instance_valid(_outpost_lift):
 		return 0
+	# Main drives this clock explicitly, so an empty cage must still
+	# honor the world tree's pause. A passenger remains in player time
+	# and must always reach a safe landing.
+	if not _outpost_lift.carrying() and not can_process():
+		return 0
 	var landed := _outpost_lift.step(delta,rider)
 	if landed>0:
 		var destination := command_lift_target(command_lift_position(_outpost_lift_site))
