@@ -28,6 +28,7 @@ static func install(rig: Dictionary) -> void:
 		elif child!=rig.sleek_mag and child is Node3D:
 			child.hide()
 	chassis.add_child(cosmetic)
+	_extend_gold_exterior(cosmetic)
 	_add_decorative_nose(chassis)
 	mounted_part.owner = null
 	for child: Node in mounted_part.find_children("*","",true,false):
@@ -39,6 +40,24 @@ static func install(rig: Dictionary) -> void:
 	for group: Node3D in [cosmetic,mounted_part]:
 		for piece: MeshInstance3D in group.find_children("*","MeshInstance3D",true,false):
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+
+# Stretch only the existing gold visual from its rear edge. This is an
+# instance transform for the display mesh, not an edit to the source
+# asset, the dark tip, the shot origin, or any gameplay geometry.
+static func _extend_gold_exterior(cosmetic: Node3D) -> void:
+	var gold := cosmetic.find_child("Object_28",true,false) as MeshInstance3D
+	if gold==null or gold.mesh==null or gold.mesh.get_surface_count()==0:
+		return
+	var finish := gold.mesh.surface_get_material(0)
+	if finish==null or finish.resource_name!="Dark brass-gold":
+		return
+	var bounds := gold.get_aabb()
+	var back := Vector3(bounds.position.x,0,0)
+	var previous := gold.transform
+	var stretched := previous.basis*Basis.from_scale(Vector3(1.17,1.0,1.0))
+	gold.transform = Transform3D(stretched,previous.origin+previous.basis*back-stretched*back)
 
 
 # Render-only stylized side trim: no tube, central volume, or gameplay nodes.

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 815 (v0.815.0)
+
+- Extend Longbreath’s gold section in the first-person model rather than the dark tip. The shot origin, handling, and rest of the model stay unchanged.
+
 ## Field Test 814 (v0.814.0)
 
 - Animate the Ghostlight summit Justicar’s open astrolabe with a slow survey dial. Time Stop freezes the decoration; neither Ghostlight encounter changes.

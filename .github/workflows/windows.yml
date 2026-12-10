@@ -286,6 +286,7 @@ jobs:
                 'finisher_shell_presentation|CRACKSHOT SHELL PRESENTATION PASS'
                 'weapon_handling|CRACKSHOT WEAPON HANDLING PASS'
                 'viewmodel_scenery_clearance|CRACKSHOT VIEWMODEL SCENERY PASS'
+                'sniper_jasper_finish|CRACKSHOT SNIPER JASPER FINISH PASS'
                 'reward_weapon_visuals|CRACKSHOT REWARD VISUALS PASS'
                 'earned_super|CRACKSHOT EARNED SUPER PASS'
                 'commander_hopping|CRACKSHOT COMMANDER HOPPING PASS'
