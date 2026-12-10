@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 810 (v0.810.0)
+
+- Hear the two Port Training garage shutters reach their open and closed stops from the doors themselves. Garage movement and the soundtrack are unchanged.
+
 ## Field Test 809 (v0.809.0)
 
 - Leave ordinary unpowered Remnant carapaces visible for 22 seconds and ease them out at ground level instead of cutting them away. The scene cap and collision remain unchanged.

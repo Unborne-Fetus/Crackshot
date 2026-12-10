@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercises the restored Tutorial shutter on the actual game map.
 const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -47,8 +48,11 @@ func _run() -> void:
 	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,-35.0)))
 	for i in 2:
 		await physics_frame
+	FieldAudio.allow_headless_preview = true
+	arena.set_environment_motion_active(true)
 	await _check_target_practice(arena,hub,player)
 	await _check_side_garage(hub,player)
+	FieldAudio.allow_headless_preview = false
 	game.free()
 	if failures==0:
 		print("CRACKSHOT TUTORIAL GARAGE PASS: Tutorial open; Target Practice clean steel shutter, independent motion, close and reset")
@@ -87,8 +91,9 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 	_check(_crossing(hub,player,12.4,0,Z).get("collider")==leaf,"new garage starts closed")
 	# Approximate the recorded deck-side approach, north of this opening's center.
 	player.relocate_player(hub.to_global(Vector3(-81.5,11.06,Z+1.7)))
-	for i in 22:
-		await physics_frame
+	await _wait_door_stop(leaf,4.88,24)
+	_check_stop_audio(leaf,true)
+	await physics_frame
 	_check(absf(leaf.position.y-4.88)<.02,"marked approach fully raises this door")
 	for lane: float in [-4.4,0.0,4.4]:
 		_check(_crossing(hub,player,12.4,lane,Z).is_empty(),"new door opens physically across width")
@@ -100,9 +105,30 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 	_check(_crossing(hub,player,12.4,0,Z).is_empty()
 		and arena.zone_at(player.global_position)==Arena.RangeId.PLATES,"walk into the existing Target Practice zone")
 	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,Z)))
-	for i in 150:
-		await physics_frame
+	await _wait_door_stop(leaf,1.60,155)
+	_check_stop_audio(leaf,false)
+	await physics_frame
 	_check(_crossing(hub,player,12.4,0,Z).get("collider")==leaf,"new door automatically closes once clear")
+
+func _wait_door_stop(leaf: AnimatableBody3D,height: float,limit: int) -> void:
+	# Observe the cue on the same tick as the stop, before its short
+	# lifetime expires on slower hosts.
+	for _i in limit:
+		await physics_frame
+		if is_equal_approx(leaf.position.y,height) and _i>1:
+			return
+
+func _check_stop_audio(leaf: AnimatableBody3D,open: bool) -> void:
+	var voices := leaf.find_children("*","AudioStreamPlayer3D",false,false)
+	_check(voices.size()==1,"garage emits exactly one nearby spatial cue at the "+("open" if open else "closed")+" stop")
+	if voices.size()!=1:
+		return
+	var voice := voices[0] as AudioStreamPlayer3D
+	_check(voice.stream==FieldAudio.sample(&"lift_latch") and voice.bus==&"SFX" and voice.max_distance<=16.0
+		and voice.global_position.distance_to(leaf.to_global(Vector3(0,-1.55,0)))<.03,
+		"sound is on the actual moving leaf, near its stop, and uses effects volume")
+	_check(voice.pitch_scale>1.0 if open else voice.pitch_scale<1.0,"open and closed stops sound different")
+
 
 func _side_crossing(hub:Node3D,player:CharacterBody3D,x:float,y:float) -> Dictionary:
 	return hub.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -119,8 +145,9 @@ func _check_side_garage(hub:Node3D,player:CharacterBody3D) -> void:
 	_check(str(_side_crossing(hub,player,-107,12.4).get("collider")).contains("CenterBaySideGaragePier"),"the surrounding solid wall stays")
 	_check(_side_crossing(hub,player,-100,17.1).get("collider")==mount.get_node("CenterBaySideGarageShutterHeader"),"header closes all the way to the ceiling")
 	player.relocate_player(hub.to_global(Vector3(-100.2,11.06,20.6)))
-	for i in 25:
-		await physics_frame
+	await _wait_door_stop(leaf,4.88,25)
+	_check_stop_audio(leaf,true)
+	await physics_frame
 	for x:float in [-104.4,-100.0,-95.6]:
 		_check(_side_crossing(hub,player,x,12.4).is_empty(),"aisle side opens across all usable lanes")
 		_check(_side_crossing(hub,player,x,14.05).is_empty(),"the raised leaf clears full entrance height")

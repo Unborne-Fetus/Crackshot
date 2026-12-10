@@ -4,6 +4,7 @@ const ShipIdentity := preload("res://scripts/ship_identity.gd")
 const PartyPalette := preload("res://scripts/party_palette.gd")
 ## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
@@ -62,6 +63,7 @@ enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH, RACET
 
 class LiftDoor:
 	var body: AnimatableBody3D
+	var garage_foley := false
 	var closed_y: float
 	var lift_travel := 5.25
 	var open_amount := 0.0
@@ -681,6 +683,7 @@ func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, ful
 	lift.body = leaf
 	lift.closed_y = leaf.position.y
 	lift.lift_travel = 3.28
+	lift.garage_foley = true
 	_doors.append(lift)
 	return leaf
 
@@ -1399,6 +1402,20 @@ func _physics_process(delta: float) -> void:
 		if not is_equal_approx(door.open_amount, desired):
 			door.open_amount = move_toward(door.open_amount, desired, delta * (4.8 if desired > 0.0 else 0.93))
 			door.body.position.y = door.closed_y + smoothstep(0.0, 1.0, door.open_amount) * door.lift_travel
+			if door.garage_foley and _environment_motion_active and door.open_amount==desired:
+				_play_port_garage_stop(door,at,desired==1.0)
+
+func _play_port_garage_stop(door: LiftDoor, listener: Vector3, opening: bool) -> void:
+	# A local metal stop at the bottom rail, not a HUD sound or a loop.
+	const REACH := 15.0
+	var at := door.body.to_global(Vector3(0,-1.55,0))
+	if at.distance_squared_to(listener)>=REACH*REACH:
+		return
+	var voice := FieldAudio.spatial(door.body,&"lift_latch",at,-21.0 if opening else -18.0,REACH)
+	if is_instance_valid(voice):
+		voice.unit_size = 4.0
+		voice.pitch_scale = 1.12 if opening else .78
+
 
 func reset_arena() -> void:
 	respawn_targets_and_enemies()
