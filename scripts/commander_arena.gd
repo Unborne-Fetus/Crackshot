@@ -4,6 +4,11 @@ const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const DECK_Y := 900.0
 const HALF_WIDTH := 29.0
 const HALF_LENGTH := 32.0
+const OUTPOST_HALF_WIDTH := 40.0
+const OUTPOST_REAR_Z := -52.0
+const OUTPOST_LIFT_X := 5.4
+const OUTPOST_LIFT_HALF_OPENING := 1.28
+const OUTPOST_LIFT_OPENING_HEIGHT := 2.70
 const CEILING := 11.0
 const RELAY_LOCK_HEIGHT := 15.0
 const SHIFT_HEALTH_FRACTION := .55
@@ -15,6 +20,11 @@ const SHIFT_STORED_Y := -SHIFT_FULL_Y
 const SHIFT_LOCATIONS := [Vector3(-9,0,3),Vector3(9,0,3)]
 
 var _rooftop_lock: Node3D
+var _outpost_rooftop := false
+var _deck_half_width := HALF_WIDTH
+var _deck_rear := -HALF_LENGTH
+var _deck_center_z := 0.0
+var _deck_span := HALF_LENGTH*2.0
 var seals_during_fight := false
 var ghostlight_foundry := false
 var _phase_commander: CharacterBody3D
@@ -55,28 +65,41 @@ func _choose_cover_plan(plan:int) -> void:
 
 
 func build(title: String,tint: Color,rooftop := false,relay_plan := -1,outpost_tower := false) -> void:
+	_outpost_rooftop = rooftop and outpost_tower
+	_deck_half_width = OUTPOST_HALF_WIDTH if _outpost_rooftop else HALF_WIDTH
+	_deck_rear = OUTPOST_REAR_Z if _outpost_rooftop else -HALF_LENGTH
+	_deck_center_z = (_deck_rear+HALF_LENGTH)*.5
+	_deck_span = HALF_LENGTH-_deck_rear
 	var ordinary_plan := relay_plan if rooftop and not ghostlight_foundry else -1
 	_choose_cover_plan(ordinary_plan)
+	if _outpost_rooftop:
+		# Extend the playable space away from the established approach.
+		# Distinct side pockets leave the front arrival and rear center clear.
+		for side:float in [-1.,1.]:
+			_cover_plan.append([side*29.0,-6.0,5.2,2.5,3.4,side*32.0])
+			_cover_plan.append([side*15.0,-34.0,6.0,2.6,3.6,side*24.0])
 	var steel := _material(Color("#273343"),.26,.53)
 	var floor := _material(Color("#3b434c"),.32,.44)
 	var cover := _material(Color("#505864"),.35,.47)
 	var glow_strip := _material(tint,.80,.18)
-	_slab("Deck",Vector3(60,1,66),Vector3(0,-.5,0),floor)
+	_slab("Deck",Vector3(2.0*_deck_half_width+2.,1,_deck_span+2.),Vector3(0,-.5,_deck_center_z),floor)
 	if not rooftop:
 		_slab("Roof",Vector3(60,1,66),Vector3(0,CEILING+.5,0),steel)
 	var barrier_height := 2.4 if rooftop else CEILING
 	for side: float in [-1.0,1.0]:
-		_slab("LongBarrier",Vector3(1,barrier_height,66),Vector3(side*(HALF_WIDTH+.5),barrier_height*.5,0),steel)
-		if rooftop:
-			# The entrance spans the same central opening as the ladder.
+		_slab("LongBarrier",Vector3(1,barrier_height,_deck_span+2.),Vector3(side*(_deck_half_width+.5),barrier_height*.5,_deck_center_z),steel)
+		if rooftop and not _outpost_rooftop:
+			# A relay's entrance spans the same central opening as its ladder.
 			_slab("EntryBarrier",Vector3(29.0,barrier_height,1),Vector3(side*15.50,barrier_height*.5,HALF_LENGTH+.5),steel)
-		else:
+		elif not rooftop:
 			_slab("EndBarrier",Vector3(60,CEILING,1),Vector3(0,CEILING*.5,side*(HALF_LENGTH+.5)),steel)
 			_slab("CeilingStrip",Vector3(1.1,.08,57),Vector3(side*16,CEILING-.06,0),glow_strip,false)
-		_slab("WallLight",Vector3(.08,.18,57),Vector3(side*(HALF_WIDTH-.06),barrier_height-.31 if rooftop else 4.2,0),glow_strip,false)
-		_slab("FloorGuide",Vector3(.12,.018,52),Vector3(side*25,.012,0),glow_strip,false)
+		_slab("WallLight",Vector3(.08,.18,_deck_span-7.),Vector3(side*(_deck_half_width-.06),barrier_height-.31 if rooftop else 4.2,_deck_center_z),glow_strip,false)
+		_slab("FloorGuide",Vector3(.12,.018,_deck_span-12.),Vector3(side*(_deck_half_width-4.),.012,_deck_center_z),glow_strip,false)
+	if _outpost_rooftop:
+		_outpost_front_jambs("EntryBarrier",barrier_height,1.,HALF_LENGTH+.5,steel,self)
 	if rooftop:
-		_slab("RearBarrier",Vector3(60,barrier_height,1),Vector3(0,barrier_height*.5,-HALF_LENGTH-.5),steel)
+		_slab("RearBarrier",Vector3(_deck_half_width*2.+2.,barrier_height,1),Vector3(0,barrier_height*.5,_deck_rear-.5),steel)
 	for spec:Array in _cover_plan:
 		var at:=Vector3(spec[0],0,spec[1])
 		var size:=Vector3(spec[2],spec[4],spec[3])
@@ -89,25 +112,27 @@ func build(title: String,tint: Color,rooftop := false,relay_plan := -1,outpost_t
 		if ghostlight_foundry:
 			_skin_ghostlight_rooftop()
 			_build_phase_cover()
-		elif outpost_tower:
-			_slab("TowerLiftRail",Vector3(2.4,2.4,1),Vector3(0,1.20,HALF_LENGTH+.5),steel)
+		elif _outpost_rooftop:
+			_slab("TowerLiftSill",Vector3(2.48,.022,1.15),Vector3(OUTPOST_LIFT_X,.013,HALF_LENGTH+.20),glow_strip,false)
 		elif ordinary_plan>=0:
 			_build_relay_return_marks()
 		if not outpost_tower:
 			return
 	_slab("LiftThreshold",Vector3(7,.024,.32),ENTRY+Vector3(0,-.08,-2),glow_strip,false)
 	var plaque := _material(Color("#17232c"),.14,.48)
-	_slab("ArenaTitleBacking",Vector3(18.0,2.05,.10),Vector3(0,6.4,-31.95),plaque,false)
-	_slab("LiftReturnBacking",Vector3(8.8,2.0,.10),Vector3(0,2.44,31.95),plaque,false)
-	_label("ArenaTitle",title,Vector3(0,6.4,-31.87),tint,110,.014,Vector2(17.45,1.72))
-	_label("LiftHeading","COMMAND LIFT",Vector3(0,2.82,31.87),tint,72,.014,Vector2(8.25,.86),PI)
-	_label("LiftReturn","RETURN  /  X",Vector3(0,1.94,31.87),Color.WHITE,52,.013,Vector2(8.25,.63),PI)
+	var lift_x := OUTPOST_LIFT_X if _outpost_rooftop else 0.0
+	var lift_rise := 1.40 if _outpost_rooftop else 0.0
+	_slab("ArenaTitleBacking",Vector3(18.0,2.05,.10),Vector3(0,6.4,_deck_rear+.05),plaque,false)
+	_slab("LiftReturnBacking",Vector3(8.8,2.0,.10),Vector3(lift_x,2.44+lift_rise,31.95),plaque,false)
+	_label("ArenaTitle",title,Vector3(0,6.4,_deck_rear+.13),tint,110,.014,Vector2(17.45,1.72))
+	_label("LiftHeading","COMMAND LIFT",Vector3(lift_x,2.82+lift_rise,31.87),tint,72,.014,Vector2(8.25,.86),PI)
+	_label("LiftReturn","RETURN  /  X",Vector3(lift_x,1.94+lift_rise,31.87),Color.WHITE,52,.013,Vector2(8.25,.63),PI)
 	if outpost_tower:
 		# Tie each fitted sign to the summit railing rather than floating
 		# where the enclosed arena used to have a full-height wall.
 		for side: float in [-1.0,1.0]:
-			_slab("SummitTitleStanchion",Vector3(.24,5.85,.30),Vector3(side*7.5,3.58,-32.12),steel,false)
-			_slab("SummitLiftStanchion",Vector3(.22,2.90,.30),Vector3(side*3.75,1.55,32.14),steel,false)
+			_slab("SummitTitleStanchion",Vector3(.24,5.85,.30),Vector3(side*7.5,3.58,_deck_rear-.12),steel,false)
+			_slab("SummitLiftStanchion",Vector3(.22,4.28,.30),Vector3(lift_x+side*3.75,2.24,32.14),steel,false)
 		return
 	for side: float in [-1.0,1.0]:
 		for station: float in [-18.0,0.0,19.0]:
@@ -122,7 +147,18 @@ func build(title: String,tint: Color,rooftop := false,relay_plan := -1,outpost_t
 
 func contains_feet(at: Vector3) -> bool:
 	var p := to_local(at)
-	return absf(p.x)<=HALF_WIDTH and absf(p.z)<=HALF_LENGTH and p.y>=-.45 and p.y<=(RELAY_LOCK_HEIGHT if is_instance_valid(_rooftop_lock) else CEILING)
+	return absf(p.x)<=_deck_half_width and p.z>=_deck_rear and p.z<=HALF_LENGTH \
+		and p.y>=-.45 and p.y<=(RELAY_LOCK_HEIGHT if is_instance_valid(_rooftop_lock) else CEILING)
+
+func _outpost_front_jambs(label:String,height:float,thickness:float,z:float,material:Material,holder:Node3D) -> void:
+	var left := OUTPOST_LIFT_X-OUTPOST_LIFT_HALF_OPENING
+	var right := OUTPOST_LIFT_X+OUTPOST_LIFT_HALF_OPENING
+	var outer := _deck_half_width+1.
+	_slab(label,Vector3(left+outer,height,thickness),Vector3((left-outer)*.5,height*.5,z),material,true,holder)
+	_slab(label,Vector3(outer-right,height,thickness),Vector3((right+outer)*.5,height*.5,z),material,true,holder)
+	if height>OUTPOST_LIFT_OPENING_HEIGHT:
+		_slab(label+"Header",Vector3(right-left+.02,height-OUTPOST_LIFT_OPENING_HEIGHT,thickness),
+			Vector3(OUTPOST_LIFT_X,(height+OUTPOST_LIFT_OPENING_HEIGHT)*.5,z),material,true,holder)
 
 func _crest_batch(parent:Node3D,label:String,size:Vector3,mat:Material,poses:Array[Transform3D])->void:
 	var box:=BoxMesh.new()
@@ -157,10 +193,10 @@ func _fit_crest_deck(tint:Color) -> void:
 	var narrow_frames:Array[Transform3D]=[]
 	var tags:Array[Transform3D]=[]
 	for side:float in [-1.0,1.0]:
-		lanes.append(Transform3D(Basis.IDENTITY,Vector3(side*25.65,.011,.2)))
-		boundaries.append(Transform3D(Basis.IDENTITY,Vector3(side*22.8,.024,.2)))
+		lanes.append(Transform3D(Basis.IDENTITY,Vector3(side*(_deck_half_width-3.35),.011,_deck_center_z+.2)))
+		boundaries.append(Transform3D(Basis.IDENTITY,Vector3(side*(_deck_half_width-6.2),.024,_deck_center_z+.2)))
 		for station:float in [-23.0,-11.5,0.0,11.5,23.0]:
-			keys.append(Transform3D(Basis.IDENTITY,Vector3(side*28.968,.74,station)))
+			keys.append(Transform3D(Basis.IDENTITY,Vector3(side*(_deck_half_width-.032),.74,_deck_center_z+station*_deck_span/64.)))
 		for i in range(5):
 			var point := Vector3(side*(2.82+float(i)*.45),.013,24.88)
 			hatches.append(Transform3D(Basis(Vector3.UP,side*.55),point))
@@ -179,8 +215,8 @@ func _fit_crest_deck(tint:Color) -> void:
 				narrow_frames.append(fitted)
 			for side:float in [-1.0,1.0]:
 				tags.append(Transform3D(facing,at+facing*Vector3(side*(width*.5-.18),.48,face*(depth*.5+.008))))
-	_crest_batch(finish,"EdgeServiceLane",Vector3(5.68,.018,59.8),slate,lanes)
-	_crest_batch(finish,"InlaidServiceBoundary",Vector3(.095,.012,59.8),inlay,boundaries)
+	_crest_batch(finish,"EdgeServiceLane",Vector3(5.68,.018,_deck_span-4.2),slate,lanes)
+	_crest_batch(finish,"InlaidServiceBoundary",Vector3(.095,.012,_deck_span-4.2),inlay,boundaries)
 	_crest_batch(finish,"RailKeys",Vector3(.048,.88,3.80),rail,keys)
 	_crest_batch(finish,"EntryHazardHatch",Vector3(.16,.018,.84),oxide,hatches)
 	_crest_batch(finish,"WideCoverBaseFrame",Vector3(1,.29,.042),slate,wide_frames)
@@ -334,9 +370,15 @@ func set_rooftop_sealed(sealed: bool) -> void:
 	field.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var wall_h := RELAY_LOCK_HEIGHT+.5
 	for side in [-1.0,1.0]:
-		_slab("LockFlank",Vector3(.16,wall_h,66),Vector3(side*(HALF_WIDTH+.08),wall_h*.5,0),field,true,_rooftop_lock)
-		_slab("LockEnd",Vector3(60,wall_h,.16),Vector3(0,wall_h*.5,side*(HALF_LENGTH+.08)),field,true,_rooftop_lock)
-	_slab("LockCap",Vector3(60,.14,66),Vector3(0,RELAY_LOCK_HEIGHT+.36,0),field,true,_rooftop_lock)
+		_slab("LockFlank",Vector3(.16,wall_h,_deck_span+2.),Vector3(side*(_deck_half_width+.08),wall_h*.5,_deck_center_z),field,true,_rooftop_lock)
+	_slab("LockEnd",Vector3(2.*_deck_half_width+2.,wall_h,.16),Vector3(0,wall_h*.5,_deck_rear-.08),field,true,_rooftop_lock)
+	if _outpost_rooftop:
+		# The lift's own upper safety gate closes this opening when the
+		# carrier is away. A sealed arena still has a solid header above it.
+		_outpost_front_jambs("LockEnd",wall_h,.16,HALF_LENGTH+.08,field,_rooftop_lock)
+	else:
+		_slab("LockEnd",Vector3(60,wall_h,.16),Vector3(0,wall_h*.5,HALF_LENGTH+.08),field,true,_rooftop_lock)
+	_slab("LockCap",Vector3(2.*_deck_half_width+2.,.14,_deck_span+2.),Vector3(0,RELAY_LOCK_HEIGHT+.36,_deck_center_z),field,true,_rooftop_lock)
 
 func _material(color: Color,emission: float,metal: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

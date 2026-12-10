@@ -2378,6 +2378,8 @@ func _process(delta: float) -> void:
 	crosshair.queue_redraw()
 
 func _lift_in_transit() -> bool:
+	if is_instance_valid(arena) and is_instance_valid(arena.open_world) and arena.open_world.outpost_lift_carrying():
+		return true
 	if is_instance_valid(waypoint_towers) and waypoint_towers.carrying_hoist_rider():
 		return true
 	var base: Node3D = arena.open_world.base
@@ -2700,6 +2702,16 @@ func _physics_process(delta: float) -> void:
 		return
 	if _world_entry_loading:
 		return
+	if playing and capture_confirmed and not dead and is_instance_valid(arena) and is_instance_valid(arena.open_world):
+		var world = arena.open_world
+		var command_arrival: int = world.step_outpost_lift(delta,player)
+		if command_arrival!=0:
+			if command_arrival<0:
+				_last_saveable_spawn = world.command_lift_position(world._outpost_lift_site) if world._outpost_lift_site>=0 else player.global_position
+			world.update_view(player.global_position,true)
+			_lift_poll = 0.0
+			_sync_zone()
+			_update_score()
 	if is_instance_valid(arsenal):
 		arsenal.tick_passive_super(delta,_passive_super_allowed())
 	if is_instance_valid(arena) and (current_range==ARENA.RangeId.TUTORIAL or arena._tutorial_light_focus>0.0) \
@@ -2893,6 +2905,12 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=waypoint_towers.hoist_prompt(player.global_position)
 		if not prompt.is_empty() and not prompt.begins_with("Board"):
 			prompt=_interact_prompt(prompt)
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
+		var command: String = arena.open_world.command_lift_prompt(player.global_position)
+		if command.begins_with("Call ") or command.begins_with("Ride ") or command.begins_with("Descend "):
+			prompt = _interact_prompt(command)
+		elif command.begins_with("Board "):
+			prompt = command
 	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming:
 		if _sky_bloom.preview_clear:
 			prompt = "FIRE: SPARKS · USE: RIDE" if touch_mode else "FIRE: SPARKS   /   X: RIDE   /   ESC: CANCEL"
@@ -3183,21 +3201,16 @@ func _waypoint_unlocked(id: StringName) -> void:
 	_save_campaign(false)
 
 func _use_command_lift() -> bool:
-	if not player.active or player.motorcycle_active or arsenal.is_melee_active():
+	if not player.active or player.motorcycle_active or arsenal.is_melee_active() or _lift_in_transit():
 		return false
 	var world = arena.open_world
-	var returning: bool = world.command_arena_active()
-	var outside: Vector3 = player.global_position
-	var landing: Vector3 = world.command_lift_target(outside)
-	if not landing.is_finite():
+	if not world.use_outpost_lift(player):
 		return false
-	_prepare_relocation()
-	player.relocate_player(landing)
-	if not returning:
-		world.update_view(landing,true)
-	_last_saveable_spawn = landing if returning else outside
-	_sync_zone()
-	_update_score()
+	if world.outpost_lift_carrying():
+		if not world.command_arena_active():
+			_last_saveable_spawn = world.command_lift_position(world._outpost_lift_site)
+		_prepare_relocation()
+	_lift_poll = 0.0
 	return true
 
 func _atlas_travel(id: StringName) -> void:
@@ -3593,6 +3606,7 @@ func _damage_received(amount: float, bearing: Vector2) -> void:
 		arsenal.play_player_wound(player.health<35.0)
 
 func _player_died() -> void:
+	arena.open_world.abort_outpost_lift()
 	arena.open_world.clear_pursuers()
 	dead = true
 	_pause(true)

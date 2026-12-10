@@ -34,6 +34,10 @@ const ASH_ALBEDO = preload("res://art/ashfall_grit.png")
 const Guard = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
 const CommandArena = preload("res://scripts/commander_arena.gd")
+const OutpostLift = preload("res://scripts/outpost_command_lift.gd")
+var _outpost_lift: OutpostLift
+var _outpost_lift_site := -1
+var _outpost_arena_site := -1
 const COMMAND_LIFT_OFFSET := Vector2(5.4,-31.0)
 const COMMAND_LIFT_RADIUS := 3.0
 const COMMAND_TOWER_HEIGHT := 144.0
@@ -2852,6 +2856,9 @@ func _update_party_ship_visibility(distance_squared:float) -> void:
 		_dirty_proxy_groups[_coarse_key(_cell(HUB_MAP))]=true
 
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
+	_update_outpost_lift_near(player_position)
+	if outpost_lift_carrying():
+		return
 	if command_arena_active():
 		var inside := _command_arena.contains_feet(player_position)
 		if _command_tower and not inside and player_position.y<_command_arena.global_position.y-10.0:
@@ -5263,17 +5270,17 @@ func _build_outpost_tower_shell(place: Node3D) -> void:
 	mast.emission = Color("#5bbeb7")
 	mast.emission_energy_multiplier = 1.15
 	var deck := COMMAND_TOWER_HEIGHT
-	_block(place,Vector3(59.4,2.0,65.4),Vector3(0,deck-2.01,0),fascia,false)
+	_block(place,Vector3(81.4,2.0,85.4),Vector3(0,deck-2.01,-10.0),fascia,false)
 	_block(place,Vector3(38.0,5.4,41.0),Vector3(0,deck-5.4,0),steel,false)
 	for sx: float in [-1.0,1.0]:
 		for sz: float in [-1.0,1.0]:
 			var low := Vector3(sx*11.8,3.0,sz*12.5)
 			var high := Vector3(sx*8.4,deck-7.2,sz*9.2)
 			_beam(place,low,high,3.1,steel,false)
-			_beam(place,high,Vector3(sx*25.4,deck-3.2,sz*27.6),1.35,steel,false)
+			_beam(place,high,Vector3(sx*38.0,deck-3.2,sz*38.0-10.0),1.35,steel,false)
 		for y: float in [31.0,57.0,84.0,109.0,130.0]:
 			_beam(place,Vector3(sx*10.0,y,-12.1),Vector3(sx*10.0,y+10.0,12.1),.92,steel,false)
-		_block(place,Vector3(1.1,.24,56.0),Vector3(sx*28,deck-1.58,0),mast,false)
+		_block(place,Vector3(1.1,.24,78.0),Vector3(sx*39,deck-1.58,-10.0),mast,false)
 
 func command_tower_records() -> Array[Dictionary]:
 	var records: Array[Dictionary] = []
@@ -5300,6 +5307,7 @@ func command_tower_can_depart() -> bool:
 func command_tower_arrival(site: int) -> Vector3:
 	if command_arena_active() or site not in FORT_IDS or commander_pending(site):
 		return Vector3.INF
+	_ensure_outpost_lift(site,true)
 	return _open_outpost_tower(site).to_global(CommandArena.ENTRY)
 
 func command_arena_is_enclosed() -> bool:
@@ -5340,14 +5348,82 @@ func command_lift_site(at: Vector3) -> int:
 	var lift := command_lift_position(site)
 	return site if at.distance_squared_to(lift)<=COMMAND_LIFT_RADIUS*COMMAND_LIFT_RADIUS else -1
 
+func _ensure_outpost_lift(site: int, parked_top := false) -> void:
+	if _outpost_lift_site==site and is_instance_valid(_outpost_lift):
+		return
+	_forget_outpost_lift()
+	var center := site_map(site)
+	var shaft := center+Vector2(COMMAND_LIFT_OFFSET.x,-OutpostLift.SHAFT_Z)
+	var ground := _rendered_height(shaft)+.08
+	var roof := height_at(center)+COMMAND_TOWER_HEIGHT
+	_outpost_lift = OutpostLift.new()
+	_outpost_lift.name = "OutpostCommandLift"
+	_outpost_lift.position = to_local(_world(shaft,ground))
+	add_child(_outpost_lift)
+	_outpost_lift.build(roof-ground,parked_top)
+	_outpost_lift_site = site
+
+func _forget_outpost_lift() -> void:
+	if is_instance_valid(_outpost_lift):
+		_outpost_lift.abort()
+		_outpost_lift.queue_free()
+	_outpost_lift = null
+	_outpost_lift_site = -1
+
+func _update_outpost_lift_near(at: Vector3) -> void:
+	if outpost_lift_carrying() or (_command_tower and command_arena_active()):
+		return
+	# Keep one physical lift near the player, independent of the city tile.
+	var site := fort_index_at(_map(at))
+	if site in FORT_IDS and at.distance_squared_to(command_lift_position(site))<34.0*34.0:
+		_ensure_outpost_lift(site)
+	elif is_instance_valid(_outpost_lift) and at.distance_squared_to(_outpost_lift.global_position)>60.0*60.0:
+		_forget_outpost_lift()
+
+func outpost_lift_carrying() -> bool:
+	return is_instance_valid(_outpost_lift) and _outpost_lift.carrying()
+
+func abort_outpost_lift() -> void:
+	if outpost_lift_carrying():
+		_forget_outpost_lift()
+
+func use_outpost_lift(rider: CharacterBody3D) -> bool:
+	if command_arena_active() and not _command_tower:
+		return false
+	var at := rider.global_position
+	if _command_tower:
+		_ensure_outpost_lift(_outpost_arena_site,true)
+	else:
+		_update_outpost_lift_near(at)
+		if is_instance_valid(_outpost_lift) and absf(at.y-_outpost_lift.global_position.y)>.6:
+			return false
+	return is_instance_valid(_outpost_lift) and _outpost_lift.use(rider)
+
+func step_outpost_lift(delta: float, rider: CharacterBody3D) -> int:
+	if not is_instance_valid(_outpost_lift):
+		return 0
+	var landed := _outpost_lift.step(delta,rider)
+	if landed>0:
+		var destination := command_lift_target(command_lift_position(_outpost_lift_site))
+		if not command_arena_active():
+			# If the rooftop could not load, recover to the established apron.
+			rider.relocate_player(destination if destination.is_finite() else command_lift_position(_outpost_lift_site))
+			_forget_outpost_lift()
+			return -1
+	elif landed<0 and _command_tower:
+		close_command_arena()
+	return landed
+
 func command_lift_prompt(at: Vector3) -> String:
+	if not _command_rooftop and is_instance_valid(_outpost_lift):
+		var status := _outpost_lift.prompt(at)
+		if not status.is_empty():
+			return status
 	if command_arena_active():
 		if _command_rooftop:
 			return "SUMMIT ARENA  /  NO PASSIVE HEALING"
-		if _command_exit_reachable(at):
-			return "X  /  RETURN TO LIFT ENTRANCE"
 		return "COMMAND TOWER  /  NO PASSIVE HEALING" if is_instance_valid(_commander) and _commander.enabled else "COMMAND TOWER  /  SECURED"
-	return "X  /  TAKE COMMAND LIFT" if command_lift_site(at)>=0 else ""
+	return ""
 
 func _command_exit_reachable(at: Vector3) -> bool:
 	return not _command_rooftop and _command_arena.contains_feet(at) and at.distance_squared_to(_command_arena.to_global(CommandArena.ENTRY))<=CommandArena.EXIT_DISTANCE*CommandArena.EXIT_DISTANCE
@@ -5374,7 +5450,7 @@ func command_lift_target(at: Vector3) -> Vector3:
 		return fallback
 	_commander_site = site
 	_commander.rotation.y = PI
-	_commander.set_arena_combat(room.global_position.y,room.global_position)
+	_commander.set_arena_combat(room.global_position.y,room.global_position,room)
 	_commander.defeated.connect(func():
 		if is_instance_valid(room):
 			room.set_rooftop_sealed(false),CONNECT_ONE_SHOT)
@@ -5395,6 +5471,7 @@ func _open_outpost_tower(site: int) -> CommandArena:
 	room.build(String(POIS[site][0]),Commander.PROFILES[profile][2],true,profile,true)
 	_command_arena = room
 	_command_tower = true
+	_outpost_arena_site = site
 	_command_return = exit_feet
 	return room
 
@@ -5452,6 +5529,7 @@ func close_command_arena(show_defeat := false) -> void:
 		_command_arena.set_rooftop_sealed(false)
 	_command_rooftop = false
 	_command_tower = false
+	_outpost_arena_site = -1
 	_command_arena = null
 	_command_return = Vector3.INF
 

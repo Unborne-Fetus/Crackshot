@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 818 (v0.818.0)
+
+- Replace outpost command-tower warps with physical, gated ore-cage rides. Board at the signed approach, ride to a larger roof, and take the same lift back. Existing relay lifts and unlocked Atlas arrival points stay in place.
+
 ## Field Test 817 (v0.817.0)
 
 - Make distant Basin trees face the light correctly so their foliage keeps its color instead of turning into dark silhouettes. Nearby trees, tree placement, and night lighting are unchanged.

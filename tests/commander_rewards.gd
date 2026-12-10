@@ -169,6 +169,20 @@ func _test_reward_swap() -> void:
 	for path: String in [REWARD_FIXTURE,CAMPAIGN_FIXTURE,CAMPAIGN_FIXTURE+".previous"]:
 		DirAccess.remove_absolute(path)
 
+func _take_command_cage(game: Node, interact: InputEventKey) -> bool:
+	var cabin: AnimatableBody3D = game.arena.open_world._outpost_lift._cage
+	game.player.relocate_player(cabin.to_global(Vector3(0,.16,0)))
+	for i in 16:
+		await physics_frame
+	game._input(interact)
+	if not game._lift_in_transit():
+		return false
+	for i in 680:
+		await physics_frame
+		if not game._lift_in_transit():
+			return true
+	return false
+
 func _test_player_uses_command_lift() -> void:
 	var game = _make_game()
 	game.set_process(false)
@@ -181,7 +195,6 @@ func _test_player_uses_command_lift() -> void:
 	var lift: Vector3 = world.command_lift_position(site)
 	game.player.relocate_player(lift)
 	game.player.active = true
-	game.player.set_physics_process(false)
 	game.started = true
 	game.playing = true
 	game.capture_confirmed = true
@@ -200,10 +213,18 @@ func _test_player_uses_command_lift() -> void:
 	var interact := InputEventKey.new()
 	interact.pressed = true
 	interact.physical_keycode = KEY_X
+	world._ensure_outpost_lift(site)
 	game._input(interact)
-	var deck: Vector3 = game.player.global_position
-	expect(world.command_arena_active() and deck.y>lift.y+134.0 and not world.command_arena_is_enclosed(),
-		"X enters the real Ghostlight command tower")
+	expect(not game._lift_in_transit() and not world.command_arena_active(),"X at the sign requires boarding first")
+	expect(await _take_command_cage(game,interact),"X inside the cage completes a physical Ghostlight ascent")
+	expect(world.command_arena_active() and game.player.global_position.y>lift.y+134.0 and not world.command_arena_is_enclosed(),
+		"the physical lift docks at the real Ghostlight command tower")
+	if not world.command_arena_active():
+		game.free()
+		return
+	var deck: Vector3 = world._command_arena.to_global(WORLD.CommandArena.ENTRY)
+	game.player.relocate_player(deck)
+	world.update_view(deck,true)
 	await physics_frame
 	game._paint_boss_bar()
 	expect(game.boss_panel.visible and game.boss_title.text.contains("GHOSTLIGHT JUSTICAR"),"real HUD displays the active solo boss")
@@ -211,9 +232,9 @@ func _test_player_uses_command_lift() -> void:
 	var saved: Dictionary = SAVE.read(CAMPAIGN_FIXTURE)
 	expect(not saved.is_empty() and (saved.get("position",Vector3.INF) as Vector3).distance_to(lift)<.15,
 		"saved checkpoint is outside the duel, never inside a transient room")
-	game._input(interact)
-	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<2.0,
-		"X at the lift returns to the outpost")
+	expect(await _take_command_cage(game,interact),"return trip uses the same physical cage")
+	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<5.0,
+		"X inside the cage returns to the signed outpost approach")
 	# Reuse a win from a legacy save without awarding it or replaying the fight.
 	var old_key := "%d:0"%[WORLD.COMMANDER_ID+site]
 	world._defeated[old_key]=true
@@ -229,10 +250,21 @@ func _test_player_uses_command_lift() -> void:
 	expect((saved.get("position",Vector3.INF) as Vector3).distance_to(lift)<.15,
 		"fast travel records a durable ground checkpoint for cold Continue")
 	game._set_atlas_open(false)
-	game._input(interact)
-	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<2.0,"return works after Atlas arrival")
-	game._input(interact)
-	expect(world.command_tower_can_depart(),"cleared ground lift allows a peaceful revisit")
+	var tower_lift = world._outpost_lift
+	if not tower_lift._top:
+		game.player.relocate_player(tower_lift.to_global(Vector3(0,tower_lift._rise+.12,-2.08)))
+		for i in 16:
+			await physics_frame
+		game._input(interact)
+		expect(tower_lift.transit() and not game._lift_in_transit(),"the summit call brings up the empty car without moving the caller")
+		for i in 680:
+			await physics_frame
+			if not tower_lift.transit():
+				break
+		expect(tower_lift._top,"the recalled cage docks at the summit")
+	expect(await _take_command_cage(game,interact),"a secured Atlas arrival can board the summit cage")
+	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<5.0,"return works after Atlas arrival")
+	expect(await _take_command_cage(game,interact) and world.command_tower_can_depart(),"cleared ground lift allows a peaceful revisit")
 	game._set_atlas_open(true)
 	await game._atlas_travel(game.MERIDIAN_WAYPOINT)
 	expect(not world.command_arena_active() and game.player.global_position.distance_to(world.spawn_at_base())<.15,

@@ -115,6 +115,7 @@ var _arena_volleys := 0
 var _arena_volley_in_flight := false
 var _arena_driving_volley := false
 var _arena_center := Vector3.INF
+var _arena_room: CommandArena
 var _arena_last_feet := Vector3.INF
 var _arena_drift := Vector3.ZERO
 var _arena_prev_motion := Vector3.ZERO
@@ -130,7 +131,8 @@ var _arena_turn_rate := 0.0
 var _arena_orbit_range := INF
 var _arena_orbit_repeat := 0
 
-func set_arena_combat(deck_y: float,center := Vector3.INF) -> void:
+func set_arena_combat(deck_y: float,center := Vector3.INF,room: CommandArena=null) -> void:
+	_arena_room = room
 	_arena_floor = deck_y
 	_arena_center = center
 	max_health *= ARENA_ARMOR_SCALE
@@ -1042,9 +1044,9 @@ func _record_ghostlight_close_impact(impulse: float) -> void:
 func _in_live_duel() -> bool:
 	if not enabled or not active or not _arena_center.is_finite() or not is_finite(_arena_floor) or not _valid_target():
 		return false
-	# A sealed relay rooftop is taller than an enclosed arena. Use the
-	# physical room's exact bounds so a legal climb cannot reset a volley.
-	var room := get_parent() as CommandArena
+	# Use the physical room's exact bounds. Outpost commanders are
+	# world-owned; relay commanders already live under their room.
+	var room := _arena_room if is_instance_valid(_arena_room) else get_parent() as CommandArena
 	if is_instance_valid(room) and room.global_position.is_equal_approx(_arena_center):
 		return room.contains_feet(player.global_position)
 	var at := player.global_position-_arena_center

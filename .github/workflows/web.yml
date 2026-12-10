@@ -382,6 +382,12 @@ jobs:
           timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/commander_rewards.gd 2>&1 | tee /tmp/crackshot-commander.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-commander.log
           grep -F 'CRACKSHOT COMMANDER PASS' /tmp/crackshot-commander.log
+          for suite in outpost_command_lift outpost_rooftop_arena; do
+            log="/tmp/crackshot-$suite.log"
+            timeout 60s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log"
+            grep -E 'CRACKSHOT OUTPOST (COMMAND LIFT|ROOFTOP ARENA) PASS' "$log"
+          done
           timeout 90s godot --headless --fixed-fps 120 --path . --script res://tests/motorcycle_rider_anchor.gd 2>&1 | tee /tmp/crackshot-rider-anchor.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-rider-anchor.log
           grep -F 'CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS' /tmp/crackshot-rider-anchor.log
