@@ -321,6 +321,29 @@ func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
 	_check(board.text.contains("SWAP ○") and board.text.contains("AIM ○") and board.text.contains("LOAD ○")
 		and fit.x<=7.221 and fit.y<=.461 and not board.no_depth_test,
 		"touch handling starts fresh, fits the sign and names the available controls")
+	# A first-time touch player has only starter gear. They can still rehearse
+	# the existing gear menu without awarding a campaign unlock.
+	var kit_at: Vector2 = pad._regions[&"reward_cycle"][0]
+	var rewards: Dictionary = g.commander_rewards.duplicate()
+	var campaign: Dictionary = g._campaign.duplicate(true)
+	_check(g._unlocked_gear().size()==1 and pad._hit(kit_at)==&"reward_cycle",
+		"touch rookies can reach the Kit practice before unlocking any rewards")
+	g.arena._tutorial_field_flags &= ~2
+	g.arena._update_port_tutorial_field_practice()
+	pad.button_touch(44,kit_at,true)
+	_check(g._gear_held_since>=0,"holding the actual KIT control starts the ordinary gear gesture")
+	g._update_gear_hold(g._gear_held_since+1000)
+	await process_frame
+	await process_frame
+	var lab := room.get_node("PortFieldPractice") as Label3D
+	_check(g.gear_wheel.visible and lab.text.contains("GEAR WHEEL ✓"),
+		"touch KIT opens the real wheel and credits field practice")
+	pad.button_touch(44,kit_at,false)
+	await process_frame
+	_check(not g.gear_wheel.visible and g.commander_rewards==rewards and g._campaign==campaign,
+		"releasing KIT closes the wheel without changing progress or granting gear")
+	pad.set_mode(true,false)
+	_check(pad._hit(kit_at)!=&"reward_cycle","outside practice KIT still requires unlocked gear")
 	var start_slot: int = g.arsenal.slot
 	var swap_at: Vector2 = pad._regions[&"cycle_weapon"][0]
 	pad.button_touch(40,swap_at,true)

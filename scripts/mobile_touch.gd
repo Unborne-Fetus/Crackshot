@@ -48,6 +48,7 @@ var _input_epoch := 0
 var _draw_slot := -1
 var _riding := false
 var _has_kit := false
+var _practice_kit := false
 var _radio_skip := false
 var _materials_banks := false
 var _workshop := false
@@ -82,12 +83,13 @@ func setup(actor: Node,menu: Callable,atlas: Callable,arsenal: Node=null,gear_dr
 	_owns_emulation = true
 	Input.emulate_mouse_from_touch = true
 
-func set_mode(gameplay: bool,map: bool) -> void:
+func set_mode(gameplay: bool,map: bool,practice_kit: bool=false) -> void:
 	gameplay = gameplay and not map
 	var riding := is_instance_valid(_actor) and bool(_actor.get(&"motorcycle_active"))
 	var perks: Variant = _actor.get(&"commander_perks") if is_instance_valid(_actor) else null
 	var kit: bool = perks is Dictionary and (&"minigun" in perks or &"rocket" in perks or &"grapple" in perks or &"motorcycle" in perks or &"glider" in perks)
-	if riding!=_riding or kit!=_has_kit:
+	if riding!=_riding or kit!=_has_kit or practice_kit!=_practice_kit:
+		_practice_kit=practice_kit
 		_riding=riding
 		_has_kit=kit
 		for id: int in _captured.keys():
@@ -223,7 +225,7 @@ func _region_allowed(key: StringName) -> bool:
 	if key==&"field_radio_next":
 		return _radio_skip and not _riding
 	if key==&"reward_cycle":
-		return _has_kit and not _riding
+		return (_has_kit or _practice_kit) and not _riding
 	if key==&"cycle_zoom":
 		return _has_scope() and not _riding
 	if _riding:

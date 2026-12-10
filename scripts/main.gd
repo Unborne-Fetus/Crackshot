@@ -2279,7 +2279,7 @@ func _process(delta: float) -> void:
 	_tick_bike_view(delta)
 	_tick_lift_hint(delta)
 	if is_instance_valid(touch_controls):
-		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
+		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible,current_range==ARENA.RangeId.TUTORIAL)
 		touch_controls.set_radio_skip(_can_skip_field_radio())
 	_update_wheel_hold()
 	_update_gear_hold()
