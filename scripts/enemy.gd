@@ -31,7 +31,8 @@ const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
 const FINISHER_RETREAT_MAX_TIME := 1.08
 const COOLED_SHELL_GROUP := &"transient_remnant_shell"
 const COOLED_SHELL_CAP := 10
-const COOLED_SHELL_SECONDS := 15.0
+const COOLED_SHELL_SECONDS := 22.0
+const COOLED_SHELL_RETRACT := 1.0
 static var _cooled_shell_paint: StandardMaterial3D
 static var _cooled_shell_seats := {}
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
@@ -1279,13 +1280,21 @@ func _leave_cooled_shell() -> void:
 		for point: Vector3 in _cooled_shell.mesh.get_faces():
 			lowest = minf(lowest,(lean*point).y)
 		_cooled_shell_seats[form] = lowest
-	_cooled_shell.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,up))*posture,
-		floor_hit.position+up*(.008-float(_cooled_shell_seats[form])))
+	var shell_basis := Basis(Quaternion(Vector3.UP,up))*posture
+	var contact: Vector3 = floor_hit.position+up*.008
+	var seat := -float(_cooled_shell_seats[form])
+	_set_cooled_shell_scale(1.0,shell_basis,contact,up,seat)
 	# Bound to this actor, so menus/Time Stop and stream cleanup keep
 	# their normal lifetime semantics; no per-shell processing node.
 	_cooled_shell_expiry = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
-	_cooled_shell_expiry.tween_interval(COOLED_SHELL_SECONDS)
+	_cooled_shell_expiry.tween_interval(COOLED_SHELL_SECONDS-COOLED_SHELL_RETRACT)
+	_cooled_shell_expiry.tween_method(_set_cooled_shell_scale.bind(shell_basis,contact,up,seat),1.0,.04,
+		COOLED_SHELL_RETRACT).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_cooled_shell_expiry.tween_callback(_clear_cooled_shell)
+
+func _set_cooled_shell_scale(factor: float, shell_basis: Basis, contact: Vector3, up: Vector3, seat: float) -> void:
+	if is_instance_valid(_cooled_shell):
+		_cooled_shell.global_transform = Transform3D(shell_basis.scaled(Vector3.ONE*factor),contact+up*(seat*factor))
 
 func _clear_cooled_shell() -> void:
 	if _cooled_shell_expiry and _cooled_shell_expiry.is_valid():

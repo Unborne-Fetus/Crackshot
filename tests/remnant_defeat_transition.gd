@@ -116,11 +116,24 @@ func _test_cooled_shells() -> void:
 	recent._advance_shot_death(recent._shot_death_duration)
 	var timed: MeshInstance3D = recent._cooled_shell
 	var now := 0.0
-	while now<Enemy.COOLED_SHELL_SECONDS-.25:
+	while now<20.8:
 		await process_frame
 		now += get_root().get_process_delta_time()
-	_check(Enemy.COOLED_SHELL_SECONDS>=15.0 and is_instance_valid(timed) and timed.visible,"cooled shell stays visible through the longer aftermath")
-	while now<Enemy.COOLED_SHELL_SECONDS+.35:
+	var full_size := is_instance_valid(timed) and timed.visible and timed.global_basis.get_scale().is_equal_approx(Vector3.ONE)
+	_check(full_size,"cooled shell holds its full shape for at least twenty seconds")
+	while now<21.55:
+		await process_frame
+		now += get_root().get_process_delta_time()
+	if is_instance_valid(timed):
+		var resting_lowest := INF
+		for point: Vector3 in timed.mesh.get_faces():
+			resting_lowest = minf(resting_lowest,timed.to_global(point).y)
+		var size_y := timed.global_basis.get_scale().y
+		_check(size_y>.05 and size_y<.99 and absf(resting_lowest-.008)<.003,
+			"the last beat retracts the visual smoothly while keeping ground contact")
+	else:
+		_check(false,"cooled shell is still visible late in its retraction")
+	while now<22.35:
 		await process_frame
 		now += get_root().get_process_delta_time()
 	_check(not is_instance_valid(timed) and not recent.visible and not recent.enabled,
