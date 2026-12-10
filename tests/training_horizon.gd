@@ -232,6 +232,16 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	arena._tutorial_atlas_stage = 0
 	arena._update_port_tutorial_atlas_practice()
 	g.touch_mode = true
+	var touch_skills := ["LEFT STICK", "TAP SWAP", "TAP SUPER", "TAP MAP", "OPTICS THEN ZOOM", "PLAYTEST REPORT"]
+	for i in touch_skills.size():
+		var card := arena.tutorial_room.get_node("CoreTutorialBody%d"%i) as Label3D
+		var extent := preload("res://scripts/physical_sign_fit.gd").dimensions(card)
+		_check(card.text.contains(touch_skills[i]) and extent.x<=3.451 and extent.y<=.681,
+			"active touchscreen guide names its real controls and fits card %d"%i)
+	var near_bar := arena.tutorial_room.get_node("PortLowBarNearCaption") as Label3D
+	var far_bar := arena.tutorial_room.get_node("PortLowBarFarCaption") as Label3D
+	_check(near_bar.text=="HOLD SLIDE TO CROUCH" and near_bar.text==far_bar.text,
+		"both sides of the low bar teach the touch crouch control")
 	g._touch_map_button()
 	var marker: Vector2 = g.atlas.get_global_transform_with_canvas()*g.atlas._waypoint_screen(
 		g.atlas._waypoints[0],g.atlas._map_rect())
@@ -250,6 +260,8 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 		and g.atlas.checkpoint_pin()==pin and player.global_position.distance_to(before)<.20,
 		"touch MAP and CLOSE complete the same practice without mutating the run")
 	g.touch_mode = false
+	_check((arena.tutorial_room.get_node("CoreTutorialBody0") as Label3D).text.contains("Q DASH")
+		and near_bar.text=="CROUCH UNDER", "returning to desktop restores the original guides")
 
 func _check_port_ladder(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena

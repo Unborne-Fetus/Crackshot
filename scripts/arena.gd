@@ -256,7 +256,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")
 	_solid("Movement drill low bar",Vector3(2.2,.28,.8),PORT_LOW_BAR,"slate")
 	for near: bool in [true,false]:
-		var face := _label("CROUCH UNDER",PORT_LOW_BAR+Vector3(0,0,.407 if near else -.407),
+		var face := _label(_port_crouch_text(),PORT_LOW_BAR+Vector3(0,0,.407 if near else -.407),
 			"#f6dfbd",22,.009,Vector2(1.96,.19))
 		face.name = "PortLowBarNearCaption" if near else "PortLowBarFarCaption"
 		face.rotation.y = 0.0 if near else PI
@@ -296,37 +296,56 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_mount_port_garage("TargetPracticeGarageShutter",Vector3(-87.0,11.0,-35.0),PI*.5)
 	_mount_port_garage("CenterBaySideGarageShutter",Vector3(-100.0,11.0,24.0),0.0,true)
 
-# The live Port Tutorial only used to have a movement caption. Fit a
-# complete core-controls reference to its closed bulkhead; leave every
-# floor obstacle, spawn, doorway and path unchanged.
+const PORT_GUIDE_TITLES := ["01 / MOVEMENT","02 / CONTROLS","03 / COMBAT SIM",
+	"04 / NAVIGATION","05 / FIELD GEAR","06 / PLAYTEST"]
+const PORT_GUIDE_DESKTOP := [
+	"WASD MOVE   SHIFT RUN   Q DASH\nSPACE DOUBLE JUMP / HOLD CLIMB\nCTRL / C CROUCH; RUN THEN SLIDE",
+	"LMB FIRE   RMB AIM   R RELOAD\nI INSPECT   Z CYCLE SCOPE ZOOM\n1–4 EQUIP; HOLD MIDDLE FOR WHEEL",
+	"F CLOSE-RANGE ACTION\nG HOLD / RELEASE; DOUBLE G ROLL\nCHARGE SUPER IN COMBAT; TAB USE",
+	"M ATLAS: PIN OR FAST TRAVEL\nX INTERACT: DOORS, LIFTS, RELAYS\nRETRIEVE CARD; FOLLOW RELAY PROMPTS",
+	"E TAP TO USE; HOLD FOR TOOLS\nH BINOCULARS   Z OPTICS ZOOM\nJ SKIP RADIO   B KIT   V USE GEAR",
+	"N TAP TO MARK; HOLD TO REPORT\nESC TO PAUSE AND OPEN SETTINGS\nRETURN PAD SENDS YOU TO ATRIUM",
+]
+const PORT_GUIDE_TOUCH := [
+	"LEFT STICK MOVE   RIGHT DRAG LOOK\nRUN / DASH   JUMP TWICE / HOLD TO CLIMB\nHOLD SLIDE TO CROUCH OR SLIDE",
+	"TOUCH FIRE   AIM   LOAD\nTAP SWAP TO CYCLE EQUIPMENT\nZOOM APPEARS WITH A SCOPE",
+	"TAP MELEE FOR CLOSE ACTION\nHOLD / RELEASE NADE\nCHARGE IN COMBAT; TAP SUPER",
+	"TAP MAP; TAP WAYPOINT TO SELECT\nUSE: DOORS, LIFTS AND RELAYS\nRETRIEVE CARD; FOLLOW RELAY PROMPTS",
+	"TAP TOOLS TO USE; HOLD TO CHOOSE\nOPTICS THEN ZOOM   SKIP RADIO\nKIT / GEAR WHEN UNLOCKED",
+	"PAUSE: PLAYTEST REPORT\nOPEN SETTINGS IN THE PAUSE MENU\nRETURN PAD SENDS YOU TO ATRIUM",
+]
+var _port_touch_guide := false
+
+func set_port_touch_guide(enabled: bool) -> void:
+	_port_touch_guide = enabled
+	if not is_instance_valid(tutorial_room):
+		return
+	var guide := PORT_GUIDE_TOUCH if enabled else PORT_GUIDE_DESKTOP
+	for i in guide.size():
+		var card := tutorial_room.get_node_or_null("CoreTutorialBody%d"%i) as Label3D
+		if card!=null:
+			card.text = guide[i]
+			SignFit.fit(card,Vector2(3.45,.68))
+	for id: String in ["PortLowBarNearCaption","PortLowBarFarCaption"]:
+		var face := tutorial_room.get_node_or_null(id) as Label3D
+		if face!=null:
+			face.text = _port_crouch_text()
+			SignFit.fit(face,Vector2(1.96,.19))
+
+func _port_crouch_text() -> String:
+	return "HOLD SLIDE TO CROUCH" if _port_touch_guide else "CROUCH UNDER"
+
+# The same fitted plaques describe the active controls without changing
+# the floor, obstacles, spawn, doorway, paths or progression.
 func _build_port_tutorial_guide() -> void:
-	var panels: Array[Array] = [
-		["01 / MOVEMENT", "WASD MOVE   SHIFT RUN   Q DASH
-SPACE DOUBLE JUMP / HOLD CLIMB
-CTRL / C CROUCH; RUN THEN SLIDE"],
-		["02 / CONTROLS", "LMB FIRE   RMB AIM   R RELOAD
-I INSPECT   Z CYCLE SCOPE ZOOM
-1–4 EQUIP; HOLD MIDDLE FOR WHEEL"],
-		["03 / COMBAT SIM", "F CLOSE-RANGE ACTION
-G HOLD / RELEASE; DOUBLE G ROLL
-CHARGE SUPER IN COMBAT; TAB USE"],
-		["04 / NAVIGATION", "M ATLAS: PIN OR FAST TRAVEL
-X INTERACT: DOORS, LIFTS, RELAYS
-RETRIEVE CARD; FOLLOW RELAY PROMPTS"],
-		["05 / FIELD GEAR", "E TAP TO USE; HOLD FOR TOOLS
-H BINOCULARS   Z OPTICS ZOOM
-J SKIP RADIO   B KIT   V USE GEAR"],
-		["06 / PLAYTEST", "N TAP TO MARK; HOLD TO REPORT
-ESC TO PAUSE AND OPEN SETTINGS
-RETURN PAD SENDS YOU TO ATRIUM"],
-	]
-	for i in panels.size():
+	var guide := PORT_GUIDE_TOUCH if _port_touch_guide else PORT_GUIDE_DESKTOP
+	for i in PORT_GUIDE_TITLES.size():
 		var x := -10.0+float(i)*4.0
 		var center := Vector3(x,2.30,-9.71)
 		_trim(Vector3(3.75,1.32,.10),center,"dark")
 		_trim(Vector3(3.65,.044,.04),center+Vector3(0,.64,.056),"foundation")
-		var title := _label(panels[i][0],center+Vector3(0,.388,.075),"#f6dfbd",34,.012,Vector2(3.45,.34))
-		var body := _label(panels[i][1],center+Vector3(0,-.19,.075),"#def8ee",25,.012,Vector2(3.45,.68))
+		var title := _label(PORT_GUIDE_TITLES[i],center+Vector3(0,.388,.075),"#f6dfbd",34,.012,Vector2(3.45,.34))
+		var body := _label(guide[i],center+Vector3(0,-.19,.075),"#def8ee",25,.012,Vector2(3.45,.68))
 		title.name = "CoreTutorialTitle%d"%i
 		body.name = "CoreTutorialBody%d"%i
 

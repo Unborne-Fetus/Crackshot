@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 821 (v0.821.0)
+
+- Show actual touch controls on the Port Tutorial wall cards and both sides of the crouch bar. Desktop prompts and tutorial progression are unchanged.
+
 ## Field Test 820 (v0.820.0)
 
 - Empty outpost lifts pause during Time Stop and resume from the same position. An occupied lift still carries its passenger safely to the landing.

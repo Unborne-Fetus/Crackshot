@@ -9,7 +9,11 @@ var frontier_score: FrontierScore
 
 const FieldRadio := preload("res://scripts/field_radio.gd")
 const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
-var touch_mode := false
+var touch_mode := false:
+	set(value):
+		touch_mode = value
+		if is_instance_valid(arena):
+			arena.set_port_touch_guide(value)
 var touch_controls: CanvasLayer
 
 const WORLD_AMBIENCE = preload("res://scripts/world_ambience.gd")
@@ -445,6 +449,7 @@ func _ready() -> void:
 	_install_controls()
 	arena = ARENA.new()
 	arena._basin_layout_override = _world_layout_override
+	arena.set_port_touch_guide(touch_mode)
 	arena.sky_cycle_enabled = true
 	arena.name = "PressureHall"
 	add_child(arena)
