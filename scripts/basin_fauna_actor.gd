@@ -754,9 +754,7 @@ func _play_wing_downstroke(previous: float) -> void:
 		or fposmod(_wing_phase,TAU)<PI or get_tree().get_node_count_in_group(&"basin_wing_foley")>=1:
 		return
 	var source := _rig.global_position
-	var at := player.global_position+Vector3.UP*.82
-	var listener_ray := PhysicsRayQueryParameters3D.create(at,source,1,[get_rid(),(player as CollisionObject3D).get_rid()])
-	if not get_world_3d().direct_space_state.intersect_ray(listener_ray).is_empty():
+	if _foley_screened(source):
 		return
 	_wing_foley_delay = .34
 	var manta := species==TIDE_MANTA
@@ -766,10 +764,25 @@ func _play_wing_downstroke(previous: float) -> void:
 		voice.unit_size = 3.3
 		voice.pitch_scale = .78 if manta else 1.13
 
+func _foley_screened(source: Vector3) -> bool:
+	if not is_instance_valid(player):
+		return true
+	var excluded: Array[RID] = [get_rid()]
+	if player is CollisionObject3D:
+		excluded.append((player as CollisionObject3D).get_rid())
+	var ear := player.global_position+Vector3.UP*.82
+	var sight := PhysicsRayQueryParameters3D.create(ear,source,1,excluded)
+	return not get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
+
 func _play_grazer_hoof(point: Vector3) -> void:
 	# Keep at most two small incidental voices, below warnings and impacts.
 	_grazer_foley_delay = .26
 	if get_tree().get_node_count_in_group(&"basin_grazer_foley")>=2:
+		return
+	var source := to_global(point)
+	# Rise slightly above the contact for the ray so the hoof's own
+	# floor or a shallow slope cannot mask its open-air sound.
+	if _foley_screened(source+Vector3.UP*.18):
 		return
 	var floor_hit: KinematicCollision3D
 	for i in get_slide_collision_count():
@@ -780,7 +793,7 @@ func _play_grazer_hoof(point: Vector3) -> void:
 	var cue := &"grit"
 	if floor_hit!=null and is_instance_valid(floor_hit.get_collider()):
 		cue = Foley.surface(floor_hit.get_collider())
-	var voice := Foley.spatial(self,cue,to_global(point),-29.0 if species==6 else -26.0,14.0)
+	var voice := Foley.spatial(self,cue,source,-29.0 if species==6 else -26.0,14.0)
 	if voice!=null:
 		voice.add_to_group(&"basin_grazer_foley")
 		voice.unit_size = 2.5

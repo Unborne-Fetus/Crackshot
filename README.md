@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 832 (v0.832.0)
+
+- Solid walls now block nearby grazer hoof sounds. Footsteps are still directional and return when there's a clear path to the animal.
+
 ## Field Test 831 (v0.831.0)
 
 - Inactive Remnant shells now linger for up to 45 seconds instead of 22, with a gentler two-second retraction. The ten-shell limit, collision and enemy behavior are unchanged.

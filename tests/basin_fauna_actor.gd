@@ -258,6 +258,24 @@ func check_grazer_foley() -> void:
 	await frames(55)
 	expect(get_node_count_in_group(&"basin_grazer_foley")==0,
 		"a settled grazer stays silent even with a nearby listener")
+	var screen := block(Vector3(300,9.5,3.55),Vector3(27,3,.30))
+	var behind_start: Vector3 = grazer.global_position
+	grazer._roam_target=Vector3(312,8,0)
+	var screened_voices := 0
+	for quiet_tick in 85:
+		await physics_frame
+		screened_voices += get_node_count_in_group(&"basin_grazer_foley")
+	expect(grazer.global_position.distance_to(behind_start)>.60 and screened_voices==0,
+		"solid cover silences hoof contacts while the grazer continues walking")
+	screen.queue_free()
+	await physics_frame
+	grazer._roam_target=Vector3(303,8,0)
+	var recovered := false
+	for open_tick in 85:
+		await physics_frame
+		if get_node_count_in_group(&"basin_grazer_foley")>0:
+			recovered=true
+	expect(recovered,"hoof contacts return when the path to the listener is clear")
 	var sail := spawn(6,Vector3(300,8.12,2),listener)
 	var tortoise := spawn(15,Vector3(300,8.12,-2),listener)
 	for animal: CharacterBody3D in [grazer,sail,tortoise]:
