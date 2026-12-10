@@ -23,6 +23,17 @@ func _wait_floor(towers:Towers) -> void:
 		await physics_frame
 	await _ticks(4)
 
+func _roof_is_walkable(car: AnimatableBody3D) -> bool:
+	var roof:=car.get_node("DoorHeader") as MeshInstance3D
+	var space:=car.get_world_3d().direct_space_state
+	for x:float in [-.82,0.0,.82]:
+		for z:float in [-.98,0.0,.98]:
+			var top:=roof.to_global(Vector3(x,roof.get_aabb().end.y,z))
+			var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(top+Vector3.UP*.40,top-Vector3.UP*.03,1))
+			if hit.is_empty() or hit.collider!=car or hit.position.distance_to(top)>.01 or hit.normal.dot(Vector3.UP)<.99:
+				return false
+	return true
+
 func _run() -> void:
 	for action:StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"sprint",&"run",&"crouch"]:
 		if not InputMap.has_action(action):
@@ -86,6 +97,13 @@ func _run() -> void:
 	var back:CollisionShape3D=towers._ghost_hoist.back_door.guard
 	var actor:=Player.new()
 	root.add_child(actor)
+	await _ticks(4)
+	check(_roof_is_walkable(car),"nine top-down probes land on the actual lower cage roof")
+	var roof_top:=car.to_global(Vector3(0,2.2325,0))
+	actor.relocate_player(roof_top+Vector3.UP*.55)
+	await _ticks(28)
+	check(actor.is_on_floor() and actor.global_position.distance_to(roof_top)<.08,
+		"an ordinary player landing from above stays on the cage roof")
 	for lane:float in [-4.2,0.0,4.2]:
 		var start:=center+Vector3(lane,0.,18.40)
 		var map_pos:=world._map(start)
@@ -124,6 +142,7 @@ func _run() -> void:
 	await _wait_floor(towers)
 	check(not actor.lift_passenger and actor.is_on_floor() and absf(actor.global_position.y-center.y-full)<.10,"top dock supports and releases the actual player")
 	check(not front.disabled and back.disabled,"only the back wall opens into the summit")
+	check(_roof_is_walkable(car),"the solid cage roof travels with the car to the summit")
 	var crest:=actor.global_position
 	Input.action_press(&"move_forward")
 	for i in 95:
@@ -204,6 +223,14 @@ func _run() -> void:
 	towers.update_view(center,true)
 	check(towers._ghost_hoist.top and absf((towers._ghost_hoist.car as Node3D).position.y-far_cage.position.y)<.01,
 		"streaming through the distance boundary keeps the parked cage aligned")
+
+	# Original Windows 813 report: player fell down a raised shaft and
+	# stopped in the narrow space behind its lower gate.
+	actor.relocate_player(Vector3(-.63,11.76,-6828.29)+Vector3.UP*.04)
+	await _ticks(18)
+	print("GHOSTLIGHT REPORTED SHAFT local feet ",tower.to_local(actor.global_position) if is_instance_valid(tower) else actor.global_position-center)
+	check(actor.global_position.distance_to(towers._access_point(row))<.26 and actor.is_on_floor(),
+		"falling into the recorded lower shaft pocket returns to the open call apron")
 
 	# The ground prop is gone but the original landing interaction still
 	# summons the empty cage and remains open for ordinary boarding.

@@ -811,7 +811,16 @@ func _recover_ghost_hoist_pocket(actor:CharacterBody3D) -> void:
 	if _ghost_hoist.is_empty() or not actor.active or actor.lift_passenger or actor.motorcycle_active:
 		return
 	var hub:Node3D=_ghost_hoist.hub
-	if _below_hoist_cradle(hub.to_local(actor.global_position)):
+	var local:=hub.to_local(actor.global_position)
+	var car:AnimatableBody3D=_ghost_hoist.car
+	# The safety cradle is 25.5 cm below the apron. A player who lands
+	# on it while the cage is away cannot walk through the interlock,
+	# and the old recovery only detected feet below the solid cradle.
+	var stranded_on_cradle:=car.position.y>PAD_TOP+.25 \
+		and absf(local.x)<HOIST_POCKET_SIDE and local.z>HOIST_POCKET_REAR \
+		and local.z<HOIST_POCKET_FRONT and local.y>=HOIST_CRADLE_TOP-.055 \
+		and local.y<PAD_TOP-.075
+	if stranded_on_cradle or _below_hoist_cradle(local):
 		actor.relocate_player(_access_point(_items[GHOSTLIGHT])+Vector3.UP*.04)
 
 
@@ -872,7 +881,7 @@ func _build_ghost_hoist(hub:StaticBody3D,summit:float) -> void:
 	# The lower landing itself is the call interaction zone. The old
 	# freestanding prop and its obstacle are not required by the hoist.
 	_part(hub,"SummitCageThreshold",Vector3(1.92,.16,.12),Vector3(0,summit-.08,9.24),TRACE_TINT,true)
-	_part(car,"DoorHeader",Vector3(1.85,.125,2.27),Vector3(0,2.17,0),HOSTILE_IRON)
+	_part(car,"DoorHeader",Vector3(1.85,.125,2.27),Vector3(0,2.17,0),HOSTILE_IRON,true)
 	_part(car,"RideConsole",Vector3(.14,.42,.34),Vector3(-.843,1.00,-.22),HOSTILE_IRON)
 	var ride_lever:=_part(car,"OreRideLever",Vector3(.095,.31,.09),Vector3(-.72,1.24,-.22),HOSTILE_RUST)
 	_part(hub,"SummitCallPedestal",Vector3(.29,.93,.31),Vector3(1.64,summit+.465,8.54),HOSTILE_IRON,true)
