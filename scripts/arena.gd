@@ -326,6 +326,7 @@ var _port_touch_guide := false
 func set_port_touch_guide(enabled: bool) -> void:
 	_port_touch_guide = enabled
 	_update_port_tutorial_controls_practice()
+	_update_port_tutorial_field_practice()
 	if not is_instance_valid(tutorial_room):
 		return
 	var guide := PORT_GUIDE_TOUCH if enabled else PORT_GUIDE_DESKTOP
@@ -429,9 +430,10 @@ func record_port_mantle(at: Vector3) -> void:
 func _build_port_tutorial_field_practice() -> void:
 	var at := Vector3(1.0,3.55,-9.70)
 	_trim(Vector3(8.65,.70,.10),at,"dark")
-	_tutorial_field_practice = _label("FIELD LAB  /  ATLAS ○     GEAR WHEEL ○     TOOLS ○     BINOCS ○     OPTICS ZOOM ○",
+	_tutorial_field_practice = _label("",
 		at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(8.35,.46))
 	_tutorial_field_practice.name = "PortFieldPractice"
+	_update_port_tutorial_field_practice()
 
 func record_port_field_practice(at: Vector3,flags: int) -> void:
 	if flags==0 or _tutorial_field_flags==TUTORIAL_FIELD_MASK or zone_at(at)!=RangeId.TUTORIAL:
@@ -446,6 +448,8 @@ func _update_port_tutorial_field_practice() -> void:
 		return
 	var entries := PackedStringArray()
 	var labels := ["ATLAS", "GEAR WHEEL", "TOOLS", "BINOCS", "OPTICS ZOOM"]
+	if _port_touch_guide:
+		labels = ["MAP", "HOLD KIT", "TOOLS", "OPTICS", "ZOOM"]
 	for i in labels.size():
 		entries.append(("%s ✓" if (_tutorial_field_flags & (1<<i))!=0 else "%s ○") % labels[i])
 	_tutorial_field_practice.text = "FIELD LAB  /  "+"     ".join(entries)

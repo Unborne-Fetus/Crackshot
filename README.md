@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 833 (v0.833.0)
+
+- On touch screens, the Port Tutorial Field Lab now uses the names on the actual buttons: Map, Hold Kit, Tools, Optics and Zoom. Practice credit carries over if you switch back to desktop controls.
+
 ## Field Test 832 (v0.832.0)
 
 - Solid walls now block nearby grazer hoof sounds. Footsteps are still directional and return when there's a clear path to the animal.

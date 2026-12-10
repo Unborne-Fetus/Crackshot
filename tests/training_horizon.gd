@@ -336,7 +336,10 @@ func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
 	await process_frame
 	await process_frame
 	var lab := room.get_node("PortFieldPractice") as Label3D
-	_check(g.gear_wheel.visible and lab.text.contains("GEAR WHEEL ✓"),
+	var lab_fit := preload("res://scripts/physical_sign_fit.gd").dimensions(lab)
+	_check(lab.text.contains("MAP ") and lab.text.contains("OPTICS ") and not "GEAR WHEEL" in lab.text and lab_fit.x<=8.351 and lab_fit.y<=.461 and not lab.no_depth_test,
+		"touch field lab matches the actual MAP/KIT/OPTICS controls and fits the same sign")
+	_check(g.gear_wheel.visible and lab.text.contains("HOLD KIT ✓"),
 		"touch KIT opens the real wheel and credits field practice")
 	pad.button_touch(44,kit_at,false)
 	await process_frame
@@ -376,6 +379,8 @@ func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
 	_check(board.text.contains("LOAD ✓") and room.has_node("PortControlsPractice"),"the real LOAD control credits accepted practice")
 	g.touch_mode=false
 	g.arsenal.touch_input=false
+	_check(lab.text.contains("ATLAS ") and lab.text.contains("GEAR WHEEL ✓") and lab.text.contains("BINOCS ") and not "HOLD KIT" in lab.text,
+		"desktop field names return without clearing earned field practice")
 	_check(board.text.contains("WHEEL ✓") and board.text.contains("INSPECT ✓") and not board.text.contains("SWAP"),
 		"switching back restores independent desktop milestones")
 	pad.set_mode(false,false)
