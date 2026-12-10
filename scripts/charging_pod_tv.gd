@@ -11,10 +11,14 @@ const AUDIO_OFF_DB := -80.0
 const LOOK_BOOST_DB := 3.0
 const MUSIC_DUCK_DB := 5.0
 const MUSIC_FOCUS_MUTE_DB := -80.0
+const SPEAKER_POINT := Vector3(.188,-.074,-.164)
+const PAN_STRENGTH := .82
 const SCREEN_SIGHT_POINT := Vector3(-.047,0,-.189)
 var _player: VideoStreamPlayer
 var _display: SubViewport
 var _music_duck: AudioEffectAmplify
+var _speaker_pan: AudioEffectPanner
+var _speaker_bus: StringName
 var _clock := 0.0
 var _look_boost := 0.0
 
@@ -80,7 +84,8 @@ func _ready() -> void:
 	_player.stream = reel
 	_player.loop = true
 	_player.volume_db = AUDIO_OFF_DB
-	_player.bus = &"SFX"
+	_create_speaker_bus()
+	_player.bus = _speaker_bus
 	_player.expand = true
 	_player.size = Vector2(SIZE)
 	_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,6 +101,10 @@ func _process(delta: float) -> void:
 	var distance_squared := global_position.distance_squared_to(eye.global_position) if eye!=null else INF
 	# Fade by distance on the effects bus; the picture stays on farther
 	# away than the audio carries. Smooth each gain change to avoid steps.
+	if eye!=null and _speaker_pan!=null:
+		var bearing := eye.global_position.direction_to(to_global(SPEAKER_POINT))
+		var goal := bearing.dot(eye.global_basis.x.normalized())*PAN_STRENGTH
+		_speaker_pan.pan=lerpf(_speaker_pan.pan,goal,1.0-exp(-delta*18.0))
 	var target := reel_volume_at_distance(sqrt(distance_squared))
 	if target>AUDIO_OFF_DB:
 		target += _look_boost
@@ -146,8 +155,24 @@ func _remove_music_duck() -> void:
 				break
 	_music_duck = null
 
+func _create_speaker_bus() -> void:
+	# Use the video's own audio clock and send only this speaker through
+	# a dedicated directional stage ahead of the existing effects slider.
+	var index := AudioServer.bus_count
+	AudioServer.add_bus()
+	_speaker_bus = StringName("CRTSpeaker%d"%get_instance_id())
+	AudioServer.set_bus_name(index,_speaker_bus)
+	AudioServer.set_bus_send(index,&"SFX")
+	_speaker_pan=AudioEffectPanner.new()
+	AudioServer.add_bus_effect(index,_speaker_pan)
+
 func _exit_tree() -> void:
 	_remove_music_duck()
+	if _speaker_pan!=null:
+		var index := AudioServer.get_bus_index(_speaker_bus)
+		if index>0:
+			AudioServer.remove_bus(index)
+		_speaker_pan=null
 
 func _physics_process(_delta: float) -> void:
 	_look_boost = 0.0

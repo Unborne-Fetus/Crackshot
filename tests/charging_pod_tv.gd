@@ -99,7 +99,11 @@ func _run() -> void:
 		var video: VideoStreamPlayer = television._player
 		_check(is_instance_valid(video) and video.loop,"actual optional reel loads and repeats")
 		if is_instance_valid(video):
-			_check(video.bus==&"SFX","TV follows the effects slider, not the jukebox bus")
+			var speaker_bus := AudioServer.get_bus_index(video.bus)
+			_check(speaker_bus>0 and AudioServer.get_bus_send(speaker_bus)==&"SFX",
+				"the positional TV speaker still follows the effects slider")
+			var speaker := television._speaker_pan as AudioEffectPanner
+			_check(speaker!=null,"live TV has a stereo speaker effect")
 			var music_bus := AudioServer.get_bus_index(&"Music")
 			var base_music_db := AudioServer.get_bus_volume_db(music_bus)
 			var player_music_db := linear_to_db(.70)
@@ -115,6 +119,15 @@ func _run() -> void:
 				await process_frame
 			_check(video.is_playing() and absf(video.volume_db-TV.AUDIO_NEAR_DB)<1.0,"nearby listener hears a quiet reel")
 			var away := video.volume_db
+			var speaker_point: Vector3=television.to_global(TV.SPEAKER_POINT)
+			var forward := eye.global_position.direction_to(speaker_point)
+			for sign_value: float in [-1.0,1.0]:
+				eye.look_at(eye.global_position+forward.rotated(Vector3.UP,sign_value*PI*.5))
+				for i in 30:
+					await process_frame
+				_check(speaker!=null and speaker.pan*sign_value>.65,
+					"turning reverses the real speaker pan without moving the camera")
+			eye.look_at(eye.global_position+(eye.global_position-screen_point))
 			_check(television._music_duck!=null and television._music_duck.volume_db < -4.5
 				and AudioServer.get_bus_effect_count(music_bus)==original_effects+1
 				and is_equal_approx(AudioServer.get_bus_volume_db(music_bus),player_music_db),

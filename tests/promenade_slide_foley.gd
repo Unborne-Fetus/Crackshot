@@ -17,8 +17,8 @@ func _check(ok: bool, what: String) -> void:
 		failures+=1
 		printerr("PROMENADE SLIDE FOLEY FAIL: ",what)
 
-func _voice(player: Node, stream: AudioStream, alternate: AudioStreamPlayer) -> AudioStreamPlayer:
-	for voice: AudioStreamPlayer in [player.get_node("SlideFoley"),alternate]:
+func _voice(player: Node, stream: AudioStream, alternate: AudioStreamPlayer3D) -> AudioStreamPlayer3D:
+	for voice: AudioStreamPlayer3D in [player.get_node("SlideFoley"),alternate]:
 		if is_instance_valid(voice) and voice.playing and voice.stream==stream:
 			return voice
 	return null
@@ -45,7 +45,7 @@ func _run() -> void:
 	var asphalt:=BANK.slide_loop(CATALOG.id(&"road_aggregate"))
 	var clay:=BANK.slide_loop(CATALOG.id(&"dry_clay"))
 	var generic:=BANK.slide_loop()
-	var alt:=player.get_node_or_null("SlideFoleyAlternate") as AudioStreamPlayer
+	var alt:=player.get_node_or_null("SlideFoleyAlternate") as AudioStreamPlayer3D
 	var old_played:=false
 	var settled:=false
 	var overlapped:=0

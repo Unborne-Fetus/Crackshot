@@ -154,10 +154,17 @@ func _run() -> void:
 	gun.setup(player,player.camera)
 	await _walk(player,Vector3(0,.1,0))
 	check(player._last_step_surface_id==steel and player._step_audio.stream==Bank.sample(steel,false,(player._step_index-1)%4),"real ground hit uses shape tag rather than its body's fallback")
+	var foot := player._step_audio as AudioStreamPlayer3D
+	check(foot!=null and foot.top_level and absf(foot.global_position.y-.10)<.08
+		and absf(absf(foot.global_position.x)-.16)<.06,
+		"real footstep is a pinned left/right contact on the ground")
 	player.is_sliding=true
 	player.velocity=Vector3(0,0,-8)
 	player._tick_slide_audio()
 	check(player._slide_audio.stream==Bank.slide_loop(steel),"slide uses the real tagged steel floor")
+	check(player._slide_audio is AudioStreamPlayer3D and player._slide_audio.top_level
+		and player._slide_audio.global_position.distance_to(player._slide_audio_outgoing.global_position)<.001,
+		"both surface blend lanes emit from one ground contact")
 	var slide_gain: float = player._slide_audio.volume_db
 	player.is_sliding=false
 	for frame in 3:

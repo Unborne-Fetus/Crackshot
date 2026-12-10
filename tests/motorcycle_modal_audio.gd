@@ -77,7 +77,7 @@ func _run() -> void:
 		witness=AudioEffectCapture.new()
 		witness.buffer_length=.3
 		AudioServer.add_bus_effect(bus,witness)
-		for voice: AudioStreamPlayer in [bike._idle,bike._drive,bike._show_growl,bike._transition,bike._impacts]:
+		for voice: AudioStreamPlayer3D in [bike._idle,bike._drive,bike._show_growl,bike._transition,bike._impacts]:
 			voice.bus=&"MotorcycleModalWitness"
 	game._title_screen.buttons["PlayCampaign"].pressed.emit()
 	game._apply_capture_state(1.0,true)
@@ -90,6 +90,9 @@ func _run() -> void:
 	for frame in 4:
 		await process_frame
 	check(bike._idle.playing and bike._drive.playing,"live bike starts both engine voices")
+	check(bike._idle.get_parent()==bike._assembly and bike._drive.global_position.distance_to(bike._assembly.to_global(Vector3(.10,.56,.18)))<.01
+		and bike._show_growl.position.distance_to(bike._impacts.position)>1.0,
+		"live engine, exhaust resonance and front impact use distinct chassis anchors")
 	var before := Vector2.ZERO
 	if pcm_capture:
 		await create_timer(.85,true,false,true).timeout

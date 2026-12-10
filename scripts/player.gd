@@ -199,7 +199,7 @@ var _wall_audio_collider: Object
 var _wall_audio_position := Vector3.ZERO
 var _wall_audio_normal := Vector3.ZERO
 var _wall_audio_shape := -1
-var _climb_audio: AudioStreamPlayer
+var _climb_audio: AudioStreamPlayer3D
 var _climb_sound_take := 0
 var _climb_contact_progress := 1.0
 var _climb_contact_cooldown := 0.0
@@ -211,7 +211,7 @@ var _last_climb_surface_id := -1
 var _head: Node3D
 var _lower_suit: Node3D
 var _swim_art: Node3D
-var _swim_audio: AudioStreamPlayer
+var _swim_audio: AudioStreamPlayer3D
 var _swim_stroke_take := 0
 var _suit_feet_previous := Vector3.ZERO
 var _suit_feet_current := Vector3.ZERO
@@ -229,11 +229,11 @@ var _landing_dip := 0.0
 var _bob_phase := 0.0
 var _bob_strength := 0.0
 var _step_distance := 0.0
-var _step_audio: AudioStreamPlayer
-var _slide_audio: AudioStreamPlayer
-var _slide_audio_outgoing: AudioStreamPlayer
+var _step_audio: AudioStreamPlayer3D
+var _slide_audio: AudioStreamPlayer3D
+var _slide_audio_outgoing: AudioStreamPlayer3D
 var _slide_audio_blend := 1.0
-var _landing_audio: AudioStreamPlayer
+var _landing_audio: AudioStreamPlayer3D
 var _step_index := 0
 var _sprint_recovery := 0.0
 var _step_view_offset := Vector3.ZERO
@@ -512,6 +512,10 @@ func _tick_slide_audio(delta: float = 1.0/60.0) -> void:
 	var speed_mix := clampf(speed/18.0,0.0,1.0)
 	var gain := lerpf(-28.0,-13.0,speed_mix)
 	var pitch := lerpf(.78,1.25,speed_mix)
+	# Both crossfade lanes follow the same moving contact.
+	var source := global_position+Vector3.UP*.10 if contact==null else contact.get_position()+contact.get_normal()*.08
+	_slide_audio.global_position=source
+	_slide_audio_outgoing.global_position=source
 	_mix_slide_surface(loop,gain,pitch,delta)
 
 func _mix_slide_surface(loop: AudioStreamWAV,gain: float,pitch: float,delta: float) -> void:
@@ -558,7 +562,7 @@ func _mix_slide_surface(loop: AudioStreamWAV,gain: float,pitch: float,delta: flo
 		_slide_audio.volume_db=gain
 	_slide_audio.pitch_scale=pitch
 
-func _release_slide_voice(voice: AudioStreamPlayer, fade: bool, delta: float) -> void:
+func _release_slide_voice(voice: AudioStreamPlayer3D, fade: bool, delta: float) -> void:
 	if fade and voice.playing:
 		voice.volume_db=move_toward(voice.volume_db,-60.0,SLIDE_AUDIO_RELEASE_DB_PER_SECOND*maxf(0.0,delta))
 		if voice.volume_db>-60.0:
@@ -596,6 +600,8 @@ func _tick_swim_presentation(delta: float) -> void:
 		return
 	_swim_audio.stream = FIELD_AUDIO.sample(&"swim_stroke",_swim_stroke_take%4)
 	_swim_audio.volume_db = lerpf(-25.0,-17.0,traveled_pace)
+	var side := 1.0 if cos(phase_after)>0.0 else -1.0
+	_swim_audio.global_position=to_global(Vector3(.42*side,.86,-.48))
 	_swim_stroke_take += 1
 	_swim_audio.play()
 
@@ -1657,6 +1663,8 @@ func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 		_step_audio.stream = FIELD_AUDIO.sample(_underfoot_surface(),take)
 	_step_audio.volume_db = -21.0 if is_crouched else (-13.0 if is_sprinting else -16.0)
 	_step_audio.pitch_scale = 0.93 if is_crouched else (1.06 if is_sprinting else 1.0)
+	var foot_side := -.16 if _step_index%2==0 else .16
+	_step_audio.global_position=_feet_audio_point(foot_side)
 	_step_index += 1
 	_step_audio.play()
 	footstep.emit(gait)
@@ -1728,6 +1736,13 @@ func _play_climb_surface_contact(ladder: bool) -> void:
 	_climb_audio.stream = clip if clip!=null else FIELD_AUDIO.sample(&"rung" if ladder else &"wall_grip")
 	_climb_audio.volume_db = -20.0 if clip!=null else -23.0
 	_climb_audio.pitch_scale = 1.0
+	var reach := to_global(Vector3(0,.95,-.48))
+	if ladder and is_instance_valid(_relay_ladder):
+		var base := _relay_ladder.global_position
+		reach=Vector3(base.x,reach.y,base.z)
+	elif not ladder and (is_wall_climbing or is_mantling) and is_instance_valid(_wall_audio_collider):
+		reach=_wall_audio_position+_wall_audio_normal*.08
+	_climb_audio.global_position=reach
 	_climb_sound_take += 1
 	_climb_audio.play()
 
@@ -1766,35 +1781,37 @@ func _play_landing(speed: float) -> void:
 	_landing_audio.stream = clip
 	_landing_audio.volume_db = lerpf(-24.0,-12.0,force)
 	_landing_audio.pitch_scale = lerpf(1.16,0.83,force)
+	_landing_audio.global_position=_feet_audio_point(0.0)
 	_landing_audio.play()
 
+func _feet_audio_point(side: float) -> Vector3:
+	var contact := _floor_audio_contact()
+	var floor_point := global_position if contact==null else contact.get_position()
+	return floor_point+Vector3.UP*.10+global_basis.x.normalized()*side
+
+func _contact_audio(label: String) -> AudioStreamPlayer3D:
+	var voice := AudioStreamPlayer3D.new()
+	voice.name=label
+	voice.bus=&"SFX"
+	# The listener's own body stays at normal gain up close. Each cue
+	# holds at its original contact instead of following the camera.
+	voice.unit_size=2.5
+	voice.max_distance=16.0
+	voice.panning_strength=1.0
+	add_child(voice)
+	voice.top_level=true
+	voice.global_position=global_position
+	return voice
+
 func _make_footsteps() -> void:
-	_step_audio = AudioStreamPlayer.new()
-	_step_audio.bus = &"SFX"
-	_step_audio.name = "FootstepAudio"
-	add_child(_step_audio)
-	_slide_audio=AudioStreamPlayer.new()
-	_slide_audio.name="SlideFoley"
-	_slide_audio.bus=&"SFX"
+	_step_audio=_contact_audio("FootstepAudio")
+	_slide_audio=_contact_audio("SlideFoley")
 	_slide_audio.volume_db=-60.0
-	add_child(_slide_audio)
-	_slide_audio_outgoing=AudioStreamPlayer.new()
-	_slide_audio_outgoing.name="SlideFoleyAlternate"
-	_slide_audio_outgoing.bus=&"SFX"
+	_slide_audio_outgoing=_contact_audio("SlideFoleyAlternate")
 	_slide_audio_outgoing.volume_db=-60.0
-	add_child(_slide_audio_outgoing)
-	_landing_audio = AudioStreamPlayer.new()
-	_landing_audio.bus = &"SFX"
-	_landing_audio.name = "LandingAudio"
-	add_child(_landing_audio)
-	_swim_audio = AudioStreamPlayer.new()
-	_swim_audio.bus = &"SFX"
-	_swim_audio.name = "SwimStrokeFoley"
-	add_child(_swim_audio)
-	_climb_audio = AudioStreamPlayer.new()
-	_climb_audio.bus = &"SFX"
-	_climb_audio.name = "ClimbSurfaceAudio"
-	add_child(_climb_audio)
+	_landing_audio=_contact_audio("LandingAudio")
+	_swim_audio=_contact_audio("SwimStrokeFoley")
+	_climb_audio=_contact_audio("ClimbSurfaceAudio")
 
 func _update_movement_label(grounded_now: bool) -> void:
 	if _dash_remaining > 0.0:

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 834 (v0.834.0)
+
+- Player steps, slides, landings, swims and climbs now emit from their in-world contacts. Motorcycle sound follows the engine, exhaust and front end. The charging-pod TV pans with the cabinet while keeping its quiet proximity mix. The soundtrack, radio, surrounding weather and interface mix are unchanged.
+
 ## Field Test 833 (v0.833.0)
 
 - On touch screens, the Port Tutorial Field Lab now uses the names on the actual buttons: Map, Hold Kit, Tools, Optics and Zoom. Practice credit carries over if you switch back to desktop controls.

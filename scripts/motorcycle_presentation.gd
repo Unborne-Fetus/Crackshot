@@ -109,11 +109,11 @@ var _rider_feet: Array[Marker3D] = []
 var _peg_contacts: Array[Marker3D] = []
 var _pose_tuck := 0.0
 var _terrain_up := Vector3.UP
-var _idle: AudioStreamPlayer
-var _drive: AudioStreamPlayer
-var _show_growl: AudioStreamPlayer
-var _transition: AudioStreamPlayer
-var _impacts: AudioStreamPlayer
+var _idle: AudioStreamPlayer3D
+var _drive: AudioStreamPlayer3D
+var _show_growl: AudioStreamPlayer3D
+var _transition: AudioStreamPlayer3D
+var _impacts: AudioStreamPlayer3D
 var _mounted := false
 var _mount_remaining := 0.0
 var _dismount_remaining := 0.0
@@ -135,11 +135,11 @@ func _ready() -> void:
 	if parked_display:
 		name = "ParkedMotorcycle"
 		return
-	_idle = _audio_player("EngineIdle")
-	_drive = _audio_player("EngineLoad")
-	_show_growl = _audio_player("ShowEngineResonance")
-	_transition = _audio_player("IgnitionAndStop")
-	_impacts = _audio_player("ImpactAudio")
+	_idle = _audio_player("EngineIdle",Vector3(.10,.56,.18))
+	_drive = _audio_player("EngineLoad",Vector3(.10,.56,.18))
+	_show_growl = _audio_player("ShowEngineResonance",Vector3(.31,.39,.75))
+	_transition = _audio_player("IgnitionAndStop",Vector3(.10,.56,.18))
+	_impacts = _audio_player("ImpactAudio",Vector3(0,.38,-1.12))
 	hide()
 
 func set_mounted(enabled: bool,audible: bool=true,animated: bool=false) -> void:
@@ -295,19 +295,22 @@ func stop_audio() -> void:
 	_transition.stop()
 	_impacts.stop()
 
-func _audio_player(label: String) -> AudioStreamPlayer:
-	var node := AudioStreamPlayer.new()
+func _audio_player(label: String, at: Vector3) -> AudioStreamPlayer3D:
+	var node := AudioStreamPlayer3D.new()
 	node.bus = &"SFX"
 	node.name = label
-	add_child(node)
+	node.position=at
+	node.unit_size=3.0
+	node.max_distance=36.0
+	_assembly.add_child(node)
 	return node
 
-func _one_shot(node: AudioStreamPlayer,key: StringName,level: float) -> void:
+func _one_shot(node: AudioStreamPlayer3D,key: StringName,level: float) -> void:
 	node.stream=BIKESOUND.clip(key)
 	node.volume_db=level
 	node.play()
 
-func _start_loop(node: AudioStreamPlayer,key: StringName) -> void:
+func _start_loop(node: AudioStreamPlayer3D,key: StringName) -> void:
 	if not node.playing:
 		node.stream=BIKESOUND.clip(key)
 		node.volume_db=-52.0
