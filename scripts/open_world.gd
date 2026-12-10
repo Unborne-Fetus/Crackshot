@@ -4225,6 +4225,10 @@ func _batch(holder: Node3D, label: String, mesh: Mesh, instances: Array, colors:
 	var vis := MultiMeshInstance3D.new()
 	vis.name = label
 	vis.multimesh = multi
+	# Apply the finish only when emitting a real draw. The export canopy
+	# collector overrides _batch and deliberately never creates rocks.
+	if label in ["AlienFormation4","AlienFormation5"]:
+		vis.material_override = Nature.world_finish()
 	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(vis)
 
@@ -4760,11 +4764,6 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	for i in _growth_mesh.size():
 		var title: String = "AlienFormation%d"%i if i<6 else BasinFlora.LARGE_NAMES[i-6].replace(" ","")
 		_batch(holder,title,_growth_mesh[i],variants[i],colors[i])
-		# The large streamed basalt fins and copper pillows are separate
-		# from the rare specimen nodes. Give their existing draws the
-		# same distance-faded rock finish; retain all geometry and tint.
-		if i in [4,5] and not variants[i].is_empty():
-			(holder.get_node(title) as MultiMeshInstance3D).material_override = Nature.world_finish()
 		if i>=6 and not variants[i].is_empty():
 			var canopy := holder.get_node(title) as MultiMeshInstance3D
 			canopy.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN

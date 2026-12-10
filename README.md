@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 812 (v0.812.0)
+
+- Fix Windows and Web terrain packaging while retaining the new close-up texture on Basin roadside rocks.
+
 ## Field Test 811 (v0.811.0)
 
 - Give the Basin’s roadside basalt fins and copper pillows the same close-up grain as the larger rock formations, without moving them or changing their collision.
