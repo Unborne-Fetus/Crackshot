@@ -75,7 +75,10 @@ func _shape() -> ArrayMesh:
 	card.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var low:=VIEW_OFFSET
 	var high:=VIEW_OFFSET+VIEW_SIZE
-	for uv:Vector2 in [Vector2.ZERO,Vector2.DOWN,Vector2.RIGHT,Vector2.RIGHT,Vector2.DOWN,Vector2.ONE]:
+	# Godot's front faces are clockwise. The shader aligns this face
+	# toward the eye; reversing it triggers the renderer's back-face
+	# normal flip and makes the daylight-facing foliage light from below.
+	for uv:Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
 		card.set_uv(uv)
 		card.set_normal(Vector3.BACK)
 		card.add_vertex(Vector3(lerpf(low.x,high.x,uv.x),lerpf(high.y,low.y,uv.y),0))

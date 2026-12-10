@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 817 (v0.817.0)
+
+- Make distant Basin trees face the light correctly so their foliage keeps its color instead of turning into dark silhouettes. Nearby trees, tree placement, and night lighting are unchanged.
+
 ## Field Test 816 (v0.816.0)
 
 - Make the Ghostlight ore cage roof solid at both landings and during travel. If you fall into the empty lower shaft, it returns you to the open call platform.

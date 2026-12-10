@@ -174,7 +174,19 @@ func _check_authored_silhouettes() -> void:
 	print("FAR CANOPY AUTHORED SILHOUETTES: ",pair_count," projections, minimum mask IoU=",worst)
 	check(worst>.88 and distinct.size()==6,"six distinct far silhouettes hold actual near geometry through yaw and elevation")
 
+func _check_front_facing_cards()->void:
+	var vertices:PackedVector3Array=FarCanopy.new()._shape().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	check(vertices.size()==6,"far canopy remains two triangles per instance")
+	if vertices.size()!=6:
+		return
+	# Godot uses clockwise front faces. In the shader, right and up form
+	# the same right-handed basis looking back toward the observer.
+	for i in [0,3]:
+		var winding:Vector3=(vertices[i+1]-vertices[i]).cross(vertices[i+2]-vertices[i])
+		check(winding.dot(Vector3.BACK)<-.01,"authored card front faces the camera without inverting its lighting normal")
+
 func _run()->void:
+	_check_front_facing_cards()
 	_check_authored_silhouettes()
 	if "--projection-only" in OS.get_cmdline_user_args():
 		quit(mini(1,failures))
@@ -252,6 +264,7 @@ func _run()->void:
 		" instances=",amount," slices=",first.x," peak headless slice us=",first.y)
 	if render:
 		await _render_pair(w,g,focus,witness,mode)
+		await _render_canopy_lighting(w._far_canopy)
 	var expected:=int(w._far_canopy.counts[w._far_canopy._id(witness)])
 	# Use the same world ownership hook as when optics streams a detailed tile.
 	var previous_draw: Node3D = group.draw
@@ -332,6 +345,57 @@ func _render_pair(w:Node,g:Vector2i,focus:Vector2,witness:Vector2i,mode:int)->vo
 	cam.free()
 	sun.free()
 	env.free()
+
+
+func _render_canopy_lighting(layer:FarCanopy)->void:
+	# Use the live foliage material and the same color-enabled batch
+	# as exterior terrain. Isolate sun from fill to catch down-lit cards.
+	var viewport:=SubViewport.new()
+	viewport.size=Vector2i(320,200)
+	viewport.own_world_3d=true
+	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var env:=WorldEnvironment.new()
+	env.environment=Environment.new()
+	env.environment.background_mode=Environment.BG_COLOR
+	env.environment.background_color=Color("#101010")
+	env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_DISABLED
+	viewport.add_child(env)
+	var camera:=Camera3D.new()
+	camera.position=Vector3(0,7.5,325)
+	camera.fov=16.0
+	camera.current=true
+	viewport.add_child(camera)
+	var sun:=DirectionalLight3D.new()
+	sun.rotation_degrees.x=-83.0
+	sun.light_energy=1.0
+	viewport.add_child(sun)
+	var buckets:Array=[[],[],[],[],[],[]]
+	var stamp:=Transform3D(Basis.IDENTITY.scaled(Vector3(15,17,15)),Vector3.ZERO)
+	buckets[3].append([stamp,Color("#e1c7b3"),Vector2i.ZERO])
+	var canopy:=layer._assemble(buckets)
+	viewport.add_child(canopy)
+	for i in 5: await RenderingServer.frame_post_draw
+	var daytime:=_readable_canopy_pixels(viewport.get_texture().get_image())
+	sun.hide()
+	for i in 5: await RenderingServer.frame_post_draw
+	var night:=_readable_canopy_pixels(viewport.get_texture().get_image())
+	print("BASIN FAR CANOPY lighting witness daytime/night pixels=",daytime,"/",night)
+	check(daytime>45 and night<daytime/8.0,
+		"downward sun lights the visible far canopy face without making it glow at night")
+	viewport.free()
+
+
+func _readable_canopy_pixels(frame:Image)->int:
+	if frame==null or frame.is_empty():
+		return 0
+	var total:=0
+	for y in range(65,145):
+		for x in range(115,205):
+			var px:=frame.get_pixel(x,y)
+			if px.get_luminance()>.23:
+				total+=1
+	return total
 
 
 func _frame_p95()->float:
