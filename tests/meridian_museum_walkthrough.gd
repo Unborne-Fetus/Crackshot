@@ -522,6 +522,7 @@ func _run() -> void:
 	# above the existing shelves. Sample live rays, not just body presence.
 	var utility_display:=hall.get_node("FieldUtilityExhibit") as Node3D
 	var station_names:=[&"FlashlightExhibit",&"OpticsExhibit",&"RadioExhibit"]
+	var inlay_shelves: Array[AABB] = [cinema_bounds]
 	var previous_z:=-INF
 	for i in station_names.size():
 		var specimen:=utility_display.get_node(NodePath(station_names[i])) as Node3D
@@ -533,6 +534,7 @@ func _run() -> void:
 		check(shelf_bounds.position.x>99.0 and 109.89-shelf_bounds.end.x>2.5
 			and shelf_bounds.position.z>-81.7 and shelf_bounds.end.z<35.0 and not shelf_bounds.intersects(cinema_bounds),
 			"utility furniture stays within the gallery and clear of both aisles and cinema")
+		inlay_shelves.append(shelf_bounds)
 		previous_z=specimen.position.z
 		var lamps:=furniture.find_children("*","OmniLight3D",false,false)
 		check(lamps.size()==1,"each utility station has one local display lamp")
@@ -720,6 +722,20 @@ func _run() -> void:
 					check(solids[shape.size]==shape,"repeated solid gallery fixtures reuse their shapes")
 				solids[shape.size]=shape
 	check(glazing==3 and housings==9 and trim==4,"gallery retains outer glazing and two inboard spans, nine housed lights and four fitted trims")
+	# Each floor inlay marks one real shelf. The old trim spans pointed
+	# toward the removed finish samples, far from the surviving stands.
+	var inlays := hall.find_children("ExhibitLaneBezel*","MeshInstance3D",false,false)
+	for shelf_bounds: AABB in inlay_shelves:
+		var matches := 0
+		for mesh: MeshInstance3D in inlays:
+			var bounds := mesh.transform*mesh.get_aabb()
+			if is_equal_approx(bounds.get_center().z,shelf_bounds.get_center().z):
+				matches+=1
+				check(is_equal_approx(bounds.size.z,shelf_bounds.size.z)
+					and is_equal_approx(shelf_bounds.position.x-bounds.get_center().x,.62)
+					and is_equal_approx(bounds.end.y,hub.DECK_Y+.027),
+					"floor inlay aligns with its surviving shelf without a raised obstruction")
+		check(matches==1,"each surviving shelf has exactly one aligned floor inlay")
 	var space:=hub.get_world_3d().direct_space_state
 	for x:float in [83.8,91.0,98.2]:
 		var entry_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,12.5,72)),hub.to_global(Vector3(x,12.5,88)),1,[game.player.get_rid()])

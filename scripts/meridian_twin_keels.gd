@@ -73,7 +73,7 @@ const PORT_GLAZING_SILL_TOP := 11.635
 # The outer boundary of the continuous port roof, including its stern shoulder.
 static var _port_roof_outline := PackedVector2Array([Vector2(-67,-99),Vector2(-83,-108),Vector2(-110,-99),Vector2(-115,-88),Vector2(-115,77),Vector2(-104,94.8),Vector2(-78,94.8),Vector2(-67,77)])
 const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
-# Leave a service strip between the glass and the fitted material displays.
+# Leave a service strip between the glass and the fitted exhibits.
 const MUSEUM_EXHIBIT_X := 105.5
 const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
 
@@ -2013,8 +2013,6 @@ func _museum() -> void:
 		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light",true)
 		_glow(n,Vector3(100,18.3,z),14,1.1)
 
-	for z:float in [-61.0,-36.0,-10.0,15.0]:
-		_box(n,"ExhibitLaneBezel",Vector3(96.15,11.022,z),Vector3(.105,.010,13.0),"frame")
 	for z:float in [-76.,24.]:
 		_box(n,"GalleryLightHousing",Vector3(81.0,21.74,z),Vector3(9.1,.18,.47),"rim",true)
 		_box(n,"MuseumPendantWarmth",Vector3(81.0,21.63,z),Vector3(8.9,.12,.33),"light",true)
@@ -2039,15 +2037,21 @@ func _museum() -> void:
 	_build_utility_exhibit(n)
 	_build_western_cinema_exhibit(n)
 
+func _museum_exhibit_inlay(parent:Node3D,center_z:float,shelf_depth:float,shelf_width:float) -> void:
+	# A shallow inlay identifies actual stands, not the retired row of
+	# material samples. Match the stand's span and leave a visual lead-in.
+	_box(parent,"ExhibitLaneBezel",Vector3(MUSEUM_EXHIBIT_X-shelf_depth*.5-.62,DECK_Y+.022,center_z),
+		Vector3(.105,.010,shelf_width),"frame")
+
 func _build_western_cinema_exhibit(parent:Node3D) -> void:
-	# Put the cinema gallery opposite the bridge where a first-time visitor
-	# sees it on entry. The shelf fits the 7.6 m gap between the -10 and +5
-	# finish shelves and matches their aisle edge.
+	# Keep the cinema gallery opposite the bridge, visible on entry.
 	var display:=Node3D.new()
 	display.name="WesternCinemaExhibit"
 	parent.add_child(display)
 	display.position=Vector3(MUSEUM_EXHIBIT_X,DECK_Y,-2.5)
-	_box(display,"CinemaShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
+	const SHELF := Vector3(3.5,.18,5.6)
+	_box(display,"CinemaShelf",Vector3(0,1.38,0),SHELF,"frame",true)
+	_museum_exhibit_inlay(parent,display.position.z,SHELF.x,SHELF.z)
 	for z:float in [-2.2,2.2]:
 		_box(display,"CinemaShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 	# A shallow, framed header distinguishes this collection from the finish
@@ -2275,12 +2279,14 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 	# Three compact stations serve the rear, middle and forward gallery.
 	# The bridge approach and the separate cinema bay stay open.
 	const UTILITY_STATION_Z := [-77.0,-32.0,29.0]
+	const SHELF := Vector3(3.5,.18,2.40)
 	for i in 3:
 		var furniture:=Node3D.new()
 		furniture.name="StationFurniture%d"%i
 		display.add_child(furniture)
 		furniture.position.z=UTILITY_STATION_Z[i]
-		_box(furniture,"UtilityShelf",Vector3(0,1.38,0),Vector3(3.5,.18,2.40),"frame",true)
+		_box(furniture,"UtilityShelf",Vector3(0,1.38,0),SHELF,"frame",true)
+		_museum_exhibit_inlay(parent,furniture.position.z,SHELF.x,SHELF.z)
 		for z:float in [-.88,.88]:
 			_box(furniture,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 		_box(furniture,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,2.40),"rim",true)
