@@ -119,6 +119,7 @@ const TUTORIAL_FIELD_MASK := (1<<5)-1
 var _tutorial_field_flags := 0
 var _tutorial_field_practice: Label3D
 var _tutorial_controls_flags := 0
+var _tutorial_touch_controls_flags := 0
 var _tutorial_controls_practice: Label3D
 var _tutorial_relay_stage := 0
 var _tutorial_relay_display: Label3D
@@ -324,6 +325,7 @@ var _port_touch_guide := false
 
 func set_port_touch_guide(enabled: bool) -> void:
 	_port_touch_guide = enabled
+	_update_port_tutorial_controls_practice()
 	if not is_instance_valid(tutorial_room):
 		return
 	var guide := PORT_GUIDE_TOUCH if enabled else PORT_GUIDE_DESKTOP
@@ -458,20 +460,27 @@ func _build_port_tutorial_controls_practice() -> void:
 	_update_port_tutorial_controls_practice()
 
 func record_port_controls_practice(at: Vector3,flags: int) -> void:
-	if flags==0 or _tutorial_controls_flags==7 or zone_at(at)!=RangeId.TUTORIAL:
+	if flags==0 or zone_at(at)!=RangeId.TUTORIAL:
 		return
-	var next := _tutorial_controls_flags | (flags & 7)
-	if next!=_tutorial_controls_flags:
-		_tutorial_controls_flags=next
-		_update_port_tutorial_controls_practice()
+	if _port_touch_guide:
+		var touch_next := _tutorial_touch_controls_flags | (flags & 7)
+		if touch_next!=_tutorial_touch_controls_flags:
+			_tutorial_touch_controls_flags=touch_next
+			_update_port_tutorial_controls_practice()
+	else:
+		var desktop_next := _tutorial_controls_flags | (flags & 7)
+		if desktop_next!=_tutorial_controls_flags:
+			_tutorial_controls_flags=desktop_next
+			_update_port_tutorial_controls_practice()
 
 func _update_port_tutorial_controls_practice() -> void:
 	if not is_instance_valid(_tutorial_controls_practice):
 		return
 	var entries := PackedStringArray()
-	var labels := ["WHEEL", "AIM", "INSPECT"]
+	var labels := ["SWAP", "AIM", "LOAD"] if _port_touch_guide else ["WHEEL", "AIM", "INSPECT"]
+	var flags := _tutorial_touch_controls_flags if _port_touch_guide else _tutorial_controls_flags
 	for i in labels.size():
-		entries.append(("%s ✓" if (_tutorial_controls_flags & (1<<i))!=0 else "%s ○") % labels[i])
+		entries.append(("%s ✓" if (flags & (1<<i))!=0 else "%s ○") % labels[i])
 	_tutorial_controls_practice.text = "HANDLING  /  "+"     ".join(entries)
 	SignFit.fit(_tutorial_controls_practice,Vector2(7.22,.46))
 
@@ -1503,6 +1512,7 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_update_port_tutorial_practice()
 		_update_port_tutorial_field_practice()
 		_tutorial_controls_flags = 0
+		_tutorial_touch_controls_flags = 0
 		_update_port_tutorial_controls_practice()
 		_tutorial_relay_stage = 0
 		_update_port_tutorial_relay_practice()

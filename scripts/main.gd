@@ -12,9 +12,11 @@ const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
 var touch_mode := false:
 	set(value):
 		touch_mode = value
+		_port_touch_previous_slot = -1
 		if is_instance_valid(arena):
 			arena.set_port_touch_guide(value)
 var touch_controls: CanvasLayer
+var _port_touch_previous_slot := -1
 
 const WORLD_AMBIENCE = preload("res://scripts/world_ambience.gd")
 var ambience: Node
@@ -2165,7 +2167,19 @@ func _process(delta: float) -> void:
 		arena.record_port_field_practice(player.global_position,practiced)
 		if capture_confirmed:
 			var handled := int(wheel_open) | (int(aimed)<<1) | (int(arsenal.is_inspecting())<<2)
+			if touch_mode:
+				# Credit an actual equipment change or accepted LOAD, not a
+				# button tap that cannot change the current equipment.
+				var equipped: int = arsenal.slot
+				var switched := _port_touch_previous_slot>=0 and equipped!=_port_touch_previous_slot
+				var loading: bool = Input.is_action_pressed(&"reload") and arsenal._reload_remaining>0.0
+				handled = int(switched) | (int(aimed)<<1) | (int(loading)<<2)
+				_port_touch_previous_slot = equipped
 			arena.record_port_controls_practice(player.global_position,handled)
+		else:
+			_port_touch_previous_slot = -1
+	else:
+		_port_touch_previous_slot = -1
 	_tick_frontier_dialogue(delta)
 	_tick_reward_notice(delta)
 

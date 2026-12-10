@@ -305,6 +305,62 @@ func _check_port_ladder(g: Node,room: Node3D) -> void:
 	_check(g._campaign==campaign and arena._port_ladder_caption.text=="LANDING REACHED","ladder practice completes without a save, test-mode shortcut, or unlock")
 
 
+func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
+	const Mobile := preload("res://scripts/mobile_touch.gd")
+	var pad := Mobile.new()
+	g.add_child(pad)
+	g.touch_controls = pad
+	pad.setup(g.player,Callable(),Callable(),g.arsenal)
+	g.arsenal.select_weapon(3)
+	g.arsenal.touch_input=true
+	g.touch_mode=true
+	pad.set_mode(true,false)
+	for i in 5:
+		await process_frame
+	var fit := preload("res://scripts/physical_sign_fit.gd").dimensions(board)
+	_check(board.text.contains("SWAP ○") and board.text.contains("AIM ○") and board.text.contains("LOAD ○")
+		and fit.x<=7.221 and fit.y<=.461 and not board.no_depth_test,
+		"touch handling starts fresh, fits the sign and names the available controls")
+	var start_slot: int = g.arsenal.slot
+	var swap_at: Vector2 = pad._regions[&"cycle_weapon"][0]
+	pad.button_touch(40,swap_at,true)
+	pad.button_touch(40,swap_at,false)
+	for i in 5:
+		await physics_frame
+		await process_frame
+	_check(g.arsenal.slot!=start_slot and board.text.contains("SWAP ✓"),"the real SWAP control credits the touch board")
+	var aim_at: Vector2 = pad._regions[&"aim"][0]
+	pad.button_touch(41,aim_at,true)
+	for i in 6:
+		await process_frame
+	pad.button_touch(41,aim_at,false)
+	_check(board.text.contains("AIM ✓"),"the real AIM control credits the touch board")
+	var load_at: Vector2 = pad._regions[&"reload"][0]
+	var slot_now: int = g.arsenal.slot
+	pad.button_touch(42,load_at,true)
+	for i in 6:
+		await physics_frame
+		await process_frame
+	pad.button_touch(42,load_at,false)
+	await physics_frame
+	_check(board.text.contains("LOAD ○"),"tapping LOAD with full equipment does not count")
+	g.arsenal.magazines[slot_now]-=1
+	pad.button_touch(43,load_at,true)
+	for i in 10:
+		await physics_frame
+		await process_frame
+	pad.button_touch(43,load_at,false)
+	_check(board.text.contains("LOAD ✓") and room.has_node("PortControlsPractice"),"the real LOAD control credits accepted practice")
+	g.touch_mode=false
+	g.arsenal.touch_input=false
+	_check(board.text.contains("WHEEL ✓") and board.text.contains("INSPECT ✓") and not board.text.contains("SWAP"),
+		"switching back restores independent desktop milestones")
+	pad.set_mode(false,false)
+	g.touch_controls=null
+	pad.queue_free()
+	await process_frame
+
+
 func _check_practice_board(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
@@ -413,6 +469,7 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await process_frame
 	_check(handling!=null and handling.text.contains("INSPECT ✓") and arena._tutorial_controls_flags==7,
 		"independent inspection practice completes the board without clearing the drill")
+	await _check_touch_handling(g,room,handling)
 	_check(not board.text.contains("CROUCH ✓"),"ordinary crouch and the slide elsewhere do not pass the low-bar drill")
 	_check(room.has_node("PortLowBarNearCaption") and room.has_node("PortLowBarFarCaption"),
 		"the existing low bar has a fitted cue from either direction")
@@ -470,7 +527,7 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await _check_port_ladder(g,room)
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
-	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○") and board.text.contains("TOP OUT ○"),"normal drill reset re-arms the optional board")
+	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and arena._tutorial_touch_controls_flags==0 and board.text.contains("DASH ○") and board.text.contains("TOP OUT ○"),"normal drill reset re-arms the optional board")
 	_check(arena._tutorial_relay_stage==0 and room.get_node("PortRelayPracticeDisplay").text.contains("OFFLINE"),
 		"normal tutorial reset re-arms the local practice relay")
 	_check(not arena._tutorial_light_done and is_zero_approx(arena._tutorial_light_focus)
