@@ -335,6 +335,42 @@ func _check_hip_motion(actor: Node3D, body: Mesh) -> void:
 	print("%s HIP OVERLAP: %d samples across walk, bound and turn; minimum %.3f m" % [actor.species_name,480*roots.size()*2,worst])
 	_check(worst>.012,actor.species_name+" hips stay under the real torso throughout native gait")
 
+func _check_hip_cap_motion(actor: Node3D, body: Mesh) -> void:
+	var roots: PackedVector3Array = body.get_meta(&"leg_roots")
+	var faces := body.get_faces()
+	var sk: Skeleton3D = actor._skeleton
+	var leg: Array = actor._limbs[0].mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = leg[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = leg[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = leg[Mesh.ARRAY_WEIGHTS]
+	var caps: Array[PackedVector3Array] = []
+	for j in roots.size():
+		var points := PackedVector3Array()
+		for i in vertices.size():
+			if bones[i*4]==j*2 and weights[i*4]>.999 and vertices[i].distance_to(roots[j])<.21 and not points.has(vertices[i]):
+				points.append(vertices[i])
+		_check(points.size()==8,actor.species_name+" has seven cap rim vertices plus its center")
+		caps.append(points)
+	var worst := INF
+	for frame in range(0,480,6):
+		var speed: float = actor._speed*(.33 if frame<160 else (1.0 if frame<320 else .68))
+		actor._update_rig(6./60.,speed,Vector2(.65,-.7).rotated(float(frame)*.04))
+		for j in roots.size():
+			var pose := sk.get_bone_global_pose(j*2)*sk.get_bone_global_rest(j*2).affine_inverse()
+			for sample in caps[j]:
+				var p := pose*sample
+				for side: float in [-1.,1.]:
+					var axis := Vector3.RIGHT*side
+					var margin := -INF
+					for face in range(0,faces.size(),3):
+						var hit: Variant = Geometry3D.ray_intersects_triangle(p+axis*2.,-axis,faces[face],faces[face+1],faces[face+2])
+						if hit is Vector3:
+							margin=maxf(margin,(hit-p).dot(axis))
+					worst=minf(worst,margin)
+	print("%s CAPS OVERLAP: %.3f m" % [actor.species_name,worst])
+	_check(worst>.003,actor.species_name+" entire inner hip cap stays inside the visible body across the gait")
+
+
 func _run() -> void:
 	var names := {}
 	var forms := {}
@@ -412,6 +448,8 @@ func _run() -> void:
 			_check_shard_tortoise_crystals(body)
 		if i in [3,7]:
 			_check_hip_motion(actor,body)
+		if i in [6,7,8,18]:
+			_check_hip_cap_motion(actor,body)
 		if i>0:
 			var eye_mesh: Mesh = actor._signal_mesh.mesh
 			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())

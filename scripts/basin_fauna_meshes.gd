@@ -635,9 +635,14 @@ static func _new_species(kind: int) -> Dictionary:
 				# exactly as authored, so the gait timing is unchanged.
 				var embedded:=Vector3(side*w*.16,_spine_height(points,z),z)
 				leg_roots.append(embedded)
+				# The first cap never needs visible bulk. Narrow it for the
+				# four thin-bodied rigs whose inner ring rolled out through
+				# the skin, while retaining every exposed segment and bone.
+				var cap_width := .145 if kind==7 else (.31 if kind in [6,8,18] else 1.24)
+				var cap_height := .135 if kind==7 else (.29 if kind in [6,8,18] else 1.18)
 				_loft(leg_mesh,[embedded,hip.lerp(knee,.35),knee,knee.lerp(toe,.52),toe],
-					[thickness*1.24,thickness*.88,thickness*.67,thickness*.56,thickness*.26],
-					[thickness*1.18,thickness*.88,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
+					[thickness*cap_width,thickness*.88,thickness*.67,thickness*.56,thickness*.26],
+					[thickness*cap_height,thickness*.88,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
 					[link,[0.,.08,.49,.99,1.],Vector3.ZERO])
 				if gait==Species.Gait.GRAZE:
 					_ground_foot(leg_mesh,kind,toe,thickness,l,skin,dark,flash,link,row)

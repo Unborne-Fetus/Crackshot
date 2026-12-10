@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 813 (v0.813.0)
+
+- Keep the moving hip seams on Ridge Antler, Sail Crest, Mire Skipper and Crown Mantis tucked into the body through turns and strides. Their gaits and collision are unchanged.
+
 ## Field Test 812 (v0.812.0)
 
 - Fix Windows and Web terrain packaging while retaining the new close-up texture on Basin roadside rocks.
