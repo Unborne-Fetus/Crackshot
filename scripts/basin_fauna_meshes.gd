@@ -399,8 +399,9 @@ static func _lumawing() -> Dictionary:
 			[.033,.016,.003],[.031,.014,.003],pale,oxide,6,.06,8)
 		_loft(body,[Vector3(side*.05,.56,.29),Vector3(side*.075,.51,.60),Vector3(side*.22,.47,.94)],
 			[.036,.035,.003],[.026,.021,.003],pale,oxide,7,.11,8)
-	for j in 4:
-		_ellipsoid(lum,Vector3(0,.755-.043*j,-.08+.12*j),Vector3(.037-.006*j,.021,.031),Color("#bbd5a4"),fog,j)
+	# The former fixed-height glow dots mostly lay inside the tapering body.
+	# Use paired, pigmented scales whose bases follow the actual shell.
+	var scutes := _lumawing_scutes(body,thorax_face.get_faces(),pale,fog,oxide)
 	var limbs := []
 	for row in 2:
 		for side: float in [-1.0,1.0]:
@@ -483,12 +484,48 @@ static func _lumawing() -> Dictionary:
 			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
 	var relief := _cheek_scales(body,thorax_face,2,fog,dark,pale)
 	var lumawing_body := _finish(body)
+	lumawing_body.set_meta(&"dorsal_scute_vertices",scutes)
 	lumawing_body.set_meta(&"cheek_scales",relief)
 	lumawing_body.set_meta(&"facial_roots",PackedVector3Array(antenna_roots))
 	var lumawing_eyes := _finish(lum)
 	lumawing_eyes.set_meta(&"eye_seats",lumawing_eye_seats)
 	lumawing_eyes.set_meta(&"eye_head_faces",thorax_face.get_faces())
 	return {"body":lumawing_body,"light":lumawing_eyes,"limbs":limbs}
+
+static func _lumawing_scutes(body: SurfaceTool,shell: PackedVector3Array,pale: Color,fog: Color,oxide: Color) -> PackedVector3Array:
+	var witness := PackedVector3Array()
+	for row in 4:
+		var taper := 1.0-float(row)*.11
+		for side: float in [-1.0,1.0]:
+			var center := Vector2(side*(.043-.004*row),-.10+.12*row+side*.005)
+			var crown := _dorsal_seat(shell,center)
+			if not crown.is_finite():
+				continue
+			crown.y += .029*taper
+			var rim := PackedVector3Array()
+			for corner: Vector2 in [Vector2(.0,-.047),Vector2(.023,.005),Vector2(.0,.051),Vector2(-.023,.005)]:
+				var foot := _dorsal_seat(shell,center+corner*taper)
+				if foot.is_finite():
+					rim.append(foot-Vector3.UP*.011)
+			if rim.size()!=4:
+				continue
+			var shade := oxide.lerp(fog,.22+row*.05)
+			var ridge := pale.lerp(fog,.26+float(row)*.11)
+			var normals := PackedVector3Array()
+			var top_normal := Vector3.ZERO
+			for i in 4:
+				var n := (crown-rim[i]).cross(rim[(i+1)%4]-rim[i])
+				normals.append(n)
+				top_normal += n
+			for i in 4:
+				var next := (i+1)%4
+				_vertex(body,rim[i],(normals[(i+3)%4]+normals[i]).normalized(),shade)
+				_vertex(body,rim[next],(normals[i]+normals[next]).normalized(),shade)
+				_vertex(body,crown,top_normal.normalized(),ridge)
+			witness.append_array(rim)
+			witness.append(crown)
+	return witness
+
 
 # A triangular rib with both feet buried into the membrane and the
 # crest above it. Four asymmetric colored faces per span, not round rods.

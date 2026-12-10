@@ -218,6 +218,32 @@ func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
 
 # Independent ray test through the original soft torso and dorsal cap.
 # The new strip must be both visibly present and joined to both originals.
+func _check_lumawing_dorsal(actor: Node3D, body: Mesh, vertices: PackedVector3Array) -> void:
+	var detail: PackedVector3Array = body.get_meta(&"dorsal_scute_vertices",PackedVector3Array())
+	var thorax: PackedVector3Array = actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
+	_check(detail.size()==40 and body.get_surface_count()==1 and actor._limbs.size()==4,
+		"eight raised scutes share Lumawing's body draw and preserve its four wing parts")
+	if detail.size()!=40:
+		return
+	var min_relief := INF
+	var roots := 0
+	for i in detail.size():
+		var v := detail[i]
+		var top := -INF
+		for j in range(0,thorax.size(),3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(v.x,2.0,v.z),Vector3.DOWN,thorax[j],thorax[j+1],thorax[j+2])
+			if hit is Vector3:
+				top = maxf(top,hit.y)
+		_check(vertices.has(v) and is_finite(top),"dorsal detail is on the rendered torso")
+		if i%5==4:
+			min_relief = minf(min_relief,v.y-top)
+			_check(v.y-top>.016 and v.y-top<.036,"crown is visible but shallow")
+		else:
+			roots += 1
+			_check(v.y-top<-.005 and v.y-top>-.021,"scute feet are embedded in the real thorax")
+	print("LUMAWING DORSAL SCUTES: ",roots," embedded feet; minimum relief ",min_relief," m")
+
+
 func _check_ash_mantle(actor: Node3D, body: Mesh) -> void:
 	var fit: PackedVector3Array = body.get_meta(&"dorsal_mantle_fit",PackedVector3Array())
 	var all_faces := body.get_faces()
@@ -442,6 +468,8 @@ func _run() -> void:
 			_check_lateral_relief(actor,body)
 		if i in [7,12,14]:
 			_check_dorsal_skin_detail(actor,body)
+		if i==2:
+			_check_lumawing_dorsal(actor,body,vertices)
 		if i==4:
 			_check_ash_mantle(actor,body)
 		if i==15:
