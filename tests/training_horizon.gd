@@ -430,13 +430,42 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	Input.action_release(&"crouch")
 	_check(room.to_local(player.global_position).z< -6.15 and board.text.contains("CROUCH ✓"),
 		"ordinary crouch walks through the real low bar and completes the board")
+	_check(board.text.contains("TOP OUT ○") and room.has_node("PortMantleCaption"),
+		"the optional mantle milestone and cue are on the real training cover")
+	var ledge := Arena.PORT_MANTLE_BLOCK
+	player.relocate_player(room.to_global(Vector3(ledge.x,.08,ledge.z+1.13)))
+	player.rotation.y = 0.0
+	for i in 14:
+		await physics_frame
+	Input.action_press(&"move_forward")
+	for i in 18:
+		await physics_frame
+	_check(board.text.contains("TOP OUT ○"),"walking into cover does not earn a mantle")
+	Input.action_press(&"jump")
+	var climbed := false
+	for i in 90:
+		await physics_frame
+		climbed = climbed or player.is_mantling
+		if board.text.contains("TOP OUT ✓"):
+			break
+	Input.action_release(&"move_forward")
+	Input.action_release(&"jump")
+	var landed := climbed and board.text.contains("TOP OUT ✓") and player.is_on_floor() \
+		and absf(room.to_local(player.global_position).y-1.55)<.09
+	_check(landed,"real jump-hold mantle onto the marked cover earns credit on landing")
+	var caption := room.get_node("PortMantleCaption") as Label3D
+	var caption_extent := preload("res://scripts/physical_sign_fit.gd").dimensions(caption)
+	_check(caption_extent.x<=1.541 and caption_extent.y<=.181 and not caption.no_depth_test,
+		"mantle cue fits the cover face and remains depth-tested")
+	if landed:
+		print("PORT TUTORIAL TOP OUT: actual input reached the practice ledge at %.3f m" % room.to_local(player.global_position).y)
 	await _check_tutorial_relay(g,room)
 	await _check_tutorial_light(g,room)
 	await _check_tutorial_atlas(g,room)
 	await _check_port_ladder(g,room)
 	_check(arena.tutorial_dummies_remaining()==5,"practice milestones do not alter the separate existing drill")
 	arena.reset_zone(Arena.RangeId.TUTORIAL)
-	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○"),"normal drill reset re-arms the optional board")
+	_check(arena._tutorial_practice_flags==0 and arena._tutorial_field_flags==0 and arena._tutorial_controls_flags==0 and board.text.contains("DASH ○") and board.text.contains("TOP OUT ○"),"normal drill reset re-arms the optional board")
 	_check(arena._tutorial_relay_stage==0 and room.get_node("PortRelayPracticeDisplay").text.contains("OFFLINE"),
 		"normal tutorial reset re-arms the local practice relay")
 	_check(not arena._tutorial_light_done and is_zero_approx(arena._tutorial_light_focus)

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 825 (v0.825.0)
+
+- The Port Tutorial now marks a practice ledge and checks off Top Out only after a successful mantle onto it. The exercise is optional and does not change combat or progression.
+
 ## Field Test 824 (v0.824.0)
 
 - Nearby Sail Crests, Shard Tortoises, and Ridge Antlers make quiet footfalls when their feet touch down. Stationary wildlife stays quiet, and their movement and behavior are unchanged.

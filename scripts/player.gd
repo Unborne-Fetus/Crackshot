@@ -6,6 +6,7 @@ signal traversal_motion(kind: StringName, strength: float, lean: float)
 signal damage_received(amount: float, bearing: Vector2)
 signal died
 signal footstep(gait: StringName)
+signal ledge_mantled(at: Vector3)
 signal motorcycle_impact(speed: float)
 
 const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
@@ -1477,6 +1478,7 @@ func _tick_mantle(delta: float) -> void:
 		if is_on_floor():
 			_air_jumps_used = 0
 			_air_dash_available = true
+			ledge_mantled.emit(global_position)
 	_update_view_bob(delta,global_position,false)
 	_sample_lower_suit_feet()
 	_update_camera(delta)

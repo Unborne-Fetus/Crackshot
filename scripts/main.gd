@@ -477,6 +477,7 @@ func _ready() -> void:
 	player.health_changed.connect(_health_changed)
 	player.damage_received.connect(_damage_received)
 	player.footstep.connect(_report_footstep)
+	player.ledge_mantled.connect(arena.record_port_mantle)
 	player.surface_material_resolver = _contact_surface_id
 	player.died.connect(_player_died)
 	bike_view=BIKE_VIEW.new()

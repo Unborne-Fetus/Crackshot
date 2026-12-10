@@ -109,6 +109,9 @@ var _ai_requested := false
 var _foundry_live := false
 var _foundry_doorway_listeners: Array[CharacterBody3D] = []
 var _tutorial_phase := 0
+const PORT_MANTLE_BLOCK := Vector3(-2.9,.775,-3.25)
+const PORT_MANTLE_BIT := 1<<5
+const PORT_MOVEMENT_MASK := 63
 var _tutorial_practice_flags := 0
 var _tutorial_practice: Label3D
 const TUTORIAL_OPTICS_ZOOM := 1<<4
@@ -252,7 +255,10 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 		guard.arena_max_z=foundry_room.global_position.z+8.4
 	_label("COMBAT SIM  /  LIVE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
 	tutorial_room = _section("PortTutorial",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingTutorial"))-Vector3.UP*.05)
-	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),Vector3(-2.9,.775,-3.25),"slate",Vector3.ZERO,true,.085)
+	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),PORT_MANTLE_BLOCK,"slate",Vector3.ZERO,true,.085)
+	var mantle_caption := _label("HOLD JUMP + FORWARD TO TOP OUT",PORT_MANTLE_BLOCK+Vector3(0,.48,.726),
+		"#f6dfbd",22,.009,Vector2(1.54,.18))
+	mantle_caption.name = "PortMantleCaption"
 	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")
 	_solid("Movement drill low bar",Vector3(2.2,.28,.8),PORT_LOW_BAR,"slate")
 	for near: bool in [true,false]:
@@ -354,7 +360,7 @@ func _build_port_tutorial_guide() -> void:
 func _build_port_tutorial_practice() -> void:
 	var at := Vector3(-8.0,3.55,-9.70)
 	_trim(Vector3(6.65,.70,.10),at,"dark")
-	var label := _label("PRACTICE  /  AIR JUMP ○     DASH ○     SLIDE ○     CLIMB ○     CROUCH ○",at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(6.35,.46))
+	var label := _label("",at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(6.35,.46))
 	label.name = "PortMovementPractice"
 	_tutorial_practice = label
 	_update_port_tutorial_practice()
@@ -363,14 +369,14 @@ func _update_port_tutorial_practice() -> void:
 	if not is_instance_valid(_tutorial_practice):
 		return
 	var entries := PackedStringArray()
-	var labels := ["AIR JUMP", "DASH", "SLIDE", "CLIMB", "CROUCH"]
+	var labels := ["AIR JUMP", "DASH", "SLIDE", "CLIMB", "CROUCH", "TOP OUT"]
 	for i in labels.size():
 		entries.append(("%s ✓" if (_tutorial_practice_flags & (1<<i))!=0 else "%s ○") % labels[i])
-	_tutorial_practice.text = "PRACTICE  /  "+"     ".join(entries)
-	SignFit.fit(_tutorial_practice,Vector2(6.35,.46))
+	_tutorial_practice.text = "PRACTICE  /  "+"   ".join(entries)
+	SignFit.fit(_tutorial_practice,Vector2(6.28,.44))
 
 func _track_port_tutorial_practice(at: Vector3,zone: int) -> void:
-	if zone!=RangeId.TUTORIAL or _tutorial_practice_flags==31 or not (_player is CharacterBody3D):
+	if zone!=RangeId.TUTORIAL or _tutorial_practice_flags==PORT_MOVEMENT_MASK or not (_player is CharacterBody3D):
 		return
 	if not ("active" in _player and "_air_jumps_used" in _player and _player.active) or _player.motorcycle_active:
 		return
@@ -395,6 +401,19 @@ func _track_port_tutorial_practice(at: Vector3,zone: int) -> void:
 	if next!=_tutorial_practice_flags:
 		_tutorial_practice_flags=next
 		_update_port_tutorial_practice()
+
+
+# Credit the landmark only once the real traversal has reached solid footing.
+func record_port_mantle(at: Vector3) -> void:
+	if not is_instance_valid(tutorial_room) or (_tutorial_practice_flags & PORT_MANTLE_BIT)!=0 \
+			or zone_at(at)!=RangeId.TUTORIAL:
+		return
+	var local := tutorial_room.to_local(at)
+	if absf(local.x-PORT_MANTLE_BLOCK.x)>.81 or absf(local.z-PORT_MANTLE_BLOCK.z)>.68 \
+			or absf(local.y-PORT_MANTLE_BLOCK.y*2.0)>.09:
+		return
+	_tutorial_practice_flags |= PORT_MANTLE_BIT
+	_update_port_tutorial_practice()
 
 
 func _build_port_tutorial_field_practice() -> void:
