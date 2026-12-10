@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 824 (v0.824.0)
+
+- Nearby Sail Crests, Shard Tortoises, and Ridge Antlers make quiet footfalls when their feet touch down. Stationary wildlife stays quiet, and their movement and behavior are unchanged.
+
 ## Field Test 823 (v0.823.0)
 
 - Blend the Providence 3 lighting where the starboard racetrack supports meet the keel, so a small move near a support no longer flips the scene between indoor and outdoor light.

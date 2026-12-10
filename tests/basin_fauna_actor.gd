@@ -1,5 +1,6 @@
 extends SceneTree
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
+const Foley = preload("res://scripts/field_audio.gd")
 const Arsenal = preload("res://scripts/arsenal.gd")
 var failures := 0
 var deaths := 0
@@ -222,6 +223,66 @@ func check_desktop_idle_render() -> void:
 	expect(animal.is_on_floor() and origin.is_equal_approx(animal.global_position),"native idle does not move the physics body")
 	expect(held<=2 and repeated<=6 and travel>.04 and travel<.10,"display-rate idle remains continuous over two frames per physics tick")
 
+func check_grazer_foley() -> void:
+	Foley.allow_headless_preview = true
+	var deck := block(Vector3(300,7.5,0),Vector3(28,1,24))
+	deck.name = "TerrainGrazerTest"
+	var listener := Actor.new()
+	listener.position = Vector3(300,8,5)
+	root.add_child(listener)
+	var grazer := spawn(18,Vector3(300,8.12,0),listener)
+	var shelter := grazer.get_parent()
+	grazer._roam_at=100.0
+	grazer._roam_target=Vector3(308,8,0)
+	var heard: Dictionary = {}
+	for tick in 113:
+		await physics_frame
+		for voice in get_nodes_in_group(&"basin_grazer_foley"):
+			if voice.get_parent()!=grazer:
+				continue
+			expect(voice.bus==&"SFX" and voice.max_distance==14.0 and voice.unit_size==2.5
+				and voice.stream==Foley.sample(&"grit") and voice.volume_db<=-25.0,
+				"native grazer emits a quiet bounded grit cue through SFX")
+			expect(grazer.is_on_floor() and absf(voice.global_position.y-8.0)<.18,
+				"first footfall voice originates beside the grounded hoof")
+			heard[voice.get_instance_id()]=true
+	expect(heard.size()>=2 and grazer.global_position.x>302.0,
+		"multiple hoof contacts follow real grazer motion")
+	listener.position = Vector3(300,8,64)
+	grazer._roam_target=Vector3(297,8,0)
+	await frames(60)
+	expect(get_node_count_in_group(&"basin_grazer_foley")==0,
+		"out-of-range listener receives no lingering grazer voices")
+	listener.position = Vector3(300,8,5)
+	grazer._roam_target=grazer.global_position
+	await frames(55)
+	expect(get_node_count_in_group(&"basin_grazer_foley")==0,
+		"a settled grazer stays silent even with a nearby listener")
+	var sail := spawn(6,Vector3(300,8.12,2),listener)
+	var tortoise := spawn(15,Vector3(300,8.12,-2),listener)
+	for animal: CharacterBody3D in [grazer,sail,tortoise]:
+		animal._roam_at=100.0
+		animal._roam_target=Vector3(310,8,animal.global_position.z)
+	var pitches: Dictionary = {}
+	var peak := 0
+	for tick in 170:
+		await physics_frame
+		var voices := get_nodes_in_group(&"basin_grazer_foley")
+		peak=maxi(peak,voices.size())
+		for voice in voices:
+			pitches[voice.get_parent().species]=voice.pitch_scale
+	expect(peak<=2 and pitches.size()==3 and float(pitches.get(15,1.0))<float(pitches.get(6,0.0))
+		and float(pitches.get(6,1.0))<float(pitches.get(18,0.0)),
+		"three species are distinguishable without exceeding the two-voice herd cap")
+	print("BASIN GRAZER FOLEY: %d distinct initial contacts, %d species, %d concurrent voices"%[heard.size(),pitches.size(),peak])
+	sail.get_parent().queue_free()
+	tortoise.get_parent().queue_free()
+	shelter.queue_free()
+	listener.queue_free()
+	deck.queue_free()
+	Foley.allow_headless_preview = false
+	await process_frame
+
 func _run() -> void:
 	if "--idle-render" in OS.get_cmdline_user_args():
 		if DisplayServer.get_name()=="headless":
@@ -367,6 +428,7 @@ func _run() -> void:
 	await frames(180)
 	expect(edge.global_position.y>-.15 and edge.global_position.z<240.1,"floor probes steer a fleeing animal away from an actual ledge")
 	await check_stationary_idle_clock()
+	await check_grazer_foley()
 	if failures==0:
 		print("CRACKSHOT FAUNA ACTOR PASS: three distinct silhouettes, hostile LOS, defensive provocation, passive flight, and safe footing")
 	quit(1 if failures else 0)

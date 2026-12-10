@@ -7,6 +7,7 @@ signal disturbed(point: Vector3, hit: bool)
 const ContactFX = preload("res://scripts/basin_contact_fx.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
+const Foley = preload("res://scripts/field_audio.gd")
 const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
@@ -128,6 +129,7 @@ var _crawl_phase := 0.0
 var _idle_phase := 0.0
 var _idle_break_phase := 0.0
 var _stride_phase := 0.0
+var _grazer_foley_delay := 0.0
 var _moving_mix := 0.0
 var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
@@ -183,6 +185,7 @@ func _configure_profile(kind: int) -> void:
 func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 	# Can be called before insertion; the saved home is in world coordinates.
 	ContactFX.clear_actor(self)
+	_grazer_foley_delay = 0.0
 	_configure_profile(kind)
 	home = where
 	player = actor
@@ -727,8 +730,35 @@ func _physics_process(delta: float) -> void:
 	# and defeated poses still use their original physics or tween clocks.
 	var rendered_idle := behavior_state==State.ROAM and _alert_time<=0.0 and speed_now<=.06
 	set_process(rendered_idle)
+	_grazer_foley_delay = maxf(0.0,_grazer_foley_delay-delta)
 	if not rendered_idle:
-		_update_rig(delta,speed_now,direction)
+		# Only the live, grounded step path can emit sound; the museum
+		# specimens and render-only idle updates do not call this path.
+		var hear_hooves := _gait==Species.Gait.GRAZE and distance<=14.0 and vertical<=4.0 \
+			and was_supported and is_on_floor() and speed_now>.45 and _grazer_foley_delay<=0.0
+		_update_rig(delta,speed_now,direction,hear_hooves)
+
+func _play_grazer_hoof(point: Vector3) -> void:
+	# Keep at most two small incidental voices, below warnings and impacts.
+	_grazer_foley_delay = .26
+	if get_tree().get_node_count_in_group(&"basin_grazer_foley")>=2:
+		return
+	var floor_hit: KinematicCollision3D
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if hit.get_normal().dot(Vector3.UP)>=cos(floor_max_angle+.01):
+			floor_hit = hit
+			break
+	var cue := &"grit"
+	if floor_hit!=null and is_instance_valid(floor_hit.get_collider()):
+		cue = Foley.surface(floor_hit.get_collider())
+	var voice := Foley.spatial(self,cue,to_global(point),-29.0 if species==6 else -26.0,14.0)
+	if voice!=null:
+		voice.add_to_group(&"basin_grazer_foley")
+		voice.unit_size = 2.5
+		# The broad Sail Crest steps softly, while the heavier Shard
+		# Tortoise has a lower contact pitch than the tall Ridge Antler.
+		voice.pitch_scale = 1.02 if species==18 else (.80 if species==15 else .94)
 
 func _process(delta: float) -> void:
 	if not enabled or not is_physics_processing() or not _simulating or _habitat_paused:
@@ -825,7 +855,7 @@ func _ground_tell(delta: float, wind: float) -> Vector3:
 	_ground_tell_pose = _ground_tell_pose.lerp(goal,1.0-exp(-stiffness*delta))
 	return _ground_tell_pose
 
-func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,-1)) -> void:
+func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,-1), hear_hooves := false) -> void:
 	# Use successful movement, not pursuit intent, to avoid running in place.
 	var intensity := smoothstep(.07,1.13,actual_speed)
 	_moving_mix = lerpf(_moving_mix,intensity,1.0-exp(-delta*10.0))
@@ -886,6 +916,7 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 			_ember_strike_pose = move_toward(_ember_strike_pose,0.0,delta*4.0)
 		strike = pow(_ember_strike_pose,.25)
 	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,gait_speed))*float(motion[0])
+	var previous_stride := _stride_phase
 	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
 	if species==MIRE_SKIPPER:
 		# The stretch of an ongoing bound eases back as translation slows;
@@ -954,6 +985,10 @@ func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,
 		contact.y -= clampf((floor_normal.x*contact.x+floor_normal.z*contact.z)/maxf(.69,floor_normal.y),-.36,.36)
 		contact.y += lift*_moving_mix
 		_pose_leg(i,undo_body*contact)
+		if hear_hooves and fposmod(previous_stride+phase_offset,1.0)>phase:
+			# The solved visual foot just changed from swing to stance.
+			_play_grazer_hoof(contact)
+			hear_hooves = false
 
 static func _dredger_step(index: int,cycle: float,run: float) -> Vector2:
 	var walk := float(DREDGER_WALK_OFFSETS[index])

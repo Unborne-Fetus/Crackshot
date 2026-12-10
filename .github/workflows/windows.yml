@@ -215,6 +215,7 @@ jobs:
                 'terrain_stream_catchup|CRACKSHOT TERRAIN STREAM CATCH-UP PASS'
                 'outdoor_spawn_window|CRACKSHOT OUTDOOR SPAWN WINDOW PASS'
                 'basin_fauna_roster|CRACKSHOT FAUNA ROSTER PASS'
+                'basin_fauna_actor|CRACKSHOT FAUNA ACTOR PASS'
                 'lumawing_veins|CRACKSHOT LUMAWING VEINS PASS'
                 'ghostlight_summit_lock|CRACKSHOT GHOSTLIGHT SUMMIT LOCK PASS'
                 'commander_serial_impacts|CRACKSHOT COMMANDER SERIAL IMPACTS PASS'
