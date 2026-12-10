@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 814 (v0.814.0)
+
+- Animate the Ghostlight summit Justicar’s open astrolabe with a slow survey dial. Time Stop freezes the decoration; neither Ghostlight encounter changes.
+
 ## Field Test 813 (v0.813.0)
 
 - Keep the moving hip seams on Ridge Antler, Sail Crest, Mire Skipper and Crown Mantis tucked into the body through turns and strides. Their gaits and collision are unchanged.

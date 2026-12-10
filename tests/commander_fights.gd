@@ -3,6 +3,7 @@ const Arsenal = preload("res://scripts/arsenal.gd")
 const Player = preload("res://scripts/player.gd")
 const ENEMY = preload("res://scripts/enemy.gd")
 const BOSS = preload("res://scripts/commander.gd")
+const TimeStop = preload("res://scripts/sidearm_time_stop.gd")
 var failures := 0
 
 class Actor extends CharacterBody3D:
@@ -72,6 +73,25 @@ func _run() -> void:
 				"Ghostlight summit has an open observatory silhouette, distinct from the relay guard")
 			check(boss.find_child("JusticarShoulderAureoleL",true,false)==null and boss._ghostlight_shield==null,
 				"the summit does not inherit the relay guard's shell or protective logic")
+			var dial := boss.find_child("SummitAstrolabeDial",true,false) as Node3D
+			check(dial!=null and dial.find_children("*","MeshInstance3D",true,false).size() in [2,3],
+				"the open astrolabe carries a batched decorative dial")
+			if dial!=null:
+				var resting := dial.rotation.z
+				for i in 18: await physics_frame
+				check(dial.rotation.z>resting+.04,"the dial moves on ordinary boss physics")
+				var time_stop := TimeStop.new()
+				time_stop.set_active(true,[boss])
+				var paused_angle := dial.rotation.z
+				for i in 12: await physics_frame
+				check(is_equal_approx(dial.rotation.z,paused_angle),"Time Stop also holds the cosmetic dial")
+				time_stop.set_active(false,[])
+				for i in 12: await physics_frame
+				check(dial.rotation.z>paused_angle+.02,"the dial resumes in place")
+				boss.reset_enemy()
+				boss.cooldown = 50.0
+				check(is_zero_approx(dial.rotation.z),"boss reset restores the dial's resting phase")
+
 		var persona := {0:"VelvetStageFins",1:"SculptorQuarriedMantle",4:"LongWakeHydrofoil"}
 		if persona.has(id):
 			var visual: Node3D = boss.find_child(persona[id],true,false)

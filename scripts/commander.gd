@@ -95,6 +95,7 @@ var _ghostlight_ward_used := false
 var _ghostlight_close_impacts := 0
 var _ward_visual: MeshInstance3D
 var _ghostlight_shield: Node3D
+var _summit_astrolabe_dial: Node3D
 var _ghostlight_leaves: Array[Node3D] = []
 var _ghostlight_open := 0.0
 var _events: Array[Dictionary] = []
@@ -272,10 +273,21 @@ func _build_ghostlight_observatory_shell() -> void:
 	halo.material_override = enamel
 	halo.rotation.x = PI*.5
 	yoke.add_child(halo)
+	# The fixed torus surrounds a lightweight, mostly open survey dial.
+	# Its motion is decorative, not a tell or an encounter clock.
+	_summit_astrolabe_dial = _pivot(yoke,"SummitAstrolabeDial",Vector3(0,0,-.055))
 	for notch in 8:
 		var angle := TAU*float(notch)/8.0
-		var chip := _box(yoke,Vector3(.030,.054,.023),Vector3(sin(angle)*.591,cos(angle)*.591,-.045),fen if notch%2==0 else seam)
+		var chip := _box(_summit_astrolabe_dial,Vector3(.035,.074,.030),
+			Vector3(sin(angle)*.566,cos(angle)*.566,0),fen if notch%2==0 else seam)
 		chip.rotation.z = -angle
+	for arc in 2:
+		for notch in 5:
+			var angle := float(notch)*.26+float(arc)*PI+.24
+			var slat := _box(_summit_astrolabe_dial,Vector3(.112,.026,.038),
+				Vector3(sin(angle)*.424,cos(angle)*.424,-.003),seam)
+			slat.rotation.z = -angle
+	_batch_details(_summit_astrolabe_dial)
 	for side: float in [-1.0,1.0]:
 		var shell := _pivot(yoke,"IvoryCoupler",Vector3(side*.31,-.28,-.04))
 		shell.rotation.z = side*.22
@@ -850,6 +862,8 @@ func reset_enemy() -> void:
 	_clear_patterns()
 	super.reset_enemy()
 	_visual_root.scale = Vector3.ONE*_boss_size
+	if is_instance_valid(_summit_astrolabe_dial):
+		_summit_astrolabe_dial.rotation.z = 0.0
 	_sequence = 0
 	_boss_hud_hold = 0.0
 	_ghostlight_ward_used = false
@@ -1058,6 +1072,8 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(_ghostlight_shield):
 			_ghostlight_shield.hide()
 		return
+	if is_instance_valid(_summit_astrolabe_dial):
+		_summit_astrolabe_dial.rotation.z = fposmod(_summit_astrolabe_dial.rotation.z+delta*.28,TAU)
 	_boss_hud_hold = maxf(0.0,_boss_hud_hold-delta)
 	_ward = maxf(0.0,_ward-delta)
 	_mirror_left = maxf(0.0,_mirror_left-delta)
