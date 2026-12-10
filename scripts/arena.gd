@@ -256,7 +256,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 	_label("COMBAT SIM  /  LIVE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
 	tutorial_room = _section("PortTutorial",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingTutorial"))-Vector3.UP*.05)
 	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),PORT_MANTLE_BLOCK,"slate",Vector3.ZERO,true,.085)
-	var mantle_caption := _label("HOLD JUMP + FORWARD TO TOP OUT",PORT_MANTLE_BLOCK+Vector3(0,.48,.726),
+	var mantle_caption := _label(_port_mantle_text(),PORT_MANTLE_BLOCK+Vector3(0,.48,.726),
 		"#f6dfbd",22,.009,Vector2(1.54,.18))
 	mantle_caption.name = "PortMantleCaption"
 	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")
@@ -337,6 +337,14 @@ func set_port_touch_guide(enabled: bool) -> void:
 		if face!=null:
 			face.text = _port_crouch_text()
 			SignFit.fit(face,Vector2(1.96,.19))
+
+	var ledge := tutorial_room.get_node_or_null("PortMantleCaption") as Label3D
+	if ledge!=null:
+		ledge.text = _port_mantle_text()
+		SignFit.fit(ledge,Vector2(1.54,.18))
+
+func _port_mantle_text() -> String:
+	return "STICK FORWARD + HOLD JUMP" if _port_touch_guide else "HOLD JUMP + FORWARD TO TOP OUT"
 
 func _port_crouch_text() -> String:
 	return "HOLD SLIDE TO CROUCH" if _port_touch_guide else "CROUCH UNDER"

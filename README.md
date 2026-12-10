@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 827 (v0.827.0)
+
+- On touch controls, the Port Tutorial practice ledge now tells players to push the stick forward and hold Jump. The desktop prompt and movement are unchanged.
+
 ## Field Test 826 (v0.826.0)
 
 - Lumawings have eight raised, pigmented scales along their backs in place of the mostly hidden glow dots. The scales follow the body, with no new mesh draws or flight changes.

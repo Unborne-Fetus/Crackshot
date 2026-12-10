@@ -242,6 +242,10 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	var far_bar := arena.tutorial_room.get_node("PortLowBarFarCaption") as Label3D
 	_check(near_bar.text=="HOLD SLIDE TO CROUCH" and near_bar.text==far_bar.text,
 		"both sides of the low bar teach the touch crouch control")
+	var ledge_cue := arena.tutorial_room.get_node("PortMantleCaption") as Label3D
+	var cue_extent := preload("res://scripts/physical_sign_fit.gd").dimensions(ledge_cue)
+	_check(ledge_cue.text=="STICK FORWARD + HOLD JUMP" and cue_extent.x<=1.541 and cue_extent.y<=.181
+		and not ledge_cue.no_depth_test, "touch mantle cue names the onscreen stick and jump, and fits the actual ledge")
 	g._touch_map_button()
 	var marker: Vector2 = g.atlas.get_global_transform_with_canvas()*g.atlas._waypoint_screen(
 		g.atlas._waypoints[0],g.atlas._map_rect())
@@ -261,7 +265,8 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 		"touch MAP and CLOSE complete the same practice without mutating the run")
 	g.touch_mode = false
 	_check((arena.tutorial_room.get_node("CoreTutorialBody0") as Label3D).text.contains("Q DASH")
-		and near_bar.text=="CROUCH UNDER", "returning to desktop restores the original guides")
+		and near_bar.text=="CROUCH UNDER" and ledge_cue.text=="HOLD JUMP + FORWARD TO TOP OUT",
+		"returning to desktop restores the original guides and the ledge cue")
 
 func _check_port_ladder(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
