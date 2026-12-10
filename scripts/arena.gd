@@ -109,6 +109,8 @@ var _foundry_doorway_listeners: Array[CharacterBody3D] = []
 var _tutorial_phase := 0
 var _tutorial_practice_flags := 0
 var _tutorial_practice: Label3D
+const TUTORIAL_OPTICS_ZOOM := 1<<4
+const TUTORIAL_FIELD_MASK := (1<<5)-1
 var _tutorial_field_flags := 0
 var _tutorial_field_practice: Label3D
 var _tutorial_controls_flags := 0
@@ -310,8 +312,8 @@ CHARGE SUPER IN COMBAT; TAB USE"],
 X INTERACT: DOORS, LIFTS, RELAYS
 RETRIEVE CARD; FOLLOW RELAY PROMPTS"],
 		["05 / FIELD GEAR", "E TAP TO USE; HOLD FOR TOOLS
-H BINOCULARS   J SKIP RADIO TRACK
-B TAP / HOLD GEAR; V USE EQUIPPED"],
+H BINOCULARS   Z OPTICS ZOOM
+J SKIP RADIO   B KIT   V USE GEAR"],
 		["06 / PLAYTEST", "N TAP TO MARK; HOLD TO REPORT
 ESC TO PAUSE AND OPEN SETTINGS
 RETURN PAD SENDS YOU TO ATRIUM"],
@@ -377,14 +379,14 @@ func _track_port_tutorial_practice(at: Vector3,zone: int) -> void:
 func _build_port_tutorial_field_practice() -> void:
 	var at := Vector3(1.0,3.55,-9.70)
 	_trim(Vector3(8.65,.70,.10),at,"dark")
-	_tutorial_field_practice = _label("FIELD LAB  /  ATLAS ○     GEAR WHEEL ○     TOOLS ○     BINOCS ○",
+	_tutorial_field_practice = _label("FIELD LAB  /  ATLAS ○     GEAR WHEEL ○     TOOLS ○     BINOCS ○     OPTICS ZOOM ○",
 		at+Vector3(0,0,.083),"#f6dfbd",29,.012,Vector2(8.35,.46))
 	_tutorial_field_practice.name = "PortFieldPractice"
 
 func record_port_field_practice(at: Vector3,flags: int) -> void:
-	if flags==0 or _tutorial_field_flags==15 or zone_at(at)!=RangeId.TUTORIAL:
+	if flags==0 or _tutorial_field_flags==TUTORIAL_FIELD_MASK or zone_at(at)!=RangeId.TUTORIAL:
 		return
-	var next := _tutorial_field_flags | (flags & 15)
+	var next := _tutorial_field_flags | (flags & TUTORIAL_FIELD_MASK)
 	if next!=_tutorial_field_flags:
 		_tutorial_field_flags=next
 		_update_port_tutorial_field_practice()
@@ -393,7 +395,7 @@ func _update_port_tutorial_field_practice() -> void:
 	if not is_instance_valid(_tutorial_field_practice):
 		return
 	var entries := PackedStringArray()
-	var labels := ["ATLAS", "GEAR WHEEL", "TOOLS", "BINOCS"]
+	var labels := ["ATLAS", "GEAR WHEEL", "TOOLS", "BINOCS", "OPTICS ZOOM"]
 	for i in labels.size():
 		entries.append(("%s ✓" if (_tutorial_field_flags & (1<<i))!=0 else "%s ○") % labels[i])
 	_tutorial_field_practice.text = "FIELD LAB  /  "+"     ".join(entries)

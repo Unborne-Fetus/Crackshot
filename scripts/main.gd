@@ -1899,7 +1899,10 @@ func _step_observation_zoom(direction: int, wrap: bool = false) -> void:
 	if workshop:
 		_workshop_optics_step = next_step
 	else:
+		var changed := _binoculars_step!=next_step
 		_binoculars_step = next_step
+		if changed and playing and capture_confirmed and not dead and current_range==ARENA.RangeId.TUTORIAL:
+			arena.record_port_field_practice(player.global_position,ARENA.TUTORIAL_OPTICS_ZOOM)
 	_set_aim(false)
 	crosshair.queue_redraw()
 

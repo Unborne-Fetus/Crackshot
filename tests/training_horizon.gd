@@ -333,6 +333,11 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 	await process_frame
 	await process_frame
 	_check(field!=null and field.text.contains("BINOCS ✓"),"ordinary binoculars credit independent field practice")
+	_check(field!=null and field.text.contains("OPTICS ZOOM ○"),"raising binoculars does not count as changing their zoom")
+	var original_zoom: int = g._binoculars_step
+	await _tap_tutorial_key(KEY_Z)
+	_check(field!=null and field.text.contains("OPTICS ZOOM ✓") and g._binoculars_step!=original_zoom,
+		"the ordinary Z key changes live binocular magnification and credits separate practice")
 	g._set_binoculars(false)
 	g._begin_gear_press(1_000)
 	g._update_gear_hold(2_000)
