@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 822 (v0.822.0)
+
+- Hear the outpost lift latch on departure and chime when it docks. Both cues come from the lift, and its steel platforms and cage sound like metal underfoot.
+
 ## Field Test 821 (v0.821.0)
 
 - Show actual touch controls on the Port Tutorial wall cards and both sides of the crouch bar. Desktop prompts and tutorial progression are unchanged.

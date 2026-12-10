@@ -1,6 +1,8 @@
 extends Node3D
 ## Outpost variant of the Ghostlight ore cage: board, close the gates, ride,
 ## then open only at a landing. Atlas arrivals can call it from the roof.
+const FieldAudio := preload("res://scripts/field_audio.gd")
+const Surfaces := preload("res://scripts/surface_catalog.gd")
 const CAGE := Vector3(2.30,.23,2.34)
 const SPEED := 14.5
 const DOOR_SECONDS := .30
@@ -29,6 +31,7 @@ func build(rise: float, parked_top := false) -> void:
 	var landings := StaticBody3D.new()
 	landings.name = "DockPlatforms"
 	landings.collision_mask = 0
+	landings.set_meta(&"crackshot_surface_id",Surfaces.id(&"meridian_steel"))
 	add_child(landings)
 	_part(landings,Vector3(2.42,.16,2.85),Vector3(0,-.08,-2.54),IRON,true)
 	_part(landings,Vector3(2.42,.16,1.69),Vector3(0,_rise-.08,-1.897),IRON,true)
@@ -46,6 +49,7 @@ func build(rise: float, parked_top := false) -> void:
 	_cage = AnimatableBody3D.new()
 	_cage.name = "CommandOreCage"
 	_cage.collision_mask = 0
+	_cage.set_meta(&"crackshot_surface_id",Surfaces.id(&"meridian_steel"))
 	_cage.position.y = (_rise if _top else 0.0)-CAGE.y*.5
 	add_child(_cage)
 	_part(_cage,CAGE,Vector3.ZERO,IRON,true)
@@ -156,6 +160,11 @@ func use(rider: CharacterBody3D) -> bool:
 	_elapsed = 0.0
 	_moving = true
 	_sync_interlock()
+	var dock := _upper_gate if _top else _lower_gate
+	var latch := FieldAudio.spatial(self,&"lift_latch",dock.to_global(Vector3.UP),-19.0,10.0)
+	if latch!=null:
+		latch.unit_size = 2.2
+		latch.pitch_scale = .90
 	return true
 
 func carrying() -> bool:
@@ -203,4 +212,8 @@ func step(delta: float, actor: CharacterBody3D) -> int:
 	var had_rider := carrying()
 	_release()
 	_sync_interlock()
+	var arrival := FieldAudio.spatial(self,&"lift_arrived",_cage.to_global(Vector3.UP*1.15),-19.0,13.0)
+	if arrival!=null:
+		arrival.unit_size = 3.0
+		arrival.pitch_scale = .88
 	return (1 if _top else -1) if had_rider else 0
