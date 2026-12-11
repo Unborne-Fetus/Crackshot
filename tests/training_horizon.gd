@@ -84,7 +84,7 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
 	var terminal := room.get_node_or_null("PortRelayPracticeDisplay") as Label3D
-	_check(terminal!=null and terminal.text.contains("OFFLINE"),"relay practice starts with an offline, visible operation")
+	_check(terminal!=null and terminal.text.contains("PRESS X TO TUNE"),"relay practice starts with an offline, visible operation")
 	if terminal==null:
 		return
 	var panel := room.to_global(Arena.TUTORIAL_RELAY_LOCAL)
@@ -101,6 +101,9 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	await _tap_tutorial_key(KEY_X)
 	_check(arena._tutorial_relay_stage==0,"standing nearby while looking away does not intercept ordinary USE")
 	player.look_at(Vector3(panel.x,start.y,panel.z))
+	arena.set_port_touch_guide(true)
+	_check(terminal.text.contains("TAP USE TO TUNE"),"touch relay panel shows the actual USE button")
+	arena.set_port_touch_guide(false)
 	g._sync_zone()
 	for i in 5:
 		await physics_frame
@@ -112,7 +115,7 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	g._tick_lift_hint(0.0)
 	_check(g.lift_hint.visible and g.lift_hint.text.ends_with("Tune training relay"),"normal gameplay displays the current USE prompt")
 	await _tap_tutorial_key(KEY_X)
-	_check(arena._tutorial_relay_stage==1 and terminal.text.contains("LINK TUNED")
+	_check(arena._tutorial_relay_stage==1 and terminal.text.contains("PRESS X TO SEND")
 		and g.lift_hint.text.ends_with("Transmit practice signal"),"first X tunes locally and shows the next step")
 	# No auto-advance from waiting, releasing, or an OS key repeat.
 	var repeat := InputEventKey.new()
@@ -192,6 +195,10 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
 	var status := room.get_node_or_null("PortAtlasPracticeDisplay") as Label3D
+	var atlas_hint := room.get_node("PortAtlasPracticeHint") as Label3D
+	var light_hint := room.get_node("PortLightPracticeHint") as Label3D
+	_check(atlas_hint.text=="PRESS M, THEN LEFT OR RIGHT" and light_hint.text=="HOLD E: SELECT FLASHLIGHT",
+		"practice panels show the actual desktop controls")
 	_check(status!=null and status.text=="HIGHLIGHT A WAYPOINT","map exercise starts with a clear instruction")
 	if status==null:
 		return
@@ -232,6 +239,12 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	arena._tutorial_atlas_stage = 0
 	arena._update_port_tutorial_atlas_practice()
 	g.touch_mode = true
+	_check(atlas_hint.text=="TAP MAP, THEN TAP A WAYPOINT" and light_hint.text=="HOLD TOOLS: SELECT FLASHLIGHT",
+		"practice panels show the actual touchscreen controls")
+	for hint: Label3D in [atlas_hint,light_hint]:
+		var size := preload("res://scripts/physical_sign_fit.gd").dimensions(hint)
+		_check(size.x<hint.get_meta(&"sign_safe_area").x and size.y<=.201,
+			"the longer touch cues fit their solid plates")
 	var touch_skills := ["LEFT STICK", "TAP SWAP", "TAP SUPER", "TAP MAP", "OPTICS THEN ZOOM", "PLAYTEST REPORT"]
 	for i in touch_skills.size():
 		var card := arena.tutorial_room.get_node("CoreTutorialBody%d"%i) as Label3D
@@ -257,7 +270,7 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 		tap.pressed = down
 		root.push_input(tap,true)
 		await process_frame
-	_check(arena._tutorial_atlas_stage==1 and not g.atlas.travel_loading,
+	_check(arena._tutorial_atlas_stage==1 and status.text.begins_with("TAP CLOSE") and not g.atlas.travel_loading,
 		"touch map waypoint tap highlights safely instead of traveling")
 	g._touch_map_button()
 	_check(arena._tutorial_atlas_stage==2 and not g.atlas.visible and g._campaign==campaign
@@ -321,13 +334,17 @@ func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
 	_check(board.text.contains("SWAP ○") and board.text.contains("AIM ○") and board.text.contains("LOAD ○")
 		and fit.x<=7.221 and fit.y<=.461 and not board.no_depth_test,
 		"touch handling starts fresh, fits the sign and names the available controls")
-	# A first-time touch player has only starter gear. They can still rehearse
-	# the existing gear menu without awarding a campaign unlock.
+	# In the current layout everyone starts with the motorcycle. The
+	# legacy fixture instead proves the starter-only rehearsal path.
 	var kit_at: Vector2 = pad._regions[&"reward_cycle"][0]
 	var rewards: Dictionary = g.commander_rewards.duplicate()
 	var campaign: Dictionary = g._campaign.duplicate(true)
-	_check(g._unlocked_gear().size()==1 and pad._hit(kit_at)==&"reward_cycle",
-		"touch rookies can reach the Kit practice before unlocking any rewards")
+	var has_starter_bike := is_instance_valid(g.main_fortress)
+	var expected_kit: Array[StringName] = [&""]
+	if has_starter_bike:
+		expected_kit.append(&"motorcycle")
+	_check(g._unlocked_gear()==expected_kit and pad._hit(kit_at)==&"reward_cycle",
+		"touch rookies can reach the Kit practice with only their starting gear")
 	g.arena._tutorial_field_flags &= ~2
 	g.arena._update_port_tutorial_field_practice()
 	pad.button_touch(44,kit_at,true)
@@ -346,7 +363,8 @@ func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
 	_check(not g.gear_wheel.visible and g.commander_rewards==rewards and g._campaign==campaign,
 		"releasing KIT closes the wheel without changing progress or granting gear")
 	pad.set_mode(true,false)
-	_check(pad._hit(kit_at)!=&"reward_cycle","outside practice KIT still requires unlocked gear")
+	_check((pad._hit(kit_at)==&"reward_cycle")==has_starter_bike,
+		"outside practice KIT appears only in the layout with the starter bike")
 	var start_slot: int = g.arsenal.slot
 	var swap_at: Vector2 = pad._regions[&"cycle_weapon"][0]
 	pad.button_touch(40,swap_at,true)

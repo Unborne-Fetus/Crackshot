@@ -130,9 +130,11 @@ const TUTORIAL_LIGHT_DWELL := .40
 var _tutorial_light_focus := 0.0
 var _tutorial_light_done := false
 var _tutorial_light_display: Label3D
+var _tutorial_light_hint: Label3D
 const TUTORIAL_ATLAS_PANEL := Vector3(-6.0,1.17,-9.60)
 var _tutorial_atlas_stage := 0
 var _tutorial_atlas_display: Label3D
+var _tutorial_atlas_hint: Label3D
 const PORT_LOW_BAR := Vector3(3.5,1.32,-5.7)
 const PORT_LADDER_AT := Vector3(-9.8,.04,6.75)
 const PORT_LADDER_RISE := 1.75
@@ -319,7 +321,7 @@ const PORT_GUIDE_DESKTOP := [
 	"WASD MOVE   SHIFT RUN   Q DASH\nSPACE DOUBLE JUMP / HOLD CLIMB\nCTRL / C CROUCH; RUN THEN SLIDE",
 	"LMB FIRE   RMB AIM   R RELOAD\nI INSPECT   Z CYCLE SCOPE ZOOM\n1–4 EQUIP; HOLD MIDDLE FOR WHEEL",
 	"F CLOSE-RANGE ACTION\nG HOLD / RELEASE; DOUBLE G ROLL\nCHARGE SUPER IN COMBAT; TAB USE",
-	"M ATLAS: PIN OR FAST TRAVEL\nX INTERACT: DOORS, LIFTS, RELAYS\nRETRIEVE CARD; FOLLOW RELAY PROMPTS",
+	"M ATLAS: PIN OR FAST TRAVEL\nX INTERACT: DOORS, LIFTS, RELAYS\nPRACTICE: ATLAS AND RELAY PANELS",
 	"E TAP TO USE; HOLD FOR TOOLS\nH BINOCULARS   Z OPTICS ZOOM\nJ SKIP RADIO   B KIT   V USE GEAR",
 	"N TAP TO MARK; HOLD TO REPORT\nESC TO PAUSE AND OPEN SETTINGS\nRETURN PAD SENDS YOU TO ATRIUM",
 ]
@@ -327,7 +329,7 @@ const PORT_GUIDE_TOUCH := [
 	"LEFT STICK MOVE   RIGHT DRAG LOOK\nRUN / DASH   JUMP TWICE / HOLD TO CLIMB\nHOLD SLIDE TO CROUCH OR SLIDE",
 	"TOUCH FIRE   AIM   LOAD\nTAP SWAP TO CYCLE EQUIPMENT\nZOOM APPEARS WITH A SCOPE",
 	"TAP MELEE FOR CLOSE ACTION\nHOLD / RELEASE NADE\nCHARGE IN COMBAT; TAP SUPER",
-	"TAP MAP; TAP WAYPOINT TO SELECT\nUSE: DOORS, LIFTS AND RELAYS\nRETRIEVE CARD; FOLLOW RELAY PROMPTS",
+	"TAP MAP; TAP WAYPOINT TO SELECT\nUSE: DOORS, LIFTS AND RELAYS\nPRACTICE: ATLAS AND RELAY PANELS",
 	"TOOLS: TAP / HOLD   HOLD KIT\nOPTICS THEN ZOOM   SKIP RADIO\nGEAR USE WHEN UNLOCKED",
 	"PAUSE: PLAYTEST REPORT\nOPEN SETTINGS IN THE PAUSE MENU\nRETURN PAD SENDS YOU TO ATRIUM",
 ]
@@ -337,6 +339,9 @@ func set_port_touch_guide(enabled: bool) -> void:
 	_port_touch_guide = enabled
 	_update_port_tutorial_controls_practice()
 	_update_port_tutorial_field_practice()
+	_update_port_tutorial_relay_practice()
+	_update_port_tutorial_atlas_practice()
+	_update_port_light_hint()
 	if not is_instance_valid(tutorial_room):
 		return
 	var guide := PORT_GUIDE_TOUCH if enabled else PORT_GUIDE_DESKTOP
@@ -538,7 +543,9 @@ func use_port_tutorial_relay(feet: Vector3, look: Vector3) -> bool:
 func _update_port_tutorial_relay_practice() -> void:
 	if not is_instance_valid(_tutorial_relay_display):
 		return
-	_tutorial_relay_display.text = ["OFFLINE  /  TUNE LINK", "LINK TUNED  /  SEND SIGNAL", "PRACTICE SIGNAL ACKNOWLEDGED"][clampi(_tutorial_relay_stage,0,2)]
+	var use := "TAP USE" if _port_touch_guide else "PRESS X"
+	_tutorial_relay_display.text = ["OFFLINE  /  %s TO TUNE"%use,
+		"LINK TUNED  /  %s TO SEND"%use,"PRACTICE SIGNAL ACKNOWLEDGED"][clampi(_tutorial_relay_stage,0,2)]
 	SignFit.fit(_tutorial_relay_display,Vector2(3.0,.23))
 
 # This wall target listens to the real light; it never changes the
@@ -553,8 +560,9 @@ func _build_port_tutorial_light_practice() -> void:
 	title.name = "PortLightPracticeTitle"
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
-	var hint := _label("SELECT FLASHLIGHT FROM TOOLS",caption+Vector3.UP*.006,"#defff3",20,.012,Vector2(2.55,.20))
-	hint.name = "PortLightPracticeHint"
+	_tutorial_light_hint = _label("",caption+Vector3.UP*.006,"#defff3",20,.012,Vector2(2.55,.20))
+	_tutorial_light_hint.name = "PortLightPracticeHint"
+	_update_port_light_hint()
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
 	_tutorial_light_display = _label("",caption-Vector3.UP*.216,"#defff3",20,.012,Vector2(2.55,.20))
@@ -562,6 +570,13 @@ func _build_port_tutorial_light_practice() -> void:
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
 	_update_port_tutorial_light_practice()
+
+func _update_port_light_hint() -> void:
+	if not is_instance_valid(_tutorial_light_hint):
+		return
+	_tutorial_light_hint.text = "HOLD TOOLS: SELECT FLASHLIGHT" if _port_touch_guide else "HOLD E: SELECT FLASHLIGHT"
+	SignFit.fit(_tutorial_light_hint,Vector2(2.55,.20))
+
 
 func track_port_tutorial_light(delta: float, light: SpotLight3D, walker: CharacterBody3D, permitted: bool) -> void:
 	if _tutorial_light_done or not is_instance_valid(_tutorial_light_display):
@@ -601,8 +616,8 @@ func _build_port_tutorial_atlas_practice() -> void:
 	title.name = "PortAtlasPracticeTitle"
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
-	var hint := _label("MAP / M  :  FIND A WAYPOINT",at+Vector3(0,.006,.077),"#defff3",20,.012,Vector2(3.02,.20))
-	hint.name = "PortAtlasPracticeHint"
+	_tutorial_atlas_hint = _label("",at+Vector3(0,.006,.077),"#defff3",20,.012,Vector2(3.02,.20))
+	_tutorial_atlas_hint.name = "PortAtlasPracticeHint"
 	_signs.back().near_distance = 0.0
 	_signs.back().clear_distance = .66
 	_tutorial_atlas_display = _label("",at+Vector3(0,-.216,.077),"#defff3",20,.012,Vector2(3.02,.20))
@@ -635,7 +650,12 @@ func record_port_atlas_practice(at: Vector3, closing: bool, permitted: bool) -> 
 func _update_port_tutorial_atlas_practice() -> void:
 	if not is_instance_valid(_tutorial_atlas_display):
 		return
-	_tutorial_atlas_display.text = ["HIGHLIGHT A WAYPOINT", "CLOSE MAP  /  NO TRAVEL NEEDED", "WAYPOINT FOUND"][clampi(_tutorial_atlas_stage,0,2)]
+	if is_instance_valid(_tutorial_atlas_hint):
+		_tutorial_atlas_hint.text = "TAP MAP, THEN TAP A WAYPOINT" if _port_touch_guide else "PRESS M, THEN LEFT OR RIGHT"
+		SignFit.fit(_tutorial_atlas_hint,Vector2(3.02,.20))
+	var finish := "TAP CLOSE" if _port_touch_guide else "PRESS M AGAIN"
+	_tutorial_atlas_display.text = ["HIGHLIGHT A WAYPOINT", "%s  /  NO TRAVEL"%finish,
+		"WAYPOINT FOUND"][clampi(_tutorial_atlas_stage,0,2)]
 	SignFit.fit(_tutorial_atlas_display,Vector2(3.02,.20))
 
 

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 848 (v0.848.0)
+
+- Port Tutorial now tells you exactly which keys or touchscreen buttons to use at the Atlas, relay, and flashlight practice panels. The navigation plaque points to the local exercises instead of asking for a keycard they do not use.
+
 ## Field Test 847 (v0.847.0)
 
 - The Skyway elevator has a quiet directional motor sound from the moving car. It fades in and out during travel, has distinct up/down pitches, and stays quiet while the doors move or the car is stopped by an obstruction.
