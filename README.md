@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 852 (v0.852.0)
+
+- Nearby Lantern Moths now make a soft directional flutter timed to their wings. The sound follows moving moths and stays quiet when they stop or solid cover blocks them.
+
 ## Field Test 851 (v0.851.0)
 
 - Veil Runners now have six swept, raised back scales that follow the skin without changing their running silhouette, movement, or collision.

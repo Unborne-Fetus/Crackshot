@@ -308,7 +308,8 @@ func check_wing_foley() -> void:
 	listener.position = Vector3(420,8,8.5)
 	root.add_child(listener)
 	var heard: Dictionary = {}
-	for kind: int in [2,12]:
+	var heard_species: Array[int] = []
+	for kind: int in [2,12,10]:
 		var animal := spawn(kind,Vector3(420,8.10,0),listener)
 		animal._roam_at=100.0
 		animal._roam_target=Vector3(427,8,0)
@@ -323,11 +324,15 @@ func check_wing_foley() -> void:
 				heard[voice.get_instance_id()]=true
 				first_voice = true
 				var phase := fposmod(float(animal._wing_phase),TAU)
-				expect(phase>=PI and phase<PI+.26 and animal._glide<.58,
+				expect(phase>=PI and phase<PI+(.47 if kind==10 else .26) and animal._glide<.58,
 					"an audible stroke is locked to the moving outer wings, not a separate timer")
-				expect(voice.bus==&"SFX" and voice.max_distance==12.0 and is_equal_approx(voice.unit_size,3.3)
+				expect(voice.bus==&"SFX" and voice.max_distance==12.0 and is_equal_approx(voice.unit_size,2.3 if kind==10 else 3.3)
 					and voice.stream==Foley.sample(&"wing_rustle") and voice.volume_db<=-25.0 and voice.global_position.distance_to(animal._rig.global_position)<.23,
 					"the quiet source is localized to the actual animal")
+				if kind==10:
+					expect(voice.volume_db<=-32.0 and voice.pitch_scale>1.25,"Lantern Moth has a lighter flutter than larger flyers")
+		if first_voice:
+			heard_species.append(kind)
 		expect(first_voice,"a nearby moving winged species produces an audible stroke: %d"%kind)
 		animal._roam_target=animal.global_position
 		await frames(80)
@@ -347,7 +352,7 @@ func check_wing_foley() -> void:
 		animal.get_parent().queue_free()
 		listener.position.z=8.5
 		await process_frame
-	print("BASIN WING FOLEY: %d distinct phase-locked strokes"%heard.size())
+	print("BASIN WING FOLEY: %d distinct phase-locked strokes; observed species %s"%[heard.size(),heard_species])
 	listener.queue_free()
 	floor_panel.queue_free()
 	Foley.allow_headless_preview = false

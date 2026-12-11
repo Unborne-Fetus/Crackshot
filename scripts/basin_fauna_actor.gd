@@ -16,6 +16,7 @@ const DEFENSIVE := 1
 const GLINTWEAVER := Species.FIRST + 2
 const MIRE_SKIPPER := Species.FIRST + 4
 const CINDER_KESTREL := Species.FIRST + 10
+const LANTERN_MOTH := Species.FIRST + 7
 const RUST_DREDGER := Species.FIRST + 6
 const DREDGER_WALK_OFFSETS := [0.00,.47,.19,.68,.36,.85]
 const DREDGER_RUN_OFFSETS := [0.00,.51,.55,.05,.11,.61]
@@ -744,7 +745,7 @@ func _physics_process(delta: float) -> void:
 			and was_supported and is_on_floor() and speed_now>.45 and _grazer_foley_delay<=0.0
 		var previous_wing_phase := _wing_phase
 		_update_rig(delta,speed_now,direction,hear_hooves)
-		if species==PASSIVE or species==TIDE_MANTA:
+		if species in [PASSIVE,TIDE_MANTA,LANTERN_MOTH]:
 			_wing_foley_delay = maxf(0.0,_wing_foley_delay-delta)
 			if distance<=WING_FOLEY_RANGE and vertical<=5.0 and speed_now>.45 and _glide<.58:
 				_play_wing_downstroke(previous_wing_phase)
@@ -760,11 +761,14 @@ func _play_wing_downstroke(previous: float) -> void:
 		return
 	_wing_foley_delay = .34
 	var manta := species==TIDE_MANTA
-	var voice := Foley.spatial(self,&"wing_rustle",source,-26.0 if manta else -29.0,WING_FOLEY_RANGE)
+	var moth := species==LANTERN_MOTH
+	# Share the preloaded membrane sample and voice cap. The small moth
+	# has a softer, higher flutter without growing the effects bank.
+	var voice := Foley.spatial(self,&"wing_rustle",source,-33.0 if moth else (-26.0 if manta else -29.0),WING_FOLEY_RANGE)
 	if voice!=null:
 		voice.add_to_group(&"basin_wing_foley")
-		voice.unit_size = 3.3
-		voice.pitch_scale = .78 if manta else 1.13
+		voice.unit_size = 2.3 if moth else 3.3
+		voice.pitch_scale = 1.38 if moth else (.78 if manta else 1.13)
 
 func _foley_screened(source: Vector3) -> bool:
 	if not is_instance_valid(player):
