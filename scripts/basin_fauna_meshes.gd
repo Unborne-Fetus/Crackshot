@@ -607,7 +607,8 @@ static func _new_species(kind: int) -> Dictionary:
 	var leg_roots:=PackedVector3Array()
 	var dorsal_contacts := _fit_dorsal_shell(body,kind,profile,skin,dark,flash,torso_faces) if kind in [5,9,15] else PackedVector3Array()
 	var shard_fit: Array[Vector3] = []
-	var mantle_fit := _new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots,torso_faces,shard_fit)
+	var crest_fit: Array[Vector3] = []
+	var mantle_fit := _new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots,torso_faces,shard_fit,crest_fit)
 	var flank_torso := torso_faces.duplicate()
 	if face_mesh!=authored_torso:
 		flank_torso.append_array(face_mesh.get_faces())
@@ -696,6 +697,8 @@ static func _new_species(kind: int) -> Dictionary:
 	art.body.set_meta(&"flank_seats",flank_seats)
 	art.body.set_meta(&"flank_skin_triangles",flank_torso.size()/3)
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
+	if not crest_fit.is_empty():
+		art.body.set_meta(&"fitted_crest_contacts",PackedVector3Array(crest_fit))
 	if not shard_fit.is_empty():
 		art.body.set_meta(&"dorsal_crystal_contacts",PackedVector3Array(shard_fit))
 	if not mantle_fit.is_empty():
@@ -1015,8 +1018,36 @@ static func _shard_tortoise_crystals(body: SurfaceTool,dome: PackedVector3Array,
 			for ring in [bottom,top]:
 				contacts.append_array(Array(ring))
 
+## A closed ridge with all four corners individually sunk into the host.
+## Seated corners close the seam even where a thin crest straddles model ribs.
+static func _fitted_crest_ridge(body: SurfaceTool,skin_faces: PackedVector3Array,centre: Vector2,
+		radius: Vector2,height: float,accent: Color,shadow: Color,witness: Array[Vector3]) -> void:
+	var seat := _dorsal_seat(skin_faces,centre)
+	if not seat.is_finite():
+		return
+	var corners: Array[Vector3] = []
+	for local: Vector2 in [Vector2(-1,-.55),Vector2(-.57,1),Vector2(.89,.62),Vector2(.65,-.77)]:
+		var contact := _dorsal_seat(skin_faces,centre+local*radius)
+		if not contact.is_finite():
+			return
+		corners.append(contact-Vector3.UP*.017)
+	var peak := seat+Vector3(radius.x*.20,height,radius.y*.23)
+	var shoulder := seat+Vector3(-radius.x*.11,height*.61,-radius.y*.53)
+	_tri(body,corners[0],peak,corners[1],accent.lerp(shadow,.31))
+	_tri(body,corners[0],shoulder,peak,accent.lerp(shadow,.19))
+	_tri(body,corners[1],peak,corners[2],accent)
+	_tri(body,corners[2],shoulder,corners[3],accent.lerp(shadow,.33))
+	_tri(body,corners[2],peak,shoulder,accent.lerp(shadow,.15))
+	_tri(body,corners[3],shoulder,corners[0],accent.lerp(shadow,.45))
+	_tri(body,corners[0],corners[1],corners[2],shadow)
+	_tri(body,corners[0],corners[2],corners[3],shadow)
+	witness.append(seat)
+	witness.append(peak)
+	witness.append_array(corners)
+	witness.append(shoulder)
+
 static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
-		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3],torso: PackedVector3Array,shards: Array[Vector3]) -> PackedVector3Array:
+		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3],torso: PackedVector3Array,shards: Array[Vector3],crests: Array[Vector3]) -> PackedVector3Array:
 	var mantle_fit := PackedVector3Array()
 	var w := p.x
 	var h := p.y
@@ -1039,8 +1070,10 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 				mantle_fit = _fit_ash_mantle(body,torso,shell.get_faces(),p,skin,dark,flash)
 				for side: float in [-1.0,1.0]:
 					for i in 3:
-						var at := Vector3(side*w*(.41+.17*i),base+h*(.55-.09*i),(.26-i*.20)*l)
-						_tri(body,at,at+Vector3(side*w*.30,h*.09,l*.15),at+Vector3(-side*w*.10,h*.18,-.12*l),flash)
+						# Fold the accent around the curved mantle, not a flat decal.
+						var xz := Vector2(side*w*(.30+.088*i),(.25-i*.185)*l)
+						_fitted_crest_ridge(body,shell.get_faces(),xz,Vector2(w*.125,l*.060),
+							h*(.096-.013*i),flash.lerp(skin,.34+.07*i),dark,crests)
 			else:
 				_shard_tortoise_crystals(body,shell.get_faces(),p,base,skin,dark,flash,shards)
 		5,8,9: # Orb-weaver mandibles, mantis hooks, or stone-shovel claws.
@@ -1069,8 +1102,9 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 					_loft(body,[start.lerp(apex,.56),apex+Vector3(-side*w*.26,h*.18,-l*.19)],[w*.08,.007],[w*.09,.006],flash,skin,6,.02,kind)
 			if kind==6:
 				for i in 5:
-					var z := (.40-.19*i)*l
-					_tri(body,Vector3(0,base+.01,z+.18*l),Vector3(w*.052,base+h*(.47+.23*sin(float(i)*.70)),z),Vector3(0,base-.02,z-.15*l),flash.lerp(skin,.30))
+					var z := (.38-.18*i)*l
+					_fitted_crest_ridge(body,torso,Vector2(0,z),Vector2(w*.075,l*.072),
+						h*(.18+.12*sin(float(i)*.83)),flash.lerp(skin,.41),dark,crests)
 		7,17:
 			for side: float in [-1.0,1.0]:
 				var start := Vector3(side*w*.65,base,.30*l)

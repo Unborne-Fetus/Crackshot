@@ -524,6 +524,33 @@ func _run() -> void:
 						break
 				_check(matched_seat and matched_root and root_point.distance_to(seat_point)>.002,
 					"facial ornament root is embedded behind its actual face intersection: "+actor.species_name)
+		if i in [4,6]:
+			var crests: PackedVector3Array = body.get_meta(&"fitted_crest_contacts",PackedVector3Array())
+			_check(crests.size()==(42 if i==4 else 35) and body.get_surface_count()==1,
+				"all fitted crest ridges share the existing body draw: "+actor.species_name)
+			var crest_indices: PackedInt32Array = body.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+			for k in range(0,crests.size(),7):
+				var seat := crests[k]
+				var peak := crests[k+1]
+				_check(peak.y-seat.y>.036,"raised crest is not a flat plate: "+actor.species_name)
+				var shell := crests.slice(k+1,k+7)
+				var edges := {}
+				var upward := 0
+				var downward := 0
+				for f in range(0,crest_indices.size(),3):
+					var a := shell.find(vertices[crest_indices[f]])
+					var b := shell.find(vertices[crest_indices[f+1]])
+					var c := shell.find(vertices[crest_indices[f+2]])
+					if mini(a,mini(b,c))<0:
+						continue
+					var normal := (shell[c]-shell[a]).cross(shell[b]-shell[a])
+					upward+=int(normal.y>0.)
+					downward+=int(normal.y<0.)
+					for edge: Vector2i in [Vector2i(a,b),Vector2i(b,c),Vector2i(c,a)]:
+						var key := Vector2i(mini(edge.x,edge.y),maxi(edge.x,edge.y))
+						edges[key]=int(edges.get(key,0))+1
+				_check(upward==6 and downward==2 and edges.size()==12 and edges.values().count(2)==12,
+					"each crest is closed and faces outward on both sides: %s %s %s %s"%[actor.species_name,upward,downward,edges])
 		if i==8:
 			var crown_species := Species.info(i)
 			var crown_h: float = crown_species[4]

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 843 (v0.843.0)
+
+- Ash Rollers and Sail Crests now have raised, shaded armor crests rooted in their actual shells instead of flat triangular plates. The new shapes use the existing body draw and do not change movement or collision.
+
 ## Field Test 842 (v0.842.0)
 
 - Changing the radio during Time Stop no longer cuts away frozen rain or clears the sky before time resumes.
