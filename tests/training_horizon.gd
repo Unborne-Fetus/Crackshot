@@ -641,6 +641,58 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 		"normal tutorial reset re-arms optional ladder practice")
 	await _check_touch_port_ladder(g,room)
 
+func _check_port_shutter_drive(g: Node) -> void:
+	var audio := preload("res://scripts/field_audio.gd")
+	audio.allow_headless_preview = true
+	var arena: Node3D = g.arena
+	arena.set_environment_motion_active(true)
+	var shutters := 0
+	for door in arena._doors:
+		if not door.garage_foley:
+			continue
+		shutters += 1
+		door.hold = 0.0
+		door.open_amount = 0.0
+		door.body.position.y = door.closed_y
+		var approach: Vector3 = door.body.to_global(Vector3(0,0,3.0))
+		g.player.relocate_player(approach)
+		arena._physics_process(.03)
+		var drive := door.body.get_node_or_null("PortShutterDrive") as AudioStreamPlayer3D
+		_check(door.open_amount>0.0 and door.open_amount<1.0 and drive!=null and drive.playing,
+			"moving Port shutter plays one physical drive loop")
+		if drive==null:
+			continue
+		var start: Vector3 = drive.global_position
+		var opening_pitch: float = drive.pitch_scale
+		_check(drive.bus==&"SFX" and drive.stream==audio.elevator_drive_sample() and drive.max_distance<=15.0,
+			"drive is local and reuses the cached mono loop")
+		arena._physics_process(.03)
+		_check(drive.global_position.distance_to(start)<.001,"motor stays in the fixed header while the panel travels")
+		arena.set_environment_motion_active(false)
+		_check(not drive.playing,"pause or transition stops the garage motor")
+		arena.set_environment_motion_active(true)
+		arena._physics_process(.30)
+		_check(is_equal_approx(door.open_amount,1.0) and not drive.playing,"no drive while dwelling open")
+		g.player.relocate_player(door.body.to_global(Vector3(0,0,10.0)))
+		arena._physics_process(1.18)
+		_check(not drive.playing,"closed shutter is quiet after a full step")
+		door.open_amount = .88
+		arena._physics_process(.08)
+		_check(drive.playing and drive.pitch_scale<opening_pitch,"descending shutter has a separate lower drive pitch")
+		g.player.relocate_player(door.body.to_global(Vector3(0,0,23.0)))
+		arena._physics_process(.04)
+		_check(not drive.playing,"drive stops when the listener is out of range")
+		g.player.relocate_player(approach)
+		arena._physics_process(.03)
+		arena.reset_arena()
+		_check(not drive.playing and is_zero_approx(door.open_amount),"arena reset closes quietly without a lingering voice")
+		_check(door.body.find_children("PortShutterDrive","AudioStreamPlayer3D",false,false).size()==1,
+			"a shutter reuses its one drive voice")
+	_check(shutters==2,"the two live Port shutters retain their local foley")
+	audio.allow_headless_preview = false
+	if misses==0:
+		print("PORT SHUTTER DRIVE PASS: both real shutters, fixed headers, opening/closing, pause, range and reset")
+
 func _run() -> void:
 	var g := Game.instantiate()
 	var stub := "user://qa_training_horizon-%d" % Time.get_ticks_usec()
@@ -787,6 +839,7 @@ func _run() -> void:
 			"returning restores the existing Basin clip")
 		await process_frame
 	await _check_practice_board(g,tutorial_room)
+	_check_port_shutter_drive(g)
 	g.free()
 	if misses==0:
 		print("CRACKSHOT TRAINING HORIZON PASS: port training rooms, bridge, presets, in-room lighting and workshop")

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 857 (v0.857.0)
+
+- The two Port Training shutters now hum from the fixed overhead motor while they open and close. They stay quiet at rest, out of range, and during pauses. The doors and soundtrack are unchanged.
+
 ## Field Test 856 (v0.856.0)
 
 - Port Tutorial signs now match your crouch setting on both touch and keyboard. They distinguish holding the button from toggling crouch with a tap. Movement behavior is unchanged.

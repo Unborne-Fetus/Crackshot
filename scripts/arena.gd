@@ -48,6 +48,7 @@ const BASIN_SKY_UPDATE := 0.25
 
 const FOUNDRY_THRESHOLD := 14.5
 const FOUNDRY_IMPACT_WITNESS_RADIUS := 17.5
+const PORT_SHUTTER_DRIVE_REACH := 14.0
 const TUTORIAL_THRESHOLD := -52.4
 const TUTORIAL_SCOUT_WAKE_Z := -92.35
 const TUTORIAL_SQUAD_WAKE_Z := -112.35
@@ -64,6 +65,7 @@ enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH, RACET
 class LiftDoor:
 	var body: AnimatableBody3D
 	var garage_foley := false
+	var garage_drive: AudioStreamPlayer3D
 	var closed_y: float
 	var lift_travel := 5.25
 	var open_amount := 0.0
@@ -1310,6 +1312,9 @@ func zone_barriers(zone: int) -> Array[StaticBody3D]:
 	return result
 
 func set_environment_motion_active(active: bool) -> void:
+	if _environment_motion_active and not active:
+		for door in _doors:
+			_stop_port_garage_drive(door)
 	_environment_motion_active = active
 
 # Track the body, not the bobbing camera. Keep one short damped wake so
@@ -1486,6 +1491,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	if not is_instance_valid(_player):
+		for door in _doors:
+			_stop_port_garage_drive(door)
 		return
 	var at := _player.global_position
 	if _player is CharacterBody3D and "motorcycle_active" in _player and "active" in _player:
@@ -1525,11 +1532,50 @@ func _physics_process(delta: float) -> void:
 		else:
 			door.hold = maxf(0.0, door.hold - delta)
 		var desired := 1.0 if door.hold > 0.0 else 0.0
+		var before := door.open_amount
 		if not is_equal_approx(door.open_amount, desired):
 			door.open_amount = move_toward(door.open_amount, desired, delta * (4.8 if desired > 0.0 else 0.93))
 			door.body.position.y = door.closed_y + smoothstep(0.0, 1.0, door.open_amount) * door.lift_travel
 			if door.garage_foley and _environment_motion_active and door.open_amount==desired:
 				_play_port_garage_stop(door,at,desired==1.0)
+		if door.garage_foley:
+			var moving := not is_equal_approx(before,door.open_amount) and not is_equal_approx(door.open_amount,desired)
+			_sync_port_garage_drive(door,at,moving,desired==1.0)
+
+
+func _stop_port_garage_drive(door: LiftDoor) -> void:
+	if is_instance_valid(door.garage_drive) and door.garage_drive.playing:
+		door.garage_drive.stop()
+
+
+func _sync_port_garage_drive(door: LiftDoor, listener: Vector3, moving: bool, opening: bool) -> void:
+	if not moving or not _environment_motion_active:
+		_stop_port_garage_drive(door)
+		return
+	# The drive sits in the fixed header, not on the moving bottom rail.
+	var at := door.body.to_global(Vector3(0,1.78+door.closed_y-door.body.position.y,0))
+	if at.distance_squared_to(listener)>=PORT_SHUTTER_DRIVE_REACH*PORT_SHUTTER_DRIVE_REACH:
+		_stop_port_garage_drive(door)
+		return
+	if DisplayServer.get_name()=="headless" and not FieldAudio.allow_headless_preview:
+		return
+	if not is_instance_valid(door.garage_drive):
+		var voice := AudioStreamPlayer3D.new()
+		voice.name = "PortShutterDrive"
+		voice.bus = &"SFX"
+		voice.stream = FieldAudio.elevator_drive_sample()
+		voice.unit_size = 3.5
+		voice.max_distance = PORT_SHUTTER_DRIVE_REACH
+		door.body.add_child(voice)
+		voice.top_level = true
+		door.garage_drive = voice
+	var drive := door.garage_drive
+	drive.global_position = at
+	drive.pitch_scale = 1.19 if opening else .73
+	drive.volume_db = lerpf(-29.,-24.,sin(PI*door.open_amount))
+	if not drive.playing:
+		drive.play()
+
 
 func _play_port_garage_stop(door: LiftDoor, listener: Vector3, opening: bool) -> void:
 	# A local metal stop at the bottom rail, not a HUD sound or a loop.
@@ -1548,6 +1594,7 @@ func reset_arena() -> void:
 	for barrier in barriers:
 		barrier.call("restore")
 	for door in _doors:
+		_stop_port_garage_drive(door)
 		door.hold = 0.0
 		door.open_amount = 0.0
 		door.body.position.y = door.closed_y
