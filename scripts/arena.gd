@@ -334,6 +334,22 @@ const PORT_GUIDE_TOUCH := [
 	"PAUSE: PLAYTEST REPORT\nOPEN SETTINGS IN THE PAUSE MENU\nRETURN PAD SENDS YOU TO ATRIUM",
 ]
 var _port_touch_guide := false
+var _port_crouch_toggle := false
+
+func set_port_crouch_toggle(enabled: bool) -> void:
+	if _port_crouch_toggle==enabled:
+		return
+	_port_crouch_toggle = enabled
+	set_port_touch_guide(_port_touch_guide)
+
+func _port_guide_card(index: int) -> String:
+	var guide := PORT_GUIDE_TOUCH if _port_touch_guide else PORT_GUIDE_DESKTOP
+	var instruction: String = guide[index]
+	if index==0 and _port_crouch_toggle:
+		if _port_touch_guide:
+			return instruction.replace("HOLD SLIDE TO CROUCH OR SLIDE","TAP SLIDE TO TOGGLE CROUCH")
+		return instruction.replace("CTRL / C CROUCH","CTRL / C TOGGLE CROUCH")
+	return instruction
 
 func set_port_touch_guide(enabled: bool) -> void:
 	_port_touch_guide = enabled
@@ -345,11 +361,10 @@ func set_port_touch_guide(enabled: bool) -> void:
 	_update_port_ladder_caption()
 	if not is_instance_valid(tutorial_room):
 		return
-	var guide := PORT_GUIDE_TOUCH if enabled else PORT_GUIDE_DESKTOP
-	for i in guide.size():
+	for i in PORT_GUIDE_TITLES.size():
 		var card := tutorial_room.get_node_or_null("CoreTutorialBody%d"%i) as Label3D
 		if card!=null:
-			card.text = guide[i]
+			card.text = _port_guide_card(i)
 			SignFit.fit(card,Vector2(3.45,.68))
 	for id: String in ["PortLowBarNearCaption","PortLowBarFarCaption"]:
 		var face := tutorial_room.get_node_or_null(id) as Label3D
@@ -366,19 +381,20 @@ func _port_mantle_text() -> String:
 	return "STICK FORWARD + HOLD JUMP" if _port_touch_guide else "HOLD JUMP + FORWARD TO TOP OUT"
 
 func _port_crouch_text() -> String:
+	if _port_crouch_toggle:
+		return "TAP SLIDE TO TOGGLE CROUCH" if _port_touch_guide else "CTRL / C TO TOGGLE CROUCH"
 	return "HOLD SLIDE TO CROUCH" if _port_touch_guide else "CTRL / C TO CROUCH"
 
 # The same fitted plaques describe the active controls without changing
 # the floor, obstacles, spawn, doorway, paths or progression.
 func _build_port_tutorial_guide() -> void:
-	var guide := PORT_GUIDE_TOUCH if _port_touch_guide else PORT_GUIDE_DESKTOP
 	for i in PORT_GUIDE_TITLES.size():
 		var x := -10.0+float(i)*4.0
 		var center := Vector3(x,2.30,-9.71)
 		_trim(Vector3(3.75,1.32,.10),center,"dark")
 		_trim(Vector3(3.65,.044,.04),center+Vector3(0,.64,.056),"foundation")
 		var title := _label(PORT_GUIDE_TITLES[i],center+Vector3(0,.388,.075),"#f6dfbd",34,.012,Vector2(3.45,.34))
-		var body := _label(guide[i],center+Vector3(0,-.19,.075),"#def8ee",25,.012,Vector2(3.45,.68))
+		var body := _label(_port_guide_card(i),center+Vector3(0,-.19,.075),"#def8ee",25,.012,Vector2(3.45,.68))
 		title.name = "CoreTutorialTitle%d"%i
 		body.name = "CoreTutorialBody%d"%i
 

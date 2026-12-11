@@ -276,7 +276,19 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 	_check(arena._tutorial_atlas_stage==2 and not g.atlas.visible and g._campaign==campaign
 		and g.atlas.checkpoint_pin()==pin and player.global_position.distance_to(before)<.20,
 		"touch MAP and CLOSE complete the same practice without mutating the run")
+	var move_card := arena.tutorial_room.get_node("CoreTutorialBody0") as Label3D
+	g._toggle_control_changed(true,&"crouch")
+	_check(near_bar.text=="TAP SLIDE TO TOGGLE CROUCH" and near_bar.text==far_bar.text
+		and move_card.text.contains("TAP SLIDE TO TOGGLE CROUCH"), "touch signs update when crouch latches on tap")
+	var sign_fit := preload("res://scripts/physical_sign_fit.gd")
+	var near_extent: Vector2 = sign_fit.dimensions(near_bar)
+	var move_extent: Vector2 = sign_fit.dimensions(move_card)
+	_check(near_extent.x<=1.961 and near_extent.y<=.191 and move_extent.x<=3.451 and move_extent.y<=.681,
+		"toggle instructions fit the physical signs")
 	g.touch_mode = false
+	_check(near_bar.text=="CTRL / C TO TOGGLE CROUCH" and near_bar.text==far_bar.text
+		and move_card.text.contains("CTRL / C TOGGLE CROUCH"), "desktop signs respect the same toggle preference")
+	g._toggle_control_changed(false,&"crouch")
 	_check((arena.tutorial_room.get_node("CoreTutorialBody0") as Label3D).text.contains("Q DASH")
 		and near_bar.text=="CTRL / C TO CROUCH" and ledge_cue.text=="HOLD JUMP + FORWARD TO TOP OUT",
 		"returning to desktop restores the original guides and the ledge cue")
@@ -635,6 +647,7 @@ func _run() -> void:
 	g.campaign_save_path = stub+".run"
 	g.reward_save_path = stub+".rewards"
 	g.graphics_settings_path = stub+".graphics"
+	g.audio_settings_path = stub+".audio"
 	root.add_child(g)
 	await process_frame
 	var arena: Node3D = g.arena

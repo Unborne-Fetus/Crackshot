@@ -4708,6 +4708,8 @@ func _load_audio_settings() -> void:
 			_control_toggles[action] = config.get_value(&"controls",action,false)==true
 			if action!=&"aim":
 				player.set_movement_toggle(action,_control_toggles[action])
+	if is_instance_valid(arena):
+		arena.set_port_crouch_toggle(_control_toggles[&"crouch"])
 	_apply_held_art_preset()
 	for bus_name: StringName in VOLUME_BUSES:
 		_apply_volume(bus_name)
@@ -4746,6 +4748,8 @@ func _toggle_control_changed(enabled: bool, action: StringName) -> void:
 		_aim_latched = false
 	else:
 		player.set_movement_toggle(action,enabled)
+		if action==&"crouch" and is_instance_valid(arena):
+			arena.set_port_crouch_toggle(enabled)
 	_save_settings()
 
 func _apply_held_art_preset() -> void:

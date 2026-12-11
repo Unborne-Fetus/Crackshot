@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 856 (v0.856.0)
+
+- Port Tutorial signs now match your crouch setting on both touch and keyboard. They distinguish holding the button from toggling crouch with a tap. Movement behavior is unchanged.
+
 ## Field Test 855 (v0.855.0)
 
 - Wing sounds now move with the animal for the whole flutter instead of lingering where the wingbeat started. The change applies to Lantern Moths, Tide Mantas, and the small flying wildlife.
