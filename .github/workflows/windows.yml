@@ -720,7 +720,7 @@ jobs:
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)
             $options.WorkingDirectory = $sandbox
             $options.UseShellExecute = $false
-            foreach ($arg in @("--headless","--fixed-fps","60","--log-file",$log,"--main-pack",$candidate,"--script",$fixture)) {
+            foreach ($arg in @("--headless","--fixed-fps","60","--log-file",$log,"--main-pack",$candidate,"--script",$fixture,"--","--crackshot-legacy-fixture")) {
               $options.ArgumentList.Add($arg)
             }
             $test = [System.Diagnostics.Process]::Start($options)
@@ -794,7 +794,7 @@ jobs:
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)
             $options.WorkingDirectory = $empty
             $options.UseShellExecute = $false
-            foreach ($arg in @("--headless", "--fixed-fps", "60", "--main-pack", $candidate, "--log-file", $log, "--script", $fixture, "--", ("--expected-version="+$manifest.version))) {
+            foreach ($arg in @("--headless", "--fixed-fps", "60", "--main-pack", $candidate, "--log-file", $log, "--script", $fixture, "--", "--crackshot-legacy-fixture", ("--expected-version="+$manifest.version))) {
               $options.ArgumentList.Add($arg)
             }
             if ($phase -eq "seed") {

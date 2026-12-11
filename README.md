@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 836 (v0.836.0)
+
+- Fixed the packaged Windows regression launcher so the prior-world compatibility checks use their verified test fixtures. Cinder Crown remains the active campaign.
+
 ## Field Test 835 (v0.835.0)
 
 - Cinder Crown Fortress is the new main objective. Its grounds cover 5% of each map layout and its seven linked buildings ascend more than 300 m. Follow the Atlas marker, operate the local circuits, and take the Crown. Cleared stations persist in your save.

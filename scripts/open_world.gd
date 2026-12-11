@@ -867,7 +867,11 @@ static func _legacy_frontier_fixture_requested() -> bool:
 		if args[i] not in ["--script","-s"]:
 			continue
 		var path := args[i+1].replace("\\","/").simplify_path()
-		return path.ends_with(".gd") and (path.begins_with("res://tests/") or path.contains("/tests/"))
+		var repository_test := path.begins_with("res://tests/") or path.contains("/tests/")
+		# Native release runners may use a commit-verified fixture copied
+		# outside the repository. Require their explicit test-only argument.
+		var isolated_test := OS.get_cmdline_user_args().has("--crackshot-legacy-fixture")
+		return path.ends_with(".gd") and (repository_test or isolated_test)
 	return false
 
 func overworld_site_visible(index: int) -> bool:
