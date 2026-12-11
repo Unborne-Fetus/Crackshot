@@ -1,6 +1,7 @@
 extends SceneTree
 const GAME := preload("res://main.tscn")
 const CLOUDS := preload("res://scripts/ridge_clouds.gd")
+const VOLUME := preload("res://shaders/ridge_cloud.gdshader")
 var failures := 0
 
 func _initialize() -> void:
@@ -43,6 +44,9 @@ func _run() -> void:
 					"only upper Crown decks intersect clouds")
 		_check(mountain>=8 and fortress==2,"mountain banks and two upper fortress banks")
 		_check(cloud_node.banks.size()<=30,"bounded transparent proxies")
+	_check(VOLUME.code.contains("global uniform float crackshot_basin_motion_seconds") and
+		VOLUME.code.count("crackshot_basin_motion_seconds")>=2 and not VOLUME.code.contains("TIME"),
+		"world-space drift follows the same paused clock as the surrounding sky")
 	game.free()
 	if OS.get_environment("CRACKSHOT_CHECK_CLOUD_PIXELS")=="1":
 		await _check_render()
@@ -86,8 +90,19 @@ func _check_render() -> void:
 	bank.hide()
 	var clear := await _sample(view)
 	bank.show()
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",0.0)
 	var outside := await _sample(view)
 	_check(_rgb_distance(outside,clear)>.08,"real pixels contain visible cloud from outside")
+	var still := view.get_texture().get_image().get_data()
+	for _i in 5:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	_check(still==view.get_texture().get_image().get_data(),"cloud pixels hold with the world clock while render frames advance")
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",17.0)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	_check(still!=view.get_texture().get_image().get_data(),"cloud drifts again when the world clock advances")
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",0.0)
 	camera.position.z = -24.0
 	var inside := await _sample(view)
 	_check(_rgb_distance(inside,clear)>.08,"camera inside still sees soft volume")
@@ -109,5 +124,5 @@ func _check_render() -> void:
 	_check(_rgb_distance(blocked,bare_wall)<.025 and _rgb_distance(bare_wall,clear)>.08,
 		"foreground opaque geometry clips the cloud by scene depth")
 	if failures==0:
-		print("CRACKSHOT RIDGE CLOUD PIXELS PASS: outside, inside, and occluded")
+		print("CRACKSHOT RIDGE CLOUD PIXELS PASS: outside, inside, depth occlusion and clock hold/resume")
 	view.free()

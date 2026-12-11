@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 841 (v0.841.0)
+
+- The cloud banks above Cinder Crown and the high ridges stop drifting during Time Stop and resume from the same position. Their size, placement, and visibility are unchanged.
+
 ## Field Test 840 (v0.840.0)
 
 - Providence 3’s paired sky-salute displays blend in and out of the existing dance without snapping their wrists. The decorative flares ease in and out on the same music cues.

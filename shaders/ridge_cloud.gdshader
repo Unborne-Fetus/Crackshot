@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
 
 uniform sampler2D world_depth : hint_depth_texture, filter_nearest, repeat_disable;
+// Match the Basin sky and canopy when gameplay pauses world motion.
+global uniform float crackshot_basin_motion_seconds;
 uniform float cloud_seed = 0.0;
 uniform vec4 sunlit : source_color = vec4(0.93,0.91,0.87,1.0);
 uniform vec4 shaded : source_color = vec4(0.54,0.59,0.68,1.0);
@@ -60,7 +62,7 @@ void fragment() {
 	float world_dt = dt*length(view_step);
 	float transmission = 1.0;
 	vec3 scatter = vec3(0.0);
-	vec3 wind = vec3(TIME*0.035,0.0,TIME*0.019) + vec3(cloud_seed);
+	vec3 wind = crackshot_basin_motion_seconds * vec3(0.035,0.0,0.019) + vec3(cloud_seed);
 	for (int i=0;i<6;i++) {
 		vec3 p = local_eye+direction*(t0+(float(i)+0.5)*dt);
 		vec3 q = p*vec3(3.25,1.7,3.25)+wind;
