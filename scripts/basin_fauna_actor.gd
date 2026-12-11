@@ -2,6 +2,8 @@ extends CharacterBody3D
 ## A small independent wildlife controller. These animals aren't arena
 ## enemies, score targets, squad members or valid finisher/Deadlock locks.
 signal defeated
+
+const DOWNED_VISUAL_HOLD_SECONDS := 32.0
 signal disturbed(point: Vector3, hit: bool)
 
 const ContactFX = preload("res://scripts/basin_contact_fx.gd")
@@ -347,11 +349,11 @@ func take_damage(amount: float) -> void:
 				_animate_species_defeat()
 			else:
 				_animate_ordinary_defeat(carry)
-			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
+			_defeat_tween.chain().tween_callback(hide).set_delay(DOWNED_VISUAL_HOLD_SECONDS)
 		return
 # Layer onto the actual pose at defeat, not a canonical rest pose. This is
 # render-only; the actor has already stopped, emitted defeat, and dropped
-# its collision. The original .42-second settle and .80-second hold remain.
+# its collision. The original .42-second settle leads into the longer visual hold.
 # A compact set of true mesh extrema, not a collider that could change
 # hit detection. Cache the sample on the shared mesh; each leaf keeps its
 # live skin weights so a tucked foot can support the belly when it lands.

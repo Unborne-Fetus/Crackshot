@@ -21,6 +21,7 @@ var _player: Node3D
 var _waypoints: Node3D
 var _live: Dictionary = {}
 var _defeated: Dictionary = {}
+var _downed_order: Array[StringName] = []
 var _sites: Dictionary = {}
 var _waypoint_map: Array[Vector2] = []
 var _probe_shape: SphereShape3D = SphereShape3D.new()
@@ -76,6 +77,11 @@ func _remember_defeat(id: StringName) -> void:
 	if _defeated.has(id):
 		return
 	_defeated[id]=true
+	_downed_order.append(id)
+	if _downed_order.size()>CORPSE_HEADROOM:
+		var oldest: StringName = _downed_order.pop_front()
+		if _live.has(oldest):
+			_retire(oldest)
 	wildlife_defeated.emit(id)
 
 func set_habitat_paused(value: bool) -> void:
@@ -105,6 +111,7 @@ func update_view(at: Vector3) -> void:
 		var actor: Node3D = _live[id]
 		if not is_instance_valid(actor):
 			_live.erase(id)
+			_downed_order.erase(id)
 			continue
 		var lost := at.distance_squared_to(actor.global_position)>RELEASE_DISTANCE*RELEASE_DISTANCE
 		if lost or (_defeated.has(id) and (not actor.visible or _live.size()>LIVE_LIMIT+CORPSE_HEADROOM)):
@@ -158,6 +165,7 @@ func update_view(at: Vector3) -> void:
 		room -= 1
 
 func _retire(id: StringName) -> void:
+	_downed_order.erase(id)
 	var actor: Node3D = _live[id]
 	_live.erase(id)
 	if is_instance_valid(actor):

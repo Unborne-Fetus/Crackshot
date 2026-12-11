@@ -60,6 +60,11 @@ func _run() -> void:
 	var mat: StandardMaterial3D = pool.material_override
 	assert(mat.albedo_color.r>mat.albedo_color.g and mat.roughness<.3 and mat.clearcoat_enabled)
 	assert(is_equal_approx(pool.global_position.y,.013) and is_equal_approx(pool.global_basis.y.dot(Vector3.UP),1))
+	assert(is_equal_approx(pool.scale.x,RESIDUE.POOL_START),"larger patch reads on the first frame")
+	effects._physics_process(RESIDUE.POOL_GROW_SECONDS)
+	assert(pool.scale.x>=2.1,"the flat pool footprint spreads substantially")
+	effects._physics_process(28.0)
+	assert(pool.visible and is_equal_approx(pool.scale.x,RESIDUE.POOL_FULL),"aftermath is still full-size beyond the old timeout")
 	a._damage_player_target(animal,9,at)
 	assert(effects._pools.size()==1,"already-defeated actors cannot create another pool")
 	for i in 40:

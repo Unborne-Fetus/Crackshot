@@ -3,7 +3,11 @@ extends Node3D
 ## combat decisions, persistent state, or effects on stationary targets.
 const MAX_SPRAYS := 10
 const MAX_POOLS := 24
-const POOL_SECONDS := 22.0
+const POOL_SECONDS := 65.0
+const POOL_GROW_SECONDS := 2.2
+const POOL_START := 1.30
+const POOL_FULL := 2.15
+const POOL_FADE_SECONDS := 4.0
 const RUST := Color("#8f3039")
 const OIL := Color("#665183")
 const SAP := Color("#4d9e82")
@@ -133,6 +137,7 @@ func _add_pool(floor_point: Vector3, normal: Vector3, ink: Color) -> void:
 	pool.global_transform = Transform3D(basis,floor_point+normal*.013)
 	_pools.append(pool)
 	_pool_age.append(0.0)
+	pool.scale = Vector3(POOL_START,1.0,POOL_START)
 
 static func _wet_material(ink: Color, rough: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -153,9 +158,12 @@ func _physics_process(delta: float) -> void:
 			_pools[i].queue_free()
 			_pools.remove_at(i)
 			_pool_age.remove_at(i)
-		elif _pool_age[i]>POOL_SECONDS-3.0:
-			var scale_fade := clampf((POOL_SECONDS-_pool_age[i])/3.0,0.0,1.0)
-			_pools[i].scale = Vector3(scale_fade,1.0,scale_fade)
+		else:
+			var age := _pool_age[i]
+			var spread := lerpf(POOL_START,POOL_FULL,smoothstep(0.0,POOL_GROW_SECONDS,age))
+			var fade := 1.0-smoothstep(POOL_SECONDS-POOL_FADE_SECONDS,POOL_SECONDS,age)
+			var size_factor := spread * fade
+			_pools[i].scale = Vector3(size_factor,1.0,size_factor)
 	for key in _recent.keys():
 		if _elapsed-float(_recent[key])>.32:
 			_recent.erase(key)

@@ -108,10 +108,10 @@ func _check_ordinary_defeat() -> void:
 		var offset: Vector3 = last.origin-body_start.origin
 		var end: Vector3 = last.basis.get_euler()-body_start.basis.get_euler()
 		waveform[Vector3i(roundi(absf(offset.y)*24),roundi(absf(end.z)*23),roundi(absf(offset.z)*24))]=true
-		actor._defeat_tween.custom_step(.77)
-		_check(actor.visible and actor._rig.transform.is_equal_approx(last),"keep the held pose through the original corpse hold: "+actor.species_name)
+		actor._defeat_tween.custom_step(Fauna.DOWNED_VISUAL_HOLD_SECONDS-.03)
+		_check(actor.visible and actor._rig.transform.is_equal_approx(last),"keep the held pose through the longer visual hold: "+actor.species_name)
 		actor._defeat_tween.custom_step(.06)
-		_check(not actor.visible,"hide on the original lifespan: "+actor.species_name)
+		_check(not actor.visible,"hide at the new visual deadline: "+actor.species_name)
 		actor.free()
 	print("WILDLIFE ORDINARY DEFEAT: 18 species, ",waveform.size()," distinct silhouette settles, ",parts,
 		" bone/appendage tracks, max angular step rad ",max_step,"; lowest drawable m ",deepest)
@@ -193,15 +193,15 @@ func _run() -> void:
 			_check(not after._skeleton.get_bone_pose_rotation(0).is_equal_approx(before._skeleton.get_bone_pose_rotation(0))
 				and after._rig.position.y<-.20,"Dredger front legs now visibly fold under the sinking shell")
 		for unit in [before,after]:
-			unit._defeat_tween.custom_step(.76)
-			_check(unit.visible,"same post-settle visibility duration")
+			unit._defeat_tween.custom_step(Fauna.DOWNED_VISUAL_HOLD_SECONDS-.04)
+			_check(unit.visible,"longer post-settle visibility without collision")
 			unit._defeat_tween.custom_step(.06)
-			_check(not unit.visible,"same terminal hide after defeat")
+			_check(not unit.visible,"hide when the longer hold ends")
 			unit.free()
 	_check_ordinary_defeat()
 	for kind: int in [Fauna.CINDER_KESTREL,Fauna.RUST_DREDGER]:
 		for angles: Vector3 in [Vector3.ZERO,Vector3(.25,0,0),Vector3(0,0,.35),Vector3(0,0,-.35)]:
 			await _check_special_grade(kind,angles)
 	if failures==0:
-		print("CRACKSHOT FAUNA DEFEAT PASS: ordinary wildlife and existing Kestrel/Dredger variations, unchanged collision and lifespan")
+		print("CRACKSHOT FAUNA DEFEAT PASS: ordinary wildlife and existing Kestrel/Dredger variations, unchanged collision, extended downed visibility")
 	quit(1 if failures else 0)

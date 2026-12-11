@@ -81,12 +81,30 @@ func _run() -> void:
 	stream.set_defeated([String(id), "bad", "fauna_120_00_04"])
 	_check(stream.defeated_ids()==[id],"save restores only well-formed habitat identifiers")
 	await _check_windows_habitats(player,stream)
+	_check_downed_visual_budget()
 	player.queue_free()
 	stream.queue_free()
 	world.queue_free()
 	await _ticks(4)
 	print("CRACKSHOT WILDLIFE %s"%("PASS" if failures==0 else "FAIL"))
 	quit(0 if failures==0 else 1)
+
+func _check_downed_visual_budget() -> void:
+	var stream := STREAM.new()
+	root.add_child(stream)
+	for slot in STREAM.CORPSE_HEADROOM+2:
+		var id := StringName("fauna_00_00_%02d"%slot)
+		var body := Node3D.new()
+		stream.add_child(body)
+		stream._live[id] = body
+		stream._remember_defeat(id)
+	_check(stream._downed_order.size()==STREAM.CORPSE_HEADROOM
+		and stream._live.size()==STREAM.CORPSE_HEADROOM,
+		"keeps recent visual remains without consuming the living actor budget")
+	_check(not stream._live.has(&"fauna_00_00_00") and not stream._live.has(&"fauna_00_00_01")
+		and stream.defeated_ids().size()==STREAM.CORPSE_HEADROOM+2,
+		"eviction removes only oldest visuals, not saved defeat records")
+	stream.free()
 
 func _check_windows_habitats(player: CharacterBody3D, compact: Node3D) -> void:
 	var expanded := WORLD.new()
