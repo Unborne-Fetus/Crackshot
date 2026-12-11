@@ -766,6 +766,11 @@ func _play_wing_downstroke(previous: float) -> void:
 	# has a softer, higher flutter without growing the effects bank.
 	var voice := Foley.spatial(self,&"wing_rustle",source,-33.0 if moth else (-26.0 if manta else -29.0),WING_FOLEY_RANGE)
 	if voice!=null:
+		# A wing rustle travels with its flyer while it plays. Unlike a
+		# hoof contact, it shouldn't stay at the original world position.
+		var origin := to_local(source)
+		voice.top_level = false
+		voice.position = origin
 		voice.add_to_group(&"basin_wing_foley")
 		voice.unit_size = 2.3 if moth else 3.3
 		voice.pitch_scale = 1.38 if moth else (.78 if manta else 1.13)

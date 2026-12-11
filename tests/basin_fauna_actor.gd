@@ -309,6 +309,7 @@ func check_wing_foley() -> void:
 	root.add_child(listener)
 	var heard: Dictionary = {}
 	var heard_species: Array[int] = []
+	var followed_species: Array[int] = []
 	for kind: int in [2,12,10]:
 		var animal := spawn(kind,Vector3(420,8.10,0),listener)
 		animal._roam_at=100.0
@@ -319,9 +320,19 @@ func check_wing_foley() -> void:
 			var wing_voices := get_nodes_in_group(&"basin_wing_foley")
 			expect(wing_voices.size()<=1,"wing rustles share one incidental voice")
 			for voice: AudioStreamPlayer3D in wing_voices:
-				if voice.get_parent()!=animal or heard.has(voice.get_instance_id()):
+				if voice.get_parent()!=animal:
 					continue
-				heard[voice.get_instance_id()]=true
+				var id := voice.get_instance_id()
+				if heard.has(id):
+					var first: Array = heard[id]
+					var traveled: Vector3 = animal.global_position-first[0]
+					if traveled.length()>.075 and not followed_species.has(kind):
+						var source_travel: Vector3 = voice.global_position-first[1]
+						expect(source_travel.distance_to(traveled)<.06,
+							"wing sound moves with the body after the downstroke, not its old world position")
+						followed_species.append(kind)
+					continue
+				heard[id]=[animal.global_position,voice.global_position]
 				first_voice = true
 				var phase := fposmod(float(animal._wing_phase),TAU)
 				expect(phase>=PI and phase<PI+(.47 if kind==10 else .26) and animal._glide<.58,
@@ -352,6 +363,8 @@ func check_wing_foley() -> void:
 		animal.get_parent().queue_free()
 		listener.position.z=8.5
 		await process_frame
+	expect(followed_species.size()==3,"all three flyers travel while a wing sound is still playing")
+	print("BASIN WING FOLLOW: tracked moving audio sources on species %s"%[followed_species])
 	print("BASIN WING FOLEY: %d distinct phase-locked strokes; observed species %s"%[heard.size(),heard_species])
 	listener.queue_free()
 	floor_panel.queue_free()

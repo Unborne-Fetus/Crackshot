@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 855 (v0.855.0)
+
+- Wing sounds now move with the animal for the whole flutter instead of lingering where the wingbeat started. The change applies to Lantern Moths, Tide Mantas, and the small flying wildlife.
+
 ## Field Test 854 (v0.854.0)
 
 - Port Tutorial’s ladder now tells keyboard and touch players how to start and finish the climb. The low bar also names the keyboard crouch keys. Neither lesson changes progression.
