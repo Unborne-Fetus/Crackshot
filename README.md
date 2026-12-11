@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 851 (v0.851.0)
+
+- Veil Runners now have six swept, raised back scales that follow the skin without changing their running silhouette, movement, or collision.
+
 ## Field Test 850 (v0.850.0)
 
 - Cinder Crown switches and stations now give distinct local confirmation sounds from the console you use. Rejected actions and checkpoint reloads stay quiet.

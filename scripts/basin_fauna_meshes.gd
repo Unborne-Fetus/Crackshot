@@ -626,7 +626,7 @@ static func _new_species(kind: int) -> Dictionary:
 				pigment,dark,8,.055,kind)
 	var skin_relief := PackedVector3Array()
 	var skin_solids: Array[PackedVector3Array] = []
-	if kind in [7,12,14]:
+	if kind in [7,12,14,17]:
 		skin_relief = _surface_detail(body,kind,profile,torso_faces,skin,dark,flash,skin_solids)
 	# Preserve the original torso prefix and terminal flank triangle slices.
 	# Other articulated parts are authored into separate surfaces.
@@ -867,6 +867,28 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 					_relief_face(body,crest,edge[j],edge[next],high,shade,shade)
 				_finish_outward_relief(body,crest,edge,shade,solids)
 				witness.append_array(PackedVector3Array([seat,crest,edge[0]]))
+	elif kind==17:
+		# Veil Runner: six narrow swept scales carry the bright dorsal
+		# stripe into relief without widening its slim running profile.
+		for side: float in [-1.0,1.0]:
+			for row in 3:
+				var locus := Vector2(.29+.045*row,-.16+.117*row)
+				var at := Vector2(side*p.x*locus.x,p.z*locus.y)
+				var seat := _dorsal_seat(shell,at)
+				var rim := PackedVector3Array()
+				for offset: Vector2 in [Vector2(-.055,-.012),Vector2(.005,-.045),
+						Vector2(.094,.023),Vector2(.019,.061)]:
+					var root := _dorsal_seat(shell,at+Vector2(side*p.x*offset.x,p.z*offset.y))
+					if root.is_finite(): rim.append(root-Vector3.UP*.0017)
+				if not seat.is_finite() or rim.size()!=4:
+					continue
+				var peak := seat+Vector3.UP*(.014-.0015*row)
+				var ridge := skin.lerp(flash,.56-.063*row)
+				var shade := skin.lerp(dark,.24)
+				for j in 4:
+					_relief_face(body,peak,rim[j],rim[(j+1)%4],ridge,shade,shade)
+				_finish_outward_relief(body,peak,rim,shade,solids)
+				witness.append_array(PackedVector3Array([seat,peak,rim[0]]))
 	else:
 		# Vesper's branching crown sees grazing views during its hover.
 		# Build complete triangular cross-sections inside the existing bell,

@@ -191,7 +191,7 @@ func _check_lateral_relief(actor: Node3D, body: Mesh) -> void:
 
 func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
 	var evidence: PackedVector3Array = body.get_meta(&"dorsal_surface_relief",PackedVector3Array())
-	var expected := 12 if actor.species==7 else (6 if actor.species==12 else 8)
+	var expected := 12 if actor.species==7 else (6 if actor.species in [12,17] else 8)
 	_check(evidence.size()==expected*3,"all fitted dorsal relief survived: "+actor.species_name)
 	var actual := body.get_faces()
 	var surface := actual.slice(0,360) # Six 10-sided torso rings, two real caps.
@@ -521,7 +521,7 @@ func _run() -> void:
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
 		if i>=3:
 			_check_lateral_relief(actor,body)
-		if i in [7,12,14]:
+		if i in [7,12,14,17]:
 			_check_dorsal_skin_detail(actor,body)
 		if i==2:
 			_check_lumawing_dorsal(actor,body,vertices)
