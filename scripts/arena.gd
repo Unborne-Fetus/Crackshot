@@ -342,6 +342,7 @@ func set_port_touch_guide(enabled: bool) -> void:
 	_update_port_tutorial_relay_practice()
 	_update_port_tutorial_atlas_practice()
 	_update_port_light_hint()
+	_update_port_ladder_caption()
 	if not is_instance_valid(tutorial_room):
 		return
 	var guide := PORT_GUIDE_TOUCH if enabled else PORT_GUIDE_DESKTOP
@@ -365,7 +366,7 @@ func _port_mantle_text() -> String:
 	return "STICK FORWARD + HOLD JUMP" if _port_touch_guide else "HOLD JUMP + FORWARD TO TOP OUT"
 
 func _port_crouch_text() -> String:
-	return "HOLD SLIDE TO CROUCH" if _port_touch_guide else "CROUCH UNDER"
+	return "HOLD SLIDE TO CROUCH" if _port_touch_guide else "CTRL / C TO CROUCH"
 
 # The same fitted plaques describe the active controls without changing
 # the floor, obstacles, spawn, doorway, paths or progression.
@@ -689,25 +690,31 @@ func _build_port_ladder() -> void:
 func _update_port_ladder_caption() -> void:
 	if not is_instance_valid(_port_ladder_caption):
 		return
-	_port_ladder_caption.text = "LANDING REACHED" if _port_ladder_stage==2 else "LADDER PRACTICE  /  HOLD FORWARD"
+	var start := "PUSH LEFT STICK UP" if _port_touch_guide else "HOLD W"
+	var moving := "KEEP STICK UP" if _port_touch_guide else "KEEP HOLDING W"
+	_port_ladder_caption.text = ["LADDER  /  "+start,"CLIMBING  /  "+moving,"LANDING REACHED"][_port_ladder_stage]
 	SignFit.fit(_port_ladder_caption,Vector2(2.68,.24))
+
+func _set_port_ladder_stage(value: int) -> void:
+	if value!=_port_ladder_stage:
+		_port_ladder_stage = value
+		_update_port_ladder_caption()
 
 func _track_port_ladder(at: Vector3,zone: int) -> void:
 	if _port_ladder_stage>=2 or not is_instance_valid(_port_ladder) or not _player.has_method(&"relay_ladder_for_pose"):
 		return
 	if zone!=RangeId.TUTORIAL or not bool(_player.get(&"active")) or bool(_player.get(&"motorcycle_active")):
-		_port_ladder_stage = 0
+		_set_port_ladder_stage(0)
 		return
 	var mount: Marker3D = _player.call(&"relay_ladder_for_pose")
 	if mount==_port_ladder:
-		_port_ladder_stage = 1
+		_set_port_ladder_stage(1)
 	elif _port_ladder_stage==1 and not bool(_player.get(&"is_ladder_climbing")) and (_player as CharacterBody3D).is_on_floor():
 		var local := tutorial_room.to_local(at)-PORT_LADDER_AT
 		if absf(local.y-PORT_LADDER_RISE)<.14 and absf(local.x)<.76 and local.z<-.60 and local.z>-2.65:
-			_port_ladder_stage = 2
-			_update_port_ladder_caption()
+			_set_port_ladder_stage(2)
 		elif local.y<.28 or absf(local.x)>1.1 or local.z<-2.95 or local.z>.85:
-			_port_ladder_stage = 0
+			_set_port_ladder_stage(0)
 
 
 func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, full_header:=false) -> AnimatableBody3D:

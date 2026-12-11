@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 854 (v0.854.0)
+
+- Port Tutorial’s ladder now tells keyboard and touch players how to start and finish the climb. The low bar also names the keyboard crouch keys. Neither lesson changes progression.
+
 ## Field Test 853 (v0.853.0)
 
 - Both long stone walls of all seven Cinder Crown buildings now stop players at the visible surface. Window bays, entries, roofwork, and the existing route are unchanged.

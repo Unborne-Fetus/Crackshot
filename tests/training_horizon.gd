@@ -278,13 +278,14 @@ func _check_tutorial_atlas(g: Node,room: Node3D) -> void:
 		"touch MAP and CLOSE complete the same practice without mutating the run")
 	g.touch_mode = false
 	_check((arena.tutorial_room.get_node("CoreTutorialBody0") as Label3D).text.contains("Q DASH")
-		and near_bar.text=="CROUCH UNDER" and ledge_cue.text=="HOLD JUMP + FORWARD TO TOP OUT",
+		and near_bar.text=="CTRL / C TO CROUCH" and ledge_cue.text=="HOLD JUMP + FORWARD TO TOP OUT",
 		"returning to desktop restores the original guides and the ledge cue")
 
 func _check_port_ladder(g: Node,room: Node3D) -> void:
 	var arena: Node3D = g.arena
 	var player: CharacterBody3D = g.player
 	var foot := Arena.PORT_LADDER_AT
+	_check(arena._port_ladder_caption.text.contains("HOLD W"),"keyboard ladder names the actual forward key")
 	for side: float in [-1.0,1.0]:
 		player.relocate_player(room.to_global(foot+Vector3(side*1.45,0,.95)))
 		player.rotation.y = 0
@@ -304,18 +305,61 @@ func _check_port_ladder(g: Node,room: Node3D) -> void:
 	g._autosave_elapsed = 0.0
 	var campaign: Dictionary = g._campaign.duplicate(true)
 	var climbed := false
+	var climbs_with_caption := false
 	var exited := false
 	Input.action_press(&"move_forward")
 	for i in 174:
 		await physics_frame
 		climbed = climbed or player.relay_ladder_for_pose()==arena._port_ladder
+		climbs_with_caption = climbs_with_caption or (arena._port_ladder_stage==1 and arena._port_ladder_caption.text.contains("KEEP HOLDING W"))
 		exited = exited or player.is_relay_ladder_exiting()
 		if arena._port_ladder_stage==2:
 			break
 	Input.action_release(&"move_forward")
 	_check(climbed and exited and player.is_on_floor() and arena._port_ladder_stage==2,
 		"ordinary movement mounts the real ladder and dismounts onto its solid top")
+	_check(climbs_with_caption,"ladder changes to the correct live instruction during a climb")
 	_check(g._campaign==campaign and arena._port_ladder_caption.text=="LANDING REACHED","ladder practice completes without a save, test-mode shortcut, or unlock")
+
+
+func _check_touch_port_ladder(g: Node,room: Node3D) -> void:
+	const Mobile := preload("res://scripts/mobile_touch.gd")
+	const Fit := preload("res://scripts/physical_sign_fit.gd")
+	var arena: Node3D = g.arena
+	var player: CharacterBody3D = g.player
+	var caption: Label3D = arena._port_ladder_caption
+	var pad := Mobile.new()
+	g.add_child(pad)
+	g.touch_controls = pad
+	pad.setup(player,Callable(),Callable(),g.arsenal)
+	g.touch_mode = true
+	pad.set_mode(true,false,true)
+	var fit := Fit.dimensions(caption)
+	_check(caption.text.contains("PUSH LEFT STICK UP") and fit.x<=2.681 and fit.y<=.241
+		and not caption.no_depth_test,"touch ladder names the real control on the same fitted plaque")
+	player.relocate_player(room.to_global(Arena.PORT_LADDER_AT+Vector3(0,0,.95)))
+	player.rotation.y = 0.0
+	for i in 7: await physics_frame
+	var campaign: Dictionary = g._campaign.duplicate(true)
+	var start: Vector2 = pad._stick_center
+	var up := Vector2.UP*float(pad._stick_radius)
+	pad.button_touch(51,start,true)
+	pad.drag_touch(51,start+up,up)
+	var prompted := false
+	for i in 174:
+		await physics_frame
+		prompted = prompted or (arena._port_ladder_stage==1 and caption.text.contains("KEEP STICK UP"))
+		if arena._port_ladder_stage==2: break
+	pad.button_touch(51,start+up,false)
+	_check(prompted and arena._port_ladder_stage==2 and player.is_on_floor() and caption.text=="LANDING REACHED"
+		and g._campaign==campaign,"touch movement climbs the actual ladder without saving or changing progress")
+	if prompted and arena._port_ladder_stage==2:
+		print("PORT TUTORIAL LADDER: touch stick completed the physical climb and landing")
+	g.touch_mode = false
+	pad.set_mode(false,false)
+	g.touch_controls = null
+	pad.queue_free()
+	await process_frame
 
 
 func _check_touch_handling(g: Node,room: Node3D,board: Label3D) -> void:
@@ -581,8 +625,9 @@ func _check_practice_board(g: Node,room: Node3D) -> void:
 		"normal tutorial reset re-arms the flashlight exercise")
 	_check(arena._tutorial_atlas_stage==0 and room.get_node("PortAtlasPracticeDisplay").text=="HIGHLIGHT A WAYPOINT",
 		"normal tutorial reset restarts the Atlas exercise")
-	_check(arena._port_ladder_stage==0 and arena._port_ladder_caption.text.contains("HOLD FORWARD"),
+	_check(arena._port_ladder_stage==0 and arena._port_ladder_caption.text.contains("HOLD W"),
 		"normal tutorial reset re-arms optional ladder practice")
+	await _check_touch_port_ladder(g,room)
 
 func _run() -> void:
 	var g := Game.instantiate()
