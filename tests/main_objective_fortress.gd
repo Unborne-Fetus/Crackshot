@@ -28,6 +28,14 @@ func _run() -> void:
 		var bounds := world.map_bounds()
 		check(bounds.encloses(fortress.footprint) and is_equal_approx(fortress.footprint.get_area()/bounds.get_area(),.05),"5 percent of actual map area in layout %d" % expanded)
 		check(fortress.rooms.size()==7 and fortress.rooms[-1].y-fortress.entry.y>300.,"seven rooms and more than 300 m of rise")
+		for stage in 7:
+			var roof := fortress.get_node_or_null("AbbeyRoof%d"%stage) as MeshInstance3D
+			check(roof!=null and roof.mesh.get_aabb().size.y>5.0,"pitched outline above actual route building")
+		var spire := fortress.get_node_or_null("CrownSpire") as MeshInstance3D
+		check(spire!=null and spire.mesh.get_aabb().end.y+fortress.entry.y>fortress.rooms[-1].y+86.,
+			"highest tier reads as the distinctive summit spire")
+		check(fortress.get_node_or_null("RoundKeep") is MeshInstance3D and fortress.get_node_or_null("CliffRib6A") is MeshInstance3D,
+			"low round towers and upper rock foundations shape the approach silhouette")
 		var physics := world.get_world_3d().direct_space_state
 		for segment in fortress.route_segments:
 			var rise := segment[1]-segment[0]

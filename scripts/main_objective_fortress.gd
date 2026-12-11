@@ -3,6 +3,7 @@ extends Node3D
 ## alone, define progress: a glider landing cannot skip an earlier station.
 const TITLE := "Cinder Crown Fortress"
 const MAP_FRACTION := .05
+const ABBEY := preload("res://scripts/crown_abbey_architecture.gd")
 const NAMES := ["Gatehouse", "Powerworks", "Foundry", "Hoist Hall", "Signal Tower", "Archive", "Crown"]
 const ACTIONS := ["Unlock the causeway", "Restore the circuit", "Vent the furnace", "Release the upper span", "Align the signal", "Authorize the Crown", "Take control of the fortress"]
 const WIDTHS := [21.0,31.0,39.0,29.0,23.0,36.0,48.0]
@@ -66,6 +67,7 @@ func setup(world: Node3D) -> void:
 			m.emission = m.albedo_color
 			m.emission_energy_multiplier = .35 if i==GLASS else .75
 		_materials.append(m)
+	_materials.append_array(ABBEY.materials())
 	_solid = StaticBody3D.new()
 	_solid.name = "FortressTraversal"
 	_solid.collision_layer = 1
@@ -129,6 +131,7 @@ func _room(at: Vector3,i: int) -> void:
 	_box(at+Vector3.DOWN*.8,Vector3(w,1.6,d+.08),DECK,true)
 	_box(at+Vector3.DOWN*8.,Vector3(w*.78,14.5,d*.91),rim)
 	var subgrade: float = _world.height_at(_world._map(to_global(at)))-entry.y
+	ABBEY.shell(self,at,i,w,d,h,subgrade)
 	var down := maxf(0.,at.y-subgrade+1.)
 	for offset in [-.28,.28]:
 		var keel := at+Vector3(0,0,d*offset)
@@ -179,8 +182,6 @@ func _room(at: Vector3,i: int) -> void:
 		6:
 			for side in [-1.,1.]:
 				_box(at+Vector3(side*14,h*.38,7),Vector3(5,h*.76,12),rim,true)
-			_box(at+Vector3(0,h+9,25),Vector3(3,16,3),STEEL)
-			_box(at+Vector3(0,h+18,25),Vector3(6,3,6),JADE)
 	if CIRCUIT.has(i):
 		_switches[i] = []
 		_switch_lamps[i] = []
@@ -229,6 +230,7 @@ func _span(from: Vector3,to: Vector3,width: float,i: int) -> void:
 	var basis := Basis(left,up,forward)
 	var middle := (from+to)*.5
 	_box(middle-up*.6,Vector3(width,1.2,length+.10),DECK,true,basis)
+	ABBEY.arcade(self,from,to,width)
 	# Rails are continuous and supports repeat only along traveled spans.
 	for side in [-1.,1.]:
 		_box(middle+left*side*width*.5+up*.57,Vector3(.22,1.14,length),STEEL,true,basis)

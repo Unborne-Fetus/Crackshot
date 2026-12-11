@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 838 (v0.838.0)
+
+- Cinder Crown takes its silhouette from Mont-Saint-Michel: round gate towers, rock-backed stone tiers, slate roofs, tall narrow windows, and one dominant summit spire. The seven-building route, objectives, checkpoints, and five-percent map footprint stay in place.
+
 ## Field Test 837 (v0.837.0)
 
 - Cloud banks are now physical places to pass through near high mountain ridges and the upper Cinder Crown bridges. They are non-solid and separate from the skybox; lowlands and Providence 3 stay clear.
