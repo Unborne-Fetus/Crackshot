@@ -1,5 +1,6 @@
 extends SceneTree
 
+const RADIO_CATALOG := preload("res://scripts/field_radio_catalog.gd")
 const FRONTIER_OUTPOSTS := preload("res://scripts/frontier_outposts.gd")
 const GAME := preload("res://main.tscn")
 const ARSENAL := preload("res://scripts/arsenal.gd")
@@ -92,6 +93,7 @@ func _run() -> void:
 	await frames(4)
 	check(not arsenal.get_status()["time_stop"] and game.arena.process_mode==original_mode and Engine.time_scale==original_scale,
 		"expiry restores the original world mode and rate")
+	await _check_weather_radio_hold(game,arsenal)
 	await _check_held_salute(game,arsenal)
 	_check_world_render_clocks(game)
 	await _check_distant_basin(game,arsenal)
@@ -104,6 +106,50 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT SIDEARM TIME STOP PASS: frozen world, movement, ordinary aimed shots, reload, swapping, pause and expiry")
 	quit(int(failures>0))
+
+func _check_weather_radio_hold(game: Node, arsenal: ARSENAL) -> void:
+	var weather: Node3D = game._basin_weather
+	var eye: Vector3 = game.player.camera.global_position
+	for _warm in 60:
+		weather.tick(.1,eye,384.0,true,true)
+	var phase: float = weather.phase
+	var rain: float = weather.intensity
+	var wet: float = weather.ground_wetness
+	var rain_voice: AudioStreamPlayer = weather._rain_voice
+	check(weather.visible and rain>.8 and is_instance_valid(weather._rain_voice),
+		"the normal outdoor rain field and voice are active before freezing")
+	arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
+	check(arsenal.activate_super(),"start Time Stop over an existing shower")
+	game._sync_sidearm_time_stop()
+	var radio: AudioStreamPlayer = game._utility_radio
+	# Start the ordinary clear-weather transport using a bundled synthetic
+	# loop as test audio. This exercises the live game's radio/sky logic
+	# without depending on externally staged recordings.
+	for i in RADIO_CATALOG.TRACKS.size():
+		if RADIO_CATALOG.TRACKS[i][0]=="YMCA":
+			radio.set("track_index",i)
+			break
+	radio.set("tuned",true)
+	radio.stream = weather._rain_clip
+	radio.play()
+	game.arena.set_rain_overcast(.37)
+	var overcast: float = game.arena._basin_overcast_target
+	await frames(16)
+	check(radio.call("rainbow_requested") and game._sidearm_time_stop.active,
+		"the station has actually requested a change during gameplay freeze")
+	check(weather.visible and is_equal_approx(weather.phase,phase)
+		and is_equal_approx(weather.intensity,rain) and is_equal_approx(weather.ground_wetness,wet)
+		and weather._rain_voice==rain_voice and rain_voice.stream_paused
+		and is_equal_approx(game.arena._basin_overcast_target,overcast),
+		"radio changes do not erase frozen rain, change its overcast, or discard the paused audio")
+	arsenal.tick_timers(arsenal.super_remaining+.02)
+	await frames(8)
+	check(not game._sidearm_time_stop.active and not weather.visible and is_zero_approx(weather.intensity)
+		and not weather._rain_voice.playing and is_zero_approx(game.arena._basin_overcast_target),
+		"the ordinary party clears rain and overcast once time is moving again")
+	radio.call("stop_station")
+	await frames(3)
+
 
 func _check_distant_basin(game: Node, arsenal: ARSENAL) -> void:
 	# Let the normal terrain and encounter streamer activate an authored

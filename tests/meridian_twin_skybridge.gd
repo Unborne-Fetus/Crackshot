@@ -24,9 +24,9 @@ func _walk(hub: Node3D,actor: CharacterBody3D,target: Vector3) -> bool:
 		var level := hub.to_local(actor.global_position)
 		var flat := goal-actor.global_position
 		flat.y = 0.0
-		if flat.length()<.28 and absf(level.y-Hub.DECK_Y)<.19 and actor.is_on_floor():
+		if flat.length()<.28 and absf(level.y-target.y)<.19 and actor.is_on_floor():
 			return true
-		if level.y<Hub.DECK_Y-.45:
+		if level.y<target.y-.45:
 			return false
 		var move := flat.normalized()*minf(12.0,flat.length()*22.0)
 		actor.velocity = Vector3(move.x,maxf(actor.velocity.y-.5,-20.0),move.z)
@@ -165,6 +165,15 @@ func _run() -> void:
 		"real standing capsule walks through the museum doorway")
 	_check(await _walk(hub,actor,Vector3(-67.0,Hub.DECK_Y,0.0)),
 		"real standing capsule walks equally well toward the port return")
+	# Walk the live exterior too, not just the 2.4 m patch surrounding
+	# the marked frame. Stay between the two existing solid end caps.
+	var roof_y := Hub.DECK_Y+5.495
+	var port := Vector3(-65.5,roof_y,0.0)
+	var starboard := Vector3(70.5,roof_y,0.0)
+	actor.global_position = hub.to_global(port+Vector3.UP*.04)
+	actor.velocity = Vector3.ZERO
+	_check(await _walk(hub,actor,starboard),"real standing capsule can cross the full exterior roof to starboard")
+	_check(await _walk(hub,actor,port),"same exterior roof remains clear in the reverse direction")
 	if failures==0:
-		print("CRACKSHOT TWIN KEELS BRIDGE PASS: live capsule both ways and ",rays," solid boundary traces")
+		print("CRACKSHOT TWIN KEELS BRIDGE PASS: live capsule both ways inside and on the roof, ",rays," solid boundary traces")
 	quit(int(failures>0))

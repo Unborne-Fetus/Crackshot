@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 842 (v0.842.0)
+
+- Changing the radio during Time Stop no longer cuts away frozen rain or clears the sky before time resumes.
+- Expanded the skybridge collision check to walk the full exterior roof in both directions, in addition to the marked spot and enclosed walkway.
+
 ## Field Test 841 (v0.841.0)
 
 - The cloud banks above Cinder Crown and the high ridges stop drifting during Time Stop and resume from the same position. Their size, placement, and visibility are unchanged.

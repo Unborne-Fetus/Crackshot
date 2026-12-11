@@ -2226,19 +2226,23 @@ func _process(delta: float) -> void:
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
 		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
-		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or _sidearm_time_stop.active or freeze_pause_weather,party_song or kickstart_song,in_bore)
+		var world_held := _sidearm_time_stop.active
+		# Radio transport can keep playing in player time, but its next
+		# weather preset cannot clear a frozen shower before the world resumes.
+		var clear_for_show := (party_song or kickstart_song) and not world_held
+		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song or storm_song,editing or world_held or freeze_pause_weather,clear_for_show,in_bore)
 		var body: Node3D = player.first_person_rig()
 		if playing and capture_confirmed and not editing and not _bunk_modal_active():
 			var rain_exposure: float = _basin_weather.intensity if outdoors and not in_bore else 0.0
 			if is_instance_valid(body):
 				body.update_rain_finish(delta,rain_exposure)
 			_held_rain_finish.update(delta,rain_exposure)
-		if (party_song or kickstart_song) and not editing and not _sidearm_time_stop.active:
-			# A song selected indoors must also clear the previous outdoor
-			# overcast state before the observer reaches a window or exit.
-			arena.set_rain_overcast(0.0)
-		elif outdoors and not editing:
-			arena.set_rain_overcast(_basin_weather.intensity)
+		if not editing and not world_held:
+			if clear_for_show:
+				# Clear stale outdoor overcast before the observer reaches a window.
+				arena.set_rain_overcast(0.0)
+			elif outdoors:
+				arena.set_rain_overcast(_basin_weather.intensity)
 		if is_instance_valid(arena.open_world):
 			arena.open_world.set_rain_wetness(_basin_weather.ground_wetness)
 	var quarters := _crew_quarters()
