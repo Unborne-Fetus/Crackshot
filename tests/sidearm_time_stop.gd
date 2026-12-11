@@ -277,6 +277,13 @@ func _check_roof_retirement(game: Node,arsenal: ARSENAL) -> void:
 	var world: Node3D = game.arena.open_world
 	var towers: Node3D = game.waypoint_towers
 	var id: StringName = towers.GHOSTLIGHT
+	if not world.legacy_overworld_structures:
+		check(not towers._items.has(id), "retired Ghostlight relay stays absent in the live fortress layout")
+		print("TIME STOP ROOF: retired relay absent in the live layout")
+		return
+	if not towers._items.has(id):
+		check(false,"the explicit legacy fixture includes the Ghostlight relay")
+		return
 	var row: Dictionary = towers._items[id]
 	towers.update_view(towers._center(row),true)
 	var roof: Node3D = towers._roofs.get(id)
@@ -305,7 +312,10 @@ func _check_roof_retirement(game: Node,arsenal: ARSENAL) -> void:
 	await frames(18)
 	check(not game._sidearm_time_stop.active and is_instance_valid(guard),"unfreezing resumes the remaining shell lifetime")
 	await frames(94)
-	check(not is_instance_valid(guard),"shell still retires on the normal post-resume clock")
+	var retired := not is_instance_valid(guard)
+	check(retired,"shell still retires on the normal post-resume clock")
+	if retired:
+		print("TIME STOP ROOF: held and resumed the legacy relay shell")
 
 
 func _check_removed_world_objects() -> void:

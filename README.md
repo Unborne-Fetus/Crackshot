@@ -4,6 +4,11 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 846 (v0.846.0)
+
+- The Workshop elevator has a quiet directional drive hum from the cabin motor, with slightly different up and down pitches. It follows the covered handoff and goes quiet before the doors open.
+- The Time Stop regression now checks both the current layout and the explicit legacy rooftop fixture without reporting a pass after a missing-relay error.
+
 ## Field Test 845 (v0.845.0)
 
 - Vesper Jellies now have eight solid, tapered crown fibers instead of open surface strips. The detail shares the existing body draw, without changing the hover motion or collision.

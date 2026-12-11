@@ -83,6 +83,21 @@ func _check_travel_cues(top: Node3D,bottom: Node3D) -> void:
 		_check(cabin._travel_guides.get_child_count()==8 and cabin._travel_guides.find_children("*","CollisionObject3D",true,false).is_empty(),
 			"front/rear guide pairs and progress indicators have no collision or shell edits")
 	top.set_travel_cue(-1,.15)
+	var drive := top.get_node_or_null("CabinTravelDrive") as AudioStreamPlayer3D
+	_check(is_instance_valid(drive),"started cabin has a real positional motion source")
+	if is_instance_valid(drive):
+		var loop := drive.stream as AudioStreamWAV
+		_check(loop!=null and not loop.stereo and loop.loop_mode==AudioStreamWAV.LOOP_FORWARD
+			and loop.loop_end==loop.mix_rate and loop.data.size()==loop.mix_rate*2,
+			"drive uses one cached second of seamless mono spatial sound")
+		if loop!=null and loop.data.size()>=4:
+			_check(absi(loop.data.decode_s16(loop.data.size()-2)-loop.data.decode_s16(0))<900
+				and absi(loop.data.decode_s16(2)-loop.data.decode_s16(0))<900,
+				"loop seam is at most one adjacent sample step")
+		_check(drive.playing and drive.bus==&"SFX" and drive.pitch_scale<1. and drive.max_distance==8.
+			and drive.position.is_equal_approx(Vector3(-1.38,2.52,-.92))
+			and drive.global_position.distance_to(bottom.global_position)>drive.max_distance,
+			"descending sound comes from the actual offset cabin motor, not the far landing")
 	var before_down := float(top._travel_finish.get_shader_parameter(&"guide_head"))
 	var width_before: float = top._travel_meter_fills[0].scale.x
 	await process_frame
@@ -98,11 +113,18 @@ func _check_travel_cues(top: Node3D,bottom: Node3D) -> void:
 		and is_equal_approx(bottom._travel_meter_fills[0].scale.x,top._travel_meter_fills[0].scale.x),
 		"stationary handoff preserves both guide phase and progress")
 	top.set_travel_cue(0)
+	var lower_drive := bottom.get_node_or_null("CabinTravelDrive") as AudioStreamPlayer3D
+	_check(is_instance_valid(drive) and is_instance_valid(lower_drive)
+		and not drive.playing and lower_drive.playing and drive.stream==lower_drive.stream
+		and is_equal_approx(lower_drive.volume_db,bottom._travel_drive_gain()),
+		"handoff stops the old motor and preserves the active cabin drive envelope")
 	bottom.set_status("ARRIVED BELOW")
 	_check(bottom.get_node("DoorDirection").text=="DESCENDING","landing status doesn't erase the active cabin direction")
 	bottom.set_travel_cue(0)
 	_check(bottom.get_node("DoorDirection").text=="ARRIVED BELOW","arrival restores the exact station caption")
 	bottom.set_travel_cue(1,.15)
+	_check(is_instance_valid(lower_drive) and lower_drive.pitch_scale>1. and lower_drive.playing,
+		"ascending is a slightly higher load from the same physical source")
 	var before_up := float(bottom._travel_finish.get_shader_parameter(&"guide_head"))
 	await process_frame
 	await process_frame
@@ -111,6 +133,7 @@ func _check_travel_cues(top: Node3D,bottom: Node3D) -> void:
 	bottom.set_travel_cue(1,4.)
 	_check(is_equal_approx(bottom._travel_meter_fills[0].scale.x,.96),"extra loading time does not overrun the bar")
 	bottom.set_travel_cue(0)
+	_check(is_instance_valid(lower_drive) and not lower_drive.playing,"doors never open over a lingering drive sound")
 	_check(top.global_transform.is_equal_approx(upper_pose) and bottom.global_transform.is_equal_approx(lower_pose)
 		and top.doors_fully_closed() and bottom.doors_fully_closed(),
 		"neither visual travel mode moves a cabin or opens a door")
@@ -160,9 +183,9 @@ func _run() -> void:
 	_check(top.get_node("CabinDirection").text=="DESCENT READY"
 		and bottom.get_node("LandingDirection").text=="WORKSHOP LEVEL",
 		"status written before/after ready appears on both actual signs")
-	await _check_travel_cues(top,bottom)
 	var saved_preview := FieldAudio.allow_headless_preview
 	FieldAudio.allow_headless_preview = true
+	await _check_travel_cues(top,bottom)
 	_check(get_node_count_in_group(&"field_audio_voice")==0,"idle cabins have no latch voice")
 	top.set_doors(true)
 	_check(not top.doors_fully_open(),"opening is animated, not an instant collision toggle")
@@ -188,7 +211,9 @@ func _run() -> void:
 
 	if failures==0:
 		print("CRACKSHOT WORKSHOP ACCESS ELEVATOR PASS: ",_solid_checks,
-			" shell/door rays; two opaque landings, standing entry, solid doors and both motion cues")
+			" shell/door rays; two opaque landings, standing entry, solid doors, travel guides and directional drive")
+	for frame in 28:
+		await physics_frame
 	top.queue_free()
 	bottom.queue_free()
 	await process_frame
