@@ -32,7 +32,9 @@ static func shell(fort: Node3D,at: Vector3,i: int,w: float,d: float,h: float,sub
 	_gable(fort,eave,w+1.7,d+.8,6.8 if crown else minf(11.9,w*.29),SLATE,"AbbeyRoof%d"%i)
 	for side: float in [-1.,1.]:
 		var x := side*(w*.5+.57)
-		fort._box(at+Vector3(x,h*.5,0),Vector3(.35,h,d-.20),STONE)
+		# The facade is opaque and the interior panes are already solid.
+		# Stop a player at the visible stone, not the recessed structure.
+		fort._box(at+Vector3(x,h*.5,0),Vector3(.35,h,d-.20),STONE,true)
 		for level in maxi(2,int(h/6.2)):
 			var y := 4.1+float(level)*6.0
 			if y>h-1.0:

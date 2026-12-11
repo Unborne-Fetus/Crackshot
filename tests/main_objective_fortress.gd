@@ -40,6 +40,7 @@ func _run() -> void:
 			"low round towers and upper rock foundations shape the approach silhouette")
 		var physics := world.get_world_3d().direct_space_state
 		_check_masonry(fortress,physics)
+		_check_side_masonry(fortress,physics)
 		for segment in fortress.route_segments:
 			var rise := segment[1]-segment[0]
 			check(rise.y>0.0 and rise.y/rise.length()<.55,"a walkable ascending span")
@@ -78,7 +79,7 @@ func _run() -> void:
 		SAVE.clear([save_path])
 		world.free()
 	if failures==0:
-		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route and masonry, seven sequential stages, directional consoles and checkpoint restore")
+		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route and masonry, side masonry, seven sequential stages, directional consoles and checkpoint restore")
 	quit(0 if failures==0 else 1)
 
 func _check_cue(origin: Vector3, cue: StringName, reach: float, pitch: float) -> void:
@@ -121,3 +122,25 @@ func _check_masonry(fortress: Node3D, physics: PhysicsDirectSpaceState3D) -> voi
 				check(physics.intersect_ray(PhysicsRayQueryParameters3D.create(start,stop,1)).is_empty(),
 					"visible masonry leaves the doorway clear on both sides of room %d"%i)
 	check(tested==84,"visible masonry face contact %d/84"%tested)
+
+
+# The opaque long walls already enclose glazed structural panels. Check
+# the actual outer stone rather than accepting a hit on the inner glass.
+func _check_side_masonry(fortress: Node3D, physics: PhysicsDirectSpaceState3D) -> void:
+	var contacts := 0
+	for i in fortress.rooms.size():
+		var at: Vector3 = fortress.rooms[i]
+		var half_x: float = FORT.WIDTHS[i]*.5
+		var depth: float = FORT.DEPTHS[i]
+		var height: float = FORT.HEIGHTS[i]
+		for side: float in [-1.0,1.0]:
+			for lane: float in [-.22,0.,.22]:
+				for y: float in [1.4,height*.75,height-1.85]:
+					var start := at+Vector3(side*(half_x+2.6),y,lane*depth)
+					var stop := at+Vector3(side*(half_x-.95),y,lane*depth)
+					var hit := physics.intersect_ray(PhysicsRayQueryParameters3D.create(start,stop,1))
+					var face_x := at.x+side*(half_x+.745)
+					if hit.get("collider")==fortress._solid and absf(Vector3(hit.position).x-face_x)<.035:
+						contacts += 1
+	check(contacts==126,"visible side masonry contact %d/126"%contacts)
+	print("CINDER CROWN SIDE MASONRY: %d/126 exact outer stone contacts"%contacts)

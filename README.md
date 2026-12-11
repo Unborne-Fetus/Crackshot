@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 853 (v0.853.0)
+
+- Both long stone walls of all seven Cinder Crown buildings now stop players at the visible surface. Window bays, entries, roofwork, and the existing route are unchanged.
+
 ## Field Test 852 (v0.852.0)
 
 - Nearby Lantern Moths now make a soft directional flutter timed to their wings. The sound follows moving moths and stays quiet when they stop or solid cover blocks them.
