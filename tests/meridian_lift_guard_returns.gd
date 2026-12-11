@@ -1,5 +1,6 @@
 extends SceneTree
 
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const Game := preload("res://main.tscn")
 var failures := 0
 
@@ -62,6 +63,7 @@ func _run() -> void:
 	# airborne player capsule above both landing gates, not just rays
 	# through the original aperture.
 	var cabin := shaft.get_node("LiftCar") as AnimatableBody3D
+	FieldAudio.allow_headless_preview = true
 	var moving_front := -INF
 	for child in cabin.get_children():
 		if child is CollisionShape3D and child.shape is BoxShape3D:
@@ -70,10 +72,7 @@ func _run() -> void:
 		if not upper:
 			hub.call_deferred(&"call_lift",true)
 			await physics_frame
-			for i in 255:
-				if not hub.in_transit():
-					break
-				await physics_frame
+			await _drive_ride(hub,cabin,true)
 			_check(not hub.in_transit() and absf(cabin.position.y-hub.TRACK_Y)<.25,
 				"new transoms do not obstruct the real cabin's trip")
 		var floor_y: float = hub.TRACK_Y if upper else hub.DECK_Y
@@ -96,8 +95,50 @@ func _run() -> void:
 	for z: float in [-2.8, 0., 2.8]:
 		var upper := Vector3(-83.8, hub.TRACK_Y+1.5, z)
 		_check(_trace(hub,player,upper,upper+Vector3.LEFT*4.0).is_empty(), "open upper landing stays walkable at %s" % z)
+	# Stand beneath the approach, then clear it; the motor must stop with the car.
+	game.set_physics_process(false)
+	player.set_physics_process(false)
+	player.global_position=hub.to_global(Vector3(cabin.position.x,hub.DECK_Y+.01,0.0))
+	hub._lift_caller=player
+	hub.call_deferred(&"call_lift",false)
+	await physics_frame
+	var blocked_checked:=false
+	for i in 280:
+		await physics_frame
+		if hub._lift_blocked:
+			var drive:=cabin.get_node_or_null("SkywayTravelDrive") as AudioStreamPlayer3D
+			_check(is_instance_valid(drive) and not drive.playing,"obstruction stops the sound as well as the car")
+			blocked_checked=true
+			break
+	_check(blocked_checked,"descent reached a real capsule obstruction")
+	player.global_transform=saved_pose
+	# Inspect restart before the lower doors open.
+	await _drive_ride(hub,cabin,false)
+	FieldAudio.allow_headless_preview = false
 	game.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT MERIDIAN LIFT GUARD RETURNS PASS: 48 side contacts, 22 capsule sweeps, both open mouths and safe cabin travel")
+		print("CRACKSHOT MERIDIAN LIFT GUARD RETURNS PASS: 48 side contacts, 22 capsule sweeps, both open mouths, safe cabin travel and directional drive")
 	quit(int(failures>0))
+
+
+func _drive_ride(hub:Node3D,cabin:AnimatableBody3D,up:bool) -> void:
+	var heard:=false
+	var pitch:=.88 if up else .79
+	for i in 330:
+		if not hub.in_transit():
+			break
+		var drive:=cabin.get_node_or_null("SkywayTravelDrive") as AudioStreamPlayer3D
+		if is_instance_valid(drive) and drive.playing:
+			if not heard:
+				_check(is_equal_approx(drive.pitch_scale,pitch),"drive uses the correct direction pitch")
+				_check(drive.bus==&"SFX" and drive.max_distance==14.0 and drive.stream==FieldAudio.elevator_drive_sample(),
+					"uses local effects volume and the cached seamless loop")
+				_check(drive.global_position.is_equal_approx(cabin.to_global(Vector3(-2.20,.44,-2.65))),
+					"source moves with the car rather than the camera")
+			heard=true
+			_check(hub._lift_door_phase==hub.LiftDoorPhase.SEALED,"drive must be silent while doors are moving")
+		await physics_frame
+	_check(heard,"each unobstructed trip plays the directional drive")
+	var settled:=cabin.get_node_or_null("SkywayTravelDrive") as AudioStreamPlayer3D
+	_check(not hub.in_transit() and is_instance_valid(settled) and not settled.playing,"drive is silent when the doors are open")

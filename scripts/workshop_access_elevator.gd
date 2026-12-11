@@ -40,7 +40,6 @@ var _travel_guides: Node3D
 var _travel_finish: ShaderMaterial
 var _travel_meter_fills: Array[MeshInstance3D] = []
 var _travel_drive: AudioStreamPlayer3D
-static var _drive_loop: AudioStreamWAV
 
 
 func _ready() -> void:
@@ -123,30 +122,6 @@ func _process(delta: float) -> void:
 		_travel_drive.volume_db = _travel_drive_gain()
 
 
-static func _drive_sample() -> AudioStreamWAV:
-	if _drive_loop!=null:
-		return _drive_loop
-	const RATE := 24000
-	var data := PackedByteArray()
-	data.resize(RATE*2)
-	# Integer components complete whole cycles at the loop boundary.
-	# A soft higher motor whine carries on small speakers; the low tone
-	# and lightly modulated sidebands give it the character of a load.
-	for i in RATE:
-		var phase := TAU*float(i)/float(RATE)
-		var drive := .23*sin(76.*phase)+.16*sin(152.*phase)
-		drive += (.09+.035*cos(3.*phase))*sin(237.*phase)
-		drive += (.045+.020*cos(9.*phase))*sin(461.*phase)
-		data.encode_s16(i*2,roundi(drive*32767.))
-	_drive_loop = AudioStreamWAV.new()
-	_drive_loop.format = AudioStreamWAV.FORMAT_16_BITS
-	_drive_loop.mix_rate = RATE
-	_drive_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_drive_loop.loop_end = RATE
-	_drive_loop.data = data
-	return _drive_loop
-
-
 func _travel_drive_gain() -> float:
 	return lerpf(-46.,-22.,smoothstep(0.,.28,_travel_elapsed))
 
@@ -165,7 +140,7 @@ func _sync_travel_drive() -> void:
 		_travel_drive.position = Vector3(-1.38,2.52,-.92)
 		_travel_drive.unit_size = 1.7
 		_travel_drive.max_distance = 8.0
-		_travel_drive.stream = _drive_sample()
+		_travel_drive.stream = FieldAudio.elevator_drive_sample()
 		add_child(_travel_drive)
 	var pitch := 1.06 if _travel_direction>0 else .94
 	var pitch_changed := not is_equal_approx(_travel_drive.pitch_scale,pitch)

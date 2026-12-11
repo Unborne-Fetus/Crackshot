@@ -205,6 +205,7 @@ var _at_top := false
 var _lift_start := Vector3.ZERO
 var _lift_target := Vector3.ZERO
 var _lift_elapsed := 0.0
+var _lift_drive: AudioStreamPlayer3D
 var _lift_to_skyway := false
 var _lift_blocked := false
 var _lift_caller: CharacterBody3D
@@ -3448,14 +3449,40 @@ func _physics_process(dt:float) -> void:
 		# Do not trap a player behind the gate while waiting for them to leave.
 		_set_lower_gate(not blocked)
 	if blocked:
+		_stop_lift_drive()
 		return
 	_lift_elapsed=elapsed
 	_lift.position=next
 	_pin_lift_rider(dt)
 	if _lift_elapsed>=LIFT_TRAVEL_SECONDS:
+		_stop_lift_drive()
 		_lift_door_phase=LiftDoorPhase.OPENING
 		_lift_door_elapsed=0.0
 		_set_cabin_door_solid(false)
+	else:
+		_update_lift_drive()
+
+func _update_lift_drive() -> void:
+	if DisplayServer.get_name()=="headless" and not LiftAudio.allow_headless_preview:
+		return
+	if not is_instance_valid(_lift_drive):
+		_lift_drive=AudioStreamPlayer3D.new()
+		_lift_drive.name="SkywayTravelDrive"
+		_lift_drive.position=Vector3(-2.20,.44,-2.65)
+		_lift_drive.bus=&"SFX"
+		_lift_drive.unit_size=2.8
+		_lift_drive.max_distance=14.0
+		_lift_drive.stream=LiftAudio.elevator_drive_sample()
+		_lift.add_child(_lift_drive)
+	var ramp:=smoothstep(0.0,.42,minf(_lift_elapsed,LIFT_TRAVEL_SECONDS-_lift_elapsed))
+	_lift_drive.volume_db=lerpf(-48.0,-22.0,ramp)
+	_lift_drive.pitch_scale=.88 if _lift_to_skyway else .79
+	if not _lift_drive.playing:
+		_lift_drive.play(fposmod(_lift_elapsed*_lift_drive.pitch_scale,1.0))
+
+func _stop_lift_drive() -> void:
+	if is_instance_valid(_lift_drive) and _lift_drive.playing:
+		_lift_drive.stop()
 
 func _pin_lift_rider(dt:float=0.0) -> void:
 	if is_instance_valid(_lift_rider):

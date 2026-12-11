@@ -5,6 +5,7 @@ const RATE := Palette.RATE
 const MAX_VOICES := 10
 static var _recent: Dictionary = {}
 static var allow_headless_preview := false
+static var _drive_loop: AudioStreamWAV
 
 static func surface(collider: Object) -> StringName:
 	if collider is Node:
@@ -69,3 +70,27 @@ static func spatial(owner: Node3D,cue: StringName,at: Vector3,gain: float,reach:
 	purge.start(maxf(0.40,clip.get_length()+0.10))
 	voice.play()
 	return voice
+
+
+static func elevator_drive_sample() -> AudioStreamWAV:
+	if _drive_loop!=null:
+		return _drive_loop
+	const RATE := 24000
+	var data := PackedByteArray()
+	data.resize(RATE*2)
+	# Integer components complete whole cycles at the loop boundary.
+	# A soft higher motor whine carries on small speakers; the low tone
+	# and lightly modulated sidebands give it the character of a load.
+	for i in RATE:
+		var phase := TAU*float(i)/float(RATE)
+		var drive := .23*sin(76.*phase)+.16*sin(152.*phase)
+		drive += (.09+.035*cos(3.*phase))*sin(237.*phase)
+		drive += (.045+.020*cos(9.*phase))*sin(461.*phase)
+		data.encode_s16(i*2,roundi(drive*32767.))
+	_drive_loop = AudioStreamWAV.new()
+	_drive_loop.format = AudioStreamWAV.FORMAT_16_BITS
+	_drive_loop.mix_rate = RATE
+	_drive_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_drive_loop.loop_end = RATE
+	_drive_loop.data = data
+	return _drive_loop

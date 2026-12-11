@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 847 (v0.847.0)
+
+- The Skyway elevator has a quiet directional motor sound from the moving car. It fades in and out during travel, has distinct up/down pitches, and stays quiet while the doors move or the car is stopped by an obstruction.
+
 ## Field Test 846 (v0.846.0)
 
 - The Workshop elevator has a quiet directional drive hum from the cabin motor, with slightly different up and down pitches. It follows the covered handoff and goes quiet before the doors open.
