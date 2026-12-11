@@ -1,5 +1,5 @@
 extends RefCounted
-## Decorative shell only. The stations, room floors, gates and bridges keep
+## The stations, room floors, gates and bridges keep
 ## their existing collision and coordinates. A compact silhouette is built
 ## from masonry courses, slate roofs, round towers and one dominant spire.
 const STONE := 7
@@ -51,8 +51,10 @@ static func shell(fort: Node3D,at: Vector3,i: int,w: float,d: float,h: float,sub
 		var z := end*(d*.5+1.13)
 		var side_panel := (w-8.)*.5
 		for side: float in [-1.,1.]:
-			fort._box(at+Vector3(side*(4.+side_panel*.5),h*.5,z),Vector3(side_panel,h,.34),STONE)
-			fort._box(at+Vector3(side*(w*.5-.4),h*.5,z+end*.16),Vector3(1.54,h,1.1),QUOIN)
+			# Match the outer stone face and corner, not just the original
+			# inner wall. The decorative roofwork stays out of physics.
+			fort._box(at+Vector3(side*(4.+side_panel*.5),h*.5,z),Vector3(side_panel,h,.34),STONE,true)
+			fort._box(at+Vector3(side*(w*.5-.4),h*.5,z+end*.16),Vector3(1.54,h,1.1),QUOIN,true)
 		# Keep the original 8 m aperture. Stone arch traces sit outside
 		# the opening and align with the physical causeway and exit.
 		var vertex := at+Vector3(0,5.75,z+end*.31)
@@ -60,7 +62,7 @@ static func shell(fort: Node3D,at: Vector3,i: int,w: float,d: float,h: float,sub
 			var a := vertex+Vector3(0,2.7,0)
 			var b := vertex+Vector3(side*4.25,-.83,0)
 			_beam(fort,a,b,.58,.52,QUOIN)
-			fort._box(at+Vector3(side*4.48,2.49,z+end*.22),Vector3(.44,4.98,.66),QUOIN)
+			fort._box(at+Vector3(side*4.48,2.49,z+end*.22),Vector3(.44,4.98,.66),QUOIN,true)
 			fort._box(at+Vector3(side*5.16,4.91,z+end*.2),Vector3(1.3,.35,.72),QUOIN)
 		fort._box(at+Vector3(0,h-1.15,z),Vector3(w,.55,.7),QUOIN)
 	var below := maxf(2.,at.y-subgrade)

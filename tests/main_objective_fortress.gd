@@ -37,6 +37,7 @@ func _run() -> void:
 		check(fortress.get_node_or_null("RoundKeep") is MeshInstance3D and fortress.get_node_or_null("CliffRib6A") is MeshInstance3D,
 			"low round towers and upper rock foundations shape the approach silhouette")
 		var physics := world.get_world_3d().direct_space_state
+		_check_masonry(fortress,physics)
 		for segment in fortress.route_segments:
 			var rise := segment[1]-segment[0]
 			check(rise.y>0.0 and rise.y/rise.length()<.55,"a walkable ascending span")
@@ -69,5 +70,30 @@ func _run() -> void:
 		SAVE.clear([save_path])
 		world.free()
 	if failures==0:
-		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route, seven sequential stages and checkpoint restore")
+		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route and masonry, seven sequential stages and checkpoint restore")
 	quit(0 if failures==0 else 1)
+
+# The Abbey façade sits in front of the original structural wall. Test the
+# first contact against the visible boundary, not just whether a ray hits
+# some collider farther inside. The central doorway is a separate witness.
+func _check_masonry(fortress: Node3D, physics: PhysicsDirectSpaceState3D) -> void:
+	var tested := 0
+	for i in fortress.rooms.size():
+		var at: Vector3 = fortress.rooms[i]
+		var half_z: float = FORT.DEPTHS[i]*.5
+		var half_x: float = FORT.WIDTHS[i]*.5
+		for face: float in [-1.0,1.0]:
+			for side: float in [-1.0,1.0]:
+				for sample: Vector3 in [Vector3(7.,1.35,1.30),Vector3(4.48,1.45,1.68),Vector3(half_x-.4,1.25,1.84)]:
+					var start := at+Vector3(side*sample.x,sample.y,face*(half_z+2.75))
+					var stop := start-Vector3.BACK*face*2.4
+					var hit := physics.intersect_ray(PhysicsRayQueryParameters3D.create(start,stop,1))
+					var expected := at.z+face*(half_z+sample.z)
+					if hit.get("collider")==fortress._solid and absf(Vector3(hit.position).z-expected)<.035:
+						tested += 1
+			for lane: float in [-3.4,0.0,3.4]:
+				var start := at+Vector3(lane,1.38,face*(half_z+2.75))
+				var stop := at+Vector3(lane,1.38,face*(half_z+.05))
+				check(physics.intersect_ray(PhysicsRayQueryParameters3D.create(start,stop,1)).is_empty(),
+					"visible masonry leaves the doorway clear on both sides of room %d"%i)
+	check(tested==84,"visible masonry face contact %d/84"%tested)
