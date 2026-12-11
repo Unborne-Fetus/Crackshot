@@ -314,6 +314,7 @@ jobs:
                 'main_objective_fortress|CRACKSHOT CINDER CROWN PASS'
                 'main_fortress_campaign|CRACKSHOT FORTRESS CAMPAIGN PASS'
                 'retired_overworld|CRACKSHOT RETIRED OVERWORLD PASS'
+                'ridge_clouds|CRACKSHOT RIDGE CLOUDS PASS'
                 'windows_staged_startup|CRACKSHOT WINDOWS STAGED STARTUP PASS'
                 'windows_road_index_startup|CRACKSHOT WINDOWS ROAD INDEX STARTUP PASS'
                 'fortress_checkpoint_spawn_visibility|CRACKSHOT FORTRESS CHECKPOINT VISIBILITY PASS'
@@ -954,6 +955,19 @@ jobs:
           timeout 110s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x480 --max-fps 25 --script res://tests/surface_shader_render.gd 2>&1 | tee /tmp/crackshot-surface-render.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load|ERROR: The InputMap action' /tmp/crackshot-surface-render.log
           grep -F 'CRACKSHOT SURFACE RENDER PASS' /tmp/crackshot-surface-render.log
+
+      - name: Verify world cloud pixels in Compatibility
+        if: matrix.lane == 'world'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+          CRACKSHOT_CHECK_CLOUD_PIXELS: '1'
+        run: |
+          set -euo pipefail
+          timeout 85s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --max-fps 30 --script res://tests/ridge_clouds.gd 2>&1 | tee /tmp/crackshot-world-clouds.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-world-clouds.log
+          grep -F 'CRACKSHOT RIDGE CLOUD PIXELS PASS' /tmp/crackshot-world-clouds.log
+          grep -F 'CRACKSHOT RIDGE CLOUDS PASS' /tmp/crackshot-world-clouds.log
 
       - name: Render the title solar system in Compatibility
         if: matrix.lane == 'surface-water'

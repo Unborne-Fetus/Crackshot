@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 837 (v0.837.0)
+
+- Cloud banks are now physical places to pass through near high mountain ridges and the upper Cinder Crown bridges. They are non-solid and separate from the skybox; lowlands and Providence 3 stay clear.
+
 ## Field Test 836 (v0.836.0)
 
 - Fixed the packaged Windows regression launcher so the prior-world compatibility checks use their verified test fixtures. Cinder Crown remains the active campaign.

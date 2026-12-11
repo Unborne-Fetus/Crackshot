@@ -216,6 +216,10 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 		main_fortress = MAIN_FORTRESS.new()
 		open_world.add_child(main_fortress)
 		main_fortress.setup(open_world)
+		var clouds := preload("res://scripts/ridge_clouds.gd").new()
+		clouds.name = "RidgeClouds"
+		open_world.add_child(clouds)
+		clouds.build(open_world,main_fortress)
 	# The base mesh is authored looking up its local +Z exit, then turned
 	# north to align it explicitly with the world and field atlas.
 	open_world.base.rotation.y = PI
