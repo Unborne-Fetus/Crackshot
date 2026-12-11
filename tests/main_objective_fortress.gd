@@ -59,9 +59,9 @@ func _run() -> void:
 				for j in fortress._switches[i].size():
 					var terminal: Vector3 = fortress._switches[i][j]
 					check(fortress.activate(terminal)==1 and fortress.progress==i,"activate each local switch without advancing")
-					_check_cue(fortress._switch_lamps[i][j].global_position,&"crown_switch",13.0)
+					_check_cue(fortress._switch_lamps[i][j].global_position,&"lift_latch",13.0,1.12)
 			check(fortress.activate(fortress.stations[i])==2 and fortress.progress==i+1,"station advances only in sequence")
-			_check_cue(fortress.lamps[i].global_position,&"crown_station",18.0)
+			_check_cue(fortress.lamps[i].global_position,&"lift_arrived",18.0,.88)
 			await physics_frame
 			check(fortress.gates[i].collision_layer==0 and not fortress.gates[i].visible,"correct gate opens physically")
 			var at:=fortress.checkpoint()
@@ -81,7 +81,7 @@ func _run() -> void:
 		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route and masonry, seven sequential stages, directional consoles and checkpoint restore")
 	quit(0 if failures==0 else 1)
 
-func _check_cue(origin: Vector3, cue: StringName, reach: float) -> void:
+func _check_cue(origin: Vector3, cue: StringName, reach: float, pitch: float) -> void:
 	var voices := get_nodes_in_group(&"field_audio_voice")
 	check(voices.size()==1,"accepted action creates one directional cue")
 	if voices.size()!=1:
@@ -90,10 +90,11 @@ func _check_cue(origin: Vector3, cue: StringName, reach: float) -> void:
 	check(voice!=null,"cue is spatial, not a centered UI sound")
 	if voice==null:
 		return
-	check(voice.name==cue and voice.global_position.distance_to(origin)<.01 and voice.bus==&"SFX" and is_equal_approx(voice.max_distance,reach),
+	check(voice.name==cue and voice.global_position.distance_to(origin)<.01 and voice.bus==&"SFX" and is_equal_approx(voice.max_distance,reach)
+		and is_equal_approx(voice.pitch_scale,pitch),
 		"cue is mixed as a local source at the actual console")
 	check(voice.stream is AudioStreamWAV and not voice.stream.stereo and voice.stream==AUDIO.sample(cue)
-		and voice.stream.data.size()>5000,"console reuses its authored mono clip")
+		and voice.stream.data.size()>5000,"console reuses the same cached mono clip as the lift")
 	voice.free()
 
 # The Abbey façade sits in front of the original structural wall. Test the

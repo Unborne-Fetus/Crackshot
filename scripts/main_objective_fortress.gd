@@ -367,11 +367,16 @@ func activate(at: Vector3) -> int:
 		var lamp: MeshInstance3D = _switch_lamps[progress][_switch_count]
 		lamp.material_override = _materials[JADE]
 		_switch_count += 1
-		FieldAudio.spatial(self,&"crown_switch",lamp.global_position,-17.0,13.0)
+		var click := FieldAudio.spatial(self,&"lift_latch",lamp.global_position,-17.0,13.0)
+		if click!=null:
+			click.pitch_scale = 1.12
 		return 1
 	if not _near(at,stations[progress]):
 		return 0
 	var source := lamps[progress].global_position
 	set_progress(progress+1)
-	FieldAudio.spatial(self,&"crown_station",source,-15.0,18.0)
+	# Reuse the cached relay sounds rather than growing the stock PCM bank.
+	var confirm := FieldAudio.spatial(self,&"lift_arrived",source,-15.0,18.0)
+	if confirm!=null:
+		confirm.pitch_scale = .88
 	return 2
