@@ -1,6 +1,7 @@
 extends SceneTree
 const WORLD := preload("res://scripts/open_world.gd")
 const FORT := preload("res://scripts/main_objective_fortress.gd")
+const AUDIO := preload("res://scripts/field_audio.gd")
 const SAVE := preload("res://scripts/campaign_save.gd")
 var failures := 0
 
@@ -13,6 +14,7 @@ func check(ok: bool, description: String) -> void:
 		failures += 1
 
 func _run() -> void:
+	AUDIO.allow_headless_preview = true
 	OS.unset_environment("CRACKSHOT_LEGACY_FRONTIER_FIXTURE")
 	for expanded in [0,1]:
 		var world := WORLD.new()
@@ -47,14 +49,19 @@ func _run() -> void:
 				check(not hit.is_empty() and hit.collider==fortress._solid and absf(hit.position.y-p.y)<.16,"physical deck continuous at %s" % p)
 				check(float(world.height_at(world._map(p)))<p.y+.58,"walkway not buried at %s" % p)
 		check(fortress.activate(fortress.stations[-1])==0 and fortress.progress==0,"last console cannot skip gatehouse")
+		check(get_nodes_in_group(&"field_audio_voice").is_empty(),"skipped station is quiet")
 		for i in fortress.stations.size():
 			check(fortress.gates[i].collision_layer==1,"exit starts solid")
 			if FORT.CIRCUIT.has(i):
 				check(fortress.activate(fortress.stations[i])==0,"service building cannot skip local circuit")
 				check(fortress.activate(fortress._switches[i][1])==0,"local circuit cannot skip its first switch")
-				for terminal: Vector3 in fortress._switches[i]:
+				check(get_nodes_in_group(&"field_audio_voice").is_empty(),"rejected circuit actions are quiet")
+				for j in fortress._switches[i].size():
+					var terminal: Vector3 = fortress._switches[i][j]
 					check(fortress.activate(terminal)==1 and fortress.progress==i,"activate each local switch without advancing")
+					_check_cue(fortress._switch_lamps[i][j].global_position,&"crown_switch",13.0)
 			check(fortress.activate(fortress.stations[i])==2 and fortress.progress==i+1,"station advances only in sequence")
+			_check_cue(fortress.lamps[i].global_position,&"crown_station",18.0)
 			await physics_frame
 			check(fortress.gates[i].collision_layer==0 and not fortress.gates[i].visible,"correct gate opens physically")
 			var at:=fortress.checkpoint()
@@ -67,11 +74,27 @@ func _run() -> void:
 		fortress.set_progress(int(saved.get("cinder_crown_progress",0)))
 		await physics_frame
 		check(fortress.progress==7 and fortress.gates[6].collision_layer==0,"cold state restoration opens the correct exits")
+		check(get_nodes_in_group(&"field_audio_voice").is_empty(),"restoring saved stations never replays a cue")
 		SAVE.clear([save_path])
 		world.free()
 	if failures==0:
-		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route and masonry, seven sequential stages and checkpoint restore")
+		print("CRACKSHOT CINDER CROWN PASS: five percent on both maps, physical route and masonry, seven sequential stages, directional consoles and checkpoint restore")
 	quit(0 if failures==0 else 1)
+
+func _check_cue(origin: Vector3, cue: StringName, reach: float) -> void:
+	var voices := get_nodes_in_group(&"field_audio_voice")
+	check(voices.size()==1,"accepted action creates one directional cue")
+	if voices.size()!=1:
+		return
+	var voice := voices[0] as AudioStreamPlayer3D
+	check(voice!=null,"cue is spatial, not a centered UI sound")
+	if voice==null:
+		return
+	check(voice.name==cue and voice.global_position.distance_to(origin)<.01 and voice.bus==&"SFX" and is_equal_approx(voice.max_distance,reach),
+		"cue is mixed as a local source at the actual console")
+	check(voice.stream is AudioStreamWAV and not voice.stream.stereo and voice.stream==AUDIO.sample(cue)
+		and voice.stream.data.size()>5000,"console reuses its authored mono clip")
+	voice.free()
 
 # The Abbey façade sits in front of the original structural wall. Test the
 # first contact against the visible boundary, not just whether a ray hits

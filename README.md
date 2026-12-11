@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 850 (v0.850.0)
+
+- Cinder Crown switches and stations now give distinct local confirmation sounds from the console you use. Rejected actions and checkpoint reloads stay quiet.
+
 ## Field Test 849 (v0.849.0)
 
 - Cinder Crown’s front and rear stone façades, corner blocks, and doorway pillars now stop you at the visible stone, not at the wall behind it. All seven rooms keep their existing entry width, gates, and route.

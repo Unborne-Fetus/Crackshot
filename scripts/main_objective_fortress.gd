@@ -4,6 +4,7 @@ extends Node3D
 const TITLE := "Cinder Crown Fortress"
 const MAP_FRACTION := .05
 const ABBEY := preload("res://scripts/crown_abbey_architecture.gd")
+const FieldAudio := preload("res://scripts/field_audio.gd")
 const NAMES := ["Gatehouse", "Powerworks", "Foundry", "Hoist Hall", "Signal Tower", "Archive", "Crown"]
 const ACTIONS := ["Unlock the causeway", "Restore the circuit", "Vent the furnace", "Release the upper span", "Align the signal", "Authorize the Crown", "Take control of the fortress"]
 const WIDTHS := [21.0,31.0,39.0,29.0,23.0,36.0,48.0]
@@ -366,8 +367,11 @@ func activate(at: Vector3) -> int:
 		var lamp: MeshInstance3D = _switch_lamps[progress][_switch_count]
 		lamp.material_override = _materials[JADE]
 		_switch_count += 1
+		FieldAudio.spatial(self,&"crown_switch",lamp.global_position,-17.0,13.0)
 		return 1
 	if not _near(at,stations[progress]):
 		return 0
+	var source := lamps[progress].global_position
 	set_progress(progress+1)
+	FieldAudio.spatial(self,&"crown_station",source,-15.0,18.0)
 	return 2
