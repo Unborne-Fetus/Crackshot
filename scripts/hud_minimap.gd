@@ -87,7 +87,8 @@ func _cache_roads(at: Vector2) -> void:
 				forts[fort] = true
 	for fort: int in forts:
 		var center: Vector2 = terrain.site_map(fort)
-		_district_lines.append_array(district_outline(center,World.FORT_HALF))
+		if terrain.legacy_overworld_structures:
+			_district_lines.append_array(district_outline(center,World.FORT_HALF))
 		for line: Array in Road.fort_arterials(center,World.FORT_SIDE):
 			_road_lines.append(line[0])
 			_road_lines.append(line[1])
@@ -308,6 +309,8 @@ func _draw() -> void:
 		draw_multiline(guide,Color("#422c4c"),5.0,true)
 		draw_multiline(guide,PIN,2.6,true)
 	for site_index in World.POIS.size():
+		if not terrain.overworld_site_visible(site_index):
+			continue
 		var site: Array = World.POIS[site_index]
 		var has_boss: bool = terrain.commander_pending(site_index)
 		var offset := map_offset(terrain.site_map(site_index)+World.COMMAND_LIFT_OFFSET if has_boss else terrain.site_map(site_index),at,radius)

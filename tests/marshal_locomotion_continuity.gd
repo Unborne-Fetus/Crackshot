@@ -59,6 +59,31 @@ func _run() -> void:
 	for i in 18:
 		suit.locomotion(Vector3.ZERO, true, false, false, false, 1.0/60.0)
 	_check(player.current_animation == "idle", "landing is followed by idle as before")
+	suit.reset_locomotion()
+	for i in 16:
+		suit.locomotion(Vector3(0,0,-4.5),true,false,false,false,1.0/60.0)
+	var continued_phase := _phase(player)
+	suit.locomotion(Vector3(0,2.0,-4.5),false,false,false,false,1.0/60.0)
+	_check(player.current_animation=="jump","a real ascent selects takeoff")
+	for vy: float in [.03,-.02,.015,-.04]:
+		suit.locomotion(Vector3(0,vy,-4.5),false,false,false,false,1.0/60.0)
+		_check(player.current_animation=="jump","the apex does not restart clips when velocity oscillates near zero")
+	suit.locomotion(Vector3(0,-.45,-4.5),false,false,false,false,1.0/60.0)
+	suit.locomotion(Vector3(0,.02,-4.5),false,false,false,false,1.0/60.0)
+	_check(player.current_animation=="fall","small upward tick does not restart takeoff")
+	suit.locomotion(Vector3(0,3.1,-4.5),false,false,false,false,1.0/60.0)
+	_check(player.current_animation=="jump","air jump can re-enter ascent")
+	suit.locomotion(Vector3(0,-.5,-4.5),false,false,false,false,1.0/60.0)
+	suit.locomotion(Vector3(0,0,-4.5),true,false,false,false,1.0/60.0)
+	_check(player.current_animation=="walk" and _phase_gap(continued_phase,_phase(player))<.07,
+		"a short floor drop skips hard landing and resumes the leg beat")
+	suit.locomotion(Vector3(0,-12.0,-4.5),false,false,false,false,1.0/60.0)
+	suit.locomotion(Vector3(0,0,-4.5),true,false,false,false,1.0/60.0)
+	_check(player.current_animation=="land" and player.speed_scale<1.0,
+		"a heavier impact commits to the recovery")
+	suit.reset_locomotion()
+	suit.locomotion(Vector3.ZERO,true,false,false,false,1.0/60.0)
+	_check(player.current_animation=="idle","return after a hidden action does not replay an old landing")
 	print("MARSHAL MOTION MEASUREMENTS: walk→sprint %.3f→%.3f; sprint→crouch %.3f→%.3f; boot handoff %.4f m at game scale" % [walk_phase, sprint_entry, sprint_phase, crouch_phase, foot_before.distance_to(foot_after) * Marshal.GAME_SCALE])
 	if failures == 0:
 		print("CRACKSHOT MARSHAL LOCOMOTION PASS: live imported field rig retains lead leg and has stable moving/idle transitions")

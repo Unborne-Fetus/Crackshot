@@ -510,6 +510,8 @@ func initialize(yield_frames: bool=false,stage_ship := false) -> void:
 		await get_tree().process_frame
 	else:
 		_index_landscape()
+	if not legacy_overworld_structures:
+		_hide_retired_skyline()
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = GroundShader
 	_terrain_mat.set_shader_parameter(&"rain_wetness",_rain_wetness)
@@ -579,7 +581,7 @@ func initialize(yield_frames: bool=false,stage_ship := false) -> void:
 	_settlement_party_beacons.name="SettlementPartyBeacons"
 	add_child(_settlement_party_beacons)
 	var points:Array[Vector3]=[]
-	if windows_expansion_enabled():
+	if legacy_overworld_structures and windows_expansion_enabled():
 		for site:Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
 			var point:Vector2=site["position"]
 			points.append(_world(point,height_at(point)+6.0))
@@ -698,6 +700,8 @@ func warm_web_spawn(at: Vector3) -> void:
 ## Stage normal defender sockets while Continue or the atlas still covers
 ## the destination. Positions, IDs, active radius and counts remain unchanged.
 func prewarm_fortress_checkpoint(at: Vector3, keep_going := Callable(), staged_guards: Array[String] = []) -> bool:
+	if not legacy_overworld_structures:
+		return true
 	var mapped := _map(at)
 	var center := _cell(mapped)
 	var near_fort := false
@@ -850,7 +854,38 @@ func _map(at: Vector3) -> Vector2:
 
 ## -1 uses the runtime platform; 0/1 explicitly select the size for headless tests.
 ## Select before initializing the map so caches and boundaries have one topology.
+# Historical layouts remain callable only from explicitly invoked regression scripts.
+# A normal game launch never enables this compatibility path.
+var legacy_overworld_structures := _legacy_frontier_fixture_requested()
 var expansion_mode := -1
+
+static func _legacy_frontier_fixture_requested() -> bool:
+	if OS.get_environment("CRACKSHOT_LEGACY_FRONTIER_FIXTURE")!="1":
+		return false
+	var args := OS.get_cmdline_args()
+	for i in range(args.size()-1):
+		if args[i] not in ["--script","-s"]:
+			continue
+		var path := args[i+1].replace("\\","/").simplify_path()
+		return path.ends_with(".gd") and (path.begins_with("res://tests/") or path.contains("/tests/"))
+	return false
+
+func overworld_site_visible(index: int) -> bool:
+	return index>=0 and index<POIS.size() and (legacy_overworld_structures or index==HUB_SITE or POIS[index][2]=="anomaly")
+
+# Use this only when migrating one pre-fortress save. Meridian, road-level
+# saves and permanent terrain stay put; vanished high floors get dry footing.
+func recover_retired_overworld_checkpoint(at: Vector3) -> Vector3:
+	if legacy_overworld_structures or not contains_position(at):
+		return at
+	var mapped := _map(at)
+	if mapped.distance_squared_to(HUB_MAP)<400.0*400.0:
+		return at
+	var ground := _rendered_height(mapped)
+	if at.y-ground<2.75:
+		return at
+	return _world(mapped,ground+.10) if ground>WATER_LEVEL+.25 else spawn_at_base()
+
 
 func windows_expansion_enabled() -> bool:
 	return (OS.has_feature("windows") and not OS.has_feature("web")) if expansion_mode<0 else expansion_mode==1
@@ -1223,6 +1258,8 @@ func _index_landscape(yield_frames: bool=false) -> void:
 		else:
 			_index_frontier_highways()
 	_road_join_index.clear()
+	if not legacy_overworld_structures:
+		return
 	for index: int in FORT_IDS:
 		_index_fort_garrison(index)
 		_index_fort_skyline(index)
@@ -2342,6 +2379,19 @@ func _realign_roadside(at: Vector2,dir: Vector2) -> Vector4:
 				aligned = Vector4(point.x,point.y,tangent.x,tangent.y)
 	return aligned
 
+# Static Web indexes may still contain rows for the old map. Retire them once,
+# before either nearby or distant geometry streams, while preserving baked roads.
+func _hide_retired_skyline() -> void:
+	for key: Vector2i in _proxy_bins.keys():
+		var carrier_rows: Array = []
+		for row: Array in _proxy_bins[key]:
+			if int(row[1])==HUB_SITE and int(row[2])==0:
+				carrier_rows.append(row)
+		if carrier_rows.is_empty():
+			_proxy_bins.erase(key)
+		else:
+			_proxy_bins[key] = carrier_rows
+
 func _add_proxy(at: Vector2,index: int,kind: int, dimensions: Vector4=Vector4.ZERO, color: Color=Color.WHITE, y: float=INF) -> void:
 	var key := _coarse_key(_cell(at))
 	if not _proxy_bins.has(key):
@@ -2856,7 +2906,8 @@ func _update_party_ship_visibility(distance_squared:float) -> void:
 		_dirty_proxy_groups[_coarse_key(_cell(HUB_MAP))]=true
 
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
-	_update_outpost_lift_near(player_position)
+	if legacy_overworld_structures:
+		_update_outpost_lift_near(player_position)
 	if outpost_lift_carrying():
 		return
 	if command_arena_active():
@@ -2989,10 +3040,10 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	# landing or a multi-tick catch-up after foreground terrain work.
 	if background_step and _far_canopy!=null:
 		_far_canopy.step(self)
-	if not landing_only:
+	if legacy_overworld_structures and not landing_only:
 		_stream_fort_garrison(player_position,center)
 	_step_far_pursuit(ai_enabled)
-	var fort := fort_index_at(mapped)
+	var fort := fort_index_at(mapped) if legacy_overworld_structures else -1
 	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
@@ -3756,20 +3807,22 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_foliage(holder, key, p)
 	_meridian_meadow(holder,p,Vector2(step_x,step_y)*SUBDIVISIONS)
 	_build_corridor(holder,key,p)
-	_build_farlight_arrival(holder,key,p)
-	_build_relay_road_wayfinding(holder,key,p)
 	_tunnel_works(holder,key,p)
-	if windows_expansion_enabled():
-		preload("res://scripts/friendly_frontier.gd").build_chunk(holder,p,extent,Callable(self,&"_rendered_height"))
-		if key==_cell(FOREST_SCOUT_MARKER):
-			_build_forest_survey(holder,p)
-	for fort: int in _fort_cells.get(key,_empty):
-		var center: Vector2 = site_map(fort)
-		var ground := Callable(self,&"_rendered_height")
-		FortDistrict.new().build(holder,p,extent,center,fort,ground,true)
-		FortressWall.new().build(holder,p,extent,center,fort,ground,_fort_damage)
+	if legacy_overworld_structures:
+		_build_farlight_arrival(holder,key,p)
+		_build_relay_road_wayfinding(holder,key,p)
+		if windows_expansion_enabled():
+			preload("res://scripts/friendly_frontier.gd").build_chunk(holder,p,extent,Callable(self,&"_rendered_height"))
+			if key==_cell(FOREST_SCOUT_MARKER):
+				_build_forest_survey(holder,p)
+		for fort: int in _fort_cells.get(key,_empty):
+			var center: Vector2 = site_map(fort)
+			var ground := Callable(self,&"_rendered_height")
+			FortDistrict.new().build(holder,p,extent,center,fort,ground,true)
+			FortressWall.new().build(holder,p,extent,center,fort,ground,_fort_damage)
 	for i: int in _site_cells.get(key,_empty):
-		_landmark(holder,p,i)
+		if overworld_site_visible(i):
+			_landmark(holder,p,i)
 
 	_stream_erosion(holder,key,p)
 
@@ -5049,7 +5102,7 @@ func _anomaly(place: Node3D,index: int) -> void:
 		_block(place,Vector3(width*0.28,tall*0.54,width*0.28),foot+Vector3.UP*tall*0.27,_stone)
 		var x := foot*0.60+Vector3.UP*(tall*0.65+2.1)
 		lights.append(Transform3D(Basis().scaled(Vector3.ONE*(0.95+i%2*0.45)),x))
-		if style!=1:
+		if legacy_overworld_structures and style!=1:
 			var next := _anomaly_pillar_angle(index,(i+1)%7)
 			_beam(place,foot+Vector3.UP*tall*0.72,Vector3(cos(next),0,sin(next))*radius*0.65 + Vector3.UP*(tall*0.68+3.9),0.28,_lamp,false)
 	var pillar_mesh:Mesh=_growth_mesh[style+1]
@@ -5213,8 +5266,8 @@ func _frontier_patrol_for(key: Vector2i) -> Array:
 	return []
 
 func _populate_encounters(key: Vector2i) -> void:
-	var sites: Array = _site_cells.get(key,_empty)
-	var roadside: Array = _route_feature_bins.get(key,_empty)
+	var sites: Array = _site_cells.get(key,_empty) if legacy_overworld_structures else _empty
+	var roadside: Array = _route_feature_bins.get(key,_empty) if legacy_overworld_structures else _empty
 	var frontier := _frontier_patrol_for(key)
 	var difference := (_focus-key).abs()
 	var near := maxi(difference.x,difference.y)<=WALK_RADIUS
@@ -5284,6 +5337,8 @@ func _build_outpost_tower_shell(place: Node3D) -> void:
 
 func command_tower_records() -> Array[Dictionary]:
 	var records: Array[Dictionary] = []
+	if not legacy_overworld_structures:
+		return records
 	for site: int in FORT_IDS:
 		if commander_pending(site):
 			continue
@@ -5292,6 +5347,8 @@ func command_tower_records() -> Array[Dictionary]:
 	return records
 
 func command_tower_waypoint_site(id: StringName) -> int:
+	if not legacy_overworld_structures:
+		return -1
 	var code := String(id)
 	if not code.begins_with(COMMAND_TOWER_PREFIX):
 		return -1
@@ -5305,7 +5362,7 @@ func command_tower_can_depart() -> bool:
 	return command_arena_active() and _command_tower and not (is_instance_valid(_commander) and _commander.enabled)
 
 func command_tower_arrival(site: int) -> Vector3:
-	if command_arena_active() or site not in FORT_IDS or commander_pending(site):
+	if not legacy_overworld_structures or command_arena_active() or site not in FORT_IDS or commander_pending(site):
 		return Vector3.INF
 	_ensure_outpost_lift(site,true)
 	return _open_outpost_tower(site).to_global(CommandArena.ENTRY)
@@ -5317,7 +5374,7 @@ func active_relay_room() -> CommandArena:
 	return _command_arena if _command_rooftop else null
 
 func commander_pending(site: int) -> bool:
-	return site in FORT_IDS and not _defeated.has("%d:0"%[COMMANDER_ID+site])
+	return legacy_overworld_structures and site in FORT_IDS and not _defeated.has("%d:0"%[COMMANDER_ID+site])
 
 static func command_lift_map(site: int,expanded := false) -> Vector2:
 	return layout_site(site,expanded)+COMMAND_LIFT_OFFSET
@@ -5327,7 +5384,7 @@ func command_lift_position(site: int) -> Vector3:
 	return _world(at,_rendered_height(at))
 
 func nearest_command_guide(at: Vector3) -> Dictionary:
-	if command_arena_active():
+	if not legacy_overworld_structures or command_arena_active():
 		return {}
 	var site := fort_index_at(_map(at))
 	if site not in FORT_IDS:
@@ -5340,7 +5397,7 @@ func nearest_command_guide(at: Vector3) -> Dictionary:
 		"climb":false,"secured_tower":not locked}
 
 func command_lift_site(at: Vector3) -> int:
-	if command_arena_active():
+	if not legacy_overworld_structures or command_arena_active():
 		return -1
 	var site := fort_index_at(_map(at))
 	if site not in FORT_IDS:
@@ -5666,6 +5723,8 @@ func nearest_site(p: Vector2, limit: float) -> int:
 	var nearest := -1
 	var best := limit*limit
 	for i in POIS.size():
+		if not overworld_site_visible(i):
+			continue
 		var position_on_map: Vector2 = site_map(i)
 		var d := position_on_map.distance_squared_to(p)
 		if d < best:
@@ -5677,6 +5736,8 @@ func current_site_title() -> String:
 	return String(POIS[_near_site][0]) if _near_site>=0 else String(REGION_NAMES[biome_at(_origin(_focus)+Vector2.ONE*CELL*0.5)])
 
 func survey_at(pos: Vector3) -> String:
+	if not legacy_overworld_structures:
+		return ""
 	var i := nearest_site(_map(pos),66.0)
 	if i < 0 or POIS[i][2] in ["base","anomaly"]:
 		return ""
@@ -5714,7 +5775,7 @@ func is_secured(index: int) -> bool:
 	return _secured.has(index)
 
 func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
-	var strips := _road_strips(key)
+	var strips := _road_strips(key,not legacy_overworld_structures)
 	if not strips.is_empty():
 		var road := SurfaceTool.new()
 		road.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -5722,6 +5783,8 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 			holder.add_child(Road.mesh_instance(road,"MaintenanceRoad"))
 	if key==_cell(EAST_LEDGE_CROSSING):
 		holder.add_child(EastLedgePaint.build(EAST_LEDGE_CROSSING,origin,Callable(self,&"_rendered_height")))
+	if not legacy_overworld_structures:
+		return
 	var sites: Array = _route_feature_bins.get(key,_empty)
 	if sites.is_empty():
 		return

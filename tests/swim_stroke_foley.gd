@@ -1,6 +1,7 @@
 extends SceneTree
 const World := preload("res://scripts/open_world.gd")
 const Player := preload("res://scripts/player.gd")
+const Swim := preload("res://scripts/swim_presentation.gd")
 const Audio := preload("res://scripts/field_audio.gd")
 const REAL_LAKE := Vector3(1121.43,-10.14,-877.94)
 var failures := 0
@@ -18,6 +19,17 @@ func _check(ok: bool, message: String) -> void:
 		printerr("CRACKSHOT SWIM STROKE FOLEY FAIL: ",message)
 
 func _run() -> void:
+	for side: float in [-1.0,1.0]:
+		var seam_a: Vector3 = Swim.stroke(side,TAU-.001,1.0,1.0).wrist
+		var seam_b: Vector3 = Swim.stroke(side,.001,1.0,1.0).wrist
+		var catch_at: Vector3 = Swim.stroke(side,PI*.5,1.0,1.0).wrist
+		var pull_at: Vector3 = Swim.stroke(side,TAU*.58,1.0,1.0).wrist
+		var tuck_at: Vector3 = Swim.stroke(side,TAU*.72,1.0,1.0).wrist
+		var idle_at: Vector3 = Swim.stroke(side,PI*.5,0.0,1.0).wrist
+		_check(seam_a.distance_to(seam_b)<.003,"authored stroke wraps without a wrist snap")
+		_check(catch_at.z<pull_at.z-.18 and pull_at.y<catch_at.y-.16 and tuck_at.y>pull_at.y+.12,
+			"the visible glove reaches, pulls down and lifts for recovery")
+		_check(idle_at.z>catch_at.z+.15,"idle treading retains the short scull instead of full reaches")
 	for action in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"dash",&"jump"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)

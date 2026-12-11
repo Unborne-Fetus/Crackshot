@@ -14,6 +14,11 @@ concurrency:
 permissions:
   contents: read
 
+# Historical test scripts retain the pre-Crown world as an explicit fixture.
+# Ordinary game launches and builds never activate this environment switch.
+env:
+  CRACKSHOT_LEGACY_FRONTIER_FIXTURE: '1'
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -71,6 +76,18 @@ jobs:
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-canopy-import.log
             python3 tools/stage_basin_canopy.py --mode 0
           fi
+      - name: Verify the live Cinder Crown objective on both map layouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee /tmp/cinder-crown-import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/cinder-crown-import.log
+          timeout 140s godot --headless --fixed-fps 60 --path . --script res://tests/main_objective_fortress.gd 2>&1 | tee /tmp/cinder-crown-test.log
+          grep -F 'CRACKSHOT CINDER CROWN PASS' /tmp/cinder-crown-test.log
+          timeout 140s godot --headless --fixed-fps 60 --path . --script res://tests/retired_overworld.gd 2>&1 | tee /tmp/cinder-retired-overworld.log
+          grep -F 'CRACKSHOT RETIRED OVERWORLD PASS' /tmp/cinder-retired-overworld.log
+          timeout 140s godot --headless --fixed-fps 60 --path . --script res://tests/main_fortress_campaign.gd 2>&1 | tee /tmp/cinder-fortress-campaign.log
+          grep -F 'CRACKSHOT FORTRESS CAMPAIGN PASS' /tmp/cinder-fortress-campaign.log
       - name: Render field scenes in Godot Compatibility mode
         shell: bash
         env:

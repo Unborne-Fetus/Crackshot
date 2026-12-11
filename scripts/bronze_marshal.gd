@@ -24,6 +24,22 @@ var _current := ""
 var _grounded := true
 var _landing := 0.0
 var _gait_active := false
+var _gait_phase := 0.0
+var _gait_memory := 0.0
+var _gait_rate := 1.0
+var _air_rising := false
+var _air_speed := 0.0
+var _landing_rate := 1.0
+
+func reset_locomotion() -> void:
+	# No paused pose or impact can leak back from riding or climbing.
+	_grounded = true
+	_landing = 0.0
+	_air_rising = false
+	_air_speed = 0.0
+	_gait_active = false
+	_gait_memory = 0.0
+	_gait_rate = 1.0
 
 static func available() -> bool:
 	return ResourceLoader.exists(MODEL_PATH,"PackedScene")
@@ -117,24 +133,37 @@ static func _attach_field_slide(animator: AnimationPlayer) -> void:
 		_field_slide_library.add_animation(&"slide",slide)
 	animator.add_animation_library(&"field_pose",_field_slide_library)
 
-func play_clip(clip: String) -> void:
+func play_clip(clip: String, blend := 0.12) -> void:
 	if _animation==null or _current==clip or not _animation.has_animation(clip):
 		return
 	_current = clip
-	_animation.play(clip,0.12)
+	_animation.play(clip,blend)
 
 func locomotion(velocity: Vector3, grounded: bool, crouched: bool, sliding: bool, sprinting: bool, delta: float) -> void:
-	if grounded and not _grounded:
-		_landing = 0.18
-	_grounded = grounded
-	_landing = maxf(0.0,_landing-maxf(0.0,delta))
+	var dt := clampf(delta,0.0,.1)
 	var pace := Vector2(velocity.x,velocity.z).length()
-	# A small gap prevents rapid idle/step restarts while coasting or
-	# inching along a surface. It does not affect the controller's speed.
+	if not grounded:
+		if _grounded:
+			_air_rising = velocity.y>.18
+			_air_speed = 0.0
+		elif velocity.y<-.32:
+			_air_rising = false
+		elif velocity.y>1.0:
+			# A real air jump can re-enter ascent; apex jitter cannot.
+			_air_rising = true
+		_air_speed = maxf(_air_speed,-velocity.y)
+	elif not _grounded:
+		# Small step-downs should not play a full braced landing. A larger
+		# impact gets a longer recovery and a stronger compression.
+		var impact := smoothstep(1.35,13.0,_air_speed)
+		_landing = lerpf(.10,.24,impact) if _air_speed>1.35 else 0.0
+		_landing_rate = lerpf(1.30,.90,impact)
+	_grounded = grounded
+	_landing = maxf(0.0,_landing-dt)
 	_gait_active = grounded and not sliding and pace > (GAIT_STOP_SPEED if _gait_active else GAIT_START_SPEED)
 	var clip := "idle"
 	if not grounded:
-		clip = "jump" if velocity.y > 0.0 else "fall"
+		clip = "jump" if _air_rising else "fall"
 	elif sliding:
 		clip = SLIDE_CLIP if is_instance_valid(_animation) and _animation.has_animation(SLIDE_CLIP) else "slide"
 	elif _landing > 0.0:
@@ -143,26 +172,36 @@ func locomotion(velocity: Vector3, grounded: bool, crouched: bool, sliding: bool
 		clip = "crouch_walk" if _gait_active else "crouch"
 	elif _gait_active:
 		clip = "sprint" if sprinting else "walk"
-	if is_instance_valid(_animation) and _current != clip and _current in GAIT_CLIPS and clip in GAIT_CLIPS and _animation.has_animation(clip):
-		# These three loops share a left-foot contact at the start (with
-		# differing stride lengths and durations). Transfer the cycle beat,
-		# not raw seconds, and let the existing crossfade absorb the change.
-		var beat := fposmod(_animation.current_animation_position / maxf(0.001, _animation.current_animation_length), 1.0)
-		play_clip(clip)
-		_animation.seek(beat * _animation.current_animation_length)
+	if not is_instance_valid(_animation):
+		return
+	if _current in GAIT_CLIPS:
+		_gait_phase = fposmod(_animation.current_animation_position / maxf(.001,_animation.current_animation_length),1.0)
+		_gait_memory = .72
 	else:
-		play_clip(clip)
-	if is_instance_valid(_animation):
-		var speed := 1.0
-		if _current=="walk":
-			speed=clampf(pace/4.5,.42,1.8)
-		elif _current=="sprint":
-			speed=clampf(pace/8.0,.65,1.8)
-		elif _current=="crouch_walk":
-			speed=clampf(pace/2.4,.45,1.65)
-		_animation.speed_scale=speed
-		if _animation.callback_mode_process==AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
-			_animation.advance(clampf(delta,0.0,.1))
+		_gait_memory = maxf(0.0,_gait_memory-dt)
+	if _current != clip and _animation.has_animation(clip):
+		# Contact phase survives short airborne, slide and landing breaks,
+		# rather than resetting the front foot as soon as movement resumes.
+		var blend := .13
+		if clip==SLIDE_CLIP or clip=="land":
+			blend = .075
+		elif clip=="fall":
+			blend = .17
+		elif _current==SLIDE_CLIP or _current=="land":
+			blend = .16
+		play_clip(clip,blend)
+		if clip in GAIT_CLIPS and _gait_memory>0.0:
+			_animation.seek(_gait_phase*_animation.current_animation_length)
+	var rate := 1.0
+	match _current:
+		"walk": rate=clampf(pace/4.5,.42,1.8)
+		"sprint": rate=clampf(pace/8.0,.65,1.8)
+		"crouch_walk": rate=clampf(pace/2.4,.45,1.65)
+		"land": rate=_landing_rate
+	_gait_rate = lerpf(_gait_rate,rate,1.0-exp(-dt*13.0))
+	_animation.speed_scale = _gait_rate if _current in GAIT_CLIPS else rate
+	if _animation.callback_mode_process==AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		_animation.advance(dt)
 
 ## Replace the stale baked field-suit exhibit with a rest-pose version of the
 ## same approved mesh. Preserve vertex colors and avoid a second live rig.

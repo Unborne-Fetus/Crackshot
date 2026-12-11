@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 835 (v0.835.0)
+
+- Cinder Crown Fortress is the new main objective. Its grounds cover 5% of each map layout and its seven linked buildings ascend more than 300 m. Follow the Atlas marker, operate the local circuits, and take the Crown. Cleared stations persist in your save.
+- Providence 3 remains. The former settlements, citizens, roadside structures, outposts, and waypoint towers no longer spawn in the campaign. Roads, tunnels, and natural landmarks remain. The motorcycle is available from the start.
+- The Marshal's locomotion, jumps, landings, ladder reversals, mantle, and swim transitions are smoother, with movement controls and physics unchanged.
+
 ## Field Test 834 (v0.834.0)
 
 - Player steps, slides, landings, swims and climbs now emit from their in-world contacts. Motorcycle sound follows the engine, exhaust and front end. The charging-pod TV pans with the cabinet while keeping its quiet proximity mix. The soundtrack, radio, surrounding weather and interface mix are unchanged.

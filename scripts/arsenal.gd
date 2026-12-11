@@ -1200,9 +1200,9 @@ func _apply_climb_hands(delta: float, climbing: bool, ladder: bool) -> void:
 		# Keep the palms at the end of the push while the weapon draws again.
 		_mantle_pose = move_toward(_mantle_pose,1.0,delta*14.0)
 	if climbing and _mantle_pose<=0.0 and absf(axis)>.04:
-		_climb_phase = fposmod(_climb_phase + delta*(1.68 if ladder else 1.91)*absf(axis),1.0)
-	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,axis<0.0)
-	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,axis<0.0)
+		_climb_phase = fposmod(_climb_phase + delta*(1.68 if ladder else 1.91)*axis,1.0)
+	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,false)
+	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,false)
 	if is_instance_valid(relay):
 		var resting := absf(axis)<.045
 		_ladder_rest_blend = move_toward(_ladder_rest_blend,1.0 if resting else 0.0,delta*8.0)

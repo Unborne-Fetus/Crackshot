@@ -6,16 +6,18 @@ static func sample(side: float, cycle: float, ladder: bool, descending: bool) ->
 	var p := fposmod(cycle + (0.5 if side>0.0 else 0.0),1.0)
 	if descending:
 		p = 1.0-p
-	var reach := smoothstep(0.02,0.42,p)
-	var pull := smoothstep(0.49,0.97,p)
-	var release := sin(PI*clampf(p/.46,0.0,1.0))
-	var plant := smoothstep(.34,.48,p)*(1.0-smoothstep(.94,1.0,p))
+	var reach := smoothstep(.025,.43,p)
+	var pull := smoothstep(.48,.98,p)
+	var release := smoothstep(0.0,.13,p)*(1.0-smoothstep(.20,.46,p))
+	var plant := smoothstep(.34,.45,p)*(1.0-smoothstep(.91,.99,p))
+	var load_bearing := smoothstep(.46,.64,p)*(1.0-smoothstep(.74,.96,p))
 	var from := Vector3(side*(.207 if ladder else .29),-.395 if ladder else -.34,-.49)
 	var top := Vector3(side*(.221 if ladder else .34),.105 if ladder else .17,-.59 if ladder else -.64)
 	var at := from.lerp(top,reach).lerp(from,pull)
 	at.z += release*(.07 if ladder else .135)
 	at.x += side*release*(.017 if ladder else .052)
-	var pitch := lerpf(.48,1.09,reach*(1.0-pull))
+	at.y -= .022*load_bearing
+	var pitch := lerpf(.48,1.09,reach*(1.0-pull))+.105*load_bearing
 	var rot := Vector3(pitch,-side*.087,-side*(.11 if ladder else .18)+release*.035*side)
 	return {"at":at,"rot":rot,"curl":lerpf(-.10,.73 if ladder else .49,plant),"planted":plant,"release":release}
 
@@ -54,10 +56,10 @@ static func relay(side: float,eye: Transform3D,ladder: Marker3D,moving: Dictiona
 static func pull_up(side: float, progress: float, entry: Dictionary) -> Dictionary:
 	# Both hands plant on the lip, then press down as the torso comes over.
 	# A slight stagger keeps the two reaching hands visually distinct.
-	var delay := .055 if side>0.0 else 0.0
+	var delay := .075 if side>0.0 else 0.0
 	var reach := smoothstep(delay,.27+delay,progress)
 	var press := smoothstep(.36,.81,progress)
-	var release := smoothstep(.78,1.0,progress)
+	var release := smoothstep(.77+delay*.4,1.0,progress)
 	var lip := Vector3(side*.33,.14,-.65)
 	var push := Vector3(side*.42,-.41,-.66)
 	var rest := Vector3(side*.38,-.64,-.48)

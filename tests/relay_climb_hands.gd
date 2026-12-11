@@ -59,7 +59,18 @@ func _run() -> void:
 		"real forward input mounts and climbs the reported relay")
 	expect(not gun._view.visible and gun._grab_glove.visible and gun._melee_palm.visible,
 		"weapon is stowed and both articulated gloves reach the nearby ladder")
+	var left_before := gun._grab_glove.position
+	var climb_phase: float = gun._climb_phase
 	Input.action_release(&"move_forward")
+	Input.action_press(&"move_back")
+	await physics_frame
+	await physics_frame
+	gun._process(1.0/60.0)
+	expect(player.ladder_climb_axis<-.8 and wrapf(gun._climb_phase-climb_phase,-.5,.5)<0.0,
+		"real reverse input winds the same hand cycle backward")
+	expect(gun._grab_glove.position.distance_to(left_before)<.15,
+		"the reaching glove does not teleport on direction reversal")
+	Input.action_release(&"move_back")
 	for i in 24:
 		await physics_frame
 		gun._process(1.0/60.0)

@@ -32,6 +32,13 @@ var _stride_strength := 0.0
 var _duck := 0.0
 var _slide := 0.0
 var _body_active := false
+var _run := 0.0
+var _air := 0.0
+var _pose_grounded := true
+var _drop_speed := 0.0
+var _impact_strength := 0.0
+var _impact_age := .36
+var _direction := Vector2.ZERO
 var _breath_clock := 0.0
 var _skin_bound := false
 var _external_active := false
@@ -456,6 +463,8 @@ func hide_for_action() -> void:
 	if is_instance_valid(_marshal_torso):
 		_marshal_torso.hide()
 	if _body_active:
+		if is_instance_valid(_marshal):
+			_marshal.call("reset_locomotion")
 		_put(_hips,FOLDED)
 		_put(_chest,FOLDED)
 		_put(_head_bone,FOLDED)
@@ -472,23 +481,47 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 	if not _body_active:
 		_duck = float(crouched)
 		_slide = float(sliding)
+		_air = float(not grounded)
+		_run = float(sprinting)
+		_pose_grounded = grounded
+		_drop_speed = 0.0
+		_impact_age = .36
+		_direction = Vector2.ZERO
 	_body_active = true
 	_rider_mesh.show()
 	global_transform = root_pose
-	var blend := 1.0-exp(-maxf(0.0,delta)*15.0)
+	var dt := clampf(delta,0.0,.1)
+	var blend := 1.0-exp(-dt*15.0)
 	_duck = lerpf(_duck,float(crouched),blend)
 	_slide = lerpf(_slide,float(sliding),blend)
 	var pace := Vector2(velocity.x,velocity.z).length()
 	var moving := smoothstep(.3,4.0,pace) if grounded and not sliding else 0.0
 	_stride_strength = lerpf(_stride_strength,moving,blend)
-	var lateral := velocity.x/maxf(pace,.05)
-	var advance := -velocity.z/maxf(pace,.05)
-	var height := lerpf(.925,.495,_duck)-.066*_slide
-	var depth := .143+.075*_slide
-	_breath_clock = fmod(_breath_clock+maxf(0.0,delta)*.29,1.0)
+	_run = lerpf(_run,float(sprinting and grounded and not sliding),1.0-exp(-dt*9.0))
+	_air = lerpf(_air,float(not grounded),1.0-exp(-dt*(13.0 if grounded else 9.0)))
+	if not grounded:
+		_drop_speed = maxf(_drop_speed,-velocity.y)
+	elif not _pose_grounded:
+		_impact_strength = smoothstep(1.35,13.0,_drop_speed)
+		_impact_age = 0.0
+		_drop_speed = 0.0
+	_pose_grounded = grounded
+	_impact_age = minf(.36,_impact_age+dt)
+	var impact := _impact_strength*smoothstep(0.0,.047,_impact_age)*(1.0-smoothstep(.055,.29,_impact_age))*(1.0-_slide)
+	var target_direction := Vector2(velocity.x,-velocity.z)/maxf(pace,.35)
+	_direction = _direction.lerp(target_direction,1.0-exp(-dt*13.0))
+	var lateral := _direction.x
+	var advance := _direction.y
+	var sway := sin(phase)*_stride_strength
+	var bounce := (1.0-cos(2.0*phase))*.5*_stride_strength*(1.0-_slide)*(1.0-_air)
+	var height := lerpf(.925,.495,_duck)-.066*_slide-.052*impact+.014*bounce
+	var depth := .143+.075*_slide+.022*_run
+	_breath_clock = fmod(_breath_clock+dt*.29,1.0)
 	var breath := sin(TAU*_breath_clock)*.007*(1.0-_stride_strength)*(1.0-_slide)
-	_pelvis_pose = Transform3D(Basis(Vector3.BACK,sin(phase)*.07*_stride_strength),Vector3(0,height,depth))
-	_chest_pose = Transform3D(Basis(Vector3.RIGHT,lerpf(0.0,.33,_duck)+.35*_slide+breath*.6),_pelvis_pose.origin+Vector3(0,.072+breath,.032-.11*_slide))
+	_pelvis_pose = Transform3D(Basis.from_euler(Vector3(.06*impact,-.034*sway,.07*sway-.036*lateral*_stride_strength)),Vector3(.019*sway,height,depth))
+	var chest_pitch := .33*_duck+.35*_slide+.085*_run+.11*impact-.048*_air+breath*.6
+	var chest_turn := Basis.from_euler(Vector3(chest_pitch,.037*sway,.025*lateral*_stride_strength-.035*sway))
+	_chest_pose = Transform3D(chest_turn,_pelvis_pose.origin+Vector3(0,.072+breath,.032-.11*_slide))
 	_put(_hips,_pelvis_pose)
 	_put(_chest,_chest_pose)
 	_hip_prop.transform = _pelvis_pose*Transform3D(Basis.IDENTITY,HipProp.BELT_OFFSET)
@@ -508,15 +541,16 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 		var cycle := phase+(0.0 if side<0.0 else PI)
 		var sweep := cos(cycle)*_stride_strength
 		var lift := maxf(0.0,sin(cycle))*_stride_strength
-		var step := lerpf(.24,.34,float(sprinting))*(1.0-.40*_duck)
-		var hip := Vector3(side*.111,height-.043,depth+.015)
+		var step := lerpf(.24,.34,_run)*(1.0-.40*_duck)
+		var hip := _pelvis_pose*Vector3(side*.111,-.043,.015)
 		var heel := Vector3(side*(.145+.050*_slide)+lateral*sweep*step*.47,
 			.012+lift*(.094-.046*_duck),-.151+side*.018-advance*sweep*step-.46*_slide)
 		# One heel skims out in front; the trailing boot gathers under the
 		# bent knee. This also keeps the unimported fallback asymmetrical.
 		heel += Vector3(0.0,.028 if side<0.0 else .052,-.105 if side<0.0 else .475)*_slide
-		if not grounded:
-			heel += Vector3(0,.115+.025*side,-.09+.09*side)
+		var rise := smoothstep(-3.0,3.0,velocity.y)
+		var tuck := Vector3(side*.028,.082+.056*rise+.025*side,-.04-.085*rise+.09*side)
+		heel += tuck*_air
 		var ankle := heel+Vector3.UP*.076
 		var knee := hip.lerp(heel+Vector3.UP*.08,.50)+Vector3(side*.027,.016,-.045-.17*_duck-.045*_slide)
 		_put(data.t,_frame(hip,knee,_joint_sizes[index].x))

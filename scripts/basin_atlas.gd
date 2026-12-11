@@ -38,6 +38,7 @@ var _elevation := PackedFloat32Array()
 var _water := PackedByteArray()
 var _biomes := PackedByteArray()
 var _waypoints: Array[Dictionary] = []
+var main_fortress: Node3D
 var _cursor := Vector2.ZERO
 var _last_layout_map := Rect2()
 var _keyboard_selection := -1
@@ -74,7 +75,7 @@ func set_waypoints(points: Array) -> void:
 	_waypoints.clear()
 	_keyboard_selection = -1
 	var mapped := points.duplicate()
-	if is_instance_valid(terrain) and terrain.has_method(&"windows_expansion_enabled") and terrain.windows_expansion_enabled():
+	if is_instance_valid(terrain) and terrain.has_method(&"windows_expansion_enabled") and terrain.windows_expansion_enabled() and terrain.legacy_overworld_structures:
 		for site: Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
 			mapped.append({"id":StringName("friendly_"+String(site.id)),"title":site.name,"map":site.position,
 				"friendly":true,"description":site.description})
@@ -137,6 +138,8 @@ func note_exploration(world_position: Vector3) -> void:
 		queue_redraw()
 
 func _known_site(index: int) -> bool:
+	if is_instance_valid(terrain) and not terrain.overworld_site_visible(index):
+		return false
 	return index==World.HUB_SITE or World.POIS[index][2]=="village" or _fog.is_explored(_site_map(index))
 
 func _known_waypoint(waypoint: Dictionary) -> bool:
@@ -336,7 +339,7 @@ func restore_pin(record: Variant) -> void:
 				_pinned_waypoint = point.id
 				return
 	var site: Variant = record.get("site")
-	if site is int and site>=0 and site<World.POIS.size():
+	if site is int and site>=0 and site<World.POIS.size() and (not is_instance_valid(terrain) or terrain.overworld_site_visible(site)):
 		var location: Array = World.POIS[site]
 		# Rebind a named, stable site only if its recorded point matches a
 		# real old or new marker. Arbitrary freeform pins stay where placed.
@@ -731,6 +734,8 @@ func _draw() -> void:
 	for line: PackedVector2Array in _route_paths:
 		draw_polyline(line,Road.MAP_DECK,mapped_road.y,true)
 	for index: int in World.FORT_IDS:
+		if not terrain.legacy_overworld_structures:
+			break
 		var area := _screen_area(terrain.fort_bounds(index),map)
 		draw_rect(area,Color("#9b654a41"))
 		draw_rect(area,AMBER.darkened(0.27),false,1.45*ui)
@@ -746,6 +751,8 @@ func _draw() -> void:
 	# Hide unexplored terrain, roads, tunnels and fort outlines together.
 	# Keep deliberate navigation pins and their route on top for tracking.
 	draw_texture_rect_region(_fog.overlay(),map,_fog.texture_region(_map_bounds()))
+	if is_instance_valid(main_fortress):
+		_draw_fortress_objective(map,ui,font)
 	draw_rect(map, AQUA.darkened(0.4), false, 1.5)
 	_update_route_preview(player_at,map)
 	for line: PackedVector2Array in _route_preview:
@@ -912,6 +919,23 @@ static func travel_notice_layout(map: Rect2,font: Font,message: String,preferred
 	var factor := clampf(minf(available.x/logical.x,available.y/logical.y),0.0,1.0)
 	var visual := logical*factor
 	return {"rect":Rect2(map.get_center()-visual*.5,visual),"logical":logical,"factor":factor}
+
+
+func _draw_fortress_objective(map: Rect2,ui: float,font: Font) -> void:
+	var area := _screen_area(main_fortress.footprint,map)
+	var ink := AQUA if main_fortress.progress>=main_fortress.rooms.size() else AMBER
+	draw_rect(area,Color(ink,.13))
+	draw_rect(area,ink,false,2.0*ui)
+	var route := PackedVector2Array([_screen(terrain._map(main_fortress.entry),map)])
+	for at: Vector3 in main_fortress.rooms:
+		route.append(_screen(terrain._map(at),map))
+	draw_polyline(route,ink,1.8*ui,true)
+	for i in range(1,route.size()):
+		draw_circle(route[i],3.1*ui,ink if i<=main_fortress.progress else INK,true,-1,true)
+	var label := "CINDER CROWN"
+	var point := Vector2(area.position.x+4.,area.position.y-7.*ui)
+	draw_string_outline(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(12.*ui),3,Color("#102128"))
+	draw_string(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(12.*ui),ink)
 
 
 func _draw_travel_notice(map: Rect2,font: Font,message: String,ink: Color,preferred_width: float,point_size: int) -> void:

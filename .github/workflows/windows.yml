@@ -13,6 +13,11 @@ concurrency:
 permissions:
   contents: read
 
+# Historical test scripts retain the pre-Crown world as an explicit fixture.
+# Ordinary game launches and builds never activate this environment switch.
+env:
+  CRACKSHOT_LEGACY_FRONTIER_FIXTURE: '1'
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -306,6 +311,9 @@ jobs:
                 'charging_pod_tv|CRACKSHOT CHARGING POD TV PASS'
                 'sidearm_headshot_exception|CRACKSHOT SIDEARM HEADSHOT EXCEPTION PASS'
                 'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
+                'main_objective_fortress|CRACKSHOT CINDER CROWN PASS'
+                'main_fortress_campaign|CRACKSHOT FORTRESS CAMPAIGN PASS'
+                'retired_overworld|CRACKSHOT RETIRED OVERWORLD PASS'
                 'windows_staged_startup|CRACKSHOT WINDOWS STAGED STARTUP PASS'
                 'windows_road_index_startup|CRACKSHOT WINDOWS ROAD INDEX STARTUP PASS'
                 'fortress_checkpoint_spawn_visibility|CRACKSHOT FORTRESS CHECKPOINT VISIBILITY PASS'

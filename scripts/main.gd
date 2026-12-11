@@ -42,6 +42,8 @@ const FRAME_METER = preload("res://scripts/frame_meter.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
+const MAIN_FORTRESS := preload("res://scripts/main_objective_fortress.gd")
+var main_fortress: MAIN_FORTRESS
 const SURFACE_AGE = preload("res://scripts/surface_age.gd")
 const HUB_POLISHER = preload("res://scripts/hub_cleaning_spray.gd")
 const SURFACES = preload("res://scripts/surface_catalog.gd")
@@ -506,6 +508,7 @@ func _ready() -> void:
 	waypoint_towers.unlocked.connect(_waypoint_unlocked)
 	waypoint_towers.commander_cleared.connect(_waypoint_guard_cleared)
 	waypoint_towers.security_card_collected.connect(_waypoint_card_collected)
+	main_fortress = arena.main_fortress
 	if desktop_start:
 		_startup_stage("Preparing saves and atlas")
 		await get_tree().process_frame
@@ -517,6 +520,8 @@ func _ready() -> void:
 	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
+	if is_instance_valid(main_fortress):
+		main_fortress.set_progress(int(SAVE.number(_campaign.get("cinder_crown_progress",0),0)))
 	_surface_age.hub_wear_changed.connect(arena.open_world.base.update_glass_wear)
 	_surface_age.restore(_campaign.get("surface_age_seconds",0),_campaign.get("surface_hub_age_seconds",null))
 	_restore_campaign_world()
@@ -753,6 +758,9 @@ func _load_rewards() -> void:
 			source=&"motorcycle"
 		if bool(settings.get_value("unlock",String(source),false)):
 			commander_rewards[id] = true
+	# The retired commander no longer gates basic overworld traversal.
+	if is_instance_valid(main_fortress):
+		commander_rewards[&"motorcycle"] = true
 	var defeated := SAVE.as_dictionary(_campaign.get("defeated",{}))
 	var recovered := false
 	for site: int in [WORLD.LACUNA_SITE,WORLD.GHOSTLIGHT_SITE]:
@@ -763,7 +771,7 @@ func _load_rewards() -> void:
 	player.commander_perks = commander_rewards
 	if is_instance_valid(arena.open_world.base):
 		arena.open_world.base.set_earned_gear_on_display(commander_rewards)
-	var last := StringName(settings.get_value("loadout","reward",""))
+	var last := StringName(settings.get_value("loadout","reward","motorcycle" if is_instance_valid(main_fortress) else ""))
 	if last in SELECTABLE_REWARDS and commander_rewards.has(last):
 		if _hub_gear_override:
 			_hub_previous_gear=last
@@ -1377,6 +1385,9 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if _use_main_fortress():
+				get_viewport().set_input_as_handled()
+				return
 			if current_range==ARENA.RangeId.TUTORIAL and player.active and not dead and not arsenal.is_melee_active() \
 					and arena.use_port_tutorial_relay(player.global_position,-player.camera.global_basis.z):
 				_lift_poll = 0.0
@@ -2887,6 +2898,23 @@ func _interact_glyph() -> String:
 				return "[ %s ]" % OS.get_keycode_string(key).to_upper()
 	return "[ USE ]"
 
+func _use_main_fortress() -> bool:
+	if current_range!=ARENA.RangeId.WORLD or not is_instance_valid(main_fortress) or not player.active \
+			or dead or player.motorcycle_active or arsenal.is_melee_active():
+		return false
+	var activated := main_fortress.activate(player.global_position)
+	if activated==0:
+		return false
+	_world_message = main_fortress.title().to_upper() if activated==2 else "CIRCUIT STEP COMPLETE"
+	_world_message_time = 4.0
+	_lift_poll = 0.0
+	_tick_lift_hint(0.0)
+	if activated==2:
+		_last_saveable_spawn = main_fortress.checkpoint()
+		_save_campaign(false)
+	return true
+
+
 func _interact_prompt(text: String) -> String:
 	return "%s   %s" % [_interact_glyph(),text]
 
@@ -2912,6 +2940,11 @@ func _tick_lift_hint(delta: float) -> void:
 		var drill_prompt: String = arena.port_tutorial_relay_prompt(player.global_position,-player.camera.global_basis.z)
 		if not drill_prompt.is_empty():
 			prompt = _interact_prompt(drill_prompt)
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD \
+			and is_instance_valid(main_fortress) and player.active and not dead and not player.motorcycle_active:
+		var objective_prompt := main_fortress.prompt(player.global_position)
+		if not objective_prompt.is_empty():
+			prompt = objective_prompt if objective_prompt.ends_with(" first") or objective_prompt=="Station online" else _interact_prompt(objective_prompt)
 	var base: Node3D=arena.open_world.base
 	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and base.has_method(&"racetrack_lift_prompt"):
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
@@ -3082,9 +3115,17 @@ func _update_atlas() -> void:
 					hint = "WALK INTO SUMMIT ARENA"
 				else:
 					hint = ATLAS.relative_direction(horizontal,facing,distance)
+		if is_instance_valid(main_fortress) and main_fortress.progress<MAIN_FORTRESS.NAMES.size() and not show_pin:
+			var offset: Vector3 = main_fortress.target(player.global_position)-player.global_position
+			var distance := Vector2(offset.x,offset.z).length()
+			var facing: Vector3 = -player.camera.global_basis.z
+			if player.motorcycle_active or Vector2(facing.x,facing.z).length_squared()<.01:
+				facing = -player.global_basis.z
+			destination = "MAIN OBJECTIVE  /  "+main_fortress.title().to_upper()
+			hint = ATLAS.relative_direction(Vector2(offset.x,-offset.z),facing,distance)
 		# Only fill an otherwise empty HUD. Personal pins, nearby boss
 		# approaches and all existing objective prompts keep their priority.
-		if destination.is_empty() and hint.is_empty() and not arena.open_world.command_arena_active():
+		if not is_instance_valid(main_fortress) and destination.is_empty() and hint.is_empty() and not arena.open_world.command_arena_active():
 			var forward: Vector3 = -player.camera.global_basis.z
 			if player.motorcycle_active or Vector2(forward.x,forward.z).length_squared()<.01:
 				forward = -player.global_basis.z
@@ -3330,6 +3371,8 @@ func _campaign_landing() -> Vector3:
 			position = world.base.recover_north_ramp_checkpoint(position)
 			if legacy_rooms:
 				position = arena.recover_meridian_room_checkpoint(position)
+			if not bool(_campaign.get("cinder_crown_layout",false)):
+				position = world.recover_retired_overworld_checkpoint(position)
 			return world.base.recover_racetrack_checkpoint(position)
 	return world.spawn_at_base()
 
@@ -3516,6 +3559,8 @@ func _save_campaign(manual: bool) -> bool:
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
 		"atlas_exploration":atlas.checkpoint_exploration() if is_instance_valid(atlas) else PackedByteArray(),
+		"cinder_crown_progress":main_fortress.progress if is_instance_valid(main_fortress) else 0,
+		"cinder_crown_layout":is_instance_valid(main_fortress),
 		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"ghostlight_layout_epoch":world.GHOSTLIGHT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
@@ -6222,6 +6267,7 @@ func _build_ui() -> void:
 	atlas = ATLAS.new()
 	atlas.name = "BasinAtlas"
 	atlas.terrain = arena.open_world
+	atlas.main_fortress = main_fortress
 	atlas.actor = player
 	hud.add_child(atlas)
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

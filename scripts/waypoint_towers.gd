@@ -100,6 +100,11 @@ func setup(terrain: Node3D, stage_desktop: bool=false) -> void:
 		return
 	_world = terrain
 	name = "WaypointTowers"
+	if not _world.legacy_overworld_structures:
+		set_physics_process(false)
+		if stage_desktop:
+			await get_tree().process_frame
+		return
 	if stage_desktop:
 		# Never stream a partial set of relay records while a native cover
 		# is presenting the survey over several idle frames.

@@ -41,6 +41,11 @@ concurrency:
 permissions:
   contents: read
 
+# Historical test scripts retain the pre-Crown world as an explicit fixture.
+# Ordinary game launches and builds never activate this environment switch.
+env:
+  CRACKSHOT_LEGACY_FRONTIER_FIXTURE: '1'
+
 jobs:
   workshop:
     runs-on: ubuntu-latest

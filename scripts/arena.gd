@@ -187,6 +187,8 @@ var _bevel_cache: Dictionary = {}
 var _signs: Array[WorldSign] = []
 # Keep the platform default in play; isolated checks may request one topology.
 var _basin_layout_override := -1
+const MAIN_FORTRESS := preload("res://scripts/main_objective_fortress.gd")
+var main_fortress: MAIN_FORTRESS
 
 func build(yield_frames: bool=false,stage_ship := false) -> void:
 	if built:
@@ -210,6 +212,10 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 		print("CRACKSHOT WEB BOOT: Basin indexed")
 		await get_tree().process_frame
 	open_world.connect(&"enemy_down", func(): enemy_down.emit())
+	if not open_world.legacy_overworld_structures:
+		main_fortress = MAIN_FORTRESS.new()
+		open_world.add_child(main_fortress)
+		main_fortress.setup(open_world)
 	# The base mesh is authored looking up its local +Z exit, then turned
 	# north to align it explicitly with the world and field atlas.
 	open_world.base.rotation.y = PI
