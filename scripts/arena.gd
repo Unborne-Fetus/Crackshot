@@ -65,6 +65,7 @@ enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH, RACET
 class LiftDoor:
 	var body: AnimatableBody3D
 	var garage_foley := false
+	var garage_header: StaticBody3D
 	var garage_drive: AudioStreamPlayer3D
 	var closed_y: float
 	var lift_travel := 5.25
@@ -798,6 +799,7 @@ func _mount_port_garage(shutter_name: String, mount_at: Vector3, yaw: float, ful
 	lift.closed_y = leaf.position.y
 	lift.lift_travel = 3.28
 	lift.garage_foley = true
+	lift.garage_header = header
 	_doors.append(lift)
 	return leaf
 
@@ -1549,11 +1551,12 @@ func _stop_port_garage_drive(door: LiftDoor) -> void:
 
 
 func _sync_port_garage_drive(door: LiftDoor, listener: Vector3, moving: bool, opening: bool) -> void:
-	if not moving or not _environment_motion_active:
+	if not moving or not _environment_motion_active or not is_instance_valid(door.garage_header):
 		_stop_port_garage_drive(door)
 		return
 	# The drive sits in the fixed header, not on the moving bottom rail.
-	var at := door.body.to_global(Vector3(0,1.78+door.closed_y-door.body.position.y,0))
+	var motor_mount := Vector3(0,-.72,0)
+	var at := door.garage_header.to_global(motor_mount)
 	if at.distance_squared_to(listener)>=PORT_SHUTTER_DRIVE_REACH*PORT_SHUTTER_DRIVE_REACH:
 		_stop_port_garage_drive(door)
 		return
@@ -1566,11 +1569,10 @@ func _sync_port_garage_drive(door: LiftDoor, listener: Vector3, moving: bool, op
 		voice.stream = FieldAudio.elevator_drive_sample()
 		voice.unit_size = 3.5
 		voice.max_distance = PORT_SHUTTER_DRIVE_REACH
-		door.body.add_child(voice)
-		voice.top_level = true
+		voice.position = motor_mount
+		door.garage_header.add_child(voice)
 		door.garage_drive = voice
 	var drive := door.garage_drive
-	drive.global_position = at
 	drive.pitch_scale = 1.19 if opening else .73
 	drive.volume_db = lerpf(-29.,-24.,sin(PI*door.open_amount))
 	if not drive.playing:

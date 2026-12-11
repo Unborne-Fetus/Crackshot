@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 858 (v0.858.0)
+
+- The Port shutter motor now comes from the fixed overhead housing. The moving panel still makes its own single click at each stop.
+
 ## Field Test 857 (v0.857.0)
 
 - The two Port Training shutters now hum from the fixed overhead motor while they open and close. They stay quiet at rest, out of range, and during pauses. The doors and soundtrack are unchanged.

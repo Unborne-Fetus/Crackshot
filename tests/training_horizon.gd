@@ -657,14 +657,15 @@ func _check_port_shutter_drive(g: Node) -> void:
 		var approach: Vector3 = door.body.to_global(Vector3(0,0,3.0))
 		g.player.relocate_player(approach)
 		arena._physics_process(.03)
-		var drive := door.body.get_node_or_null("PortShutterDrive") as AudioStreamPlayer3D
+		var drive := door.garage_header.get_node_or_null("PortShutterDrive") as AudioStreamPlayer3D
 		_check(door.open_amount>0.0 and door.open_amount<1.0 and drive!=null and drive.playing,
 			"moving Port shutter plays one physical drive loop")
 		if drive==null:
 			continue
 		var start: Vector3 = drive.global_position
 		var opening_pitch: float = drive.pitch_scale
-		_check(drive.bus==&"SFX" and drive.stream==audio.elevator_drive_sample() and drive.max_distance<=15.0,
+		_check(drive.get_parent()==door.garage_header and drive.bus==&"SFX"
+			and drive.stream==audio.elevator_drive_sample() and drive.max_distance<=15.0,
 			"drive is local and reuses the cached mono loop")
 		arena._physics_process(.03)
 		_check(drive.global_position.distance_to(start)<.001,"motor stays in the fixed header while the panel travels")
@@ -686,7 +687,7 @@ func _check_port_shutter_drive(g: Node) -> void:
 		arena._physics_process(.03)
 		arena.reset_arena()
 		_check(not drive.playing and is_zero_approx(door.open_amount),"arena reset closes quietly without a lingering voice")
-		_check(door.body.find_children("PortShutterDrive","AudioStreamPlayer3D",false,false).size()==1,
+		_check(door.garage_header.find_children("PortShutterDrive","AudioStreamPlayer3D",false,false).size()==1,
 			"a shutter reuses its one drive voice")
 	_check(shutters==2,"the two live Port shutters retain their local foley")
 	audio.allow_headless_preview = false
