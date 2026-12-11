@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 840 (v0.840.0)
+
+- Providence 3’s paired sky-salute displays blend in and out of the existing dance without snapping their wrists. The decorative flares ease in and out on the same music cues.
+
 ## Field Test 839 (v0.839.0)
 
 - Defeat aftermath is easier to read: ground residue spreads to a wider patch and lasts 65 seconds, nearby fallen wildlife stays visible for 32 seconds after settling, and cooled Remnant shells hold for up to 80 seconds. Effects remain non-solid and capped; range dummies are unchanged.

@@ -116,7 +116,25 @@ func _run() -> void:
 			skipped += 1
 			expect(not right_rig.visible,"skip never gives a one-sided flash")
 	expect(skipped>0 and emitted.size()>5 and min_gap<max_gap and max_gap<=3,"cue spacing varies while avoiding long silent runs")
+	# At a nonzero dance phase, the wrist must not snap back to the
+	# neutral anchor at the cue boundary or accumulate the same cue twice.
 	base.update_sentry_sky_salute(-1.0)
+	base._salute_number=0
+	base.update_sentry_party(.17,1.0)
+	var wrist: Node3D = left.articulated_arm.wrist
+	var dance_wrist := wrist.position
+	base.update_sentry_sky_salute(0.0)
+	expect(wrist.position.is_equal_approx(dance_wrist),"salute starts from the actual dancing wrist")
+	base.update_sentry_sky_salute(.13)
+	var lifted_wrist := wrist.position
+	var shell_pose: Transform3D = left.party_model.transform
+	base.update_sentry_sky_salute(.13)
+	expect(wrist.position.is_equal_approx(lifted_wrist) and left.party_model.transform.is_equal_approx(shell_pose),
+		"sampling the same salute instant twice does not move the rig")
+	base.update_sentry_sky_salute(.439)
+	expect(wrist.position.distance_to(dance_wrist)<.0001,"salute blends back into the underlying dance")
+	base.update_sentry_sky_salute(-1.0)
+	base.update_sentry_party(0.0,0.0)
 	base.set_defense_active(true)
 	base._enemy_provider=func() -> Array: return []
 	var samples := 0

@@ -1012,11 +1012,15 @@ func update_sentry_party(phase: float,strength: float) -> void:
 		var pose := Vector3(-.16*nod,sway*.32,sway*.12)
 		pose=pose.lerp(Vector3(-.27*dip,orbit*.11,-orbit*.14),dip_mix)
 		pose=pose.lerp(Vector3(sin(beat*2.0)*.15,orbit*.29,-sway*.23),roll_mix)
-		model.rotation = rest+pose*local_gain
+		var roll := lerpf(sway*.34,orbit*.48,roll_mix)*local_gain
+		sentry["dance_travel"] = travel
+		sentry["dance_roll"] = roll
+		sentry["dance_pose"] = rest+pose*local_gain
+		model.rotation = sentry["dance_pose"]
 		var local_travel := model.get_parent_node_3d().basis.inverse()*travel
 		model.position = home+local_travel
 		sentry["saddle"].position = sentry["saddle_position"]+local_travel
-		RampSentinel.pose_arm(sentry["articulated_arm"],travel,lerpf(sway*.34,orbit*.48,roll_mix)*local_gain)
+		RampSentinel.pose_arm(sentry["articulated_arm"],travel,roll)
 		# Two shared accents per musical phrase. Animate only a luminous
 		# ornament above the model, independent of the ordinary beam.
 		var aurora:MeshInstance3D=sentry["festival_aurora"]
@@ -1055,16 +1059,19 @@ func update_sentry_sky_salute(age: float) -> void:
 			continue
 		var side := -1.0 if i==0 else 1.0
 		var model: Node3D = sentry["party_model"]
-		var t := clampf(age/.44,0.0,1.0)
-		var lift := smoothstep(0.0,.085,age)*(1.0-smoothstep(.385,.44,age))
+		# Layer the gesture onto the current dance instead of restarting the
+		# elbow and wrist from their neutral pose at each cue boundary.
+		var lift := smoothstep(0.0,.112,age)*(1.0-smoothstep(.21,.44,age))
 		var shoulder := (.08+.025*float(_salute_number%3))*lift
 		var roll := side*.19*lift
 		var lifted := Vector3(side*shoulder,.17*lift,-.05*lift)
-		var local_lift := model.get_parent_node_3d().basis.inverse()*lifted
-		model.position += local_lift
-		sentry["saddle"].position += local_lift
-		RampSentinel.pose_arm(sentry["articulated_arm"],lifted,roll)
-		var pose := model.rotation
+		var dance_travel: Vector3 = sentry.get("dance_travel",Vector3.ZERO)
+		var blended_travel := dance_travel+lifted
+		var local_travel := model.get_parent_node_3d().basis.inverse()*blended_travel
+		model.position = sentry["party_position"]+local_travel
+		sentry["saddle"].position = sentry["saddle_position"]+local_travel
+		RampSentinel.pose_arm(sentry["articulated_arm"],blended_travel,float(sentry.get("dance_roll",0.0))+roll)
+		var pose: Vector3 = sentry.get("dance_pose",sentry["party_pose"])
 		pose.x = lerpf(pose.x,1.12,lift)
 		pose.z += roll
 		model.rotation=pose
@@ -1074,10 +1081,12 @@ func update_sentry_sky_salute(age: float) -> void:
 			flare.hide()
 			continue
 		var tip := to_local(model.to_global(Vector3(sentry["tip"])/RampSentinel.SCALE))
-		var bloom := clampf((t-.193)/.807,0.0,1.0)
-		var length_m := lerpf(2.10,3.4,sin(bloom*PI))
+		var bloom := clampf((age-.085)/.30,0.0,1.0)
+		var envelope := smoothstep(.085,.135,age)*(1.0-smoothstep(.30,.385,age))
+		var length_m := lerpf(2.10,3.4,sin(bloom*PI))*envelope
+		var width := maxf(.01,(1.0-bloom*.8)*envelope)
 		flare.position=tip+Vector3.UP*(bloom*11.5+length_m*.5+1.7)
-		flare.scale=Vector3(1.0-bloom*.8,length_m,1.0-bloom*.8)
+		flare.scale=Vector3(width,maxf(.01,length_m),width)
 		flare.show()
 
 func _physics_process(delta: float) -> void:
