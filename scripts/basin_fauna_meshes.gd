@@ -625,8 +625,9 @@ static func _new_species(kind: int) -> Dictionary:
 				[w*.10,w*.28,w*.29,w*.14],[h*.06,h*.12,h*.11,h*.065],
 				pigment,dark,8,.055,kind)
 	var skin_relief := PackedVector3Array()
+	var skin_solids: Array[PackedVector3Array] = []
 	if kind in [7,12,14]:
-		skin_relief = _surface_detail(body,kind,profile,torso_faces,skin,dark,flash)
+		skin_relief = _surface_detail(body,kind,profile,torso_faces,skin,dark,flash,skin_solids)
 	# Preserve the original torso prefix and terminal flank triangle slices.
 	# Other articulated parts are authored into separate surfaces.
 	var relief := _cheek_scales(body,face_mesh,kind,skin,dark,flash)
@@ -694,6 +695,8 @@ static func _new_species(kind: int) -> Dictionary:
 	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
 	if not skin_relief.is_empty():
 		art.body.set_meta(&"dorsal_surface_relief",skin_relief)
+	if not skin_solids.is_empty():
+		art.body.set_meta(&"dorsal_surface_solids",skin_solids)
 	art.body.set_meta(&"flank_seats",flank_seats)
 	art.body.set_meta(&"flank_skin_triangles",flank_torso.size()/3)
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
@@ -811,7 +814,7 @@ static func _dorsal_seat(shell: PackedVector3Array, xz: Vector2, underside: bool
 	return Vector3(xz.x,height,xz.y)
 
 static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: PackedVector3Array,skin: Color,dark: Color,
-		flash: Color) -> PackedVector3Array:
+		flash: Color,solids: Array[PackedVector3Array]) -> PackedVector3Array:
 	var witness := PackedVector3Array()
 	if kind==7:
 		# Offset the two sides and vary each size so this reads as skin,
@@ -824,7 +827,7 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 				var at := Vector2(p.x*coordinate.x*side,p.z*(coordinate.y+side*.018*cos(float(i)*2.4)))
 				var seat := _dorsal_seat(shell,at)
 				if not seat.is_finite(): continue
-				var height := .008+.007*(.5+.5*sin(float(i)*2.63+side*.45))
+				var height := .012+.008*(.5+.5*sin(float(i)*2.63+side*.45))
 				var radius := .013+height*.63
 				var cap := seat+Vector3.UP*height
 				var rim := PackedVector3Array()
@@ -837,11 +840,8 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 				var crest := skin.lerp(flash,.35+.06*float(i%3))
 				var edge := skin.lerp(dark,.21)
 				for j in 6:
-					var normal := (rim[j]-cap).cross(rim[(j+1)%6]-cap).normalized()
-					if normal.y<0.0: normal = -normal
-					_vertex(body,cap,Vector3.UP,crest)
-					_vertex(body,rim[j],normal,edge)
-					_vertex(body,rim[(j+1)%6],normal,edge)
+					_relief_face(body,cap,rim[j],rim[(j+1)%6],crest,edge,edge)
+				_finish_outward_relief(body,cap,rim,edge,solids)
 				witness.append_array(PackedVector3Array([seat,cap,rim[0]]))
 	elif kind==12:
 		# Tide Manta: pairs of broad, swept-back shoulder scutes interrupt
@@ -859,12 +859,13 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 						edge.append(root-Vector3.UP*.0018)
 				if not seat.is_finite() or edge.size()!=4:
 					continue
-				var crest := seat+Vector3.UP*(.011+.001*row)
+				var crest := seat+Vector3.UP*(.017+.002*row)
 				var high := skin.lerp(flash,.34+.055*row)
 				var shade := skin.lerp(dark,.31)
 				for j in 4:
 					var next := (j+1)%4
 					_relief_face(body,crest,edge[j],edge[next],high,shade,shade)
+				_finish_outward_relief(body,crest,edge,shade,solids)
 				witness.append_array(PackedVector3Array([seat,crest,edge[0]]))
 	else:
 		# Vespertine bell: branches curve outward from the thick crown as
@@ -896,6 +897,23 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 					old=ring
 					colors=pigment
 	return witness
+
+# The rim is sampled slightly inside the real body. Cap it with the
+# opposite winding so detachable tools and grazing views see a solid.
+static func _finish_outward_relief(body: SurfaceTool,peak: Vector3,rim: PackedVector3Array,
+		shade: Color,solids: Array[PackedVector3Array]) -> void:
+	for k in range(1,rim.size()-1):
+		var a := rim[0]
+		var b := rim[k]
+		var c := rim[k+1]
+		# The manta's right and left footprints are mirrored.
+		if (c-a).cross(b-a).y>0.0:
+			_tri(body,a,c,b,shade)
+		else:
+			_tri(body,a,b,c,shade)
+	var shape := PackedVector3Array([peak])
+	shape.append_array(rim)
+	solids.append(shape)
 
 # Soften normals at the low jelly ridges; preserve actual highlight
 # movement without sharp facets that read like machined metal.

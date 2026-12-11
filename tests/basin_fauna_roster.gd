@@ -212,9 +212,37 @@ func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
 			if seat_hit is Vector3: nearest_seat = minf(nearest_seat,absf(seat_hit.y-seat.y))
 			if root_hit is Vector3 and root_hit.y>root.y: nearest_root = minf(nearest_root,root_hit.y-root.y)
 		_check(nearest_seat<.0001 and nearest_root>.001 and nearest_root<.0025 and authored_peak<1e-8 and authored_root<1e-8
-			and peak.y-seat.y>.005 and peak.y-seat.y<.016,
+			and peak.y-seat.y>.005 and peak.y-seat.y<(.023 if actor.species in [7,12] else .016),
 			"dorsal skin relief has a drawable peak and a true recessed root: "+actor.species_name)
 	print("FAUNA DORSAL SKIN RELIEF: ",actor.species_name," ",evidence.size()/3," raised, skin-fitted features")
+	if actor.species not in [7,12]:
+		return
+	var solids: Array[PackedVector3Array] = body.get_meta(&"dorsal_surface_solids",[] as Array[PackedVector3Array])
+	_check(solids.size()==expected and body.get_surface_count()==1,"closed dorsal details share the body draw")
+	var sides := 6 if actor.species==7 else 4
+	var arrays := body.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for solid: PackedVector3Array in solids:
+		_check(solid.size()==sides+1,"constructed skin detail includes every rim vertex")
+		var edges := {}
+		var up := 0
+		var down := 0
+		for j in range(0,indices.size(),3):
+			var a := solid.find(points[indices[j]])
+			var b := solid.find(points[indices[j+1]])
+			var c := solid.find(points[indices[j+2]])
+			if mini(a,mini(b,c))<0:
+				continue
+			var normal := (solid[c]-solid[a]).cross(solid[b]-solid[a])
+			up += int(normal.y>0)
+			down += int(normal.y<0)
+			for edge: Vector2i in [Vector2i(a,b),Vector2i(b,c),Vector2i(c,a)]:
+				var key := Vector2i(mini(edge.x,edge.y),maxi(edge.x,edge.y))
+				edges[key]=int(edges.get(key,0))+1
+		_check(up==sides and down==sides-2 and edges.size()==3*sides-3 and edges.values().count(2)==edges.size(),
+			"skin relief has real closed outward faces: %s %d %d %s" % [actor.species_name,up,down,edges])
+	print("FAUNA CLOSED SKIN RELIEF: ",actor.species_name," ",solids.size()," fully capped features")
 
 # Independent ray test through the original soft torso and dorsal cap.
 # The new strip must be both visibly present and joined to both originals.
