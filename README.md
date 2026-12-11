@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 845 (v0.845.0)
+
+- Vesper Jellies now have eight solid, tapered crown fibers instead of open surface strips. The detail shares the existing body draw, without changing the hover motion or collision.
+
 ## Field Test 844 (v0.844.0)
 
 - Mire Skippers and Tide Mantas have more pronounced raised skin detail with solid, recessed bases. The pieces share the existing body draw and do not change collision or gait.

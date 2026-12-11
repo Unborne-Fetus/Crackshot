@@ -868,35 +868,72 @@ static func _surface_detail(body: SurfaceTool,kind: int,p: Vector3,shell: Packed
 				_finish_outward_relief(body,crest,edge,shade,solids)
 				witness.append_array(PackedVector3Array([seat,crest,edge[0]]))
 	else:
-		# Vespertine bell: branches curve outward from the thick crown as
-		# raised translucent-looking fibers, tapering under the broad petals.
+		# Vesper's branching crown sees grazing views during its hover.
+		# Build complete triangular cross-sections inside the existing bell,
+		# so no open ribbon edges show between the luminous ribs and skin.
 		for side: float in [-1.0,1.0]:
 			for i in 4:
 				var branch := side*float(i)
-				var old := PackedVector3Array()
+				var rings := PackedVector3Array()
 				var colors := PackedColorArray()
+				var middle := PackedVector3Array()
 				for j in 5:
 					var t := float(j)/4.0
 					var bend := t*(.22+.115*float(i))
 					var xz := Vector2(side*p.x*(.045+bend),p.z*(.24-.105*float(i)-t*.16+sin(t*PI)*branch*.011))
 					var seat := _dorsal_seat(shell,xz)
 					var breadth := lerpf(.009,.0035,t)
-					var rim_a := _dorsal_seat(shell,xz+Vector2(breadth,-breadth*.55))-Vector3.UP*.0018
-					var rim_b := _dorsal_seat(shell,xz-Vector2(breadth,-breadth*.55))-Vector3.UP*.0018
+					var tangent := Vector2(side*p.x*(.22+.115*float(i)),
+						p.z*(-.16+PI*cos(t*PI)*branch*.011))
+					var perpendicular := Vector2(-tangent.y,tangent.x).normalized()*breadth
+					var rim_a := _dorsal_seat(shell,xz+perpendicular)-Vector3.UP*.0018
+					var rim_b := _dorsal_seat(shell,xz-perpendicular)-Vector3.UP*.0018
+					# The two longest tips meet the changing outline of the bell.
+					# Try a slightly more inward station rather than cap in open air.
 					if not (seat.is_finite() and rim_a.is_finite() and rim_b.is_finite()):
-						old.clear()
-						continue
-					var peak := seat+Vector3.UP*((.008+.005*sin(.5*PI*t))*(1.0-t*.74))
-					var ring := PackedVector3Array([rim_a,peak,rim_b])
-					var pigment := PackedColorArray([skin.lerp(dark,.19),skin.lerp(flash,.61-t*.28),skin.lerp(dark,.23)])
-					if old.size()==3:
-						for k in 2:
-							_relief_face(body,old[k],ring[k],ring[k+1],colors[k],pigment[k],pigment[k+1])
-							_relief_face(body,old[k],ring[k+1],old[k+1],colors[k],pigment[k+1],colors[k+1])
-						if j==2: witness.append_array(PackedVector3Array([seat,peak,rim_a]))
-					old=ring
-					colors=pigment
+						for amount: float in [.96,.92,.88,.84,.80]:
+							var inner := xz*Vector2(amount,1.0)
+							seat = _dorsal_seat(shell,inner)
+							rim_a = _dorsal_seat(shell,inner+perpendicular)-Vector3.UP*.0018
+							rim_b = _dorsal_seat(shell,inner-perpendicular)-Vector3.UP*.0018
+							if seat.is_finite() and rim_a.is_finite() and rim_b.is_finite():
+								break
+					if not (seat.is_finite() and rim_a.is_finite() and rim_b.is_finite()):
+						break
+					var peak := seat+Vector3.UP*((.009+.005*sin(.5*PI*t))*(1.0-t*.68))
+					rings.append_array(PackedVector3Array([rim_a,peak,rim_b]))
+					colors.append_array(PackedColorArray([skin.lerp(dark,.19),skin.lerp(flash,.61-t*.28),skin.lerp(dark,.23)]))
+					if j==2:
+						middle = PackedVector3Array([seat,peak,rim_a])
+				if rings.size()!=15:
+					continue
+				_emit_bell_fiber(body,rings,colors)
+				witness.append_array(middle)
+				solids.append(rings)
 	return witness
+
+static func _emit_bell_fiber(body: SurfaceTool,points: PackedVector3Array,colors: PackedColorArray) -> void:
+	var start_normal := (points[2]-points[0]).cross(points[1]-points[0])
+	var tangent := (points[3]+points[4]+points[5])-(points[0]+points[1]+points[2])
+	var flipped := start_normal.dot(tangent)>0.
+	_bell_fiber_face(body,points,colors,0,1,2,flipped)
+	for ring in 4:
+		for side in 3:
+			var a := ring*3+side
+			var b := ring*3+(side+1)%3
+			_bell_fiber_face(body,points,colors,b,a,a+3,flipped)
+			_bell_fiber_face(body,points,colors,b,a+3,b+3,flipped)
+	_bell_fiber_face(body,points,colors,12,14,13,flipped)
+
+static func _bell_fiber_face(body: SurfaceTool,points: PackedVector3Array,colors: PackedColorArray,
+		a: int,b: int,c: int,flipped: bool) -> void:
+	var first := c if flipped else b
+	var second := b if flipped else c
+	var normal := (points[second]-points[a]).cross(points[first]-points[a]).normalized()
+	if normal.y>0.:
+		normal = normal.lerp(Vector3.UP,.22).normalized()
+	for corner: int in [a,first,second]:
+		_vertex(body,points[corner],normal,colors[corner])
 
 # The rim is sampled slightly inside the real body. Cap it with the
 # opposite winding so detachable tools and grazing views see a solid.

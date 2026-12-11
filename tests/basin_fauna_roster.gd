@@ -215,10 +215,11 @@ func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
 			and peak.y-seat.y>.005 and peak.y-seat.y<(.023 if actor.species in [7,12] else .016),
 			"dorsal skin relief has a drawable peak and a true recessed root: "+actor.species_name)
 	print("FAUNA DORSAL SKIN RELIEF: ",actor.species_name," ",evidence.size()/3," raised, skin-fitted features")
-	if actor.species not in [7,12]:
-		return
 	var solids: Array[PackedVector3Array] = body.get_meta(&"dorsal_surface_solids",[] as Array[PackedVector3Array])
 	_check(solids.size()==expected and body.get_surface_count()==1,"closed dorsal details share the body draw")
+	if actor.species==14:
+		_check_bell_fibers(body,solids)
+		return
 	var sides := 6 if actor.species==7 else 4
 	var arrays := body.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -243,6 +244,32 @@ func _check_dorsal_skin_detail(actor: Node3D, body: Mesh) -> void:
 		_check(up==sides and down==sides-2 and edges.size()==3*sides-3 and edges.values().count(2)==edges.size(),
 			"skin relief has real closed outward faces: %s %d %d %s" % [actor.species_name,up,down,edges])
 	print("FAUNA CLOSED SKIN RELIEF: ",actor.species_name," ",solids.size()," fully capped features")
+
+func _check_bell_fibers(body: Mesh,solids: Array[PackedVector3Array]) -> void:
+	var data := body.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	for fiber in solids:
+		_check(fiber.size()==15,"crown fiber has five complete triangular rings")
+		var edges := {}
+		var direction := {}
+		var faces := 0
+		var volume := 0.0
+		for j in range(0,indices.size(),3):
+			var a := fiber.find(points[indices[j]])
+			var b := fiber.find(points[indices[j+1]])
+			var c := fiber.find(points[indices[j+2]])
+			if mini(a,mini(b,c))<0:
+				continue
+			faces += 1
+			volume += (fiber[a]-fiber[0]).dot((fiber[c]-fiber[0]).cross(fiber[b]-fiber[0]))/6.0
+			for edge: Vector2i in [Vector2i(a,b),Vector2i(b,c),Vector2i(c,a)]:
+				var key := Vector2i(mini(edge.x,edge.y),maxi(edge.x,edge.y))
+				edges[key] = int(edges.get(key,0))+1
+				direction[key] = int(direction.get(key,0))+(1 if edge.x<edge.y else -1)
+		_check(faces==26 and edges.size()==39 and edges.values().count(2)==39 and direction.values().count(0)==39 and volume>1e-7,
+			"crown fiber has positive closed volume and consistent winding: %d faces, %d edges, %d opposed, %f volume" % [faces,edges.size(),direction.values().count(0),volume])
+	print("FAUNA CLOSED BELL FIBERS: ",solids.size()," complete crown fibers")
 
 # Independent ray test through the original soft torso and dorsal cap.
 # The new strip must be both visibly present and joined to both originals.
