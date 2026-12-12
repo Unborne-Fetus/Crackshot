@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 860 (v0.860.0)
+
+- The held pulse canister sits higher and fits the glove more closely. Throw and roll behavior are unchanged.
+
 ## Field Test 859 (v0.859.0)
 
 - The Port Tutorial relay now plays distinct positional tones when you tune it and when it acknowledges your transmission. Repeated or out-of-range inputs stay silent.

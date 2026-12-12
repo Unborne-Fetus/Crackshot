@@ -2456,7 +2456,8 @@ func _build_utility_hand() -> void:
 	_utility_hand.name = "UtilityHand"
 	_camera.add_child(_utility_hand)
 	var charcoal := _mat(Color("#203343"),0.30,0.58)
-	var amber := _mat(Color("#ffd087"),0.58,0.39,1.15)
+	var amber := _mat(Color("#dda65d"),0.52,0.48)
+	var edge := _mat(Color("#415462"),0.40,0.47)
 	var energy := _mat(Color("#7ef6ea"),0.42,0.41,1.4)
 	# Keep the proven gesture/gear root fixed. A copy of the shared padded
 	# left glove wraps the canister, with its fabric cuff meeting the sleeve.
@@ -2468,12 +2469,18 @@ func _build_utility_hand() -> void:
 	_utility_canister = Node3D.new()
 	_utility_canister.name = "RackedPulseCanister"
 	_utility_hand.add_child(_utility_canister)
-	_utility_canister.position = Vector3(0.055,0.042,-0.101)
-	_utility_canister.rotation.z = -0.38
-	_cylinder(_utility_canister,Vector3.ZERO,0.059,0.059,0.138,charcoal,Vector3.ZERO,8)
-	for end: float in [-0.049,0.049]:
-		_cylinder(_utility_canister,Vector3(0,end,0),0.063,0.063,0.019,amber,Vector3.ZERO,8)
+	# Seat the cosmetic pulse cell in the curled glove, not out past its thumb.
+	_utility_canister.position = Vector3(0.005,0.049,-0.094)
+	_utility_canister.rotation = Vector3(0.16,0.0,-0.14)
+	_cylinder(_utility_canister,Vector3.ZERO,0.044,0.044,0.108,charcoal,Vector3.ZERO,12).name = "CellShell"
+	_cylinder(_utility_canister,Vector3(0,0.057,0),0.034,0.044,0.012,edge,Vector3.ZERO,12).name = "UpperShoulder"
+	_cylinder(_utility_canister,Vector3(0,-0.057,0),0.044,0.035,0.012,edge,Vector3.ZERO,12).name = "LowerShoulder"
+	_cylinder(_utility_canister,Vector3(0,0.039,0),0.045,0.045,0.007,amber,Vector3.ZERO,12).name = "AccentBand"
+	_box(_utility_canister,Vector3(0,0.017,0.043),Vector3(0.014,0.012,0.005),energy).name = "ReadyPip"
 	_utility_hand.hide()
+
+const HELD_CELL_POSITION := Vector3(-0.31,-0.235,-0.57)
+const HELD_CELL_ROTATION := Vector3(-0.49,-0.17,-0.19)
 
 func _update_utility_hand(delta: float) -> void:
 	if not is_instance_valid(_utility_hand):
@@ -2493,16 +2500,16 @@ func _update_utility_hand(delta: float) -> void:
 	_utility_emitter.visible = false
 	if _utility_canister.visible:
 		var rise := smoothstep(0.0,1.0,_grenade_stow)
-		_utility_hand.position = Vector3(-0.48,-0.68,-0.39).lerp(Vector3(-0.29,-0.28,-0.56),rise)
-		_utility_hand.rotation = Vector3(-0.2,0.37,0.21).lerp(Vector3(-0.68,-0.21,-0.29),rise)
+		_utility_hand.position = Vector3(-0.48,-0.68,-0.39).lerp(HELD_CELL_POSITION,rise)
+		_utility_hand.rotation = Vector3(-0.2,0.37,0.21).lerp(HELD_CELL_ROTATION,rise)
 	elif _grenade_release_visual>0.0:
 		var t := 1.0-_grenade_release_visual/UTILITY_RELEASE_TIME
 		var snap := smoothstep(0.0,0.19,t)
 		var drop := smoothstep(0.32,1.0,t)
 		var reach := Vector3(-0.04,-0.41,-0.83) if _grenade_rolled_visual else Vector3(-0.11,0.06,-0.86)
-		_utility_hand.position = Vector3(-0.29,-0.28,-0.56).lerp(reach,snap).lerp(Vector3(-0.54,-0.68,-0.36),drop)
+		_utility_hand.position = HELD_CELL_POSITION.lerp(reach,snap).lerp(Vector3(-0.54,-0.68,-0.36),drop)
 		var ending := Vector3(0.84,0.15,0.11) if _grenade_rolled_visual else Vector3(-1.44,-0.23,-0.29)
-		_utility_hand.rotation = Vector3(-0.68,-0.21,-0.29).lerp(ending,snap).lerp(Vector3.ZERO,drop)
+		_utility_hand.rotation = HELD_CELL_ROTATION.lerp(ending,snap).lerp(Vector3.ZERO,drop)
 	elif _shield_raise_visual>0.0:
 		var t := 1.0-_shield_raise_visual/0.34
 		var lift := smoothstep(0.0,0.27,t)*(1.0-smoothstep(0.58,1.0,t))

@@ -85,6 +85,20 @@ func _run() -> void:
 	_expect(prediction["has_impact"] and is_equal_approx(Vector3(launch["velocity"]).z, -33.75)
 		and absf((Vector3(launch["origin"]).z - endpoint.z) / previous_range - 1.5) < 0.01, "throw goes 1.5x farther without changing time aloft")
 	_expect(arsenal.press_grenade() and arsenal.get_status()["grenade_aiming"] and arsenal.is_grenade_prepared(), "holding G begins preview immediately")
+	arsenal._grenade_stow = 1.0
+	arsenal._update_utility_hand(0.0)
+	var grip: Node3D = arsenal._utility_hand.get_node("UtilityFieldGlove")
+	var cell: Node3D = arsenal._utility_canister
+	var shell: MeshInstance3D = cell.get_node("CellShell")
+	var local_cell := grip.to_local(cell.global_position)
+	_expect(cell.is_visible_in_tree() and absf(local_cell.x) < .034
+		and local_cell.z > -.10 and local_cell.z < -.045 and local_cell.y < -.042,
+		"held pulse cell sits centered on the curled side of the glove")
+	_expect(shell.mesh.get_aabb().size.x < .09 and shell.mesh.get_aabb().size.y < .12,
+		"held pulse shell stays within the compact hand silhouette")
+	_expect(camera.to_local(cell.global_position).y > -.27
+		and camera.to_local(cell.global_position).x < -.27,
+		"raised pulse cell is above the lower edge and left of the aim line")
 	var ammo: int = arsenal.magazines[0]
 	_expect(not arsenal.request_fire() and not arsenal.fire_weapon() and not arsenal._fire_round({}) and arsenal.magazines[0] == ammo,
 		"preparing a grenade blocks fresh, held-auto, and lower-level shooting")
