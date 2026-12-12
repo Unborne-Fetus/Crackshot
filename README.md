@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 859 (v0.859.0)
+
+- The Port Tutorial relay now plays distinct positional tones when you tune it and when it acknowledges your transmission. Repeated or out-of-range inputs stay silent.
+
 ## Field Test 858 (v0.858.0)
 
 - The Port shutter motor now comes from the fixed overhead housing. The moving panel still makes its own single click at each stop.

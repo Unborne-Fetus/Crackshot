@@ -3,6 +3,7 @@ const RAMP_BASE := preload("res://scripts/meridian_base.gd")
 const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
 const Graphics := preload("res://scripts/graphics_preferences.gd")
+const RelayAudio := preload("res://scripts/field_audio.gd")
 var misses := 0
 
 func _initialize() -> void:
@@ -88,6 +89,9 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	if terminal==null:
 		return
 	var panel := room.to_global(Arena.TUTORIAL_RELAY_LOCAL)
+	var source := room.to_global(Arena.TUTORIAL_RELAY_LOCAL+Vector3.BACK*.12)
+	RelayAudio.allow_headless_preview = true
+	_check(not is_instance_valid(arena._tutorial_relay_voice),"relay is quiet until the first successful action")
 	var start := room.to_global(Vector3(1.10,.06,-7.82))
 	var far := room.to_global(Vector3(1.10,.06,-5.30))
 	player.relocate_player(far)
@@ -99,7 +103,8 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	player.look_at(start+room.global_basis.z)
 	await physics_frame
 	await _tap_tutorial_key(KEY_X)
-	_check(arena._tutorial_relay_stage==0,"standing nearby while looking away does not intercept ordinary USE")
+	_check(arena._tutorial_relay_stage==0 and not is_instance_valid(arena._tutorial_relay_voice),
+		"none of the rejected inputs plays a practice cue")
 	player.look_at(Vector3(panel.x,start.y,panel.z))
 	arena.set_port_touch_guide(true)
 	_check(terminal.text.contains("TAP USE TO TUNE"),"touch relay panel shows the actual USE button")
@@ -117,6 +122,11 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	await _tap_tutorial_key(KEY_X)
 	_check(arena._tutorial_relay_stage==1 and terminal.text.contains("PRESS X TO SEND")
 		and g.lift_hint.text.ends_with("Transmit practice signal"),"first X tunes locally and shows the next step")
+	var tune := arena._tutorial_relay_voice as AudioStreamPlayer3D
+	_check(is_instance_valid(tune) and tune.get_parent()==room and tune.global_position.distance_to(source)<.01
+		and tune.bus==&"SFX" and is_equal_approx(tune.max_distance,6.0)
+		and tune.stream==RelayAudio.sample(&"practice_relay_tune") and tune.playing,
+		"first action plays the actual directional tone at the physical panel on the effects bus")
 	# No auto-advance from waiting, releasing, or an OS key repeat.
 	var repeat := InputEventKey.new()
 	repeat.keycode = KEY_X
@@ -125,14 +135,25 @@ func _check_tutorial_relay(g: Node,room: Node3D) -> void:
 	repeat.echo = true
 	Input.parse_input_event(repeat)
 	await process_frame
-	_check(arena._tutorial_relay_stage==1,"key repeat cannot transmit the drill")
+	_check(arena._tutorial_relay_stage==1 and arena._tutorial_relay_voice==tune,
+		"key repeat cannot transmit the drill or trigger another tone")
 	await _tap_tutorial_key(KEY_X)
 	_check(terminal.text.contains("ACKNOWLEDGED") and not g.lift_hint.visible,
 		"a second X visibly transmits the practice signal without replacing other prompts")
+	var ack := arena._tutorial_relay_voice as AudioStreamPlayer3D
+	_check(is_instance_valid(ack) and ack.global_position.distance_to(source)<.01
+		and ack.stream==RelayAudio.sample(&"practice_relay_ack") and ack.playing
+		and not is_instance_valid(tune), "transmission plays a distinct reply and replaces the tuning cue")
 	await _tap_tutorial_key(KEY_X)
-	_check(arena._tutorial_relay_stage==2 and g._campaign==save_before
+	_check(arena._tutorial_relay_stage==2 and arena._tutorial_relay_voice==ack and g._campaign==save_before
 		and g.waypoint_towers.unlocked_ids()==unlocks_before and g.waypoint_towers.pending_ids()==pending_before,
 		"completed drill is inert and never writes a save or touches the real relays")
+	arena.reset_zone(Arena.RangeId.TUTORIAL)
+	_check(not is_instance_valid(arena._tutorial_relay_voice) and (not is_instance_valid(ack) or not ack.playing),
+		"reset silences the cue immediately and clears its handle")
+	RelayAudio.allow_headless_preview = false
+	if misses==0:
+		print("PORT RELAY AUDIO PASS: local tune and acknowledgement, silent rejected and repeat inputs, reset")
 
 func _look_at_practice_mark(player: CharacterBody3D, mark: Vector3) -> void:
 	var feet := player.global_position

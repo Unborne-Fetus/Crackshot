@@ -13,6 +13,7 @@ const LENGTH := {
 	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29, &"wade": .26, &"swim_stroke": .32,
 	&"tell": .42, &"hostile": .32, &"hit_metal": .32, &"hit_grit": .23,
 	&"hit_stone": .24, &"hit_panel": .27, &"hit_body": .17, &"menu": .13,
+	&"practice_relay_tune": .19, &"practice_relay_ack": .29,
 	&"dummy_power_down": .35, &"remnant_power_down": .42, &"lift_arrived": .30, &"lift_latch": .16,
 }
 # Ordered so the first local shots, common footfalls, and impacts are
@@ -152,6 +153,11 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 		var snap := raw-fast
 		var out := 0.0
 		match cue:
+			&"practice_relay_tune":
+				# A short terminal pickup; successful transmission has a distinct two-note answer.
+				out = .36*chime(t, .010, 392.0, .036)
+			&"practice_relay_ack":
+				out = .28*chime(t, .010, 523.25, .039) + .30*chime(t, .088, 659.25, .045)
 			&"scatter":
 				# A short broad slam, not a second bang or a long bass note.
 				out = .82*sweep(t,67.0+shift,-55.0)*when(t,0.0,.005,.043)

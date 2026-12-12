@@ -125,6 +125,7 @@ var _tutorial_controls_flags := 0
 var _tutorial_touch_controls_flags := 0
 var _tutorial_controls_practice: Label3D
 var _tutorial_relay_stage := 0
+var _tutorial_relay_voice: AudioStreamPlayer3D
 var _tutorial_relay_display: Label3D
 const TUTORIAL_RELAY_LOCAL := Vector3(1.10,1.12,-9.61)
 const TUTORIAL_LIGHT_PANEL := Vector3(7.20,1.17,-9.60)
@@ -558,7 +559,22 @@ func use_port_tutorial_relay(feet: Vector3, look: Vector3) -> bool:
 		return false
 	_tutorial_relay_stage += 1
 	_update_port_tutorial_relay_practice()
+	_play_port_tutorial_relay_cue()
 	return true
+
+func _stop_port_tutorial_relay_cue() -> void:
+	if is_instance_valid(_tutorial_relay_voice):
+		_tutorial_relay_voice.stop()
+		_tutorial_relay_voice.queue_free()
+		_tutorial_relay_voice = null
+
+func _play_port_tutorial_relay_cue() -> void:
+	_stop_port_tutorial_relay_cue()
+	var cue := &"practice_relay_tune" if _tutorial_relay_stage==1 else &"practice_relay_ack"
+	var at := tutorial_room.to_global(TUTORIAL_RELAY_LOCAL+Vector3.BACK*.12)
+	_tutorial_relay_voice = FieldAudio.spatial(tutorial_room,cue,at,-14.0,6.0)
+	if is_instance_valid(_tutorial_relay_voice):
+		_tutorial_relay_voice.unit_size = 1.4
 
 func _update_port_tutorial_relay_practice() -> void:
 	if not is_instance_valid(_tutorial_relay_display):
@@ -1621,6 +1637,7 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		_tutorial_touch_controls_flags = 0
 		_update_port_tutorial_controls_practice()
 		_tutorial_relay_stage = 0
+		_stop_port_tutorial_relay_cue()
 		_update_port_tutorial_relay_practice()
 		_tutorial_light_focus = 0.0
 		_port_ladder_stage = 0
