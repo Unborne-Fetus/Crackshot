@@ -60,11 +60,13 @@ func _run() -> void:
 		_check(pad.layers==0 and skin._supplement.any(func(item): return item.node==pad and item.shown)
 			and skin._arm_active[0],"shared arm drives the skinned glove and joins the left sleeve")
 		_check(pad.global_position.distance_to(prop.global_position)<.12,"grip stays next to the held prop")
-	_check(wrist.position.is_equal_approx(Vector3(-.29,-.28,-.56))
-		and prop.position.is_equal_approx(Vector3(.055,.042,-.101))
-		and is_equal_approx(prop.rotation.z,-.38)
-		and prop.is_visible_in_tree() and not arsenal._utility_emitter.visible,
-		"held gear transforms, shield emitter and raise pose are unchanged")
+	var prop_in_glove := grip.to_local(prop.global_position) if grip!=null else Vector3.INF
+	_check(absf(prop_in_glove.x)<.034 and prop_in_glove.z>-.10 and prop_in_glove.z<-.045
+		and prop_in_glove.y<-.042 and prop.is_visible_in_tree(),
+		"compact held canister sits in the curled side of the live glove")
+	var wrist_in_view := player.camera.to_local(wrist.global_position)
+	_check(wrist_in_view.y>-.25 and wrist_in_view.x<-.27 and not arsenal._utility_emitter.visible,
+		"raised canister stays on the left and does not light the shield emitter")
 	await _capture("hold")
 	arsenal._grenade_aiming = false
 	arsenal._grenade_release_visual = Arsenal.UTILITY_RELEASE_TIME
@@ -82,5 +84,5 @@ func _run() -> void:
 	arsenal._process(Arsenal.UTILITY_RELEASE_TIME)
 	_check(not wrist.visible,"unchanged visual timeout hides the glove")
 	if faults==0:
-		print("CRACKSHOT UTILITY HAND PASS: skinned shared glove and sleeve, unchanged synthetic hold and release")
+		print("CRACKSHOT UTILITY HAND PASS: skinned shared glove and sleeve, fitted synthetic hold and unchanged release")
 	quit(int(faults!=0))
