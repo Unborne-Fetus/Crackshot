@@ -72,7 +72,7 @@ static func ground_tint(biome: int, roll: float) -> Color:
 	tint=tint.lerp(MINERAL_CAST[biome],mineral_band*.86)
 	return Color.WHITE.lerp(tint,.94)
 
-func canopy(kind: int, material: Material) -> Mesh:
+func canopy(kind: int, material: Material, field_detail := false) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var proxy := SurfaceTool.new()
@@ -90,7 +90,7 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var rise: float = [.11,.27,.18,.31,.27][i]
 				var crown := socket+d*reach+Vector3.UP*rise
 				var hinge := socket.lerp(crown,.50)+Vector3.UP*.036
-				_branch_tip(mesh,socket,hinge,crown+d*.088+Vector3.DOWN*.025,.042,.025,kind)
+				_branch_tip(mesh,socket,hinge,crown+d*.088+Vector3.DOWN*.025,.042,.025,kind,false,field_detail)
 				var side := d.cross(Vector3.UP)
 				var lit: Color = LEAF[kind].lerp(TIP[kind],.31+.12*float(i%3))
 				_crown_blade(mesh,hinge,crown+d*(.17+.037*(i%2))+Vector3.DOWN*.04,
@@ -133,12 +133,12 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var joint := trunk+Vector3.UP*(-.065+float(i%3)*.140)
 				var bend := joint+d*(.16+.033*float(i%2))+Vector3.UP*(.105+float(i%3)*.054)
 				var tip := bend+d*(.167+.068*float(i%2))+lean*(.034+.052*float(i%3))+Vector3.UP*.064
-				_branch_tip(mesh,joint,bend,tip+d*.049+lean*.026,.036,.022,kind)
+				_branch_tip(mesh,joint,bend,tip+d*.049+lean*.026,.036,.022,kind,false,field_detail)
 				_crown_blade(mesh,bend,tip+d*.092+Vector3.DOWN*(.21+.046*float(i%3)),lean,
 					.114,STEM[kind],TIP[kind],.090,.47-.18*float(i%3))
 				var twig := bend+d*.047-lean*.116
 				var twig_axis := (twig-bend).normalized()
-				_branch_tip(mesh,bend,bend.lerp(twig,.57),twig+twig_axis*.032,.016,.010,kind,true)
+				_branch_tip(mesh,bend,bend.lerp(twig,.57),twig+twig_axis*.032,.016,.010,kind,true,field_detail)
 				_crown_blade(mesh,twig,twig+d*.115-lean*.094+Vector3.DOWN*(.30+.034*float(i%2)),lean,
 					.074,LEAF[kind],TIP[kind],.086,-.30+.20*float(i%3),4)
 
@@ -174,15 +174,77 @@ func canopy(kind: int, material: Material) -> Mesh:
 					.109+.018*float(i%3),side,true)
 			_seed_cage(mesh,Vector3(-.074,.76,.031),Vector3(-.132,1.02,.028),.135,
 				Vector3(.72,0,.69),false)
+	var coarse_vertices := 0
+	if field_detail:
+		coarse_vertices = (mesh.commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		_grove_structure(mesh,kind)
 	var fixture := proxy.commit()
 	trunks.append(fixture.get_faces())
-	return _finish(mesh,material)
+	return _finish(mesh,material,coarse_vertices,.125)
 
-func understory(kind: int, material: Material) -> Mesh:
+# Added to the live-wilderness meshes only. Trunk proxies stay identical.
+func _grove_structure(mesh: SurfaceTool, kind: int) -> void:
+	var bark: Color=BARK[kind]
+	var mid: Color=STEM[kind]
+	var leaf: Color=LEAF[kind]
+	var fresh: Color=TIP[kind]
+	var woody := kind in [0,3,5]
+	for i in 4:
+		var d := _radial(i,4,.25*kind+.12*sin(i*2.6))
+		var side := d.cross(Vector3.UP)
+		var foot := d*(.15+.095*float(i%3))+Vector3.DOWN*.020
+		var knee := d*(.10+.013*float(i%2))+Vector3.UP*(.049+.014*float(i%3))
+		var joint := d*.037+Vector3.UP*(.22+.037*float(i%3))
+		_branch_tip(mesh,foot,knee,joint,.012,.027,kind,false,true)
+		if not woody:
+			var tip := knee+d*(.18+.032*float(i%3))+Vector3.UP*(.14+.038*float(i%2))
+			_crown_blade(mesh,knee,tip,side,.049,bark,leaf,.044,.27*sin(i+kind),3)
+	# Stagger the secondary branches rather than duplicating the primary
+	# tier. Narrow blades break up the sail edges without covering gaps.
+	for i in (5 if woody else 4):
+		var d := _radial(i,5 if woody else 4,.69+kind*.41+.13*sin(i*2.7))
+		var side := d.cross(Vector3.UP)
+		var y := float([.50,.57,.35,.61,.39,.48][kind])+float(i%3)*.036
+		var joint := Vector3(0,y,.02)
+		var elbow := joint+d*(.119+.034*float(i%3))+Vector3.UP*.105
+		var tip := elbow+d*(.123+.037*float(i%2))+side*.076*sin(i*1.88)+Vector3.UP*.065
+		_branch_tip(mesh,joint,elbow,tip,.025 if woody else .016,.016 if woody else .011,kind)
+		for k in 2:
+			var turn := d.rotated(Vector3.UP,.78 if k==0 else -.45)
+			var root := elbow.lerp(tip,.09+.57*k)
+			var rise := -.143+.045*float(i%3) if woody else .126+.029*float(i%2)
+			var end := root+turn*(.16+.05*float(i%2))+Vector3.UP*rise
+			_crown_blade(mesh,root,end,turn.cross(Vector3.UP),.048+.013*k,
+				mid,leaf.lerp(fresh,.38+.15*k),.060,.38 if k==0 else -.26,3)
+
+# Growing points are shared with the parent plant. Sparse low leaves let
+# tall fronds and flower heads stand out instead of adding more copies.
+func _ground_rosette(mesh: SurfaceTool, kind: int, tier: int) -> void:
+	var lo: Color=BARK[kind].lerp(STEM[kind],.28)
+	var mid: Color=LEAF[kind]
+	var hi: Color=TIP[kind]
+	var needles := kind in [0,2]
+	# A raised basal crown joins the leaves even on an uneven footpath.
+	# The visible point of attachment remains above the plant's soil seat.
+	var crown_h := .102 if needles else .13+.025*float(tier)
+	var crown_r := .046 if needles else .088+.009*float(tier)
+	_tube(mesh,Vector3.DOWN*.018,Vector3.UP*crown_h,crown_r,crown_r*.42,lo.darkened(.12),mid.darkened(.19),6)
+	for i in (5 if needles else 4):
+		var d := _radial(i,5 if needles else 4,.41*tier+.19*kind+.12*sin(i*2.0))
+		var hand := d.cross(Vector3.UP)
+		var root := d*.023+Vector3.UP*crown_h*.60
+		var top := d*(.25+.054*float((i+kind)%3))+Vector3.UP*(.23+.082*float((i+tier)%3))
+		var width := .045 if needles else .078+.016*float(tier)
+		_blade(mesh,root,top,hand,width,lo,mid.lerp(hi,.31+.10*float(i%3)),.055,.38*sin(i*3.1+tier),3)
+		if tier==1 and i<3:
+			var fork := root.lerp(top,.52)+Vector3.UP*.024
+			_blade(mesh,fork,fork+d*.083+hand*.095+Vector3.UP*.065,d,.032,lo,mid,.027,-.24,2)
+
+func understory(kind: int, material: Material, field_detail := false) -> Mesh:
 	if kind>=SECONDARY_GROUND_COUNT:
-		return _tertiary_understory(kind-SECONDARY_GROUND_COUNT,material)
+		return _tertiary_understory(kind-SECONDARY_GROUND_COUNT,material,field_detail)
 	if kind>=ORIGINAL_GROUND_COUNT:
-		return _secondary_understory(kind-ORIGINAL_GROUND_COUNT,material)
+		return _secondary_understory(kind-ORIGINAL_GROUND_COUNT,material,field_detail)
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in (8 if kind==0 or kind==2 else 7):
@@ -212,10 +274,14 @@ func understory(kind: int, material: Material) -> Mesh:
 				_tube(mesh,root,top,.019,.012,BARK[kind],LEAF[kind],5)
 				if i%2==0:
 					_pod(mesh,top+d*.016-Vector3.UP*.025,.083,.099,kind)
-	return _finish(mesh,material)
+	var coarse_vertices := 0
+	if field_detail:
+		coarse_vertices = (mesh.commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		_ground_rosette(mesh,kind,0)
+	return _finish(mesh,material,coarse_vertices,.075)
 
 # Six companion species with distinct silhouettes, one mesh each.
-func _secondary_understory(kind: int, material: Material) -> Mesh:
+func _secondary_understory(kind: int, material: Material, field_detail := false) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lo: Color = BARK[kind]
@@ -282,10 +348,14 @@ func _secondary_understory(kind: int, material: Material) -> Mesh:
 					var ray := _radial(j,5,float(i)*.4)
 					_blade(mesh,top,top+ray*.145+Vector3.UP*(.095+.025*(j%2)),ray.cross(Vector3.UP),.045,mid,hi,.034,.15,3)
 				_pod(mesh,top+Vector3.UP*.045,.041,.09,kind)
-	return _finish(mesh,material)
+	var coarse_vertices := 0
+	if field_detail:
+		coarse_vertices = (mesh.commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		_ground_rosette(mesh,kind,1)
+	return _finish(mesh,material,coarse_vertices,.075)
 
 # Third independently sculpted species per biome; non-colliding wind-animated meshes.
-func _tertiary_understory(kind: int, material: Material) -> Mesh:
+func _tertiary_understory(kind: int, material: Material, field_detail := false) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lo: Color = BARK[kind]
@@ -345,7 +415,11 @@ func _tertiary_understory(kind: int, material: Material) -> Mesh:
 				_tube(mesh,elbow,tip,.014,.009,mid,hi,5)
 				_seed_cage(mesh,tip,tip+Vector3.DOWN*.23+d*.04,.08,d.cross(Vector3.UP),true)
 				_blade(mesh,elbow*.53,elbow*.53+d*.21+Vector3.UP*.09,d.cross(Vector3.UP),.055,mid,hi,.036,.24,3)
-	return _finish(mesh,material)
+	var coarse_vertices := 0
+	if field_detail:
+		coarse_vertices = (mesh.commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		_ground_rosette(mesh,kind,2)
+	return _finish(mesh,material,coarse_vertices,.075)
 
 func extra_display_mesh(kind: int) -> ArrayMesh:
 	# Cache only the finite set of secondary/tertiary exhibits. Unlike
@@ -399,44 +473,116 @@ const FIELD_GROWTH_ENVELOPES: Array[Vector4] = [
 static func field_growth_envelope(kind:int) -> Vector4:
 	return FIELD_GROWTH_ENVELOPES[clampi(kind,0,FIELD_GROWTH_ENVELOPES.size()-1)]
 
-func field_cover(kind: int, material: Material) -> Mesh:
+func field_cover(kind: int, material: Material, field_detail := false) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 3:
 		var d := _radial(i,3,.17*kind+.11*sin(float(i+kind)))
 		var side := d.cross(Vector3.UP)
-		var root := d*.03
-		var reach := float(COVER_REACH[kind])*(.84+.13*float(i))
-		var height := float(COVER_HEIGHT[kind])*(.84+.12*float((i+kind)%3))
+		var root := d*.014+Vector3.DOWN*.008
+		var reach := float(COVER_REACH[kind])*(.57+.17*float(i))
+		var height := float(COVER_HEIGHT[kind])*(.89+.17*float((i+kind)%3))
 		var tip := root+d*reach+Vector3.UP*height+side*.028*sin(float(i)*2.4+kind)
-		var half_width := float(COVER_WIDTH[kind])*(.89+.11*float(i))
+		var half_width := float(COVER_WIDTH[kind])*(.54+.105*float(i))
 		var stem := root.lerp(tip,float(COVER_SHOULDER[kind]))
 		# Keep the raised ridge perpendicular to the leaf axis.
 		var normal := side.cross((tip-root).normalized()).normalized()
 		if normal.y<0.:
 			normal=-normal
-		var ridge := stem+normal*float(COVER_RIDGE[kind])
+		var ridge := stem+normal*float(COVER_RIDGE[kind])*.36
+		var edge_left := stem-side*half_width-d*.043
+		var edge_right := stem+side*half_width*.79+d*.037
+		var heel: Color = BARK[kind].lerp(STEM[kind],.29)
+		var blade: Color = STEM[kind].lerp(LEAF[kind],.51)
+		var new_tip: Color = LEAF[kind].lerp(TIP[kind],.47)
 		var root_uv := _leaf_uv(.5,0.0)
 		var left_uv := _leaf_uv(0.0,float(COVER_SHOULDER[kind]))
 		var ridge_uv := _leaf_uv(.5,float(COVER_SHOULDER[kind]))
 		var right_uv := _leaf_uv(1.0,float(COVER_SHOULDER[kind]))
 		var tip_uv := _leaf_uv(.5,1.0)
-		_triangle(mesh,root,stem-side*half_width,ridge,STEM[kind],LEAF[kind],TIP[kind],root_uv,left_uv,ridge_uv)
-		_triangle(mesh,root,ridge,stem+side*half_width,STEM[kind],TIP[kind],LEAF[kind],root_uv,ridge_uv,right_uv)
-		_triangle(mesh,ridge,stem-side*half_width,tip,TIP[kind],LEAF[kind],TIP[kind],ridge_uv,left_uv,tip_uv)
-		_triangle(mesh,ridge,tip,stem+side*half_width,TIP[kind],TIP[kind],LEAF[kind],ridge_uv,tip_uv,right_uv)
+		_triangle(mesh,root,edge_left,ridge,heel,blade,new_tip,root_uv,left_uv,ridge_uv)
+		_triangle(mesh,root,ridge,edge_right,heel,new_tip,blade,root_uv,ridge_uv,right_uv)
+		_triangle(mesh,ridge,edge_left,tip,new_tip,blade,new_tip,ridge_uv,left_uv,tip_uv)
+		_triangle(mesh,ridge,tip,edge_right,new_tip,new_tip,blade,ridge_uv,tip_uv,right_uv)
 		# Close the silhouette with an underside spine and shared edges.
 		var underside := stem-normal*float(COVER_DEPTH[kind])
-		var shade: Color = LEAF[kind].darkened(.20)
-		_triangle(mesh,root,underside,stem-side*half_width,STEM[kind],shade,LEAF[kind],root_uv,ridge_uv,left_uv)
-		_triangle(mesh,root,stem+side*half_width,underside,STEM[kind],LEAF[kind],shade,root_uv,right_uv,ridge_uv)
-		_triangle(mesh,underside,tip,stem-side*half_width,shade,TIP[kind],LEAF[kind],ridge_uv,tip_uv,left_uv)
-		_triangle(mesh,underside,stem+side*half_width,tip,shade,LEAF[kind],TIP[kind],ridge_uv,right_uv,tip_uv)
-	return _finish(mesh,material)
+		var shade: Color = blade.darkened(.20)
+		_triangle(mesh,root,underside,edge_left,heel,shade,blade,root_uv,ridge_uv,left_uv)
+		_triangle(mesh,root,edge_right,underside,heel,blade,shade,root_uv,right_uv,ridge_uv)
+		_triangle(mesh,underside,tip,edge_left,shade,new_tip,blade,ridge_uv,tip_uv,left_uv)
+		_triangle(mesh,underside,edge_right,tip,shade,blade,new_tip,ridge_uv,right_uv,tip_uv)
+	if not field_detail:
+		return _finish(mesh,material)
+	return _curved_field_cover(kind,material,mesh)
 
-func _finish(surface: SurfaceTool, material: Material) -> Mesh:
+func _curved_field_cover(kind: int, material: Material, coarse: SurfaceTool) -> ArrayMesh:
+	var near := SurfaceTool.new()
+	near.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var narrow := kind in [0,2,5]
+	var low: Color=BARK[kind].lerp(STEM[kind],.41).srgb_to_linear()
+	var pigment: Color=LEAF[kind].lerp(TIP[kind],.34).srgb_to_linear()
+	for i in 3:
+		var along := _radial(i,3,.28*kind+.14*sin(i+kind))
+		var side := along.cross(Vector3.UP)
+		var at := along*.021-Vector3.UP*.018
+		var length := float(COVER_REACH[kind])*(.67+.16*i)
+		var h := float(COVER_HEIGHT[kind])*(.72+.18*float((i+kind)%3))
+		var edge := float(COVER_WIDTH[kind])*(.53+.07*float(i))
+		var root := Vector3.UP*.045+along*.004
+		var a := at+along*length*.25+Vector3.UP*h*.43
+		var b := at+along*length*.72+Vector3.UP*h*.88+side*.031*sin(i*2.1)
+		var tip := at+along*length+Vector3.UP*h*(.83 if narrow else .71)+side*.035*sin(i*2.1)
+		var rail: Array[PackedVector3Array]=[]
+		for row in 2:
+			var mid := a if row==0 else b
+			var width := edge*(.58 if row==0 else .97)
+			var swivel := side.rotated(along,(.24 if row==0 else -.32)*sin(i+kind+.4))
+			rail.append(PackedVector3Array([mid-swivel*width,mid+Vector3.UP*width*.42,
+				mid+swivel*width*.84,mid-Vector3.UP*width*.17]))
+		for j in 4:
+			var k := (j+1)%4
+			var u0: float = [0.,.5,1.,.5][j]
+			var u1: float = [0.,.5,1.,.5][k]
+			var pale: Color=low.lerp(pigment,.57 if j==1 else .40)
+			var upper: Color=low.lerp(pigment,.89 if j==1 else .71)
+			_triangle(near,root,rail[0][k],rail[0][j],low,pale,pale,
+				_leaf_uv(.5,0.0),_leaf_uv(u1,.39),_leaf_uv(u0,.39))
+			_triangle(near,rail[0][j],rail[0][k],rail[1][j],pale,pale,upper,
+				_leaf_uv(u0,.39),_leaf_uv(u1,.39),_leaf_uv(u0,.74))
+			_triangle(near,rail[0][k],rail[1][k],rail[1][j],pale,upper,upper,
+				_leaf_uv(u1,.39),_leaf_uv(u1,.74),_leaf_uv(u0,.74))
+			_triangle(near,rail[1][j],rail[1][k],tip,upper,upper,pigment,
+				_leaf_uv(u0,.74),_leaf_uv(u1,.74),_leaf_uv(.5,1.0))
+	near.generate_normals()
+	coarse.generate_normals()
+	var buffers := near.commit_to_arrays()
+	var legacy := coarse.commit_to_arrays()
+	var high_count := (buffers[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var low_count := (legacy[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	for element in Mesh.ARRAY_MAX:
+		if buffers[element]!=null and legacy[element]!=null:
+			buffers[element].append_array(legacy[element])
+	buffers[Mesh.ARRAY_INDEX]=PackedInt32Array(range(high_count))
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,buffers,[],{.061:PackedInt32Array(range(high_count,high_count+low_count))})
+	out.surface_set_material(0,material)
+	return out
+
+func _finish(surface: SurfaceTool, material: Material, coarse_vertices := 0, lod_error := .125) -> Mesh:
 	surface.generate_normals()
-	var m := surface.commit()
+	var m: ArrayMesh
+	if coarse_vertices > 0:
+		# The index buffer for the coarse view draws the original plant.
+		# The extra silhouette still shares one surface and one batch.
+		var arrays := surface.commit_to_arrays()
+		var total := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		arrays[Mesh.ARRAY_INDEX]=PackedInt32Array(range(total))
+		m=ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],
+			{lod_error:PackedInt32Array(range(coarse_vertices))})
+		m.set_meta(&"base_foliage_indices",coarse_vertices)
+	else:
+		m=surface.commit()
 	m.surface_set_material(0,material)
 	return m
 
@@ -611,7 +757,7 @@ func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Col
 # A continuous wood shoot has shared elbow rings and actual tapered
 # terminal geometry, never an open end with a broad cut profile.
 func _branch_tip(s: SurfaceTool,base: Vector3,elbow: Vector3,tip: Vector3,base_width: float,
-		elbow_width: float,kind: int,short_shoot:=false) -> void:
+		elbow_width: float,kind: int,short_shoot:=false,mapped_bark:=false) -> void:
 	const COUNT := 4
 	var points := [base] if short_shoot else [base,elbow,elbow.lerp(tip,.75)]
 	var widths := [base_width] if short_shoot else [base_width,elbow_width,elbow_width*.39]
@@ -628,8 +774,17 @@ func _branch_tip(s: SurfaceTool,base: Vector3,elbow: Vector3,tip: Vector3,base_w
 	for row in rings.size()-1:
 		for j in COUNT:
 			var k := (j+1)%COUNT
-			_triangle(s,rings[row][j],rings[row][k],rings[row+1][j],colors[row],colors[row],colors[row+1])
-			_triangle(s,rings[row][k],rings[row+1][k],rings[row+1][j],colors[row],colors[row+1],colors[row+1])
+			if mapped_bark:
+				var u := float(j)/COUNT
+				var v := float(row)*.55
+				var un := float(j+1)/COUNT
+				_triangle(s,rings[row][j],rings[row][k],rings[row+1][j],colors[row],colors[row],colors[row+1],
+					Vector2(u,v),Vector2(un,v),Vector2(u,v+.55),0.0,float(kind))
+				_triangle(s,rings[row][k],rings[row+1][k],rings[row+1][j],colors[row],colors[row+1],colors[row+1],
+					Vector2(un,v),Vector2(un,v+.55),Vector2(u,v+.55),0.0,float(kind))
+			else:
+				_triangle(s,rings[row][j],rings[row][k],rings[row+1][j],colors[row],colors[row],colors[row+1])
+				_triangle(s,rings[row][k],rings[row+1][k],rings[row+1][j],colors[row],colors[row+1],colors[row+1])
 	var far := rings.size()-1
 	for j in COUNT:
 		_triangle(s,rings[far][j],rings[far][(j+1)%COUNT],tip,colors[far],colors[far],LEAF[kind])

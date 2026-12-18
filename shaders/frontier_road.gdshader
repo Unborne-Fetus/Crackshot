@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/world_material_cohesion.gdshaderinc"
+
 // Physical UVs: signed metres from the centre and chainage in metres.
 // One cast mineral surface shared by exposed routes, bores and settlements.
 uniform vec4 deck : source_color = vec4(0.34, 0.265, 0.385, 1.0);
@@ -140,6 +142,23 @@ void fragment() {
 	// City crossing meshes retain a muted mineral threshold rather than
 	// an opaque white crosswalk. Never overlay a junction's shoulder.
 	float throat = clamp(COLOR.b,0.0,1.0)*.49;
+	vec2 roadside = field_sediment(world_xz);
+	float drift_edge = smoothstep(shoulder_start-.94+(roadside.y-.50)*.88,road_half_width-.07,section)
+		* divided*(1.0-meridian_finish);
+	float fall_in = drift_edge*(.50+.50*roadside.y)*(1.-max(guide,throat));
+	// Dirt on the outer lip is tied to the same pigment as the ground,
+	// not a separate road-colored strip. Keep the original marking blend.
+	base = field_mineral_coat(base,roadside,fall_in,.93);
+	// Lower the sharp plum cast of exposed road slabs, particularly
+	// where their colored aggregate gives way to mineral shoulders.
+	float outdoors = (1.0-meridian_finish)*crackshot_field_cohesion;
+	float value = dot(base,vec3(.2126,.7152,.0722));
+	vec3 slate_cast = mix(vec3(.87,.99,1.075),vec3(1.065,1.02,.92),roadside.x);
+	base = mix(base,value*slate_cast,outdoors*(.44+fall_in*.29));
+	vec3 gravel = mix(vec3(.32,.37,.37),vec3(.43,.365,.282),smoothstep(.23,.78,roadside.x));
+	gravel *= .76+.34*roadside.y+.19*ravel+.14*grain_cover*grains;
+	base = mix(base,gravel,outdoors*fall_in*.49);
+	base *= 1.0 + fall_in*(roadside.y-.43)*.22*crackshot_field_cohesion;
 	ALBEDO = mix(base,edge_inlay.rgb,guide*.80);
 	ALBEDO = mix(ALBEDO,throat_inlay.rgb,throat);
 	float under_inlay = 1.0-max(guide,throat);
@@ -159,6 +178,7 @@ void fragment() {
 		AO = mix(1.0,slate.orm.r,cover*.35);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,slate.normal_xy,cover*under_inlay*.22);
 	}
+	ROUGHNESS = mix(ROUGHNESS,max(.96,ROUGHNESS),fall_in*.51*crackshot_field_cohesion);
 	METALLIC = 0.015;
 	SPECULAR = 0.17;
 	EMISSION = ALBEDO*.017 + edge_inlay.rgb*guide*.095 + throat_inlay.rgb*throat*.054;

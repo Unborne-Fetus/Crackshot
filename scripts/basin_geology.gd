@@ -223,3 +223,12 @@ static func _fault_slab(surface: SurfaceTool, root: Vector3, lean: Vector3, widt
 		for i: int in [0,k+1,k]:
 			surface.set_color(colors[-1][i])
 			surface.add_vertex(top[i])
+
+static var _wilderness_finish: ShaderMaterial
+
+static func wilderness_finish() -> ShaderMaterial:
+	if _wilderness_finish==null:
+		_wilderness_finish=finish().duplicate() as ShaderMaterial
+		_wilderness_finish.set_shader_parameter(&"natural_stone_scan",preload("res://art/wilderness_ground/stone_relief.png"))
+		_wilderness_finish.set_shader_parameter(&"natural_stone_weight",.84)
+	return _wilderness_finish

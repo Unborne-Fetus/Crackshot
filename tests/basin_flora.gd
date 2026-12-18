@@ -311,7 +311,13 @@ func _run() -> void:
 	var textured_cover := 0
 	var textured_understory := 0
 	for biome in 6:
-		var cover: Mesh = world._field_cover_meshes[biome]
+		var live_cover: Mesh = world._field_cover_meshes[biome]
+		var cover: Mesh = FLORA.new().field_cover(biome,live_cover.surface_get_material(0))
+		var lods: Array = (live_cover.get("_surfaces") as Array)[0].get("lods",[])
+		if live_cover.get_faces().size()!=48*3 or lods.size()!=2:
+			art_failed=true
+		elif (lods[1] as PackedByteArray).size()!=cover.get_faces().size()*2:
+			art_failed=true
 		var faces: PackedVector3Array = cover.get_faces()
 		var uv: PackedVector2Array = cover.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 		var uv_valid := uv.size()==faces.size() and not uv.is_empty()
@@ -437,11 +443,11 @@ func _run() -> void:
 		art_failed=true
 	print("BASIN CANOPY DETAIL: ",canopy_mapped," mapped canopy silhouettes")
 	# Previous mapped blades used 20/16/12 triangles per leaf. Keep
-	# those budgets or lower for the entire four leaf-bearing silhouettes.
+	# those budgets or lower once the added near silhouettes drop out.
 	for kind: int in [0,1,3,4]:
-		var count: int = world._growth_mesh[6+kind].get_faces().size()/3
+		var count: int = int(world._growth_mesh[6+kind].get_meta(&"base_foliage_indices",0))/3
 		var previous_max: int = {0:416,1:300,3:426,4:358}[kind]
-		if count>previous_max:
+		if count<=0 or count>previous_max:
 			push_warning("CANOPY TRIANGLE BUDGET: %s uses %d vs %d"%[FLORA.LARGE_NAMES[kind],count,previous_max])
 			art_failed=true
 	# Independent regressions for marked blunt tops, open branch ends,
@@ -513,7 +519,7 @@ func _run() -> void:
 	# mesh. Only the unchanged stalk is allowed to drive collision.
 	var censer: Mesh = world._growth_mesh[10]
 	var stalk: PackedVector3Array = world._flora_species.trunks[4]
-	var failed := censer.get_faces().size()>360*3 or stalk.size()!=96*3 or censer.get_aabb().end.y>1.02
+	var failed := int(censer.get_meta(&"base_foliage_indices",0))>360*3 or stalk.size()!=96*3 or censer.get_aabb().end.y>1.02
 	for y: float in [300.0,1430.0,2930.0,4850.0,7260.0,9100.0]:
 		for x: float in [-3350.0,-2650.0,3020.0]:
 			var q := Vector2(x,y)

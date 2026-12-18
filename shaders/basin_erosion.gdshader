@@ -1,13 +1,18 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
+#include "res://shaders/world_material_cohesion.gdshaderinc"
+
 // Folded tuff and thin silica veins on the natural window arches.
 // Object space is geological (even on rotated rocks), not the camera
 // direction. Every layer remains fixed as the player circles the arch.
 uniform sampler2D mineral_scan : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D natural_stone_scan : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float natural_stone_weight : hint_range(0.0,1.0) = 0.0;
 
 varying vec3 stone;
 varying vec3 local_normal;
+varying vec3 weather_world;
 varying vec3 exposed_normal;
 
 uniform int surface_material_id = -1;
@@ -34,6 +39,7 @@ float feldspar(vec2 at) {
 void vertex() {
 	stone = VERTEX;
 	local_normal = NORMAL;
+	weather_world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	exposed_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 
@@ -120,4 +126,29 @@ void fragment() {
 		vec3 bitangent = (VIEW_MATRIX*MODEL_MATRIX*vec4(v_dir,0.0)).xyz;
 		NORMAL = surface_book_normal(NORMAL,tangent,bitangent,veins.normal_xy,cover*.33);
 	}
+	vec2 dust = field_sediment(weather_world.xz);
+	float ledge_hold = clamp(.54*max(0.,normalize(local_normal).y)+.34*floor_grit+.12*seep,0.,1.);
+	ALBEDO = field_mineral_coat(ALBEDO,dust,ledge_hold,.71);
+	ROUGHNESS = mix(ROUGHNESS,max(.92,ROUGHNESS),ledge_hold*.42*crackshot_field_cohesion);
+	float profile = natural_stone_weight*surface_book_planar(local_axis);
+	float proximity = 1.0-smoothstep(16.0,76.0,length(VERTEX));
+	float scan_weight = profile*proximity;
+	vec2 scan_uv=vein_plane*.72+vec2(heave*.15,breccia*.18);
+	vec2 scan_dx=dFdx(scan_uv);
+	vec2 scan_dy=dFdy(scan_uv);
+	if (scan_weight>.001) {
+		vec4 rock=textureGrad(natural_stone_scan,scan_uv,scan_dx,scan_dy);
+		ALBEDO *= 1.0+(rock.b-.50)*scan_weight*.58;
+		ROUGHNESS = mix(ROUGHNESS,clamp(rock.a,.66,.98),scan_weight*.36);
+		vec3 u_dir = surface_side ? vec3(0.,0.,1.) : vec3(1.,0.,0.);
+		vec3 v_dir = surface_top ? vec3(0.,0.,1.) : vec3(0.,1.,0.);
+		vec3 t = (VIEW_MATRIX*MODEL_MATRIX*vec4(u_dir,0.0)).xyz;
+		vec3 b = (VIEW_MATRIX*MODEL_MATRIX*vec4(v_dir,0.0)).xyz;
+		NORMAL=surface_book_normal(NORMAL,t,b,(rock.rg*2.0-1.0)*vec2(1.,-1.),scan_weight*.43);
+	}
+	// Keep the face rooted in the local geology: mineral stains at
+	// ground level, clearer wind-worn edges high on the arch.
+	float foot_deposit = (1.0-smoothstep(.2,12.0,abs(stone.y)))*profile;
+	float cleft=smoothstep(.32,.88,rind*floor_grit+seep*.51)*profile;
+	ALBEDO *= mix(vec3(1.0),vec3(.74,.79,.87),foot_deposit*.31+cleft*.23);
 }

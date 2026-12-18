@@ -150,6 +150,11 @@ var _player: Node3D
 var _atmosphere: Environment
 var _applied_outdoor_mix := -1.0
 var _basin_fog_density := 0.0
+var _crown_approach_mix := 0.0
+var _wilderness_light_mix := 0.0
+var wilderness_light_enabled := true
+var _crown_sun_bias := .1
+var _crown_sun_normal_bias := 2.0
 var _interior_sky: Sky
 var _basin_sky: Sky
 # Opt-in for the actual game; test Arenas remain frozen and reproducible.
@@ -222,6 +227,7 @@ func build(yield_frames: bool=false,stage_ship := false) -> void:
 		main_fortress = MAIN_FORTRESS.new()
 		open_world.add_child(main_fortress)
 		main_fortress.setup(open_world)
+		open_world.set_wilderness_ground_exclusion(main_fortress.footprint)
 		var clouds := preload("res://scripts/ridge_clouds.gd").new()
 		clouds.name = "RidgeClouds"
 		open_world.add_child(clouds)
@@ -994,7 +1000,7 @@ func suppress_ramp_reflection_switch(world_position: Vector3) -> bool:
 	var approach_end:float=191.0 if port else 176.0
 	return absf(local.x-center_x)<=27.0 and local.z>=93.5 and local.z<=approach_end
 
-func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0, suppress_sky_reflection := false) -> void:
+func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0, suppress_sky_reflection := false, view_at: Vector3 = Vector3.INF) -> void:
 	if not is_instance_valid(_atmosphere):
 		return
 	# Authored bays can request the same Basin sky through their openings
@@ -1002,8 +1008,13 @@ func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = 
 	var sky := _basin_sky if value or atrium_windows else _interior_sky
 	var mix := clampf(portal_mix,0.0,1.0) if portal_mix>=0.0 else (1.0 if value else 0.0)
 	var reflection := Environment.REFLECTION_SOURCE_SKY if mix>=1.0 and not suppress_sky_reflection else Environment.REFLECTION_SOURCE_DISABLED
-	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix) and _atmosphere.reflected_light_source==reflection:
+	var approach := 0.0 # The Crown presentation is not part of this release.
+	var wilderness := _wilderness_light_weight(view_at) if mix>0.0001 else 0.0
+	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix) and _atmosphere.reflected_light_source==reflection \
+			and is_equal_approx(approach,_crown_approach_mix) and is_equal_approx(wilderness,_wilderness_light_mix):
 		return
+	_crown_approach_mix = approach
+	_wilderness_light_mix = wilderness
 	var entering_basin := _atmosphere.sky!=_basin_sky and sky==_basin_sky
 	_applied_outdoor_mix = mix
 	# A varying portal blend does not require rebinding the same sky or
@@ -1015,12 +1026,21 @@ func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = 
 	var fog_on := mix>0.0001
 	if _atmosphere.fog_enabled!=fog_on:
 		_atmosphere.fog_enabled = fog_on
-	_atmosphere.fog_density = _basin_fog_density*mix
 	_atmosphere.fog_height_density = BASIN_FOG_HEIGHT_DENSITY*mix
 	# Reflection source is discrete; keep the bound mode around the ramp.
 	if _atmosphere.reflected_light_source!=reflection:
 		_atmosphere.reflected_light_source = reflection
 	_apply_basin_illumination(mix)
+
+func _wilderness_light_weight(at: Vector3) -> float:
+	if not wilderness_light_enabled or not at.is_finite() or not is_instance_valid(main_fortress):
+		return 0.0
+	var q: Vector2=open_world._map(at)
+	var keep := main_fortress.footprint
+	var margin := maxf(maxf(keep.position.x-q.x,q.x-keep.end.x),maxf(keep.position.y-q.y,q.y-keep.end.y))
+	var outside_keep := smoothstep(108.0,254.0,margin)
+	var outside_hub := smoothstep(265.0,440.0,q.distance_to(open_world.site_map(open_world.HUB_SITE)))
+	return snappedf(outside_keep*outside_hub,1.0/64.0)
 
 func _apply_basin_illumination(mix: float) -> void:
 	var ambient := Color("#a5c4d1")
@@ -1057,6 +1077,32 @@ func _apply_basin_illumination(mix: float) -> void:
 	fill = fill.lerp(Color("#adb6bd"),_basin_overcast*.60)
 	key_energy *= 1.0-_basin_overcast*.53
 	ambient_energy *= 1.0-_basin_overcast*.12
+	# Contrast comes from cool ambient and warmer glancing light,
+	# rather than an across-the-board brightness filter. Fade before
+	# either authored structure; leave the sky and sun angle alone.
+	var outdoor_wild := _wilderness_light_mix * (0.0 if _radio_party or _radio_kickstart else 1.0)
+	var dry_day := outdoor_wild*smoothstep(.24,.77,key_energy)*(1.0-_basin_overcast*.83)
+	var blue_evening := outdoor_wild*(1.0-smoothstep(.18,.49,key_energy))*(1.0-_basin_overcast*.42)
+	ambient=ambient.lerp(Color("#98b4cc"),dry_day*.45).lerp(Color("#a0a9cb"),blue_evening*.18)
+	ambient_energy *= 1.0-dry_day*.13+blue_evening*.21
+	sunlight=sunlight.lerp(Color("#ffdbb2"),dry_day*.51)
+	key_energy *= 1.0-dry_day*.049
+	fill=fill.lerp(Color("#afc9df"),dry_day*.31)
+	fill_energy += dry_day*.019+blue_evening*.012
+	fog=fog.lerp(Color("#a3b9be"),dry_day*.28)
+	# Keep the sun direction tied to the actual sky clock. Coherent warm/cool
+	# contrast and atmospheric depth are local to the Gatehouse approach.
+	var crown_day := _crown_approach_mix * smoothstep(.20,.72,key_energy) * (1.0-_basin_overcast*.72)
+	sunlight = sunlight.lerp(Color("#ffc08d"),crown_day*.73)
+	key_energy *= 1.0+crown_day*.19
+	ambient = ambient.lerp(Color("#96bce5"),crown_day*.76)
+	ambient_energy = lerpf(ambient_energy,maxf(.30,ambient_energy*.75),crown_day)
+	fill = fill.lerp(Color("#a1c9ed"),crown_day*.69)
+	fill_energy += crown_day*.033
+	_key_light.shadow_bias = lerpf(_crown_sun_bias,maxf(_crown_sun_bias,.24),_crown_approach_mix) + outdoor_wild*.055
+	_key_light.shadow_normal_bias = lerpf(_crown_sun_normal_bias,maxf(_crown_sun_normal_bias,3.25),_crown_approach_mix) + outdoor_wild*.54
+	fog = fog.lerp(Color("#8da4c2"),_crown_approach_mix*.57)
+	_atmosphere.fog_density = _basin_fog_density*mix*(1.0+_crown_approach_mix*.42+outdoor_wild*.11)
 	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(Color("#cdb5a2"),_meridian_night).lerp(ambient,mix)
 	_atmosphere.ambient_light_energy = lerpf(lerpf(0.67,0.23,_meridian_night),ambient_energy,mix)
 	_atmosphere.fog_light_color = Color("#96b9c3").lerp(fog,mix)
@@ -1067,6 +1113,13 @@ func _apply_basin_illumination(mix: float) -> void:
 		Vector3(-53,-30,0).lerp(Vector3(-40,22,0),mix)*PI/180.0)
 	_fill_light.light_color = Color("#e6e4da").lerp(Color("#ffbf8e"),_meridian_night).lerp(fill,mix)
 	_fill_light.light_energy = lerpf(lerpf(0.22,0.10,_meridian_night),fill_energy,mix)
+	if sky_cycle_enabled and mix>.001:
+		var sun_vec := solar_basis.z.normalized()
+		RenderingServer.global_shader_parameter_set(&"crackshot_basin_water_sun",Vector4(
+			sun_vec.x,sun_vec.y,sun_vec.z,clampf(key_energy,.08,1.28)))
+		RenderingServer.global_shader_parameter_set(&"crackshot_basin_water_sky",Vector4(ambient.r,ambient.g,ambient.b,1.0))
+	elif not sky_cycle_enabled:
+		RenderingServer.global_shader_parameter_set(&"crackshot_basin_water_sky",Vector4(.63,.79,.88,0.0))
 
 func _advance_basin_sky(delta: float) -> void:
 	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
@@ -1823,6 +1876,8 @@ func _lighting() -> void:
 	world_env.environment = settings
 	add_child(world_env)
 	_key_light = _directional(Vector3(-53, -30, 0), Color("#daeaf0"), 0.72, true)
+	_crown_sun_bias = _key_light.shadow_bias
+	_crown_sun_normal_bias = _key_light.shadow_normal_bias
 	_fill_light = _directional(Vector3(-26, 151, 0), Color("#e6e4da"), 0.22, false)
 	# Local fixture lights are placed in their actual rotated rooms.
 

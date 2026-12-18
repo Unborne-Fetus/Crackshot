@@ -218,8 +218,11 @@ func _run() -> void:
 	# swells must still move on the unchanged, flat world-space surface.
 	var ocean:=world.get_node("WesternOffshoreWater") as MeshInstance3D
 	var ocean_finish:=ocean.material_override as ShaderMaterial
-	camera.global_position=world._world(Vector2(-World.HALF-200.0,505.0),World.WATER_LEVEL+75.0)
-	camera.look_at(world._world(Vector2(-World.HALF-580.0,520.0),World.WATER_LEVEL))
+	# Expanded Windows maps place the offshore plane beyond the actual edge,
+	# not beyond the unchanged legacy inner shelf at -World.HALF.
+	var west_edge:float=world.map_bounds().position.x
+	camera.global_position=world._world(Vector2(west_edge-200.0,505.0),World.WATER_LEVEL+75.0)
+	camera.look_at(world._world(Vector2(west_edge-580.0,520.0),World.WATER_LEVEL))
 	ocean_finish.set_shader_parameter(&"water_time",.2)
 	var swell_a:=await _frame()
 	ocean_finish.set_shader_parameter(&"water_time",5.8)

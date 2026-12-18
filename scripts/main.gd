@@ -481,6 +481,7 @@ func _ready() -> void:
 	player.health_changed.connect(_health_changed)
 	player.damage_received.connect(_damage_received)
 	player.footstep.connect(_report_footstep)
+	player.ground_print_step.connect(_report_wilderness_print)
 	player.ledge_mantled.connect(arena.record_port_mantle)
 	player.surface_material_resolver = _contact_surface_id
 	player.died.connect(_player_died)
@@ -660,7 +661,7 @@ func _sync_zone_view(at:Vector3,next_zone:int) -> void:
 		return
 	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_is_enclosed()
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone),
-		arena.suppress_ramp_reflection_switch(at))
+		arena.suppress_ramp_reflection_switch(at),at)
 	arena.update_carrier_shadow_receiver(at)
 	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
 
@@ -2089,6 +2090,13 @@ func _contact_surface_id(collider: Object, point: Vector3, _shape_index: int, no
 			return SURFACES.id(&"cinder_block")
 		return -1
 	return SURFACES.id(&"meridian_steel" if normal.y < .37 else &"rubber")
+
+func _report_wilderness_print(point:Vector3,direction:Vector3,left:bool,gait:StringName) -> void:
+	if not playing or dead or is_instance_valid(_surface_workshop) or not is_instance_valid(arena):
+		return
+	if arena.zone_at(point) not in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR]:
+		return
+	arena.open_world.record_wilderness_print(point,direction,left,gait,arena._environment_motion_seconds)
 
 func _report_footstep(gait: StringName) -> void:
 	if is_instance_valid(_surface_workshop):

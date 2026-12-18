@@ -1,13 +1,17 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/world_material_cohesion.gdshaderinc"
+
 uniform vec4 paint : source_color = vec4(1.0);
 uniform int finish = 0; // 0 painted metal, 1 cast masonry, 2 tunnel liner, 3 glass, 4 paving.
 uniform bool instanced_color = false;
+uniform bool exterior_cohesion = false;
 uniform bool district_variants = false;
 varying flat vec2 district_atlas;
 uniform float architectural_scale : hint_range(0.0, 1.0) = 1.0;
 varying vec3 world_at;
+varying float weather_local_y;
 varying vec3 world_normal;
 varying flat vec3 bore_axes;
 varying vec2 bore_planes;
@@ -35,6 +39,7 @@ float field_mottle(vec2 p) {
 void vertex() {
 	district_atlas = INSTANCE_CUSTOM.rg;
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	weather_local_y = VERTEX.y;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	if (finish == 2) {
 		vec3 beam = MODEL_MATRIX[0].xyz;
@@ -194,5 +199,25 @@ void fragment() {
 			AO = mix(1.0,structure.orm.r,cover*.58);
 			NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,surface_top,surface_side,structure.normal_xy,cover*.31);
 		}
+	}
+	if (exterior_cohesion && finish!=3) {
+		vec2 dust = field_sediment(world_at.xz);
+		float seam_contact = 1.0-smoothstep(-.48,.23,weather_local_y);
+		float shelf = smoothstep(.18,.93,world_normal.y);
+		float hold = (.29+.47*seam_contact+.24*shelf)*(.46+.54*smoothstep(.24,.85,dust.y));
+		float weathered = hold*crackshot_field_cohesion;
+		ALBEDO = field_mineral_coat(ALBEDO,dust,hold,.96);
+		if (finish==0 || finish==2) {
+			// Oxide and grit veil the grazing highlight, most strongly
+			// along the contact edge. Tops keep traces of the original metal.
+			vec3 oxidized = ALBEDO*mix(vec3(.89,.95,.96),vec3(1.13,.94,.77),dust.x);
+			float metal_value = dot(oxidized,vec3(.2126,.7152,.0722));
+			vec3 matte_cast = vec3(metal_value)*mix(vec3(.91,1.,1.06),vec3(1.07,1.005,.89),dust.x);
+			oxidized = mix(oxidized,matte_cast,.36+.21*seam_contact);
+			ALBEDO = mix(ALBEDO,oxidized,weathered*.79);
+			METALLIC = mix(METALLIC,METALLIC*.32,weathered);
+			SPECULAR = mix(SPECULAR,.20,weathered*.86);
+		}
+		ROUGHNESS = mix(ROUGHNESS,max(ROUGHNESS,.91),weathered*.75);
 	}
 }

@@ -6,6 +6,7 @@ signal traversal_motion(kind: StringName, strength: float, lean: float)
 signal damage_received(amount: float, bearing: Vector2)
 signal died
 signal footstep(gait: StringName)
+signal ground_print_step(point: Vector3, direction: Vector3, left: bool, gait: StringName)
 signal ledge_mantled(at: Vector3)
 signal motorcycle_impact(speed: float)
 
@@ -1668,6 +1669,21 @@ func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 	_step_index += 1
 	_step_audio.play()
 	footstep.emit(gait)
+	# Only natural terrain collision can send a print. Floors, decks,
+	# ladders, water movement and sliding retain their original behavior.
+	var direction:=Vector3(travel.x,0.,travel.z).normalized()
+	var offset:=Vector3(-direction.z,0.,direction.x)*foot_side
+	var landing:=global_position+offset
+	# Godot's floor snap can report grounded without a slide collision
+	# on this exact frame. Check the planted foot just once per stride.
+	var query:=PhysicsRayQueryParameters3D.create(landing+Vector3.UP*.29,
+		landing-Vector3.UP*.56,collision_mask,[get_rid()])
+	var contact:=get_world_3d().direct_space_state.intersect_ray(query)
+	if not contact.is_empty():
+		var ground:=contact.collider as Node3D
+		if ground!=null and String(ground.name).begins_with("TerrainCollision"):
+			ground_print_step.emit(contact.position,direction,foot_side<0.0,gait)
+
 
 func _contact_surface_id(collider: Object, at: Vector3, shape_index: int, normal: Vector3) -> int:
 	if not is_instance_valid(collider):

@@ -8,6 +8,11 @@ uniform float coast_edge_x = -5089.273;
 global uniform float crackshot_basin_motion_seconds;
 uniform float water_time = -1.0;
 uniform float optical_clarity : hint_range(0.0,1.0) = 1.0;
+uniform float wilderness_water_finish : hint_range(0.0,1.0) = 0.0;
+uniform vec4 wilderness_water_protection=vec4(0.0);
+global uniform vec4 crackshot_basin_water_sun;
+global uniform vec4 crackshot_basin_water_sky;
+global uniform float crackshot_wilderness_wetness;
 uniform vec4 disturbance_events[6];
 uniform float disturbance_clock = 0.0;
 uniform float disturbance_until = -1.0;
@@ -117,13 +122,21 @@ void fragment() {
 	float edge2 = grazing*grazing;
 	float fresnel = .021 + .979*edge2*edge2*grazing;
 	vec3 reflected = reflect(-eye,face);
-	vec3 sun = vec3(-.30,.64,-.73);
+	vec2 keep = max(wilderness_water_protection.xy-p,p-wilderness_water_protection.zw);
+	float nature = wilderness_water_finish*smoothstep(16.0,68.0,max(keep.x,keep.y));
+	float active_sky=clamp(crackshot_basin_water_sky.w,0.0,1.0)*nature;
+	vec3 actual_sun = normalize(crackshot_basin_water_sun.xyz+vec3(.0001,0.,0.));
+	vec3 sun = mix(vec3(-.30,.64,-.73),actual_sun,active_sky);
+	float sun_energy=mix(1.0,crackshot_basin_water_sun.w,active_sky);
+	float day=mix(1.0,smoothstep(.14,.87,sun_energy),active_sky);
 	float sun_alignment = max(0.0,dot(reflected,sun));
 	float high_sky = smoothstep(-.02,.76,reflected.y);
 	// A small cool rim and selective warm glints from the same direction
 	// as the existing sky's sun. Do not repaint or sample the sky shader.
 	vec3 reflection = mix(vec3(.48,.59,.62),vec3(.23,.38,.49),high_sky);
-	reflection += vec3(.28,.17,.08)*pow(sun_alignment,16.0);
+	reflection *= mix(vec3(.44,.55,.74),vec3(1.0),day);
+	reflection *= mix(vec3(1.0),mix(vec3(.79),crackshot_basin_water_sky.rgb*1.17,.43),active_sky);
+	reflection += vec3(.28,.17,.08)*pow(sun_alignment,16.0)*sun_energy;
 	// A restrained moving highlight on the long crests keeps the middle
 	// distance alive without changing transmission, shoreline or opacity.
 	reflection += vec3(.045,.053,.057)*swell_crest;
@@ -131,6 +144,16 @@ void fragment() {
 	float broken_rib = smoothstep(.58,.97,ripple.z+abs(ripple.w)*.052);
 	float glint = sun_pool*(.73+.66*broken_rib*resolved);
 	glint += resolved * broken_rib * smoothstep(.80,.997,sun_alignment)*.026;
+	glint *= clamp(sun_energy,.08,1.18);
+	// Sparse lace gathers and breaks where depth puts ripples near the
+	// bank. Keep the wet sand visible under it, and don't draw a stripe
+	// across the shoreline or add a second reflected scene.
+	float shallows=smoothstep(.046,.16,depth_here)*(1.0-smoothstep(.33,.61,depth_here));
+	float swash=sin(dot(p,vec2(.54,.262))+t*.58+ripple.z*3.1);
+	float stitch=cos(dot(p,vec2(-.61,.88))-t*.77+ripple.w*.5);
+	float foam=nature*shallows*resolved*smoothstep(.53,.95,.55*swash+.30*stitch+.39*ripple.z)
+		*mix(.66,1.0,crackshot_wilderness_wetness);
+	if (eye.y<0.0) { foam=0.0; }
 
 	// Near normal incidence, a 0.5 m shallow transmits most of the bed.
 	// Longer optical paths progressively absorb light; they don't turn
@@ -139,10 +162,10 @@ void fragment() {
 	float transmittance = exp(-travel*.086)*optical_clarity;
 	vec3 scatter = mix(vec3(.125,.195,.220),vec3(.057,.110,.137),smoothstep(1.25,15.0,depth_here));
 	float transmitted = transmittance*(1.0-fresnel);
-	float alpha = clamp(1.0-transmitted+glint*.09+ring*.055, .003, 1.0);
+	float alpha = clamp(1.0-transmitted+glint*.09+ring*.055+foam*.20, .003, 1.0);
 	vec3 fluid = scatter*(1.0-transmittance)*(1.0-fresnel)
 		+ reflection*fresnel + vec3(1.23,.97,.70)*glint*.55
-		+ vec3(.39,.49,.53)*ring*.073;
+		+ vec3(.39,.49,.53)*ring*.073 + vec3(.77,.85,.84)*foam*.13*mix(.47,1.0,day);
 	ALBEDO = fluid/max(alpha,.018);
 	// Land occludes the flat surface normally. The last centimetres
 	// feather only the optical response to prevent a drawn shoreline.

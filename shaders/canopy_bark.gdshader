@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/world_material_cohesion.gdshaderinc"
+
 global uniform float crackshot_basin_motion_seconds;
 uniform float flora_time = -1.0;
 uniform bool museum_preview = false;
@@ -16,10 +18,17 @@ varying flat vec2 bark_scale;
 #include "res://shaders/basin_leaf_detail.gdshaderinc"
 
 varying vec3 leaf_rest_world;
+varying vec3 botanical_world;
 varying flat float leaf_eye_room;
 
+varying vec2 earth_at;
+varying float earth_bark_height;
+
 void vertex() {
+	earth_at = (MODEL_MATRIX*vec4(VERTEX,1.)).xz;
+	earth_bark_height = VERTEX.y;
 	leaf_rest_world = vec3(0.0);
+	botanical_world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	leaf_eye_room = (!museum_preview && use_environment_clock) ? basin_eye_room_active(eye) : 0.0;
 	// Per-tree offsets preserve the cylinder seam and avoid copied scars.
@@ -29,6 +38,15 @@ void vertex() {
 	bark_scale = vec2(clamp(floor(length(MODEL_MATRIX[0].xz)*.39+.5),1.0,4.0),
 		clamp(length(MODEL_MATRIX[1].xyz)*.105,0.85,2.15));
 	bark_phase=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(.411,.615)))*1991.37);
+	// Individual crowns keep their trunk and branch joins. The inert
+	// rest pose varies only out on the leaves, never at their socket.
+	if (!museum_preview && use_environment_clock && UV.x < -2.9) {
+		float flex = smoothstep(.10,1.0,UV.y)*smoothstep(.18,.59,VERTEX.y);
+		float fork = fract(sin(dot(MODEL_MATRIX[3].xz,vec2(.201,-.434)))*7319.);
+		vec2 growth = vec2((bark_phase-.5)*.105,(fork-.5)*.096);
+		VERTEX.xz += flex*growth;
+		VERTEX.y += (fork-.5)*.064*flex;
+	}
 	if (!museum_preview) {
 		if (use_environment_clock && crackshot_leaf_shot_end.w > 0.0 && UV.x < -2.9) {
 			leaf_rest_world = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
@@ -43,6 +61,7 @@ void fragment() {
 	ROUGHNESS = .88;
 	METALLIC = 0.0;
 	SPECULAR = .50;
+	BACKLIGHT=vec3(0.0);
 	if (UV.x < -2.9) {
 		if (basin_eye_room_clip(VERTEX,FRAGCOORD.xy,leaf_eye_room)) { discard; }
 		float depth = length(VERTEX);
@@ -52,6 +71,30 @@ void fragment() {
 			ALBEDO *= 1.0 - puncture.y*.43;
 		}
 		vec2 leaf = basin_leaf_detail(UV,depth);
+		if (!museum_preview && use_environment_clock && depth<29.0) {
+			NORMAL=basin_leaf_vein_normal(UV,normalize(NORMAL),VERTEX,depth,.71);
+		}
+		if (!museum_preview && use_environment_clock) {
+			float blade_tip = smoothstep(.28,.98,UV.y);
+			float amber = .52 + .48*blade_tip;
+			BACKLIGHT = ALBEDO*vec3(1.15,1.0,.74)*(.10+.22*blade_tip)*amber;
+		}
+		if (!museum_preview && use_environment_clock) {
+			vec2 leaf_uv = vec2(-UV.x-3.0,UV.y);
+			float wing = abs(leaf_uv.x-.5);
+			float phased = dot(floor(botanical_world.xz*.25),vec2(.177,.381));
+			float marbling = sin(leaf_uv.x*12.0+leaf_uv.y*5.8+phased)*
+				sin(leaf_uv.y*15.2-wing*12.1-phased);
+			float fine = 1.0-smoothstep(.06,.24,max(fwidth(leaf_uv.x),fwidth(leaf_uv.y)));
+			float lip = smoothstep(.31,.49,wing);
+			float young = smoothstep(.44,.97,leaf_uv.y);
+			vec3 shade = mix(vec3(.60,.71,.71),vec3(1.17,1.10,.90),young);
+			float vein = exp(-32.0*wing)*fine;
+			ALBEDO *= shade*(1.0+.29*marbling*fine-.22*lip*fine+.25*vein);
+			vec2 sediment = field_sediment(botanical_world.xz);
+			ALBEDO = field_mineral_coat(ALBEDO,sediment,.18+.39*lip*(1.0-young),.76);
+		}
+
 		vec2 blade = vec2(-UV.x-3.0,UV.y);
 		vec2 footprint = fwidth(blade);
 		float side = abs(blade.x-.5);
@@ -67,6 +110,13 @@ void fragment() {
 		float pigment = sin(blade.y*16.0+blade.x*7.2)*sin(blade.x*8.4-blade.y*9.6);
 		ALBEDO *= leaf.x*(1.0+.075*readable*pigment-.108*margin*readable-.097*branches*venation);
 		ROUGHNESS = clamp(ROUGHNESS-leaf.y+.045*margin*readable-.033*branches*venation,.74,.96);
+		if (!museum_preview && use_environment_clock) {
+			vec2 earth = field_sediment(earth_at);
+			float powder = smoothstep(.16,.63,blade.y)*(.24+.49*margin)*(.58+.42*earth.y);
+			ALBEDO = field_mineral_coat(ALBEDO,earth,powder,.67);
+			float luminance = dot(ALBEDO,vec3(.2126,.7152,.0722));
+			ALBEDO = mix(ALBEDO,vec3(luminance)*vec3(1.07,1.,.91),powder*.28*crackshot_field_cohesion);
+		}
 	}
 	// Bark sidewalls alone have wrapped positive UVs. Mapped foliage uses
 	// its separate negative range; seed cores and trunk ends stay untextured.
@@ -110,5 +160,17 @@ void fragment() {
 		ALBEDO = mix(COLOR.rgb,COLOR.rgb*pigment+limestone,detail);
 		ROUGHNESS = mix(.88,.97-.22*body,detail);
 		SPECULAR = mix(.50,.32,detail);
+	}
+	if (!museum_preview && use_environment_clock && UV.x>=0.0) {
+		vec2 dust = field_sediment(earth_at);
+		float contact = (1.0-smoothstep(.08,.40,earth_bark_height))*(.44+.56*dust.y);
+		ALBEDO = field_mineral_coat(ALBEDO,dust,contact,.96);
+		// Lichen hugs the shaded, low split bark and takes its mineral
+		// tint from the same deposits as loose stone and the ground.
+		float colony = smoothstep(.54,.78,field_sediment_noise(earth_at*.92)*.59+dust.y*.41);
+		float lichen = contact*colony*(1.0-smoothstep(21.,66.,length(VERTEX)));
+		vec3 lichen_tint = mix(vec3(.88,1.01,.85),vec3(1.09,1.14,.84),dust.x);
+		ALBEDO *= mix(vec3(1.0),lichen_tint,lichen*.86);
+		ROUGHNESS = mix(ROUGHNESS,max(ROUGHNESS,.95),contact*.31*crackshot_field_cohesion);
 	}
 }

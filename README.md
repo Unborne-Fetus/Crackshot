@@ -4,6 +4,12 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 861 (v0.861.0)
+
+- The Basin's wilderness now has distinct dirt, turf, gravel, clay and windblown sand, with softer transitions between natural materials.
+- Added temporary bootprints in soft ground, more varied underbrush, windblown dune sand, and tumbleweeds. Footprints don't appear on constructed floors or while airborne.
+- Kept the rugged cliff and muted clay treatment. The fortress and Meridian experiments are not part of this release.
+
 ## Field Test 860 (v0.860.0)
 
 - The held pulse canister sits higher and fits the glove more closely. Throw and roll behavior are unchanged.

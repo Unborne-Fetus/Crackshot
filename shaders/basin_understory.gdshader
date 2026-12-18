@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/world_material_cohesion.gdshaderinc"
+
 global uniform float crackshot_basin_motion_seconds;
 uniform float flora_time = -1.0;
 uniform bool museum_preview = false;
@@ -10,11 +12,13 @@ uniform bool museum_preview = false;
 varying float site_pigment;
 
 varying vec3 leaf_rest_world;
+varying vec3 botanical_world;
 varying flat float leaf_eye_room;
 varying vec3 leaf_authored_eye_offset;
 
 void vertex() {
 	leaf_rest_world = vec3(0.0);
+	botanical_world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	leaf_eye_room = (!museum_preview) ? basin_eye_room_active(eye) : 0.0;
 	leaf_authored_eye_offset = vec3(0.0);
@@ -62,7 +66,8 @@ void fragment() {
 	ALBEDO = COLOR.rgb*(museum_preview ? vec3(1.0) : age);
 	ROUGHNESS = .88;
 	METALLIC = 0.0;
-	SPECULAR = .50;
+	SPECULAR = museum_preview ? .50 : .23;
+	BACKLIGHT=vec3(0.0);
 	if (UV.x < -2.9) {
 		// Growth and bending can retreat one edge of a broad blade straight
 		// away from the eye without moving it out of the line of sight.
@@ -80,7 +85,37 @@ void fragment() {
 			ALBEDO *= 1.0 - puncture.y*.43;
 		}
 		vec2 leaf = basin_leaf_detail(UV,depth);
+		if (!museum_preview && depth<29.0) {
+			NORMAL=basin_leaf_vein_normal(UV,normalize(NORMAL),VERTEX,depth,.66);
+		}
+		if (!museum_preview) {
+			float blade_tip = smoothstep(.28,.98,UV.y);
+			float amber = .52 + .48*blade_tip;
+			BACKLIGHT = ALBEDO*vec3(1.15,1.0,.74)*(.10+.22*blade_tip)*amber;
+		}
+		if (!museum_preview) {
+			vec2 leaf_uv = vec2(-UV.x-3.0,UV.y);
+			float wing = abs(leaf_uv.x-.5);
+			float phased = dot(floor(botanical_world.xz*.25),vec2(.177,.381));
+			float marbling = sin(leaf_uv.x*12.0+leaf_uv.y*5.8+phased)*
+				sin(leaf_uv.y*15.2-wing*12.1-phased);
+			float fine = 1.0-smoothstep(.06,.24,max(fwidth(leaf_uv.x),fwidth(leaf_uv.y)));
+			float lip = smoothstep(.31,.49,wing);
+			// Uneven growth rings, a pale new edge and fine vein forks
+			// make thin and thick leaves react differently to the sky.
+			float tissue = .50 + .50*sin(leaf_uv.y*8.0 + leaf_uv.x*3.7 + phased);
+			float fan_pigment = smoothstep(.19,.73,tissue)*smoothstep(.17,.85,leaf_uv.y);
+			ALBEDO *= 1.0 + fine*fan_pigment*vec3(.19,.13,-.05);
+			ROUGHNESS *= 1.0 - .18*fan_pigment*fine;
+			float young = smoothstep(.44,.97,leaf_uv.y);
+			vec3 shade = mix(vec3(.60,.71,.71),vec3(1.17,1.10,.90),young);
+			float vein = exp(-32.0*wing)*fine;
+			ALBEDO *= shade*(1.0+.29*marbling*fine-.22*lip*fine+.25*vein);
+			vec2 sediment = field_sediment(botanical_world.xz);
+			ALBEDO = field_mineral_coat(ALBEDO,sediment,.18+.39*lip*(1.0-young),.76);
+		}
+
 		ALBEDO *= leaf.x;
-		ROUGHNESS = clamp(ROUGHNESS-leaf.y,.76,.92);
+		ROUGHNESS = clamp(ROUGHNESS-leaf.y,.80,.96);
 	}
 }

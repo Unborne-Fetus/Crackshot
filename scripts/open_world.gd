@@ -1,7 +1,7 @@
 extends Node3D
 
 const ShipIdentity := preload("res://scripts/ship_identity.gd")
-## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 mi².
+## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 miÃ‚Â².
 signal enemy_down
 signal commander_down(title: String, reward: StringName)
 
@@ -114,7 +114,7 @@ const EAST_FORK_SHELF_RADIUS := 85.0
 const EAST_RIDGE_CROSSING := Vector2(474.0,5197.0)
 const EAST_RIDGE_PAD := 34.0
 const EAST_RIDGE_BLEND := 260.0
-# Surveyed straight through the low escarpment on the Hollow–Prism road.
+# Surveyed straight through the low escarpment on the HollowÃ¢â‚¬â€œPrism road.
 # Adopt the existing lane elevation at both dry ends, not the crest profile.
 const PRISM_BORE_LINK := Vector2i(0,2)
 const PRISM_BORE_START := Vector2(-466.8439,1055.526)
@@ -297,7 +297,7 @@ const BIOME_GLOW := [
 # [east/north map offset, arch span/metres, rise, alignment, depth]
 const EROSION_LANDMARKS := [
 	[Vector2(246,291), 108.0, 86.0, -0.19, 23.0],
-	# The left column used to stand in the Hollow–Prism asphalt. Span the
+	# The left column used to stand in the HollowÃ¢â‚¬â€œPrism asphalt. Span the
 	# lane squarely with both fitted supports on the natural shoulders.
 	[Vector2(-847,1081), 157.0, 137.0, PI*.5, 36.0],
 	[Vector2(783,2870), 170.0, 99.0, -0.74, 38.0],
@@ -356,6 +356,9 @@ var _coarse_road_cache: Dictionary = {}
 var _coarse_pending_steps: Dictionary = {}
 # Only the group currently being sliced keeps temporary lattice samples.
 var _coarse_bake_group := Vector2i(-999,-999)
+var _coarse_look_octant := -99
+var _coarse_look_retick := 0
+var wilderness_front_horizon := true
 var _coarse_bake_samples: Dictionary = {}
 var _dirty_coarse: Dictionary = {}
 var _dirty_proxy_groups: Dictionary = {}
@@ -432,7 +435,9 @@ var _land_meshes: Array[Mesh] = []
 var _liner_mesh: BoxMesh
 var base: Node3D
 var _water_mat: ShaderMaterial
+var _offshore_mat: ShaderMaterial
 var _water_disturbance := preload("res://scripts/basin_disturbance.gd").new()
+var _wilderness_prints := preload("res://scripts/wilderness_footprints.gd").new()
 var _wood: StandardMaterial3D
 var _stone: StandardMaterial3D
 var _roof: StandardMaterial3D
@@ -440,6 +445,16 @@ var _trim: StandardMaterial3D
 var _lamp: StandardMaterial3D
 var _trail_mat: StandardMaterial3D
 const BasinFlora = preload("res://scripts/basin_flora.gd")
+const WildernessScree = preload("res://scripts/wilderness_scree.gd")
+const WildernessFronds = preload("res://scripts/wilderness_fronds.gd")
+const WildernessShortGrass = preload("res://scripts/wilderness_short_grass.gd")
+const WildernessWind = preload("res://scripts/wilderness_wind.gd")
+const WILD_BRUSH_CAP := 45
+const WILD_BRUSH_TAG := "WildernessBrush"
+var _wild_brush_meshes: Array[ArrayMesh] = []
+var _wilderness_exclusion := Rect2()
+var _wilderness_surface_depth := true
+var _wilderness_canopy_shadows := true
 const MeridianMosaic := preload("res://scripts/meridian_plant_mosaic.gd")
 var _meridian_mosaic_meshes: Array[Mesh] = []
 var _flora_species := BasinFlora.new()
@@ -515,6 +530,7 @@ func initialize(yield_frames: bool=false,stage_ship := false) -> void:
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = GroundShader
 	_terrain_mat.set_shader_parameter(&"rain_wetness",_rain_wetness)
+	RenderingServer.global_shader_parameter_set(&"crackshot_wilderness_wetness",_rain_wetness)
 	SURFACES.finish(_terrain_mat,&"fractured_rock",.35,.26)
 	_terrain_mat.set_shader_parameter(&"surface_ash_material_id",SURFACES.id(&"dry_clay"))
 	_terrain_mat.set_shader_parameter(&"surface_dry_sand_id",SURFACES.id(&"rippled_sand"))
@@ -539,6 +555,7 @@ func initialize(yield_frames: bool=false,stage_ship := false) -> void:
 		_land_meshes.append(mesh)
 	var liner := ShaderMaterial.new()
 	liner.shader = FIELD_FINISH
+	liner.set_shader_parameter(&"exterior_cohesion",true)
 	SURFACES.finish(liner,&"streaked_slabs",.38,.24)
 	liner.set_shader_parameter(&"finish",2)
 	liner.set_shader_parameter(&"instanced_color",true)
@@ -1466,7 +1483,7 @@ func _fort_bounds_at(i: int,side: float,keepout: float=0.0) -> Rect2:
 	return Rect2(center-dims*0.5,dims)
 
 func _index_fort_garrison(i: int) -> void:
-	# FT13 reserved 4–5 defenders per usable block, seven at headquarters.
+	# FT13 reserved 4Ã¢â‚¬â€œ5 defenders per usable block, seven at headquarters.
 	# Count that exact layout before multiplying, not a per-tile guess after
 	# reducing the land area (which would effectively halve the request).
 	var before := _fort_bounds_at(i,FORT13_SIDE,12.0)
@@ -2512,6 +2529,21 @@ func pedestrian_water_surface_at(feet: Vector3,swimming: bool=false) -> float:
 	var minimum_depth := .88 if swimming else 1.22
 	return WATER_LEVEL if WATER_LEVEL-_rendered_height(p)>=minimum_depth else INF
 
+func record_wilderness_print(point:Vector3,direction:Vector3,left:bool,gait:StringName,clock:float) -> bool:
+	if not initialized or not point.is_finite() or not contains_position(point):
+		return false
+	var map_at:=_map(point)
+	var k:=_cell(map_at)
+	if _wilderness_exclusion.has_point(map_at) or _trail_distance(map_at,k)<13.0 or _in_tunnel(map_at,7.0):
+		return false
+	if water_disturbance_contact_at(point) or absf(point.y-_rendered_height(map_at))>.46:
+		return false
+	var planar:=Vector2(direction.x,direction.z)
+	if planar.length_squared()<.10:
+		return false
+	_wilderness_prints.record(_terrain_mat,Vector2(point.x,point.z),planar.normalized(),left,gait,clock)
+	return true
+
 func update_water_disturbance(delta: float, feet: Vector3, riding: bool, active: bool) -> void:
 	if initialized:
 		_water_disturbance.wake(self,delta,feet,riding,active)
@@ -3203,7 +3235,8 @@ func _valid_coarse_group(key: Vector2i) -> bool:
 func _step_coarse(center: Vector2i) -> void:
 	var horizon_radius := _effective_horizon_radius()
 	var group := _coarse_key(center)
-	if group != _coarse_focus:
+	var changed_group := group!=_coarse_focus
+	if changed_group:
 		_coarse_focus = group
 		_prune_coarse(group,horizon_radius)
 		_coarse_queue.clear()
@@ -3213,6 +3246,26 @@ func _step_coarse(center: Vector2i) -> void:
 					var key := group + Vector2i(x,y)
 					if maxi(absi(x),absi(y)) == radius and _valid_coarse_group(key) and not _coarse.has(key):
 						_coarse_queue.append(key)
+
+	# Keep the original nearest-ring order, but fill the visible side of
+	# each ring first after a camera hop. Finish any partially baked group
+	# instead of thrashing it when the view crosses an octant.
+	var tile_center := _origin(center)+_cell_extent(center)*.5
+	if wilderness_front_horizon and not legacy_overworld_structures and _coarse_queue.size()>3 \
+			and _wilderness_exclusion.has_area() and not _wilderness_exclusion.has_point(tile_center):
+		var now := Time.get_ticks_msec()
+		if now>=_coarse_look_retick or changed_group:
+			_coarse_look_retick=now+360
+			var viewport := get_viewport()
+			var camera := viewport.get_camera_3d() if is_instance_valid(viewport) else null
+			if is_instance_valid(camera):
+				var aim := -camera.global_basis.z
+				var planar := Vector2(aim.x,-aim.z)
+				if planar.length_squared()>.04:
+					var bucket := posmod(roundi(planar.angle()*4.0/PI),8)
+					if bucket!=_coarse_look_octant or changed_group:
+						_coarse_look_octant=bucket
+						_prioritize_visible_horizon(group,Vector2.RIGHT.rotated(bucket*PI*.25))
 	# Bake distant horizon cells first and publish the whole draw batch only
 	# when ready. Existing fine/coarse ownership swaps below stay atomic.
 	if not _coarse_queue.is_empty():
@@ -3221,6 +3274,26 @@ func _step_coarse(center: Vector2i) -> void:
 			_coarse_queue.pop_front()
 			_coarse_pending_steps.erase(pending)
 			_build_coarse(pending)
+
+func _prioritize_visible_horizon(center: Vector2i,look: Vector2) -> void:
+	var active: Vector2i=_coarse_queue.front()
+	var keep_active := int(_coarse_pending_steps.get(active,0))>0
+	if keep_active:
+		_coarse_queue.pop_front()
+	_coarse_queue.sort_custom(func(a: Vector2i,b: Vector2i) -> bool:
+		var ar := a-center
+		var br := b-center
+		var radius_a := maxi(absi(ar.x),absi(ar.y))
+		var radius_b := maxi(absi(br.x),absi(br.y))
+		if radius_a!=radius_b:
+			return radius_a<radius_b
+		var view_a := Vector2(ar).dot(look)
+		var view_b := Vector2(br).dot(look)
+		if not is_equal_approx(view_a,view_b):
+			return view_a>view_b
+		return ar.y<br.y if ar.y!=br.y else ar.x<br.x)
+	if keep_active:
+		_coarse_queue.push_front(active)
 
 func _prepare_coarse(key: Vector2i) -> bool:
 	var begin := Time.get_ticks_usec()
@@ -3780,13 +3853,24 @@ func _ensure_chunk(key: Vector2i) -> void:
 	packed[Mesh.ARRAY_TEX_UV2] = moisture
 	packed[Mesh.ARRAY_INDEX] = _fine_terrain_indices()
 	var ground_mesh := ArrayMesh.new()
-	ground_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,packed)
 	var visual := MeshInstance3D.new()
 	visual.name = "Terrain"
-	visual.mesh = ground_mesh
 	visual.material_override = _terrain_mat
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(visual)
+	_terrain_samples[key] = tile_heights
+	if not legacy_overworld_structures:
+		holder.set_meta(&"needs_wilderness_imprint",true)
+	# Authored shore dressing, not a replacement for the existing clear water.
+	var brine := preload("res://scripts/shore_brine_ice.gd")
+	if key==_cell(brine.ANCHOR):
+		brine.build(holder,p,Callable(self,&"_rendered_height"))
+	_foliage(holder, key, p)
+	var imprint: PackedVector2Array=holder.get_meta(&"wilderness_ground_imprint",PackedVector2Array())
+	if not imprint.is_empty():
+		packed[Mesh.ARRAY_TEX_UV]=imprint
+	ground_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,packed)
+	visual.mesh=ground_mesh
 	if key.y==_grid_min():
 		_add_north_cliff_apron(holder,visual.mesh as ArrayMesh)
 	if key.y==_grid_max():
@@ -3803,12 +3887,6 @@ func _ensure_chunk(key: Vector2i) -> void:
 		water.material_override = _water_mat
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(water)
-	_terrain_samples[key] = tile_heights
-	# Authored shore dressing, not a replacement for the existing clear water.
-	var brine := preload("res://scripts/shore_brine_ice.gd")
-	if key==_cell(brine.ANCHOR):
-		brine.build(holder,p,Callable(self,&"_rendered_height"))
-	_foliage(holder, key, p)
 	_meridian_meadow(holder,p,Vector2(step_x,step_y)*SUBDIVISIONS)
 	_build_corridor(holder,key,p)
 	_tunnel_works(holder,key,p)
@@ -3896,7 +3974,8 @@ func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		holder.add_child(body)
 		var view := MeshInstance3D.new()
 		view.mesh = mesh
-		view.material_override = GEOLOGY.finish()
+		var wilderness := _wilderness_exclusion.has_area() and not _wilderness_exclusion.has_point(at)
+		view.material_override = GEOLOGY.wilderness_finish() if wilderness else GEOLOGY.finish()
 		body.add_child(view)
 		var collision := CollisionShape3D.new()
 		var fitted := mesh.create_trimesh_shape()
@@ -4256,11 +4335,11 @@ func _create_growth_meshes() -> void:
 	var canopy_motion := preload("res://materials/basin_canopy_bark.tres").duplicate() as ShaderMaterial
 	canopy_motion.set_shader_parameter(&"use_environment_clock",true)
 	for biome in BIOME_BASE.size():
-		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion))
-		_undergrowth_mesh.append(_flora_species.understory(biome,understory))
-		_field_cover_meshes.append(_flora_species.field_cover(biome,understory))
+		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion,true))
+		_undergrowth_mesh.append(_flora_species.understory(biome,understory,true))
+		_field_cover_meshes.append(_flora_species.field_cover(biome,understory,true))
 	for kind in range(BasinFlora.ORIGINAL_GROUND_COUNT,BasinFlora.GROUND_NAMES.size()):
-		_undergrowth_mesh.append(_flora_species.understory(kind,understory))
+		_undergrowth_mesh.append(_flora_species.understory(kind,understory,true))
 	var glow_mat := _mat(Color.WHITE,0.47)
 	glow_mat.vertex_color_use_as_albedo = true
 	glow_mat.emission_enabled = true
@@ -4345,12 +4424,74 @@ func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i,local_t
 			return false
 	return true
 
+# The regular Basin terrain gets the wild finish; specialized ground
+# materials bypass it. Reserve the keep and its full arrival apron.
+func _style_wilderness_canopy(batch: MultiMeshInstance3D, key: Vector2i) -> void:
+	# Existing sun cascades limit shadow distance. Do not enable large
+	# vegetation casters on the web renderer or near authored architecture.
+	var tile := Rect2(_origin(key),_cell_extent(key))
+	var outside := not _wilderness_exclusion.intersects(tile)
+	var should_cast := _wilderness_canopy_shadows and not OS.has_feature("web") and not legacy_overworld_structures 		and _wilderness_exclusion.has_area() and outside
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if should_cast 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func set_wilderness_canopy_shadows_enabled(enabled: bool) -> void:
+	_wilderness_canopy_shadows=enabled
+	for key: Vector2i in chunks:
+		var tile: Node3D=chunks[key]
+		for title: String in BasinFlora.LARGE_NAMES:
+			var batch := tile.get_node_or_null(title.replace(" ","")) as MultiMeshInstance3D
+			if batch!=null:
+				_style_wilderness_canopy(batch,key)
+
+func set_wilderness_ground_exclusion(footprint: Rect2) -> void:
+	_wilderness_exclusion=footprint.grow(67.0)
+	var a := _world(footprint.position,0.0)
+	var b := _world(footprint.end,0.0)
+	var protection := Vector4(minf(a.x,b.x),minf(a.z,b.z),maxf(a.x,b.x),maxf(a.z,b.z))
+	_terrain_mat.set_shader_parameter(&"wilderness_keep_rect",protection)
+	for water: ShaderMaterial in [_water_mat,_offshore_mat]:
+		if water!=null:
+			water.set_shader_parameter(&"wilderness_water_protection",protection)
+			water.set_shader_parameter(&"wilderness_water_finish",1.0)
+	_terrain_mat.set_shader_parameter(&"wilderness_ground_finish",1.0)
+	_terrain_mat.set_shader_parameter(&"wilderness_gravel_scan",preload("res://art/wilderness_ground/gravel_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_dirt_scan",preload("res://art/wilderness_ground/dirt_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_grass_scan",preload("res://art/wilderness_ground/grass_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_sand_scan",preload("res://art/wilderness_ground/sand_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_stone_scan",preload("res://art/wilderness_ground/stone_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_clay_scan",preload("res://art/wilderness_ground/clay_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_clay_plate_scan",preload("res://art/wilderness_ground/clay_plates_relief.png"))
+	_terrain_mat.set_shader_parameter(&"wilderness_scan_weight",.91)
+	set_wilderness_canopy_shadows_enabled(_wilderness_canopy_shadows)
+
+func _style_ground_adornments(batch: MeshInstance3D) -> void:
+	if batch.name==&"WildernessShortGrass":
+		batch.visible=_undergrowth_quality<2
+		batch.visibility_range_end=[122.0,94.0,60.0][_undergrowth_quality]
+	else:
+		batch.visibility_range_end=[98.0,80.0,58.0][_undergrowth_quality]
+	batch.visibility_range_end_margin=19.0
+
 func set_graphics_ground_foliage(level: int) -> void:
 	var next := clampi(level,0,UNDERGROWTH_RATIOS.size()-1)
 	if _undergrowth_quality==next:
 		return
 	_undergrowth_quality = next
 	for tile: Node3D in chunks.values():
+		var fern := tile.get_node_or_null("WildernessFronds") as MeshInstance3D
+		if fern!=null:
+			_style_ground_adornments(fern)
+		for kind in 12:
+			var brush := tile.get_node_or_null(WILD_BRUSH_TAG+str(kind)) as MultiMeshInstance3D
+			if brush!=null:
+				_style_ground_foliage(brush)
+		for name in ["WildernessTumbleweeds","WildernessWindSand","WildernessDriftingLeaves"]:
+			var wind := tile.get_node_or_null(name) as MultiMeshInstance3D
+			if wind!=null:
+				wind.visible=_undergrowth_quality<2 or name=="WildernessTumbleweeds"
+		var grass := tile.get_node_or_null("WildernessShortGrass") as MeshInstance3D
+		if grass!=null:
+			_style_ground_adornments(grass)
 		for label: String in BasinFlora.GROUND_NAMES:
 			var batch := tile.get_node_or_null(label.replace(" ","")) as MultiMeshInstance3D
 			if is_instance_valid(batch):
@@ -4373,8 +4514,11 @@ func _style_ground_foliage(batch: MultiMeshInstance3D) -> void:
 	var ratio: float = UNDERGROWTH_RATIOS[_undergrowth_quality]
 	if str(batch.name).begins_with(FIELD_COVER_PREFIX):
 		ratio = [1.0,.48,.26][_undergrowth_quality]
+	elif str(batch.name).begins_with(WILD_BRUSH_TAG):
+		ratio = [1.0,.57,.29][_undergrowth_quality]
 	batch.multimesh.visible_instance_count = -1 if _undergrowth_quality==0 else mini(instances,ceili(instances*ratio))
-	batch.visibility_range_end = UNDERGROWTH_RANGES[_undergrowth_quality]
+	batch.visibility_range_end = [122.0,90.0,62.0][_undergrowth_quality] if str(batch.name).begins_with(WILD_BRUSH_TAG) \
+		else UNDERGROWTH_RANGES[_undergrowth_quality]
 	batch.visibility_range_end_margin = 22.0
 
 func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
@@ -4614,6 +4758,209 @@ func _cover_height(p: Vector2,origin: Vector2,tile_end: Vector2,step: Vector2,gr
 		return _rendered_height(p)
 	return _resident_triangle_height((p-origin)/step,SUBDIVISIONS,grid)
 
+# Bake a soft contact stain from real canopy positions into the same fine
+# terrain mesh. The interior falloff meets neighboring tiles at zero.
+func _wilderness_imprint(holder: Node3D, p: Vector2, extent: Vector2,
+		canopies: Array[Vector2]) -> void:
+	if not holder.has_meta(&"needs_wilderness_imprint") or canopies.is_empty() 			or not _wilderness_exclusion.has_area() or _wilderness_exclusion.intersects(Rect2(p,extent)):
+		return
+	var count := SUBDIVISIONS+1
+	var result := PackedVector2Array()
+	result.resize(count*count)
+	var step := extent/float(SUBDIVISIONS)
+	for at in canopies:
+		var local := at-p
+		var grid := Vector2i((local/step).floor())
+		for y in range(maxi(1,grid.y-2),mini(count-1,grid.y+4)):
+			for x in range(maxi(1,grid.x-2),mini(count-1,grid.x+4)):
+				var cell := Vector2(x,y)*step
+				var rim_vec := cell.min(extent-cell)
+				var rim := smoothstep(0.0,maxf(step.x,step.y)*1.29,minf(rim_vec.x,rim_vec.y))
+				var radius := (cell-local).length()
+				var weight := (1.0-smoothstep(2.0,13.0,radius))*rim
+				var i := y*count+x
+				result[i]=Vector2(maxf(result[i].x,weight),0.0)
+	holder.set_meta(&"wilderness_ground_imprint", result)
+
+func _wilderness_brush(holder: Node3D,key:Vector2i,p:Vector2,extent:Vector2,
+		canopies:Array[Vector2],herbs:Array[Vector2],grid:PackedFloat32Array) -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=574111+key.x*91193+key.y*8111
+	var groups:Array[Array]=[[],[],[],[],[],[],[],[],[],[],[],[]]
+	var tones:Array[Array]=[[],[],[],[],[],[],[],[],[],[],[],[]]
+	var sites:Array[Vector2]=[]
+	var step:=extent/float(SUBDIVISIONS)
+	var end:=p+extent
+	var hub:=site_map(HUB_SITE)
+	var count:=0
+	for i in 124:
+		if count>=WILD_BRUSH_CAP: break
+		var start:=p+extent*Vector2(rng.randf(),rng.randf())
+		var habitat:=biome_at(start)
+		# Woodland growth gathers at trunks; dry rosettes occupy exposed
+		# ground. Reeds follow existing streamside herbs in elongated drifts.
+		var canopy_share:float=[.59,.46,.29,.83,.25,.49][habitat]
+		var herb_share:float=[.29,.40,.58,.15,.42,.37][habitat]
+		var selector:=fposmod(float(i)*.754877666+.255,1.0)
+		if not canopies.is_empty() and selector<canopy_share:
+			start=canopies[rng.randi_range(0,canopies.size()-1)]
+		elif not herbs.is_empty() and selector<canopy_share+herb_share:
+			start=herbs[rng.randi_range(0,herbs.size()-1)]
+		var angle:=rng.randf()*TAU
+		var clump:Vector2=[Vector2(1.18,.94),Vector2(1.39,.67),Vector2(.71,1.53),
+			Vector2(.94,.90),Vector2(1.32,1.34),Vector2(.94,1.08)][habitat]
+		var q:=start+clump*Vector2(cos(angle),sin(angle))*rng.randf_range(2.27,7.22)
+		if not Rect2(p,extent).has_point(q) or not map_bounds().has_point(q) or q.distance_squared_to(hub)<264.0*264.0:
+			continue
+		var h:=_cover_height(q,p,end,step,grid)
+		if h<WATER_LEVEL+1.0 or h>358.0: continue
+		var hx:=_cover_height(q+Vector2(.70,0),p,end,step,grid)-h
+		var hy:=_cover_height(q+Vector2(0,.70),p,end,step,grid)-h
+		if maxf(absf(hx),absf(hy))>.49: continue
+		var world_pos:=_world(q,h)
+		if h<104.0 and WildernessWind._sand_score(Vector2(world_pos.x,world_pos.z),1.0-Vector3(-hx,.70,hy).normalized().y)>.64:
+			continue
+		if not _growth_clearance_in_cell(q,18.5,key): continue
+		var spaced:=true
+		for site in sites:
+			if site.distance_squared_to(q)<3.91:
+				spaced=false
+				break
+		if not spaced: continue
+		var kind:=biome_at(q)
+		var tall:=rng.randf_range(.72,1.91)
+		var wide:=rng.randf_range(.63,1.58)
+		# Keep the same seed and exclusion zones, but separate the visual profiles.
+		var proportions: Vector2=[Vector2(1.04,1.0),Vector2(.91,1.06),Vector2(.82,1.17),
+			Vector2(1.35,.95),Vector2(1.27,.83),Vector2(1.12,.80)][kind]
+		tall*=proportions.y
+		wide*=proportions.x
+		var local:=q-p
+		var yaw:=rng.randf_range(-PI,PI)
+		var root_at:=Vector3(local.x,h-.035,-local.y)
+		# Signature forms dominate, with ordinary ferns concentrated in sheltered biomes.
+		var signature_share: float=[.74,.82,.91,.59,.90,.84][kind]
+		var form:=kind+6 if fposmod(float(i)*.618034,1.0)<signature_share else kind
+		groups[form].append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(wide,tall,wide)),root_at))
+		tones[form].append(Color.WHITE.lerp(BasinFlora.ground_tint(kind,rng.randf()),.65))
+		sites.append(q)
+		count+=1
+	if count==0: return
+	if _wild_brush_meshes.is_empty():
+		var plant_rng:=RandomNumberGenerator.new()
+		plant_rng.seed=8259771
+		for family in 12:
+			var profile: Array[Dictionary]=[{"at":Vector3.ZERO,"up":Vector3.UP,
+				"scale":1.45,"kind":family%6,"brush":true,"variant":0 if family<6 else 1}]
+			var model:=WildernessFronds.make(profile,plant_rng)
+			model.surface_set_material(0,WildernessFronds.material())
+			_wild_brush_meshes.append(model)
+	for kind in 12:
+		if groups[kind].is_empty(): continue
+		var label:=WILD_BRUSH_TAG+str(kind)
+		_batch(holder,label,_wild_brush_meshes[kind],groups[kind],tones[kind])
+		var brush:=holder.get_node_or_null(label) as MultiMeshInstance3D
+		if brush!=null:
+			brush.extra_cull_margin=.18
+			_style_ground_foliage(brush)
+	holder.set_meta(&"wilderness_brush_sites",sites)
+
+func _wilderness_scree(holder: Node3D,key: Vector2i,p: Vector2,extent: Vector2,
+		canopies: Array[Vector2],herbs: Array[Vector2],heights: PackedFloat32Array) -> void:
+	if legacy_overworld_structures or not _wilderness_surface_depth:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed=92821+key.x*741193+key.y*96401
+	var groups: Array[Dictionary]=[]
+	var accepted: Array[Vector2]=[]
+	var endpoints := p+extent
+	var step := extent/SUBDIVISIONS
+	var habitat := map_bounds()
+	var hub := site_map(HUB_SITE)
+	for i in 38:
+		if groups.size()>=WildernessScree.MAX_SITES:
+			break
+		# Most rocks emerge along the same strips as the plants, like
+		# an exposed bit of parent material, rather than a separate grid.
+		var q := p+Vector2(rng.randf(),rng.randf())*extent
+		if herbs.size()>0 and i<24:
+			var plant := herbs[rng.randi_range(0,herbs.size()-1)]
+			var angle := rng.randf()*TAU
+			q=plant+Vector2(cos(angle),sin(angle))*rng.randf_range(1.4,4.4)
+		var scale := rng.randf_range(.52,1.18)
+		if _cell(q)!=key or not habitat.has_point(q) or _wilderness_exclusion.has_point(q) or q.distance_squared_to(hub)<245.0*245.0:
+			continue
+		if not _growth_clearance_in_cell(q,23.0,key):
+			continue
+		var h := _cover_height(q,p,endpoints,step,heights)
+		if h<WATER_LEVEL+.36 or h>410.0:
+			continue
+		var sx := _cover_height(q+Vector2(.85,0),p,endpoints,step,heights)-h
+		var sz := _cover_height(q+Vector2(0,-.85),p,endpoints,step,heights)-h
+		if maxf(absf(sx),absf(sz))>.54:
+			continue
+		var blocked := false
+		for pt in accepted:
+			if pt.distance_squared_to(q)<38.0:
+				blocked=true
+				break
+		if blocked:
+			continue
+		for pt in canopies:
+			if pt.distance_squared_to(q)<7.6:
+				blocked=true
+				break
+		if blocked:
+			continue
+		accepted.append(q)
+		var local := q-p
+		groups.append({"at":Vector3(local.x,h-.055,-local.y),
+			"kind":biome_at(q),"up":Vector3(-sx,.85,-sz).normalized(),"scale":scale})
+	var mesh := WildernessScree.make(groups,rng)
+	if mesh==null:
+		return
+	var visual := MeshInstance3D.new()
+	visual.name=&"WildernessScree"
+	visual.mesh=mesh
+	visual.material_override=WildernessScree.material(STONE_ALBEDO)
+	visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual.visibility_range_end=153.0
+	visual.visibility_range_end_margin=26.0
+	holder.add_child(visual)
+	holder.set_meta(&"wilderness_scree_sites",accepted)
+	# Tuck fronds into the lee of some real rock groupings. Use the
+	# ground sampler again so they're rooted on irregular slopes.
+	var fern_entries: Array[Dictionary] = []
+	var fern_centers: Array[Vector2] = []
+	for i in accepted.size():
+		if i%3==2:
+			continue
+		var basis: Dictionary=groups[i]
+		var angle := rng.randf()*TAU
+		var q := accepted[i]+Vector2(cos(angle),sin(angle))*1.80
+		if _cell(q)!=key or _wilderness_exclusion.has_point(q) or not _growth_clearance_in_cell(q,21.0,key):
+			continue
+		var h := _cover_height(q,p,endpoints,step,heights)
+		var anchor: Vector3=basis.at
+		if h<WATER_LEVEL+.35 or absf(anchor.y-h)>.65:
+			continue
+		var local := q-p
+		fern_centers.append(q)
+		fern_entries.append({"at":Vector3(local.x,h-.035,-local.y),"up":Vector3.UP,
+			"scale":rng.randf_range(.65,1.4),"kind":biome_at(q)})
+	var ferns := WildernessFronds.make(fern_entries,rng)
+	if ferns!=null:
+		var patch := MeshInstance3D.new()
+		patch.name=&"WildernessFronds"
+		patch.mesh=ferns
+		patch.material_override=WildernessFronds.material()
+		patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_style_ground_adornments(patch)
+		patch.extra_cull_margin=.18
+		holder.add_child(patch)
+		holder.set_meta(&"wilderness_frond_sites",fern_centers)
+
+
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
 	var variants: Array = []
@@ -4831,6 +5178,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		if i>=6 and not variants[i].is_empty():
 			var canopy := holder.get_node(title) as MultiMeshInstance3D
 			canopy.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
+			_style_wilderness_canopy(canopy,key)
 	for i in _undergrowth_mesh.size():
 		if ground[i].is_empty():
 			continue
@@ -4844,6 +5192,25 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	holder.set_meta(&"flora_canopy_count",major_count)
 	holder.set_meta(&"flora_understory_count",understory_count)
 	_field_cover(holder,key,p,extent)
+	if _wilderness_surface_depth and not legacy_overworld_structures and _wilderness_exclusion.has_area() 			and not _wilderness_exclusion.intersects(Rect2(p,extent)):
+		var grass := WildernessShortGrass.make(self,holder,key,p,extent,resident,_wilderness_exclusion,hub_site)
+		if grass!=null:
+			_style_ground_adornments(grass)
+	_wilderness_imprint(holder,p,extent,canopy_positions)
+	_wilderness_scree(holder,key,p,extent,canopy_positions,understory_positions,resident)
+	if _wilderness_surface_depth and not legacy_overworld_structures and _wilderness_exclusion.has_area() \
+			and not _wilderness_exclusion.intersects(Rect2(p,extent)):
+		_wilderness_brush(holder,key,p,extent,canopy_positions,understory_positions,resident)
+		WildernessWind.populate(self,holder,key,p,extent,resident,_wilderness_exclusion,canopy_positions)
+		var leaves: Array[Vector2]=[]
+		leaves.assign(holder.get_meta(&"wilderness_brush_sites",[]))
+		WildernessWind.sprinkle_leaves(self,holder,key,p,extent,resident,leaves)
+		var drifting:=holder.get_node_or_null("WildernessDriftingLeaves") as MultiMeshInstance3D
+		if drifting!=null:
+			drifting.visible=_undergrowth_quality<2
+		var sand_wind:=holder.get_node_or_null("WildernessWindSand") as MultiMeshInstance3D
+		if sand_wind!=null:
+			sand_wind.visible=_undergrowth_quality<2
 
 # Report 72d30690: promote the mature Ribbonwood pocket in the view east
 # of the ravine, not every forest tile. An elliptical shoulder avoids a
@@ -4954,6 +5321,7 @@ func _build_offshore_water() -> void:
 	ocean.mesh = span
 	ocean.position = _world(Vector2(western_edge-OFFSHORE_WIDTH*.5,WEST_SHELF_CENTER),WATER_LEVEL)
 	var offshore := ShaderMaterial.new()
+	_offshore_mat=offshore
 	offshore.shader = preload("res://shaders/basin_offshore_water.gdshader")
 	offshore.set_shader_parameter(&"coast_edge_x",western_edge)
 	offshore.render_priority = -2
@@ -5033,7 +5401,7 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(lift_marker,Vector3(4.16,.17,.28),Vector3(0,5.8,-.87),amber,false)
 		var banner := Label3D.new()
 		banner.name = "TowerBanner"
-		banner.text = "◆  COMMAND TOWER\nSUMMIT LIFT" if commander_pending(index) else "COMMAND TOWER\nSUMMIT ACCESS"
+		banner.text = "Ã¢â€”â€   COMMAND TOWER\nSUMMIT LIFT" if commander_pending(index) else "COMMAND TOWER\nSUMMIT ACCESS"
 		banner.position = Vector3(0,7.55,-.87)
 		banner.pixel_size = .046
 		banner.font_size = 64
@@ -6281,5 +6649,6 @@ func set_rain_wetness(value: float) -> void:
 	if is_equal_approx(next,_rain_wetness):
 		return
 	_rain_wetness=next
+	RenderingServer.global_shader_parameter_set(&"crackshot_wilderness_wetness",_rain_wetness)
 	if is_instance_valid(_terrain_mat):
 		_terrain_mat.set_shader_parameter(&"rain_wetness",next)
