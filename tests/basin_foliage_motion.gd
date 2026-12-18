@@ -147,13 +147,21 @@ func _run() -> void:
 				var tile: Texture2D=bark.get_shader_parameter(&"bark_relief")
 				check(tile!=null and tile.get_width()==768 and tile.get_height()==512 and tile.get_image().has_mipmaps(),
 					"actual canopy material uses the compact mipmapped six-profile relief atlas")
-				var bark_vertices := 0
+				var trunk_bark := 0
+				var branch_bark := 0
 				for k in uv.size():
-					if uv[k].x>=0.0:
-						bark_vertices+=1
-						check(k<288 and is_zero_approx(uv2[k].x) and is_equal_approx(uv2[k].y,float(kind)),
-							"bark reserved for the rigid trunk, carrying the authored profile")
-				check(bark_vertices==(216 if kind==2 else 252),"wrapped trunk and tapered leaders have bark UVs")
+					if uv[k].x<0.0: continue
+					# Added field shoots use the same bark atlas and rigid
+					# mask as the trunk; flexible leaves still use negative U.
+					check(is_zero_approx(uv2[k].x) and is_equal_approx(uv2[k].y,float(kind)),
+						"bark surface remains rigid and carries the authored profile")
+					if k<288: trunk_bark+=1
+					else: branch_bark+=1
+				check(trunk_bark==(216 if kind==2 else 252),"wrapped trunk and tapered leaders keep original bark UVs")
+				# Four added grove shoots per canopy, plus five original
+				# woody staves in Veilwoods and Ribbonwoods respectively.
+				var mapped_branches:=192+(240 if kind in [0,3] else 0)
+				check(branch_bark==mapped_branches,"mapped branch ring count is separate from the rigid collision trunk")
 				var proxy: PackedVector3Array=world._flora_species.trunks[kind]
 				check(proxy.size()==288,"closed unmodified canopy collision proxy triangle count")
 				var max_trunk_gap := 0.
