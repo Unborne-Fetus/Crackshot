@@ -99,6 +99,7 @@ var clear_card: Panel
 var _clear_cancel: Button
 const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
 const GRAPHICS = preload("res://scripts/graphics_preferences.gd")
+const HIGH_NOON_GRADE := preload("res://shaders/high_noon_grade.gdshader")
 const WORLD = preload("res://scripts/open_world.gd")
 const AWARENESS = preload("res://scripts/combat_awareness.gd")
 const WINDOWS_UPDATES = preload("res://scripts/windows_updates.gd")
@@ -291,6 +292,8 @@ var graphics_feedback: Label
 var _graphics_labels: Dictionary = {}
 var graphics_settings_path := "user://graphics_settings.cfg"
 var _graphics := GRAPHICS.DEFAULTS.duplicate()
+var _high_noon_overlay: ColorRect
+var _high_noon_active := false
 @onready var _startup_frame_limit := Engine.max_fps
 var _playtest := PLAYTEST_REPORT.new()
 var _playtest_folder := PLAYTEST_REPORT.FOLDER
@@ -1542,6 +1545,8 @@ func _close_weapon_wheel(equip: bool) -> void:
 
 func _exit_tree() -> void:
 	_restore_wheel_time()
+	if _high_noon_active:
+		RenderingServer.global_shader_parameter_set(&"crackshot_high_noon",false)
 
 func _step_rifle_zoom(direction: int) -> void:
 	rifle_zoom_index = posmod(rifle_zoom_index+direction,RIFLE_ZOOM.size())
@@ -3871,6 +3876,7 @@ func _start(use_world_entry: bool = true) -> void:
 	started = true
 	dead = false
 	playing = true
+	_apply_visual_style()
 	arming_delay = ARM_DELAY
 	capture_wait = CAPTURE_GRACE
 	capture_confirmed = false
@@ -4618,6 +4624,7 @@ func _pause(on_death: bool) -> void:
 	arsenal.input_suspended = false
 	_set_aim(false)
 	playing = false
+	_apply_visual_style()
 	if is_instance_valid(bike_view):
 		bike_view.stop_audio()
 	arena.set_environment_motion_active(false)
@@ -4816,7 +4823,32 @@ func _apply_edge_smoothing() -> void:
 	if viewport.msaa_3d!=quality:
 		viewport.msaa_3d = quality
 
+func _apply_visual_style() -> void:
+	# Keep the title screen neutral. The live scene can preview the setting
+	# underneath the pause menu, whose controls are composited above the grade.
+	var enabled := started and int(_graphics[&"visual_style"])==1
+	if enabled==_high_noon_active:
+		return
+	_high_noon_active=enabled
+	RenderingServer.global_shader_parameter_set(&"crackshot_high_noon",enabled)
+	if enabled and not is_instance_valid(_high_noon_overlay):
+		var layer:=CanvasLayer.new()
+		layer.name="HighNoonSceneGrade"
+		layer.layer=-4
+		add_child(layer)
+		var grade:=ColorRect.new()
+		grade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var mat:=ShaderMaterial.new()
+		mat.shader=HIGH_NOON_GRADE
+		grade.material=mat
+		layer.add_child(grade)
+		grade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_high_noon_overlay=grade
+	if is_instance_valid(_high_noon_overlay):
+		_high_noon_overlay.visible=enabled
+
 func _apply_graphics() -> void:
+	_apply_visual_style()
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
 	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
@@ -4844,7 +4876,7 @@ func _graphics_changed(index: int,key: StringName) -> void:
 		return
 	_graphics[key] = value
 	_sync_graphics_choices()
-	_commit_graphics("Graphics applied and saved.")
+	_commit_graphics("Graphics applied and saved.",key==&"visual_style")
 
 func _sync_graphics_choices() -> void:
 	var native := _windows_graphics()
@@ -4867,8 +4899,11 @@ func _apply_graphics_profile(id: int) -> void:
 	_sync_graphics_choices()
 	_commit_graphics("%s graphics saved."%GRAPHICS.PROFILE_NAMES[id])
 
-func _commit_graphics(success: String) -> void:
-	_apply_graphics()
+func _commit_graphics(success: String,style_only := false) -> void:
+	if style_only:
+		_apply_visual_style()
+	else:
+		_apply_graphics()
 	var ok := GRAPHICS.write(graphics_settings_path,_graphics)
 	if ok:
 		_flush_web_save()
@@ -4878,7 +4913,7 @@ func _open_graphics() -> void:
 	if not options_card.visible:
 		return
 	options_card.hide()
-	graphics_feedback.text = "3D quality only. Menus and the HUD stay sharp."
+	graphics_feedback.text = "Scene settings only. Menus and the HUD stay sharp."
 	graphics_card.show()
 	graphics_profile.grab_focus()
 
@@ -5983,7 +6018,7 @@ func _build_graphics_options() -> void:
 	graphics_profile = OptionButton.new()
 	graphics_profile.name = "GraphicsProfile"
 	graphics_profile.accessibility_name = "Graphics quality preset"
-	graphics_profile.tooltip_text = "Change rendering quality together. Camera motion, edge smoothing and frame-rate limit are kept."
+	graphics_profile.tooltip_text = "Change rendering quality together. Visual style, camera motion, edge smoothing and frame rate are kept."
 	graphics_card.add_child(graphics_profile)
 	for title: String in GRAPHICS.PROFILE_NAMES:
 		graphics_profile.add_item(title)
@@ -5998,6 +6033,7 @@ func _build_graphics_options() -> void:
 		["EDGE SMOOTHING",["Off","4× MSAA"]],
 		["CAMERA MOTION",["Reduced","Standard"]],
 		["FRAME RATE LIMIT",["Default","30 FPS","60 FPS","120 FPS"]],
+		["VISUAL STYLE",["Original","High Noon Tricolor"]],
 	]
 	for i in GRAPHICS.KEYS.size():
 		var key: StringName = GRAPHICS.KEYS[i]
@@ -6026,12 +6062,14 @@ func _build_graphics_options() -> void:
 		if key==&"frame_limit":
 			button.disabled = OS.has_feature("web")
 			button.tooltip_text = "The browser controls frame pacing." if button.disabled else "Set an upper limit for rendered frames. Default leaves pacing to your display."
+		if key==&"visual_style":
+			button.tooltip_text = "High Noon Tricolor gives the 3D scene a crimson, cream and ink look. It does not change gameplay."
 		graphics_card.add_child(button)
 		_place(button,Vector2(245,y),Vector2(223,34))
 		button.item_selected.connect(_graphics_changed.bind(key))
 		graphics_controls[key] = button
 	_sync_graphics_choices()
-	graphics_feedback = _label(graphics_card,"3D quality only. Menus and the HUD stay sharp.",13,MUTED)
+	graphics_feedback = _label(graphics_card,"Scene settings only. Menus and the HUD stay sharp.",13,MUTED)
 	_place(graphics_feedback,Vector2(30,342),Vector2(440,25))
 	var reset := _menu_button(graphics_card,"RESET DEFAULTS",Vector2(29,375),Vector2(211,43),false)
 	reset.name = "GraphicsDefaults"

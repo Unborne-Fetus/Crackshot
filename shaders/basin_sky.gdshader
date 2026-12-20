@@ -1,4 +1,5 @@
 shader_type sky;
+global uniform bool crackshot_high_noon;
 
 #include "res://shaders/solar_companion_palette.gdshaderinc"
 
@@ -517,6 +518,20 @@ void sky() {
 		float bolt=(1.0-smoothstep(.003,.009,abs(d.x-zig)))*height*smoothstep(.1,.6,d.z);
 		float branch=(1.0-smoothstep(.002,.007,abs(d.x-zig-.4*(d.y-.27))))*smoothstep(.23,.27,d.y)*(1.0-smoothstep(.34,.40,d.y))*smoothstep(.1,.6,d.z);
 		sky+=vec3(.52,.65,.83)*pulse*rain_overcast*radio_storm*(max(bolt,branch*.65)*.44+height*.035);
+	}
+	if (crackshot_high_noon) {
+		vec3 noon=normalize(vec3(-.24,.30,-.87));
+		float dist_to_noon=length(d-noon);
+		float stamp=1.0-smoothstep(.092,.095,dist_to_noon);
+		float halo=(1.0-smoothstep(.093,.114,dist_to_noon))*(1.0-stamp);
+		float cloud_print=cloud+sin(d.x*17.0+sin(d.z*9.0)*.5)*.017;
+		float broad=smoothstep(.47,.56,cloud_print)*smoothstep(.058,.19,d.y);
+		float core=smoothstep(.57,.65,cloud_print)*smoothstep(.088,.20,d.y);
+		vec3 laid_paper=mix(vec3(1.,.91,.73),vec3(.93,.81,.65),smoothstep(.08,.84,d.y)*.43);
+		sky=mix(laid_paper,vec3(.91,.53,.37),broad*.57);
+		sky=mix(sky,vec3(.64,.073,.042),core*.81);
+		sky=mix(sky,vec3(.83,.27,.16),halo*.60);
+		sky=mix(sky,vec3(.075,.023,.017),stamp);
 	}
 	COLOR = max(sky,vec3(0.0));
 }

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 862 (v0.862.0)
+
+- Added an optional High Noon Tricolor treatment under Options → Graphics → Visual Style. Original remains the default. The visual selection saves independently of graphics quality and does not affect gameplay.
+
 ## Field Test 861 (v0.861.0)
 
 - The Basin's wilderness now has distinct dirt, turf, gravel, clay and windblown sand, with softer transitions between natural materials.

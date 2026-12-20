@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform bool crackshot_high_noon;
 render_mode cull_disabled, diffuse_burley;
 
 #include "res://shaders/world_material_cohesion.gdshaderinc"
@@ -966,6 +967,33 @@ void fragment() {
 	}
 	NORMAL = normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(rain_surface),0.0)).xyz,pool*.82));
 	ALBEDO *= vec3(1.0)+focusing*vec3(.88,1.10,1.15);
+	if (crackshot_high_noon) {
+		vec2 world_p=ground_pos.xz;
+		float western_tone_luma=clamp(dot(ALBEDO,vec3(.24,.67,.09)),0.0,1.0);
+		float view_ink=clamp(dot(normalize(axis),normalize(vec3(.55,.65,-.45))),0.0,1.0);
+		float steep=1.0-smoothstep(.54,.87,axis.y);
+		float field_grain=field(world_p*.19+vec2(2.7,8.1));
+		float near_pass=1.0-smoothstep(24.0,98.0,depth_at);
+		float close_pass=(1.0-smoothstep(8.0,36.0,depth_at))*
+			(1.0-smoothstep(.17,.45,length(fwidth(world_p))));
+		float pale_sand=clamp(strata_regions.x+soil_regions.x*.42,0.0,1.0);
+		float clay=clamp(strata_regions.z+soil_regions.y*.59,0.0,1.0);
+		vec3 pigment_base=mix(vec3(.70,.44,.25),vec3(.94,.80,.56),pale_sand*.86);
+		pigment_base=mix(pigment_base,vec3(.55,.17,.10),clay*.58);
+		pigment_base=mix(pigment_base,vec3(.64,.071,.039),steep*.79);
+		pigment_base=mix(pigment_base,vec3(.27,.063,.036),steep*(1.0-smoothstep(.26,.59,view_ink))*.61);
+		// Broad tilted bedding on rock, subtle wind runnels on sand, and
+		// pre-existing relief in dirt. Damp and cast-shadow treatment stay local.
+		float strata_phase=ground_pos.y*.76+dot(world_p,vec2(.086,-.051))+field_grain*.76;
+		float bedding=smoothstep(.15,.73,sin(strata_phase*3.91)*.5+.5)-.48;
+		float ripple=sin(dot(world_p,vec2(1.38,.49))+field_grain*4.1);
+		float native_relief=clamp((western_tone_luma-.38)*.83,-.21,.21);
+		pigment_base*=1.0+(field_grain-.45)*.15+bedding*steep*near_pass*.19+
+			ripple*pale_sand*(1.0-steep)*close_pass*.035+native_relief*near_pass*.73;
+		ALBEDO=mix(pigment_base,ALBEDO,.13);
+		ROUGHNESS=.95;
+		SPECULAR*=.25;
+	}
 	if (wilderness_surface_debug && wilderness>.01) {
 		ALBEDO = vec3(0.0);
 		EMISSION = soil_regions*vec3(.86,.94,1.0)+
