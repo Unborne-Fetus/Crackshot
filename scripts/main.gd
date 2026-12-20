@@ -53,7 +53,10 @@ const POLISH_REACH := 1.89
 const PLAYTEST_REPORT = preload("res://scripts/playtest_report.gd")
 const PLAYTEST_STREAM = preload("res://scripts/playtest_stream.gd")
 const PLAYTEST_PAIRING = preload("res://scripts/playtest_pairing_store.gd")
-const PLAYTEST_INBOX := "https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site"
+const PLAYTEST_UPLOAD := "https://project-desk-game-api.r4f86c2gzg.chatgpt.site/v1/chunks"
+const PLAYTEST_PAIR_PAGE := "https://crackshot-report-markup.r4f86c2gzg.chatgpt.site/pair"
+const RETIRED_PLAYTEST_UPLOAD := "https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site/v1/chunks"
+const PLAYTEST_RECONNECT_NOTICE := "Reports moved to Project Desk. Select Start to reconnect.\nIf the saved token is rejected, get a new pairing token."
 const MERIDIAN_WAYPOINT := &"meridian"
 var waypoint_towers
 var wildlife
@@ -334,6 +337,7 @@ var _playtest_stream_key: LineEdit
 var _playtest_stream_remember: CheckButton
 var _playtest_stream_status: Label
 var _playtest_stream_error := ""
+var _playtest_reconnect_token := ""
 var _playtest_stream_open: Button
 var _playtest_queue_view: PanelContainer
 var _playtest_queue_open: Button
@@ -5177,7 +5181,8 @@ func _refresh_title_report_pairing() -> void:
 	var paired: bool = is_instance_valid(_playtest_stream) and _playtest_stream.can_send_title_report()
 	_title_report_send.disabled = not paired
 	_title_report_feedback.text = "Sends to your paired inbox. Export saves a local copy." if paired else (
-		"Export a copy, or pair an inbox to send from here." if is_instance_valid(_playtest_stream) else "Export the report to share it.")
+		"Reconnect to Project Desk in Inbox Settings, or export a copy." if not _playtest_reconnect_token.is_empty() else (
+			"Export a copy, or pair an inbox to send from here." if is_instance_valid(_playtest_stream) else "Export the report to share it."))
 
 func _close_title_report() -> void:
 	_title_report_card.hide()
@@ -5490,6 +5495,18 @@ func _install_playtest_stream() -> void:
 	_playtest_pairing.restore()
 
 func _resume_playtest_stream(url: String,key: String) -> void:
+	if url.nocasecmp_to(RETIRED_PLAYTEST_UPLOAD)==0:
+		# The old origin is retired. Keep the token only in memory until
+		# Start is explicitly selected for the new Project Desk endpoint.
+		# Existing clips stay bound to their original URL and token.
+		_playtest_reconnect_token = key
+		if is_instance_valid(_playtest_stream_url):
+			_playtest_stream_url.text = PLAYTEST_UPLOAD
+			_playtest_stream_remember.set_pressed_no_signal(true)
+			_refresh_playtest_stream_status()
+		if is_instance_valid(_title_report_card) and _title_report_card.is_visible_in_tree():
+			_refresh_title_report_pairing()
+		return
 	if not _playtest_stream.configure(true,url,key):
 		return
 	if is_instance_valid(_playtest_stream_url):
@@ -5571,7 +5588,10 @@ func _enable_playtest_stream() -> void:
 	var key := _playtest_stream_key.text.strip_edges()
 	if key.is_empty() and not url.is_empty():
 		key = _playtest_stream.current_pairing_token(url)
+		if key.is_empty() and url==PLAYTEST_UPLOAD:
+			key = _playtest_reconnect_token
 	if _playtest_stream.configure(true,url,key):
+		_playtest_reconnect_token = ""
 		_playtest_stream_key.clear()
 		_playtest_stream_error = ""
 		if _playtest_stream_remember.button_pressed:
@@ -5583,6 +5603,7 @@ func _enable_playtest_stream() -> void:
 	_refresh_playtest_stream_status()
 
 func _disable_playtest_stream() -> void:
+	_playtest_reconnect_token = ""
 	_playtest_stream.configure(false,"","")
 	_playtest_stream_error = ""
 	_playtest_stream_key.clear()
@@ -5593,8 +5614,11 @@ func _disable_playtest_stream() -> void:
 func _refresh_playtest_stream_status() -> void:
 	_playtest_stream_clear_button.disabled = not _playtest_stream.enabled
 	var label: String = _playtest_stream_error if not _playtest_stream_error.is_empty() else _playtest_stream.status_text()
-	if _playtest_stream_error.is_empty() and not _playtest_pairing.note.is_empty():
-		label += "\n"+_playtest_pairing.note
+	if _playtest_stream_error.is_empty():
+		if not _playtest_reconnect_token.is_empty():
+			label += "\n"+PLAYTEST_RECONNECT_NOTICE
+		elif not _playtest_pairing.note.is_empty():
+			label += "\n"+_playtest_pairing.note
 	if _playtest_stream_status.text!=label:
 		_playtest_stream_status.text = label
 
@@ -5609,7 +5633,7 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_url = LineEdit.new()
 	_playtest_stream_url.name = "PlaytestInbox"
 	_playtest_stream_url.placeholder_text = "HTTPS upload address"
-	_playtest_stream_url.text = PLAYTEST_INBOX+"/v1/chunks"
+	_playtest_stream_url.text = PLAYTEST_UPLOAD
 	_playtest_stream_url.max_length = 512
 	_playtest_stream_card.add_child(_playtest_stream_url)
 	_place(_playtest_stream_url,Vector2(29,133),Vector2(442,41))
@@ -5623,6 +5647,8 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_status = _label(_playtest_stream_card,"Automatic reports off",14,GOLD)
 	_place(_playtest_stream_status,Vector2(29,236),Vector2(442,74))
 	_playtest_stream_remember = CheckButton.new()
+	if not _playtest_reconnect_token.is_empty():
+		_playtest_stream_remember.set_pressed_no_signal(true)
 	_playtest_stream_remember.name = "RememberAutoReport"
 	_playtest_stream_remember.text = "KEEP AUTO REPORT ON AFTER RESTART"
 	_playtest_stream_remember.add_theme_font_size_override("font_size",13)
@@ -5635,7 +5661,7 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_notice = _label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA)
 	_place(_playtest_stream_notice,Vector2(29,348),Vector2(442,24))
 	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,378),Vector2(216,38),false)
-	pairing.pressed.connect(func(): OS.shell_open(PLAYTEST_INBOX+"/pair"))
+	pairing.pressed.connect(func(): OS.shell_open(PLAYTEST_PAIR_PAGE))
 	_playtest_stream_clear_button = _menu_button(_playtest_stream_card,"CLEAR QUEUED REPORTS",Vector2(255,378),Vector2(216,38),false)
 	_playtest_stream_clear_button.name = "ClearQueuedReports"
 	_playtest_stream_clear_button.add_theme_font_size_override("font_size",14)

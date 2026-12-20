@@ -1,6 +1,7 @@
 extends SceneTree
 const Stream = preload("res://scripts/playtest_stream.gd")
 const Player = preload("res://scripts/player.gd")
+const Game = preload("res://scripts/main.gd")
 const ENDPOINT := "https://testing.example/api/v1/chunks"
 const OTHER := "https://other.example/v1/chunks"
 const TOKEN := "test-only-upload-aaaaaaaaaaaaaaaa"
@@ -141,9 +142,17 @@ class StubTransport extends Stream:
 	var request_ids: Array[String] = []
 	var request_payload: PackedByteArray
 	var request_headers: PackedStringArray
+	var request_target := ""
+	var limits_target := ""
+	var limits_headers: PackedStringArray
+	func _request_limits(url: String, headers: PackedStringArray) -> Error:
+		limits_target = url
+		limits_headers = headers
+		return OK
 	func _request_payload(headers: PackedStringArray, payload: PackedByteArray) -> Error:
 		request_payload = payload
 		request_headers = headers
+		request_target = _endpoint
 		request_ids.append(JSON.parse_string(payload.get_string_from_utf8()).id)
 		return OK
 
@@ -153,6 +162,40 @@ func _clear_fixture_file(dir: String, name: String, contents: String) -> String:
 	writer.store_string(contents)
 	writer.close()
 	return path
+
+func verify_project_desk_transport() -> void:
+	var stream := StubTransport.new()
+	stream.spool_directory = "user://test-project-desk-%d"%Time.get_ticks_usec()
+	root.add_child(stream)
+	stream.set_process(false)
+	stream.refresh_limits()
+	check(stream.limits_target.is_empty(), "unpaired setup makes no call to Project Desk")
+	check(stream.configure(true,Game.PLAYTEST_UPLOAD,TOKEN), "new Project Desk upload destination is valid")
+	stream.refresh_limits()
+	check(stream.limits_target==Game.PLAYTEST_UPLOAD.trim_suffix("/v1/chunks")+"/v1/limits"
+		and stream.limits_headers==PackedStringArray(["Authorization: Bearer "+TOKEN]),
+		"paired limits request uses only the sibling API and scoped bearer")
+	check(stream.queue_title_report("Synthetic isolated receipt").is_empty(), "mock reporter queues one upload")
+	var names := stream._queued()
+	check(names.size()==1, "only the fixture is queued for the new endpoint")
+	if names.size()==1:
+		var path := stream.spool_directory.path_join(names[0])
+		var digest := FileAccess.get_sha256(path)
+		stream._upload(names[0])
+		check(stream.request_target==Game.PLAYTEST_UPLOAD and stream.request_headers.has("Authorization: Bearer "+TOKEN)
+			and stream.request_headers.has("X-Playtest-SHA256: "+digest) and stream.request_ids.size()==1,
+			"the new upload target receives the unchanged scoped POST and body digest")
+		if stream.request_ids.size()==1:
+			receipt(stream,path,stream.request_ids[0],digest,true,401,digest)
+			check(FileAccess.file_exists(path) and stream.status_text().contains("Check the saved pairing"),
+				"an invalid Project Desk token preserves the clip and asks to check pairing")
+			stream._upload(names[0])
+			receipt(stream,path,stream.request_ids[0],digest,true,201,digest)
+			check(not FileAccess.file_exists(path), "a matching durable Project Desk receipt clears only that clip")
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(stream.spool_directory)
+	stream.queue_free()
 
 func verify_explicit_queue_clear(base: String) -> void:
 	var recorder := StubTransport.new()
@@ -476,6 +519,7 @@ func verify_storage_status(base: String, rider: Player) -> void:
 func _run() -> void:
 	verify_description_limits()
 	verify_title_queue()
+	verify_project_desk_transport()
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)

@@ -4,6 +4,10 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 863 (v0.863.0)
+
+- Restored the Project Desk upload connection. If the game remembers the retired address, select Start in Continuous Playtest to reconnect. If Project Desk rejects the saved token, get a new one from the pairing page. Previously queued clips stay on this device and can still be exported.
+
 ## Field Test 862 (v0.862.0)
 
 - Added an optional High Noon Tricolor treatment under Options → Graphics → Visual Style. Original remains the default. The visual selection saves independently of graphics quality and does not affect gameplay.

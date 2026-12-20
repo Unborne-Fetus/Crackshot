@@ -263,7 +263,10 @@ func refresh_limits() -> void:
 		return
 	_next_limits_refresh = now+60000
 	var url := _endpoint.trim_suffix("/v1/chunks")+"/v1/limits"
-	_limits_request.request(url,["Authorization: Bearer "+_token])
+	_request_limits(url,["Authorization: Bearer "+_token])
+
+func _request_limits(url: String, headers: PackedStringArray) -> Error:
+	return _limits_request.request(url,headers)
 
 func _finish_limits(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if not enabled or result!=HTTPRequest.RESULT_SUCCESS or code!=200:

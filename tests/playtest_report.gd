@@ -41,6 +41,25 @@ func _test() -> void:
 	if not OS.has_feature("windows"):
 		game._playtest_stream_open.pressed.emit()
 		check(game._playtest_stream_card.visible and not game._playtest_stream.enabled,"continuous upload is explicitly off by default")
+		check(game._playtest_stream_url.text==game.PLAYTEST_UPLOAD
+			and game.PLAYTEST_PAIR_PAGE.ends_with("/pair"), "the real UI defaults to Project Desk upload and private pairing")
+		var stored_token := "synthetic-token-from-old-account-0123456789"
+		game._playtest_stream.set_process(false) # Do not contact either real endpoint.
+		game._resume_playtest_stream(game.RETIRED_PLAYTEST_UPLOAD,stored_token)
+		check(not game._playtest_stream.enabled and game._playtest_stream_url.text==game.PLAYTEST_UPLOAD
+			and game._playtest_stream_key.text.is_empty() and game._playtest_stream_status.text.contains("Select Start"),
+			"retired preferences never send automatically, and explicitly offer reconnection")
+		game._enable_playtest_stream()
+		check(game._playtest_stream.current_pairing_token(game.PLAYTEST_UPLOAD)==stored_token
+			and game._playtest_reconnect_token.is_empty(), "explicit Start tries the saved token only with the intended new URL")
+		game._disable_playtest_stream()
+		var custom_url := "https://test.example/v1/chunks"
+		game._resume_playtest_stream(custom_url,stored_token)
+		check(game._playtest_stream_url.text==custom_url
+			and game._playtest_stream.current_pairing_token(custom_url)==stored_token,
+			"existing custom destinations resume unchanged")
+		game._disable_playtest_stream()
+		game._playtest_stream.set_process(true)
 		game._playtest_stream_url.text = "http://example.test/data"
 		game._enable_playtest_stream()
 		check(not game._playtest_stream.enabled and not game._playtest_stream_error.is_empty(),"malformed pairing never enables a request")
