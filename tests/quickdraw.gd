@@ -17,6 +17,8 @@ func frames(count: int) -> void:
 
 func click() -> void:
 	var event := InputEventMouseButton.new()
+	if not game.hud.buttons.is_empty():
+		event.position = game.hud.buttons[0].rect.get_center()
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = true
 	Input.parse_input_event(event)
@@ -32,6 +34,7 @@ func next_round() -> void:
 
 func _run() -> void:
 	game = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	root.size = Vector2i(1152,648)
 	root.add_child(game)
 	await frames(3)
 	check(game.phase==game.Phase.TITLE,"launch scene")

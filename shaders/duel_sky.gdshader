@@ -1,21 +1,29 @@
 shader_type sky;
-
-float noise(vec2 p) {
-	vec2 f = smoothstep(vec2(0.), vec2(1.), fract(p));
-	vec2 i = floor(p);
-	vec4 corners = vec4(0., 1., 57., 58.) + dot(i, vec2(1., 57.));
-	vec4 n = fract(sin(corners) * 43758.54);
-	return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
-}
+uniform vec3 zenith : source_color = vec3(.08,.22,.39);
+uniform vec3 horizon : source_color = vec3(1.,.65,.36);
+uniform vec3 glow : source_color = vec3(1.,.52,.21);
+uniform vec3 disc = vec3(.24,.22,-1.);
+uniform float night = 0.;
+uniform float cloud_cover = .55;
+uniform sampler2D clouds : repeat_enable,filter_linear_mipmap;
 
 void sky() {
-	float h = max(0., EYEDIR.y);
-	vec3 col = mix(vec3(1.,.67,.37),vec3(.88,.39,.24),smoothstep(.02,.32,h));
-	col = mix(col,vec3(.19,.23,.36),smoothstep(.24,.75,h));
-	vec2 p = EYEDIR.xz / (h+.05) * vec2(1.,6.);
-	float dust = noise(p)*.56 + noise(p*2.)*.26 + noise(p*5.)*.18;
-	col += vec3(.23,.19,.12) * smoothstep(.51,.78,dust) * smoothstep(.1,.25,h);
-	float d = distance(EYEDIR,normalize(vec3(.259,.265,-1.)));
-	col += vec3(.55,.33,.08)*exp(-5.*d);
-	COLOR = mix(vec3(1.,1.,.83),col,smoothstep(.093,.097,d));
+	vec3 dir = EYEDIR;
+	float h = max(.001,dir.y);
+	float sun = distance(dir,normalize(disc));
+	vec2 p = dir.xz / (h+.055) * vec2(.052,.12);
+	float n = texture(clouds,p).r*.65 + texture(clouds,p*2.9).r*.23 + texture(clouds,p*7.).r*.12;
+	float band = smoothstep(.02,.2,h);
+	vec3 tint = mix(horizon,zenith,1.-exp(-h*3.7));
+	float density = smoothstep(.39,.69,n+.35*(cloud_cover-.5))*band;
+	vec3 lit = mix(glow,zenith,smoothstep(.36,.73,n));
+	tint = mix(tint,lit,density);
+	tint += glow*exp(-sun*3.3)*.68 + vec3(1.,.74,.41)*exp(-sun*11.)*(1.-night*.8);
+	float radius = mix(.066,.041,night);
+	float halo = 1.-smoothstep(radius-.001,radius+.001,sun);
+	vec2 star = dir.xy*380./(abs(dir.z)+.6);
+	float seed = fract(sin(dot(floor(star),vec2(43.34,19.43)))*8713.23);
+	float spark = 1.-smoothstep(.01,.21,length(fract(star)-.5));
+	tint += vec3(step(.982,seed)*spark*night*band*.92);
+	COLOR = mix(tint,mix(vec3(1.6,1.35,.92),vec3(.86,.94,1.2),night),halo*(1.-density*.53));
 }

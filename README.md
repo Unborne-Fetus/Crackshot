@@ -1,14 +1,34 @@
 # Crackshot
 
-A first-person quickdraw duel built in Godot 4.7.2. Beat the Bronze Marshal to three rounds on a sunset frontier street.
+A single-player first-person quickdraw game built in Godot 4.7.2. Fight five mechanical gunslingers across a frontier town and freight yard, from the first sunset to the last stand.
 
-Click or tap to start. Line up the crosshair during **HOLD FIRE**. Wait for **DRAW!** and the chime. One hit wins, an early shot forfeits the round, and a ten-second standoff goes to the Marshal. After the draw you can sidestep a shot, slide, or dash. The Marshal gets faster with each round you win.
+- **Campaign** starts with Copper. Defeat each rival to unlock the next bounty. Earn one star for winning, another for a 3–0 sweep and another for beating the rival’s target time. Replay unlocked fights on the Bounty Board.
+- **Quick Duel** lets you choose any of the five rivals. Each has different movement, timing and aim.
+- **Draw Drill** gives you five draws without return fire. Land all five to record an average.
+- **Survival** cycles through the rivals with one life. Each lap gets faster until the minimum reaction window is reached.
+
+Career stars, records and preferences save locally on this device. Drill results stay separate from competitive shot accuracy. Options include three difficulty levels, three graphics presets, reduced motion, sensitivity, reticle color and separate volume controls. Choose Lite to reduce shadow and particle costs.
+
+Click or tap to start. Line up the crosshair during **HOLD FIRE**. Wait for **DRAW!** and the chime. One hit wins, an early shot forfeits the round, and a ten-second standoff goes to the Marshal. After the draw you can sidestep a shot, slide, or dash. Watch for the muzzle glint just before the rival shoots. Storm predicts your movement, so change direction late.
 
 Use WASD or arrows to move, Shift to sprint, Ctrl or C to crouch or slide, Q to dash, and Space to jump. Left click fires, right click aims, R reloads, I inspects the pistol, and Esc pauses. Touch players can drag to look and use the on-screen controls.
 
-Run the project normally to open `quickdraw.tscn`. Use the **Quickdraw Web** and **Quickdraw Windows** export presets for standalone builds without the old world. The original scene and full export presets remain for the historical regression suites. The Rye typeface is distributed under the [SIL Open Font License](art/Rye-OFL.txt).
+Run the project normally to open `quickdraw.tscn`. Use the **Quickdraw Web** and **Quickdraw Windows** export presets for standalone builds without the old world. The original scene and full export presets remain for the historical regression suites. [Rye](art/Rye-OFL.txt) and [Barlow Condensed](art/Barlow-OFL.txt) are distributed under the SIL Open Font License.
+
+After importing the project, run both duel regression suites with Godot 4.7.2.
+
+```sh
+godot --headless --fixed-fps 60 --script tests/quickdraw.gd -- --touch
+godot --headless --fixed-fps 60 --script tests/quickdraw_campaign.gd -- --touch
+```
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
+
+## Field Test 865 (v0.865.0)
+
+- Added a five-bounty campaign with saved medals, local records, rank progression, opponent selection, Draw Drill and Survival.
+- Rebuilt the street and added a rail yard, five lighting and weather settings, layered ground textures, animated scenery, rival finishes, muzzle warnings and separate music for each opponent.
+- Added mouse, keyboard and touch menus, accessibility settings, a field guide and round and match reports.
 
 ## Field Test 864 (v0.864.0)
 

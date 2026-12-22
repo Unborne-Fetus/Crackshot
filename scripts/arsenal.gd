@@ -43,6 +43,7 @@ const SHOTGUN_SUPER_DAMAGE_SCALE := 1.5
 const SHOTGUN_SUPER_SPREAD_SCALE := .45
 const SPRINT_PISTOL_SPREAD: float = 0.048
 
+signal pistol_fired
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 # Hip-only framing; aim optics and authored stock finishers keep their own alignment.
@@ -1797,6 +1798,8 @@ func _fire_round(locked: Dictionary) -> bool:
 			_play_sound(&"overheat",1.0,-12.0)
 	if _reward_active(&"rocket"):
 		return _fire_commander_rocket(is_super)
+	if slot==PISTOL_SLOT:
+		pistol_fired.emit()
 	var interval: float = float(spec["interval"])
 	var damage: float = float(spec["damage"])
 	var shot_range: float = float(spec["range"])

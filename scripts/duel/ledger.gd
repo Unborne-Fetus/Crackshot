@@ -1,0 +1,67 @@
+extends RefCounted
+## Local career. One save slot per device, entirely independent of legacy saves.
+const FILE := "user://quickdraw.ini"
+const RIVALS := [
+	{"name":"COPPER", "town":"Rust Junction", "tag":"The deputy", "tip":"Takes a steady first shot. Aim for the chest.", "shot":1.04,"step":1.27,"wait":.33,"lead":.0,"gap":.79,"range":8.2,"goal":650,"cloth":"ba3824","armor":"63778b","eye":"ffc442"},
+	{"name":"SWITCH", "town":"Red Rock Yard", "tag":"The rail thief", "tip":"Sidesteps early and doubles back. Track the coat.", "shot":.94,"step":2.48,"wait":.09,"lead":.03,"gap":.69,"range":9.4,"goal":600,"cloth":"197e8f","armor":"b87a44","eye":"68f9ff"},
+	{"name":"VESPER", "town":"Moonrise", "tag":"The night watch", "tip":"Stands still to aim, then fires twice in quick succession.", "shot":.81,"step":1.7,"wait":.51,"lead":.0,"gap":.38,"range":11.2,"goal":520,"cloth":"755bbd","armor":"8395b0","eye":"ff577d"},
+	{"name":"STORM", "town":"Thunder Pass", "tag":"The tracker", "tip":"Leads moving targets. Reverse direction at the glint.", "shot":.73,"step":2.22,"wait":.19,"lead":.13,"gap":.6,"range":9.9,"goal":480,"cloth":"b4913e","armor":"4b8581","eye":"92ffb6"},
+	{"name":"SUNDOWN", "town":"Last Light", "tag":"The last marshal", "tip":"Changes pace after each shot. Win the draw or dash.", "shot":.62,"step":2.66,"wait":.13,"lead":.09,"gap":.48,"range":10.3,"goal":420,"cloth":"ac2437","armor":"b68b50","eye":"ff6937"},
+]
+const OPTIONS := {
+	"difficulty":["ROOKIE","REGULAR","ACE"],
+	"quality":["LITE","HIGH","ULTRA"],
+	"motion":["FULL","REDUCED"],
+	"sensitivity":["50%","75%","100%","125%","150%","200%"],
+	"reticle":["IVORY","MINT","AMBER"],
+	"music":["OFF","25%","50%","75%","100%"],
+	"effects":["OFF","25%","50%","75%","100%"]
+}
+var settings := {"difficulty":1,"quality":1,"motion":0,"sensitivity":2,"reticle":0,"music":3,"effects":4}
+var stats := {"wins":0,"played":0,"fastest":0,"drill":0,"streak":0,"shots":0,"hits":0,"fouls":0}
+var stars := [0,0,0,0,0]
+var splits := [0,0,0,0,0]
+var file := FILE
+var can_save := true
+var saved := true
+
+func load_profile() -> void:
+	var data := ConfigFile.new()
+	if not can_save or data.load(file)!=OK:
+		return
+	for key in settings:
+		settings[key] = clampi(int(data.get_value("options",key,settings[key])),0,OPTIONS[key].size()-1)
+	for key in stats:
+		stats[key] = maxi(0,int(data.get_value("record",key,0)))
+	for i in RIVALS.size():
+		stars[i] = clampi(int(data.get_value("medals",str(i),0)),0,3)
+		splits[i] = maxi(0,int(data.get_value("times",str(i),0)))
+
+func save() -> void:
+	if not can_save:
+		return
+	var data := ConfigFile.new()
+	for key in settings:
+		data.set_value("options",key,settings[key])
+	for key in stats:
+		data.set_value("record",key,stats[key])
+	for i in RIVALS.size():
+		data.set_value("medals",str(i),stars[i])
+		data.set_value("times",str(i),splits[i])
+	saved = data.save(file)==OK
+
+func unlocked() -> int:
+	var next := stars.find(0)
+	return next if next>=0 else RIVALS.size()-1
+
+func medal_count() -> int:
+	return stars.reduce(func(a,b): return a+b,0)
+
+func rank_name() -> String:
+	return ["GREENHORN","DEPUTY","GUNSLINGER","MARSHAL","LEGEND"][int(medal_count()>=1)+int(medal_count()>=5)+int(medal_count()>=10)+int(medal_count()==15)]
+
+func improve(key: String, value: int) -> bool:
+	if value>0 and (stats[key]==0 or value<stats[key]):
+		stats[key] = value
+		return true
+	return false
