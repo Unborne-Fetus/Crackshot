@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // Object-space detail follows the fitted model and both animated mechanisms.
 uniform vec4 base_tint : source_color = vec4(.18, .20, .23, 1.0);
+uniform bool custom_finish = false;
 uniform int finish = 0; // 0 blued steel, 1 case colors, 2 walnut, 3 brass, 4 silver
 varying vec3 surface_point;
 
@@ -64,6 +65,17 @@ void fragment() {
 		ALBEDO *= mix(.88, 1.03, broad);
 		METALLIC = .92;
 		ROUGHNESS = .22 + grain*.11;
+	}
+	if (custom_finish) {
+		if (finish == 2) {
+			ALBEDO = base_tint.rgb*(.42+ALBEDO.r*4.);
+		} else {
+			float edge = pow(1.-max(dot(NORMAL,VIEW),0.),3.);
+			float shine = exp(-abs(reflect(-VIEW,NORMAL).y-.4)*13.);
+			ALBEDO = base_tint.rgb*(.8+.35*grain);
+			EMISSION = base_tint.rgb*(.18+.24*edge)+vec3(.18,.16,.14)*shine;
+			ROUGHNESS *= .78;
+		}
 	}
 	ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS, .23), held_rain_amount*.78);
 	SPECULAR = mix(SPECULAR, max(SPECULAR, .66), held_rain_amount*.75);

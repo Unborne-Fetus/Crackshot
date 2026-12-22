@@ -15,12 +15,30 @@ const SCORE := [
 	preload("res://audio/frontier_score/judgment_at_shale_pass.ogg"),
 	preload("res://audio/frontier_score/red_dust_reckoning.ogg")
 ]
+const Updates := preload("res://scripts/windows_updates.gd")
 const POINTS := 3
 enum Phase { TITLE, WAIT, LIVE, RESULT, MATCH }
-enum Mode { TRAIL, QUICK, DRILL, STREAK }
+enum Mode { TRAIL, QUICK, DRILL, STREAK, CROSSFIRE, GALLERY }
 var phase := Phase.TITLE
 var mode := Mode.TRAIL
 var screen := "home"
+var posse := preload("res://scripts/duel/posse.gd").new()
+var gallery := preload("res://scripts/duel/gallery.gd").new()
+var gunsmith := preload("res://scripts/duel/gunsmith.gd").new()
+var update_button: Button
+var callout := ""
+var callout_until := 0.
+var flare := 0.
+var mark_time := -1.
+var counter_until := -1.
+var bluff_at := INF
+var bluff_end := INF
+var match_score := 0
+var headshots := 0
+var counters := 0
+var score_gain := 0
+var score_chain := 0
+var snap_until := 0.
 var player := Player.new()
 var gun := Arsenal.new()
 var marshal := Marshal.new()
@@ -68,6 +86,11 @@ var bell := AudioStreamPlayer.new()
 var bell_clip := AudioStreamWAV.new()
 
 func _ready() -> void:
+	if Updates.handle_startup(get_tree()):
+		for node in [player,gun,marshal,hud,crossing,portrait,menu_light,music,ambience,bell,posse,gallery,gunsmith]:
+			node.free()
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_controls()
 	var stage := Node3D.new()
@@ -85,6 +108,11 @@ func _ready() -> void:
 	gun.set_holstered(true)
 	gun.pistol_fired.connect(_fired)
 	stage.add_child(marshal)
+	stage.add_child(posse)
+	stage.add_child(gallery)
+	crossing.range_frame(gallery.frame)
+	gallery.contact.connect(_plate_hit)
+	gallery.completed.connect(_clear_gallery)
 	marshal.defeated.connect(_hit)
 	player.died.connect(_lost)
 	stage.add_child(portrait)
@@ -111,6 +139,16 @@ func _ready() -> void:
 	ledger.can_save = DisplayServer.get_name()!="headless" and not "--no-save" in OS.get_cmdline_user_args()
 	ledger.settings.quality = 0 if touch else 1
 	ledger.load_profile()
+	portrait.add_child(gunsmith)
+	gunsmith.setup(gun._models[gun.PISTOL_SLOT],ledger)
+	if OS.has_feature("windows") and not OS.has_feature("editor"):
+		var updates := Updates.new()
+		add_child(updates)
+		update_button = Button.new()
+		updates.add_child(update_button)
+		updates.bind_button(update_button,str(ProjectSettings.get_setting("application/config/version")))
+		# The custom-drawn menu mirrors the updater's existing button state.
+		update_button.hide()
 	_apply_options()
 	var vignette := ColorRect.new()
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -172,6 +210,9 @@ func _process(delta: float) -> void:
 	var impact := 0.
 	if phase==Phase.RESULT and not won_round and not ledger.settings.motion:
 		impact = 1.-smoothstep(0.,.6,elapsed)
+	flare = maxf(0.,flare-delta*8.)
+	lens.set_shader_parameter("detail",float(ledger.settings.quality))
+	lens.set_shader_parameter("flash",flare if not ledger.settings.motion and screen=="" else 0.)
 	lens.set_shader_parameter("sting",impact)
 	lens.set_shader_parameter("darken",.51 if portrait.current else .28+impact*.44)
 	if portrait.current:
@@ -183,7 +224,10 @@ func _process(delta: float) -> void:
 			portrait.look_at(Vector3(.04,1.16,-4.))
 		else:
 			portrait.look_at(Vector3(-.49*wide,1.29,-4.))
-		portrait.h_offset = -.04
+		portrait.h_offset = 0. if gunsmith.visible else -.04
+		if gunsmith.visible:
+			portrait.rotation.x = -.96
+			gunsmith.layout(get_viewport().get_visible_rect().size.aspect(),0. if ledger.settings.motion else menu_clock)
 	if start_pending and not touch:
 		lock_timer += delta
 		if lock_timer>2.5 and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
@@ -219,6 +263,12 @@ func _input(event: InputEvent) -> void:
 		_pointer_action(event.position)
 
 func _pointer_action(point: Vector2) -> void:
+	if screen=="gunsmith":
+		var local := point/hud.ui_scale-Vector2(hud.x,hud.y)
+		var swatch := roundi((local.x-35.)/82.)
+		if swatch>=0 and swatch<gunsmith.NAMES.size() and local.distance_to(Vector2(35.+swatch*82.,303.))<31.:
+			_action("finish",swatch-gunsmith.index)
+			return
 	var id: String = hud.action_at(point)
 	_action(id,hud.hover_dir)
 
@@ -236,6 +286,8 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 		options[key] = posmod(options[key]+step,Ledger.OPTIONS[key].size())
 		_apply_options()
 		ledger.save()
+	elif action=="finish":
+		gunsmith.browse(step)
 	elif action=="rival":
 		_cast(posmod(selected+step,RIVALS.size()))
 	elif adjust_only:
@@ -252,6 +304,20 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 				_cast(ledger.unlocked())
 				mode = Mode.TRAIL
 				_begin()
+			"gunsmith":
+				menu_light.hide()
+				marshal.hide()
+				gunsmith.open()
+				_page("gunsmith")
+			"equip":
+				gunsmith.equip()
+			"update":
+				if is_instance_valid(update_button) and not update_button.disabled:
+					update_button.pressed.emit()
+			"crossfire","gallery":
+				mode = Mode.CROSSFIRE if action=="crossfire" else Mode.GALLERY
+				_cast(0 if mode==Mode.CROSSFIRE else 1)
+				_page("brief")
 			"trail","how","records","options":
 				_page(action)
 			"quick":
@@ -289,6 +355,11 @@ func _home() -> void:
 	_show_menu("home")
 
 func _show_menu(name_: String) -> void:
+	gunsmith.hide()
+	posse.hide_encounter()
+	gallery.deactivate()
+	_player_control(true)
+	marshal.dress(rival)
 	start_pending = false
 	player.active = false
 	gun.active = false
@@ -326,6 +397,10 @@ func _pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_page("pause")
 
+func _player_control(enabled: bool) -> void:
+	player.directional_input_suspended = not enabled
+	player.set_physics_process(enabled)
+
 func _start() -> void:
 	start_pending = false
 	wait_for_release = true
@@ -335,6 +410,14 @@ func _start() -> void:
 		get_tree().paused = false
 	else:
 		wins = 0
+		match_score = 0
+		headshots = 0
+		counters = 0
+		score_chain = 0
+		posse.hide_encounter()
+		gallery.deactivate()
+		if mode==Mode.CROSSFIRE:
+			posse.begin(self)
 		losses = 0
 		best = INF
 		attempts = 0
@@ -358,11 +441,24 @@ func _round() -> void:
 	first_shot = 0
 	personal_best = false
 	speed_scale = 1.
+	bluff_at = INF
+	bluff_end = INF
+	callout = ""
+	mark_time = -1.
+	callout_until = -1.
+	counter_until = -1.
+	snap_until = -1.
+	score_gain = 0
 	clock = 2.5 if mode==Mode.DRILL else 10.
 	if mode==Mode.STREAK:
 		_cast(wins%RIVALS.size())
 	delay = randf_range(1.25,3.3) if mode!=Mode.DRILL else randf_range(.85,2.45)
 	drift = [-1.,1.].pick_random()
+	if ledger.settings.difficulty==2 and mode in [Mode.TRAIL,Mode.QUICK,Mode.STREAK]:
+		# On Ace, the rival can change lanes before the bell. The signal and
+		# the false-start boundary stay on the exact same physics tick.
+		bluff_at = randf_range(.42,delay-.37)
+		bluff_end = bluff_at+randf_range(.25,.57)
 	player.reset_player(Vector3(0,0,5))
 	player.set_physics_process(false)
 	gun.active = false
@@ -370,16 +466,34 @@ func _round() -> void:
 	gun.reset_arsenal()
 	gun.set_holstered(true)
 	marshal.reset(randf_range(-1.55,1.55),rival.range)
+	match mode:
+		Mode.CROSSFIRE:
+			clock = 14.
+			posse.wave = wins
+			_cast(wins)
+			posse.line_up(self)
+		Mode.GALLERY:
+			clock = gallery.LIMIT
+			marshal.hide()
+			marshal.collision_layer = 0
+			gallery.reset()
 	gun.play_menu_tone()
 
 func _draw_signal() -> void:
 	phase = Phase.LIVE
 	elapsed = 0.
-	player.set_physics_process(true)
+	_player_control(true)
+	player.directional_input_suspended = mode==Mode.GALLERY
 	gun.active = true
 	gun.set_holstered(false)
+	marshal.steps.stride = 0.
 	if DisplayServer.get_name()!="headless":
 		bell.play()
+	if mode==Mode.CROSSFIRE:
+		posse.draw()
+		return
+	if mode==Mode.GALLERY:
+		return
 	marshal.draw_pistol()
 	var bonus := .26 if touch else 0.
 	var difficulty := float([.29,0.,-.105][ledger.settings.difficulty])
@@ -410,6 +524,10 @@ func _physics_process(delta: float) -> void:
 				_finish(false,"TOO SOON")
 			elif elapsed>=delay:
 				_draw_signal()
+			elif elapsed>=bluff_at and elapsed<bluff_end:
+				marshal.sidestep(drift*delta*float(rival.step)*1.35)
+			elif elapsed>=bluff_end:
+				marshal.steps.stride = 0.
 		Phase.LIVE:
 			gun.aiming = Input.is_action_pressed("aim") and not player.is_sprinting
 			player.aim_fov = 57. if gun.aiming else 0.
@@ -426,6 +544,10 @@ func _physics_process(delta: float) -> void:
 					_round()
 
 func match_done() -> bool:
+	if mode==Mode.CROSSFIRE:
+		return posse.cleared or posse.strikes>=3
+	if mode==Mode.GALLERY:
+		return true
 	if mode==Mode.DRILL:
 		return history.size()>=5
 	if mode==Mode.STREAK:
@@ -433,11 +555,29 @@ func match_done() -> bool:
 	return maxi(wins,losses)>=POINTS
 
 func _duel(delta: float) -> void:
+	if mode in [Mode.CROSSFIRE,Mode.GALLERY]:
+		if mode==Mode.GALLERY:
+			gallery.tick(delta)
+			if gun.get_status().magazine==0 and not gun.get_status().reloading:
+				gun.reload_weapon()
+			if elapsed>=gallery.LIMIT:
+				_finish(false,"TIME EXPIRED")
+		else:
+			posse.tick(self,delta)
+			if elapsed>=clock:
+				_finish(false,"TIME EXPIRED")
+		return
 	if elapsed>next_feint and selected in [1,4]:
 		drift = -drift
 		next_feint = elapsed+randf_range(.34,.86)
-	if elapsed>rival.wait and (mode!=Mode.DRILL or round_number>=3):
-		marshal.sidestep(drift*delta*rival.step*speed_scale)
+	# Vesper plants both feet for the double shot. Sundown accelerates
+	# out of the turn, but the position of the glint is always truthful.
+	var planted := selected==2 and (shots%2==1 or shot_at-elapsed<.24)
+	if planted:
+		marshal.steps.stride = 0.
+	if not planted and elapsed>rival.wait and (mode!=Mode.DRILL or round_number>=3):
+		var burst := 1.68 if elapsed<snap_until else 1.
+		marshal.sidestep(drift*delta*rival.step*speed_scale*burst)
 		if absf(marshal.position.x)>3.8:
 			drift = -signf(marshal.position.x)
 	if elapsed>=shot_at-.17 and not marshal.target.is_finite():
@@ -446,12 +586,18 @@ func _duel(delta: float) -> void:
 	if elapsed>=shot_at:
 		shots += 1
 		marshal.fire(player)
+		if phase!=Phase.LIVE:
+			return
+		# A real evade earns a brief reprieve and a counter-shot bonus.
+		counter_until = elapsed+.42
+		_note("DODGE   /   COUNTER!",.42)
+		gun._play_sound(&"swing",1.34,-15.)
 		var gap: float = rival.gap
 		if selected==2 and shots%2==0:
 			gap = .93
 		if selected==4:
 			speed_scale = randf_range(.68,1.35)
-		shot_at = elapsed+(1.7 if shots%6==0 else gap)
+		shot_at = elapsed+(1.7 if shots%6==0 else gap+.12)
 		drift = -drift
 	if elapsed>=clock:
 		_finish(false,"TIME EXPIRED")
@@ -459,15 +605,71 @@ func _duel(delta: float) -> void:
 func _fired() -> void:
 	if phase!=Phase.LIVE:
 		return
+	flare = 1.
 	round_shots += 1
 	attempts += 1
+	if mode==Mode.GALLERY:
+		gallery.trigger()
+	elif mode!=Mode.CROSSFIRE:
+		_check_miss.call_deferred(round_number,round_shots)
 	if round_shots==1:
 		first_shot = roundi((elapsed+get_physics_process_delta_time())*1000.)
 
-func _hit() -> void:
+func _note(text: String, duration: float) -> void:
+	callout = text
+	callout_until = elapsed+duration
+
+func _check_miss(number: int, bullet: int) -> void:
+	if phase!=Phase.LIVE or number!=round_number or round_shots!=bullet:
+		return
+	if mode==Mode.DRILL or selected==0:
+		return
+	# A missed shot gives skilled rivals time to break their stride.
+	if not marshal.target.is_finite() and selected in [1,3,4]:
+		drift = -drift
+		snap_until = elapsed+.29
+		next_feint = snap_until+.18
+
+func _plate_hit(value: int, bull: bool) -> void:
+	mark_time = elapsed
+	if value<0:
+		_note("BLUE   −250",.55)
+		gun._play_sound(&"overheat",.74,-12.)
+	else:
+		_note(("BULLSEYE   " if bull else "")+"+%d"%value,.48)
+		gun._play_sound(&"seat",.9+gallery.multiplier()*.21,-13.)
+
+func _clear_gallery() -> void:
+	gallery.points += floori(maxf(0.,gallery.LIMIT-elapsed)*45.)
+	_finish(true,"ALL RACKS CLEAR")
+
+func _hit(victim: CharacterBody3D) -> void:
+	if phase!=Phase.LIVE:
+		return
+	mark_time = elapsed
+	var precise: bool = victim.precision
+	headshots += int(precise)
+	if mode==Mode.CROSSFIRE:
+		if not posse.register_hit(elapsed,precise):
+			_note("HEADSHOT" if precise else "TARGET DOWN",.39)
+			gun._play_sound(&"critical",1.21,-9.)
+			return
 	elapsed += get_physics_process_delta_time()
 	best = minf(best,elapsed)
-	_finish(true,"CLEAN HIT" if round_shots==1 else "FOLLOW-UP")
+	if mode==Mode.CROSSFIRE:
+		_finish(true,"WAVE CLEAR")
+		return
+	var counter := elapsed<=counter_until
+	counters += int(counter)
+	var reason := "CLEAN HIT" if round_shots==1 else "FOLLOW-UP"
+	if precise:
+		reason = "HEADSHOT"
+	if counter:
+		reason = "COUNTER"
+	score_chain = score_chain+1 if round_shots==1 else 0
+	score_gain = 100+int(precise)*75+int(counter)*50+mini(4,score_chain)*25+maxi(0,100-floori(elapsed*100.))
+	match_score += score_gain
+	_finish(true,reason)
 
 func _lost() -> void:
 	gun.play_player_wound(true)
@@ -481,6 +683,7 @@ func _finish(won: bool, reason: String) -> void:
 		wins += 1
 	else:
 		losses += 1
+		score_chain = 0
 	history.append(round_time if won else 0)
 	won_round = won
 	result = reason
@@ -499,7 +702,29 @@ func _finish(won: bool, reason: String) -> void:
 
 func _record() -> void:
 	var stats := ledger.stats
+	if mode==Mode.GALLERY:
+		if gallery.points>stats.gallery:
+			stats.gallery = gallery.points
+			new_record = true
+		ledger.save()
+		return
+	if mode==Mode.CROSSFIRE:
+		if won_round:
+			posse.cleared = wins==5
+			posse.bonus += maxi(0,200-floori(round_time*.04))
+		else:
+			posse.strikes += 1
+			# A failed wave cannot be farmed for points.
+			posse.bonus = match_score
+		match_score = posse.bonus
+		if match_score>stats.crossfire:
+			stats.crossfire = match_score
+			new_record = true
+		ledger.save()
+		return
 	if mode!=Mode.DRILL:
+		stats.precision += int(won_round and marshal.precision)
+		stats.counters += int(result=="COUNTER")
 		stats.shots += round_shots
 		stats.hits += int(won_round)
 		stats.fouls += int(result=="TOO SOON")
@@ -512,6 +737,7 @@ func _record() -> void:
 		if mode==Mode.DRILL and wins==5:
 			new_record = ledger.improve("drill",average_hit())
 		if mode in [Mode.TRAIL,Mode.QUICK]:
+			stats.score = maxi(stats.score,match_score)
 			stats.played += 1
 			stats.wins += int(wins==POINTS)
 		if mode==Mode.TRAIL and wins==POINTS:

@@ -27,7 +27,13 @@ void fragment(){
 		float stain = fract(sin(floor(s)*78.1)*142.3);
 		base *= (.64+.54*v+.25*stain)*(.55+.45*seam);
 		base = mix(base,vec3(.35,.188,.078),smoothstep(.57,.83,v*.6+dust*.4)*.66);
-		rough = .69;
+		vec2 grain_uv = vec2(p.x*.59+stain,fract(s));
+		vec2 delta = fract(grain_uv)-vec2(.52,.46);
+		float ring = length(delta*vec2(2.3,1.6));
+		float curls = sin(64.*ring+17.*knots);
+		float nail = 1.-smoothstep(.015,.036,length((fract(grain_uv)-vec2(.05,.32))*vec2(6.,1.)));
+		base *= 1.+.15*curls*exp(-ring*4.)-.24*exp(-ring*9.)-.53*nail;
+		rough = .73-.17*v;
 	} else if(type<1.5) {
 		base *= (.67+knots*.3+dust*.42);
 		rough = .47;
@@ -36,7 +42,12 @@ void fragment(){
 		float layer = sin(pos.y*4.3 + knots*2. + pos.x*.2);
 		base *= (.74+layer*.067+dust*.44);
 	} else {
-		EMISSION = base * (lamps+.05)*1.75;
+		float pane = sin(p.x*25.)*.09+sin(p.y*6.2)*.12;
+		float gradient = .45+.55*abs(cos(p.y*1.84));
+		float warmth = (.73+pane)*gradient;
+		base *= .34+warmth*.4;
+		EMISSION = base * (lamps+.05)*3.85*warmth;
+		EMISSION += vec3(.08,.12,.19)*pow(1.-abs(dot(VIEW,NORMAL)),2.);
 		rough = .22;
 	}
 	ALBEDO = base * ao;

@@ -1,10 +1,16 @@
 extends CharacterBody3D
 
-signal defeated
+signal defeated(victim: CharacterBody3D)
+const Impact := preload("res://scripts/duel/impact.gd")
+var precision := false
+var kick := 0.
 const Marshal := preload("res://scripts/bronze_marshal.gd")
 const Audio := preload("res://scripts/field_audio.gd")
 var health := 100.
 var visor := StandardMaterial3D.new()
+var hat := BoneAttachment3D.new()
+var chest := BoneAttachment3D.new()
+var costume := ""
 var lights: Array[MeshInstance3D] = []
 var body: Node3D
 var holster: Node3D
@@ -87,6 +93,10 @@ func reset(x: float, distance := 9.) -> void:
 	if fall:
 		fall.kill()
 	health = 100.
+	precision = false
+	kick = 0.
+	collision_layer = 2
+	show()
 	steps.stride = 0.
 	position = Vector3(x,0,5.-distance)
 	glint.hide()
@@ -102,14 +112,21 @@ func reset(x: float, distance := 9.) -> void:
 func is_active_hostile() -> bool:
 	return health>0.
 
+func is_sidearm_head_hit(index: int) -> bool:
+	precision = index==0
+	return precision
+
 func take_damage(amount: float) -> void:
 	health = maxf(0.,health-amount)
 	if health>0.:
 		return
+	collision_layer = 0
+	glint.hide()
+	Impact.burst(self,global_position+Vector3.UP*(1.61 if precision else 1.18),visor.albedo_color)
 	fall = create_tween().set_parallel()
 	fall.tween_property(body,"rotation:x",1.53,.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	fall.tween_property(body,"position:y",.21,.48)
-	defeated.emit()
+	defeated.emit(self)
 
 func draw_pistol() -> void:
 	body.play_clip("aim",.24)
@@ -133,12 +150,16 @@ func track(player: CharacterBody3D) -> void:
 	var wrist := pistol.get_parent() as Node3D
 	pistol.global_position = wrist.global_position + Vector3.UP*.06
 	pistol.look_at(point)
+	kick = maxf(0.,kick-get_physics_process_delta_time()*6.)
+	pistol.rotate_object_local(Vector3.RIGHT,kick*.34)
 
 func fire(player: CharacterBody3D) -> void:
 	var origin := pistol.to_global(Vector3(0,.025,-.456))
 	flash.global_position = origin
 	glint.hide()
 	flash.light_energy = 8.
+	kick = 1.
+	Impact.burst(self,origin,Color("b2a09a"),9,true)
 	create_tween().tween_property(flash,"light_energy",0.,.11)
 	Audio.spatial(self,&"pistol",origin,1.,48.)
 	var ray := PhysicsRayQueryParameters3D.create(origin,origin+origin.direction_to(target)*50.,1,[get_rid()])
@@ -149,24 +170,100 @@ func fire(player: CharacterBody3D) -> void:
 		player.take_damage_from(1000.,origin)
 	elif not hit.is_empty():
 		Audio.spatial(self,&"hit_grit",hit.position,-8.,30.)
+		Impact.burst(self,hit.position,Color("efa752"),13)
 	target = Vector3.INF
 
 func _face(skeleton: Skeleton3D) -> void:
-	var head := BoneAttachment3D.new()
-	head.bone_name = "head"
-	skeleton.add_child(head)
+	hat.bone_name = "head"
+	chest.bone_name = "chest"
+	skeleton.add_child(hat)
+	skeleton.add_child(chest)
 	visor.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for side in [-1,1]:
-		var slit := MeshInstance3D.new()
-		var glass := BoxMesh.new()
-		glass.size = Vector3(.084,.019,.016)
-		slit.mesh = glass
-		slit.position = Vector3(side*.058,.116,-.198)
-		slit.rotation.z = side*.064
-		slit.material_override = visor
-		slit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		head.add_child(slit)
+		var slit := _detail(hat,Vector3(side*.059,.116,-.229),Vector3(.085,.018,.012),visor)
+		slit.rotation.z = side*.105
 		lights.append(slit)
+
+func _detail(parent: Node3D, at: Vector3, size: Vector3, material: Material, round_part := false) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	if round_part:
+		var disc := CylinderMesh.new()
+		disc.radial_segments = 16
+		disc.top_radius = size.x*.5
+		disc.bottom_radius = size.x*.5
+		disc.height = size.z
+		part.mesh = disc
+		part.rotation.x = PI*.5
+	else:
+		var box := BoxMesh.new()
+		box.size = size
+		part.mesh = box
+	part.position = at
+	part.material_override = material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+	return part
+
+func _paint(color: Color, metal := .0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = metal
+	mat.roughness = .41 if metal>0. else .78
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = .21
+	return mat
+
+# Accessories follow the same animated rig as the poncho and hat.
+func _tailor(rival: Dictionary) -> void:
+	if costume==rival.name:
+		return
+	costume = rival.name
+	for anchor in [hat,chest]:
+		for old in anchor.get_children():
+			if not old is MeshInstance3D or old not in lights:
+				old.free()
+	var gold := _paint(Color("edb55a") if costume!="VESPER" else Color("cadcec"),.54)
+	var leather := _paint(Color("462731"))
+	var black := _paint(Color("171325"),.29)
+	var cloth := _paint(Color(rival.cloth))
+	var accent := _paint(Color(rival.eye),.24)
+	_detail(hat,Vector3(0,.117,-.205),Vector3(.229,.064,.036),black)
+	for side in [-1,1]:
+		var brow := _detail(hat,Vector3(side*.062,.145,-.225),Vector3(.109,.009,.014),gold)
+		brow.rotation.z = side*.135
+		if costume in ["SWITCH","STORM"]:
+			_detail(hat,Vector3(side*.059,.116,-.231),Vector3(.1,.1,.025),gold,true)
+			_detail(hat,Vector3(side*.059,.116,-.249),Vector3(.084,.084,.014),black,true)
+			_detail(hat,Vector3(side*.059,.116,-.258),Vector3(.048,.048,.012),visor,true)
+		if costume=="STORM":
+			_detail(hat,Vector3(side*.176,.21,0),Vector3(.016,.33,.018),gold).rotation.z = -side*.36
+	var center := Vector3(.03,.234,-.169)
+	_detail(hat,center,Vector3(.056,.056,.018),gold,true)
+	_detail(hat,center+Vector3.FORWARD*.011,Vector3(.039,.039,.012),cloth,true)
+	_detail(hat,center+Vector3.FORWARD*.02,Vector3(.017,.017,.008),accent).rotation.z = .785
+	if costume in ["SUNDOWN","VESPER"]:
+		for i in 3:
+			var plume := _detail(hat,Vector3(.17+i*.033,.336,-.034),Vector3(.046,.24-i*.025,.018),accent if i==1 else cloth)
+			plume.rotation.z = -.35-i*.18
+	# Etched deputy's pin and a cartridge sling.
+	var pin := Vector3(.18,.255,-.289)
+	_detail(chest,pin,Vector3(.147,.147,.031),leather,true)
+	_detail(chest,pin+Vector3.FORWARD*.017,Vector3(.125,.125,.018),gold,true)
+	_detail(chest,pin+Vector3.FORWARD*.03,Vector3(.114,.114,.014),black,true)
+	for i in 3:
+		_detail(chest,pin+Vector3.FORWARD*.041,Vector3(.022,.113,.01),gold).rotation.z = i*PI/3.
+	_detail(chest,pin+Vector3.FORWARD*.05,Vector3(.046,.046,.012),accent,true)
+	var sling := Node3D.new()
+	chest.add_child(sling)
+	sling.position = Vector3(-.092,.065,-.277)
+	sling.rotation.z = .71
+	_detail(sling,Vector3.ZERO,Vector3(.096,.92,.034),leather)
+	for side in [-1,1]:
+		_detail(sling,Vector3(side*.041,0,-.018),Vector3(.003,.91,.004),gold)
+	for i in 6:
+		_detail(sling,Vector3(0,i*.066-.137,-.033),Vector3(.11,.044,.042),gold,true).rotation = Vector3(0,PI*.5,0)
+		_detail(sling,Vector3(.007,i*.066-.137,-.048),Vector3(.059,.059,.029),leather)
 
 func _ground_shadow() -> void:
 	var shadow := MeshInstance3D.new()
@@ -181,6 +278,7 @@ func _ground_shadow() -> void:
 	add_child(shadow)
 
 func dress(rival: Dictionary) -> void:
+	_tailor(rival)
 	visor.albedo_color = Color(rival.eye)
 	for slit in lights:
 		slit.scale.x = .61 if rival.name=="VESPER" else 1.

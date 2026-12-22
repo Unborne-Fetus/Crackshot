@@ -18,7 +18,8 @@ const OPTIONS := {
 	"effects":["OFF","25%","50%","75%","100%"]
 }
 var settings := {"difficulty":1,"quality":1,"motion":0,"sensitivity":2,"reticle":0,"music":3,"effects":4}
-var stats := {"wins":0,"played":0,"fastest":0,"drill":0,"streak":0,"shots":0,"hits":0,"fouls":0}
+var stats := {"wins":0,"played":0,"fastest":0,"drill":0,"streak":0,"shots":0,"hits":0,"fouls":0,"crossfire":0,"gallery":0,"precision":0,"counters":0,"score":0}
+var finish := 0
 var stars := [0,0,0,0,0]
 var splits := [0,0,0,0,0]
 var file := FILE
@@ -29,6 +30,7 @@ func load_profile() -> void:
 	var data := ConfigFile.new()
 	if not can_save or data.load(file)!=OK:
 		return
+	finish = clampi(int(data.get_value("options","finish",0)),0,5)
 	for key in settings:
 		settings[key] = clampi(int(data.get_value("options",key,settings[key])),0,OPTIONS[key].size()-1)
 	for key in stats:
@@ -41,6 +43,7 @@ func save() -> void:
 	if not can_save:
 		return
 	var data := ConfigFile.new()
+	data.set_value("options","finish",finish)
 	for key in settings:
 		data.set_value("options",key,settings[key])
 	for key in stats:

@@ -26,6 +26,7 @@ var sun := DirectionalLight3D.new()
 var rim := DirectionalLight3D.new()
 var town := Node3D.new()
 var rail := Node3D.new()
+var freight := Node3D.new()
 var rotor := Node3D.new()
 var motes := CPUParticles3D.new()
 var rain := CPUParticles3D.new()
@@ -34,6 +35,7 @@ var batches := {}
 var stage := 0
 var quality := 1
 var still := false
+var breeze := 0.
 
 func _ready() -> void:
 	rng.seed = 481
@@ -100,9 +102,11 @@ func _ready() -> void:
 	for side in [-1,1]:
 		for i in 3:
 			_store(side,(i-1)*8.,["SALOON","BANK","STABLES","HOTEL","POST","TRADING"][i+3 if side>0 else i])
+	_wagon(Vector3(-4.1,0,-14.7))
 	_flush(town)
 	_yard()
 	_flush(rail)
+	_train()
 	_particles(motes,200,Color(1.,.83,.59,.62),Vector3(.014,.014,.014),Vector3(.96,.08,.1),1.45,6.)
 	_particles(rain,1750,Color(.74,.88,1.,.32),Vector3(.009,.24,.009),Vector3(.16,-1.,.01),14.,1.)
 	apply(0,1,false)
@@ -125,12 +129,13 @@ func apply(index: int, detail: int, reduced_motion: bool) -> void:
 	env.fog_light_color = Color(l[3])
 	env.fog_density = .024 if wet else (.014 if night else .009)
 	env.ambient_light_color = Color(l[5])
+	env.ambient_light_energy = .83 if night else .63
 	sun.light_color = Color(l[4])
 	sun.light_energy = l[7]
 	sun.look_at(-Vector3(l[6]))
 	sun.shadow_enabled = detail>0
 	rim.light_color = Color("ffd2a3") if not wet else Color("b9d7ef")
-	rim.light_energy = .48 if night else .36
+	rim.light_energy = .68 if night else .36
 	finish.set_shader_parameter("lamps",l[8])
 	finish.set_shader_parameter("rain",1. if wet else 0.)
 	sand.set_shader_parameter("rain",1. if wet else 0.)
@@ -145,6 +150,10 @@ func apply(index: int, detail: int, reduced_motion: bool) -> void:
 
 func _process(delta: float) -> void:
 	if not still:
+		breeze += delta
+		freight.position.x = 33.-fposmod(breeze*4.4+11.,85.)
+		if stage==3:
+			sand.set_shader_parameter("wind",breeze)
 		rotor.rotate_z(delta*(.32 if stage!=3 else 1.16))
 
 func _particles(node: CPUParticles3D, count: int, color: Color, size: Vector3, dir: Vector3, speed: float, life: float) -> void:
@@ -387,3 +396,74 @@ func _yard() -> void:
 		_box(Vector3(i*2.-14.,3.5,-30.),Vector3(.45,7.,.44),WOOD)
 		_box(Vector3(i*2.-14.,5.,-30.),Vector3(.24,4.2,.22),WOOD,Vector3(0,0,.52))
 	_box(Vector3(0,7.,-30.),Vector3(38,.51,2.),EDGE)
+
+# Keep arcade props in the same material batches and weather as the street.
+func barricade(crate: Node3D) -> void:
+	for plank in 7:
+		_box(Vector3(0,plank*.2+.1,0),Vector3(1.85,.192,.78),Color("975538").darkened(.048*(plank%3)))
+	for edge in [-1,1]:
+		_box(Vector3(edge*.816,.71,0),Vector3(.124,1.43,.84),EDGE)
+		_box(Vector3(0,.712,.405*edge),Vector3(1.92,.121,.04),TRIM,Vector3(0,0,.64))
+		for y in [.084,1.33]:
+			_box(Vector3(0,y,.434*edge),Vector3(1.85,.13,.072),WOOD)
+			_add(20,Vector3(edge*.82,y,.485),Vector3(.035,.036,.035),Vector3(PI*.5,0,0),IRON,1)
+			_box(Vector3(edge*.91,y,0),Vector3(.05,.12,.89),IRON,Vector3.ZERO,1)
+	_flush(crate)
+
+func range_frame(frame: Node3D) -> void:
+	for side in [-1,1]:
+		var post := Vector3(side*4.61,0,0.)
+		_box(post+Vector3.UP*2.16,Vector3(.2,4.32,.21),WOOD)
+		_box(post+Vector3.UP*.41,Vector3(.29,.82,.28),EDGE)
+		_box(post+Vector3(-side*.35,3.74,0),Vector3(.15,1.05,.15),WOOD,Vector3(0,0,-side*.8))
+		for y in [.7,3.44,4.13]:
+			_box(post+Vector3.UP*y,Vector3(.27,.12,.33),IRON,Vector3.ZERO,1)
+	_box(Vector3(0,4.14,0),Vector3(10.,.24,.23),EDGE)
+	_box(Vector3(0,4.2,.13),Vector3(9.9,.044,.034),TRIM)
+	_box(Vector3(0,4.,-.06),Vector3(9.2,.083,.1),IRON,Vector3.ZERO,1)
+	for i in 17:
+		_add(20,Vector3((i-8)*.54,4.1,.126),Vector3(.025,.027,.025),Vector3(PI*.5,0,0),TRIM,1)
+	_flush(frame)
+
+func _wheel(at: Vector3, radius: float) -> void:
+	for i in 20:
+		var angle := TAU*i/20.
+		var ray := Vector3(sin(angle),-cos(angle),0)
+		_box(at+ray*radius,Vector3(radius*.324,.066,.125),EDGE,Vector3(0,0,angle))
+		if i%2==0:
+			_box(at+ray*radius*.5,Vector3(.033,radius,.063),TRIM,Vector3(0,0,angle))
+	_add(20,at,Vector3(.107,.23,.107),Vector3(PI*.5,0,0),IRON,1)
+
+func _wagon(at: Vector3) -> void:
+	_box(at+Vector3.UP*.79,Vector3(3.,.29,1.46),EDGE)
+	for side in [-1,1]:
+		var deck := at+Vector3(0,0,side*.71)
+		for i in 4:
+			_box(deck+Vector3.UP*(.99+i*.166),Vector3(3.,.159,.1),WOOD)
+		for x in [-1.29,-.63,.63,1.29]:
+			_box(deck+Vector3(x,1.17,side*.066),Vector3(.091,.78,.06),IRON,Vector3.ZERO,1)
+		_wheel(deck+Vector3(-.98,.66,side*.2),.64)
+		_wheel(deck+Vector3(1.,.48,side*.2),.46)
+		_box(deck+Vector3(2.35,.5,0),Vector3(2.61,.085,.093),WOOD,Vector3(0,0,-.31))
+	_barrel(at+Vector3(-.71,.91,0))
+	_crate(at+Vector3(.4,.91,0))
+
+func _train() -> void:
+	rail.add_child(freight)
+	freight.position = Vector3(22.,7.27,-30.)
+	for i in 4:
+		var at := Vector3(i*6.8,0,0)
+		_box(at+Vector3.UP*.63,Vector3(6.72,.31,2.1),EDGE)
+		for axle in [-2.38,-1.46,1.46,2.38]:
+			_add(20,at+Vector3(axle,.42,.85),Vector3(.43,.21,.43),Vector3(PI*.5,0,0),IRON,1)
+		if i==0:
+			_add(20,Vector3(-.86,1.66,0),Vector3(.94,4.71,.94),Vector3(0,0,PI*.5),IRON,1)
+			_column(Vector3(-2.34,2.32,0),.31,1.62,EDGE,1.55,1)
+			_box(Vector3(2.11,1.94,0),Vector3(2.22,2.6,2.),EDGE)
+			_box(Vector3(2.11,2.31,1.),Vector3(1.48,.89,.045),AMBER,Vector3.ZERO,3)
+		else:
+			_box(at+Vector3.UP*1.97,Vector3(6.52,2.45,2.),WOOD if i!=2 else IRON)
+			for j in 6:
+				_box(at+Vector3(-2.6+j*1.04,2.34,1.01),Vector3(.77,.82,.05),AMBER,Vector3.ZERO,3)
+		_box(at+Vector3(2.1 if i==0 else 0.,3.27,0),Vector3(2.71 if i==0 else 6.65,.19,2.26),EDGE)
+	_flush(freight)

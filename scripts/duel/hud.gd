@@ -96,7 +96,11 @@ func _row(id: String, label: String, top: float, value := "", primary := false, 
 	if focus:
 		draw_rect(Rect2(rect.position,Vector2(4,height)),PAPER if primary else GOLD)
 	var indent := 19. if not focus else 25.
-	_text(label,c+Vector2(indent,8),24 if primary else 21,fg,BOLD)
+	var font_size := 24 if primary else 21
+	if id=="update":
+		while font_size>13 and BOLD.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>rect.size.x-60:
+			font_size -= 1
+	_text(label,c+Vector2(indent,8),font_size,fg,BOLD)
 	if adjust:
 		_text("‹",Vector2(end-158,c.y+8),26,GOLD,BOLD,.5)
 		_text(value,Vector2(end-92,c.y+7),20,PAPER,TYPE,.5)
@@ -139,6 +143,7 @@ func _draw() -> void:
 		"brief": _brief()
 		"options": _options()
 		"how": _how()
+		"gunsmith": _gunsmith()
 		"records": _records()
 		"pause": _pause_menu()
 		"match": _match()
@@ -149,7 +154,7 @@ func _draw() -> void:
 	elif not game.touch:
 		_text("↑ ↓   SELECT       ENTER   CONFIRM"+("       ESC   BACK" if not game.screen in ["home","pause"] else ""),Vector2(x,y+611),15,DIM)
 	draw_set_transform(Vector2.ZERO)
-	if not paused and not compact:
+	if not paused and not compact and game.screen!="gunsmith":
 		var corner := Vector2(size.x-48,size.y-42)
 		_text(game.rival.town.to_upper()+"     /     "+game.rival.name,corner,19,PAPER,BOLD,1.,true)
 		draw_line(corner+Vector2(-193,10),corner+Vector2(0,10),GOLD,2.)
@@ -173,15 +178,42 @@ func _home() -> void:
 	if profile.stars[4]>0:
 		start = "REPLAY FINALE"
 	_row("continue",start,233,"0%d   /   05"%(step+1),true,false,0,0,58)
-	_row("trail","BOUNTY BOARD",298,"%d / 15 STARS"%profile.medal_count())
-	_row("quick","QUICK DUEL",353,"CHOOSE RIVAL")
+	_row("trail","BOUNTY BOARD",298,"%d / 15"%profile.medal_count(),false,false,0,236)
+	_row("quick","QUICK DUEL",298,"1 v 1",false,false,246,236)
+	_row("crossfire","CROSSFIRE",353,"5 WAVES",false,false,0,236)
+	_row("gallery","GALLERY",353,"42 SEC",false,false,246,236)
 	_row("drill","DRAW DRILL",408,"5 DRAWS",false,false,0,236)
 	_row("streak","SURVIVAL",408,"1 LIFE",false,false,246,236)
 	_row("records","RECORDS",463,"",false,false,0,153)
 	_row("how","HOW TO PLAY",463,"",false,false,163,159)
 	_row("options","OPTIONS",463,"",false,false,332,150)
-	_text(profile.rank_name(),Vector2(x,y+562),20,GOLD,BOLD)
-	_text("FASTEST HIT     "+_time(profile.stats.fastest),Vector2(x+w,y+562),19,PAPER,TYPE,1.)
+	_row("gunsmith","GUNSMITH",518,"",false,false,0,153)
+	_text(profile.rank_name(),Vector2(x+167,y+549),18,GOLD,BOLD)
+	_text("FASTEST HIT     "+_time(profile.stats.fastest),Vector2(x+w,y+549),17,PAPER,TYPE,1.)
+
+func _gunsmith() -> void:
+	var bench = game.gunsmith
+	var pick: int = bench.index
+	var owned: bool = bench.available(pick)
+	if size.aspect()>=1.36:
+		_heading("S I X   S H O T S     /     %02d OF 06"%(pick+1),"Gunsmith")
+	_row("finish","FINISH",215,bench.NAMES[pick],false,true)
+	for i in bench.NAMES.size():
+		var p := Vector2(x+35+i*82,y+303)
+		var color := Color("566578") if i==0 else Color(bench.COLORS[i][0])
+		draw_circle(p,20,INK)
+		draw_circle(p,16,color)
+		if not bench.available(i):
+			_diamond(p,6,INK)
+		if pick==i:
+			draw_arc(p,23.,0.,TAU,36,GOLD,2.,true)
+	_text(bench.GOALS[pick],Vector2(x,y+369),24,GOLD if owned else PAPER,BOLD)
+	_text("Cosmetic only. All finishes use the same six-shot pistol.",Vector2(x,y+399),19,SOFT)
+	if owned:
+		_row("equip","EQUIPPED" if pick==game.ledger.finish else "EQUIP",452,"",true)
+	else:
+		_text("LOCKED",Vector2(x+16,y+484),22,DIM,BOLD)
+	_row("back","BACK",513)
 
 func _trail() -> void:
 	_heading("C A M P A I G N","Bounty Board")
@@ -202,8 +234,8 @@ func _trail() -> void:
 func _brief() -> void:
 	var entry: Dictionary = game.rival
 	var mode: int = game.mode
-	var title: String = ["WANTED","QUICK DUEL","DRAW DRILL","SURVIVAL"][mode]
-	_heading(title,entry.name if mode<2 else ("Deadeye" if mode==2 else "Last Stand"))
+	var title: String = ["WANTED","QUICK DUEL","DRAW DRILL","SURVIVAL","CROSSFIRE","SHOOTING GALLERY"][mode]
+	_heading(title,[entry.name,entry.name,"Deadeye","Last Stand","Crossfire","High Score"][mode])
 	if mode<2:
 		_text(entry.tag+"    /    "+entry.town,Vector2(x,y+203),28,GOLD,BOLD)
 		_text(entry.tip,Vector2(x,y+248),20,PAPER)
@@ -213,10 +245,17 @@ func _brief() -> void:
 		else:
 			_row("rival","OPPONENT",319,entry.name,false,true)
 	else:
-		var lines := ["Five signals. Try to land a hit on every draw.","Copper moves after two rounds and never fires back.","Win all five to record your average hit time."] if mode==2 else ["One life. One round against each rival.","Win to face the next gunslinger. Each lap gets faster.","Lose a round and the streak ends."]
+		var lines: Array = {
+			2:["Five signals. Land a hit on every draw.","Copper starts moving on round three.","Win all five to record your average hit time."],
+			3:["One life. One round against each rival.","Win to face the next gunslinger.","Each lap gets faster. One loss ends the streak."],
+			4:["Survive five waves. Three losses end your run.","The marker shows who fires next.","Crouch behind a crate or dash as they aim.","Chain hits within 720 ms for bonus points."],
+			5:["Clear five racks of six reds in 42 seconds.","Gold centers pay extra. Blue costs 250.","Four hits in a row raise your multiplier.","Miss or hit blue and the chain breaks."]
+		}[mode]
 		for i in lines.size():
 			_text(lines[i],Vector2(x,y+216+i*39),22,PAPER)
-	if mode!=game.Mode.DRILL:
+	if mode not in [game.Mode.DRILL,game.Mode.GALLERY]:
+		if game.ledger.settings.difficulty==2 and mode!=game.Mode.CROSSFIRE:
+			_text("ACE    /    Watch for footwork before the bell.",Vector2(x,y+316),18,RED,BOLD)
 		_row("set_difficulty","DIFFICULTY",392,game.ledger.OPTIONS.difficulty[game.ledger.settings.difficulty],false,true)
 	_row("play","START",460,"",true,false,0,0,57)
 	_row("back","BACK",527)
@@ -229,14 +268,18 @@ func _options() -> void:
 			continue
 		_row("set_"+key,key.to_upper(),174+i*51.,game.ledger.OPTIONS[key][game.ledger.settings[key]],false,true,0,0,46)
 		i+=1
-	_row("back","DONE",536)
+	if is_instance_valid(game.update_button) and not get_tree().paused:
+		_row("update",game.update_button.text,536,"",false,false,0,310)
+		_row("back","DONE",536,"",false,false,320,162)
+	else:
+		_row("back","DONE",536)
 
 func _how() -> void:
 	_heading("F I E L D   G U I D E","How to Play")
 	var lines := [
 		["01    HOLD FIRE","Aim at the chest. Fire before the cue and you lose."],
 		["02    DRAW!","Fire on the chime. One clean hit wins the round."],
-		["03    DODGE","Move when the barrel glints. Missed? Fire again."],
+		["03    DODGE","Dodge the glint. Hit back within 420 ms for a bonus."],
 		["CONTROLS","WASD   Move      Shift   Sprint      C   Slide      Q   Dash"],
 		["PISTOL","Left click   Fire      Right click   Aim      R   Reload      I   Inspect"]]
 	if game.touch:
@@ -251,11 +294,12 @@ func _records() -> void:
 	_heading("C A R E E R    /    "+game.ledger.rank_name(),"Records")
 	var stats: Dictionary = game.ledger.stats
 	var rows := [["Bounty stars","%d / 15"%game.ledger.medal_count()],["Duels won","%d / %d"%[stats.wins,stats.played]],["Fastest hit",_time(stats.fastest)],["Best drill average",_time(stats.drill)],["Best survival streak",str(stats.streak)],["Shot accuracy","%d%%"%roundi(100.*stats.hits/maxi(1,stats.shots))],["False starts",str(stats.fouls)]]
+	rows.append_array([["Headshots  /  Counters","%d  /  %d"%[stats.precision,stats.counters]],["Best duel",str(stats.score)],["Best Crossfire",str(stats.crossfire)],["Best Gallery",str(stats.gallery)]])
 	for i in rows.size():
-		var p := Vector2(x,y+202+i*48)
+		var p := Vector2(x,y+185+i*32)
 		_text(rows[i][0],p,22,SOFT)
 		_text(rows[i][1],p+Vector2.RIGHT*w,23,PAPER,BOLD,1.)
-		draw_line(p+Vector2(0,13),p+Vector2(w,13),RULE)
+		draw_line(p+Vector2(0,8),p+Vector2(w,8),RULE)
 	_row("back","BACK",536)
 
 func _pause_menu() -> void:
@@ -276,22 +320,36 @@ func _match() -> void:
 	elif game.mode==game.Mode.STREAK:
 		headline = "Run Over"
 		sub = "%d WINS     •     %s"%[game.wins,"NEW RECORD" if game.new_record else "BEST   %d"%game.ledger.stats.streak]
-	_heading("D U E L   R E P O R T",headline)
+	elif game.mode==game.Mode.GALLERY:
+		headline = "Rack Clear" if game.gallery.finished else "Time Up"
+		sub = "%d POINTS     /     %s"%[game.gallery.points,"NEW BEST" if game.new_record else "BEST   %d"%game.ledger.stats.gallery]
+	elif game.mode==game.Mode.CROSSFIRE:
+		headline = "All Clear" if game.posse.cleared else "Overrun"
+		sub = "%d POINTS     /     %s"%[game.match_score,"NEW BEST" if game.new_record else "BEST   %d"%game.ledger.stats.crossfire]
+	_heading("D U E L   R E P O R T" if game.mode<4 else ("C R O S S F I R E" if game.mode==4 else "G A L L E R Y"),headline)
 	_text(sub,Vector2(x,y+208),28,GOLD,BOLD)
 	var stats := [["FASTEST HIT",_time(game.best_ms())],["AVG. HIT",_time(game.average_hit())],["ACCURACY","%d%%"%roundi(100.*game.wins/maxi(1,game.attempts))]]
+	if game.mode==game.Mode.GALLERY:
+		stats = [["RED HITS","%d / 30"%game.gallery.hits],["BULLSEYES",str(game.gallery.centers)],["BEST CHAIN",str(game.gallery.longest)]]
+	elif game.mode==game.Mode.CROSSFIRE:
+		stats = [["WAVES","%d / 5"%game.wins],["HEADSHOTS",str(game.headshots)],["STRIKES","%d / 3"%game.posse.strikes]]
 	for i in 3:
 		var p := Vector2(x+i*167,y+260)
 		_text(stats[i][0],p,17,SOFT)
 		_text(stats[i][1],p+Vector2.DOWN*38,31,PAPER,BOLD)
-	if game.mode==game.Mode.TRAIL and victory:
+	if game.mode in [game.Mode.TRAIL,game.Mode.QUICK,game.Mode.STREAK]:
+		_text("%d PTS     /     %d HEADSHOTS     /     %d COUNTERS"%[game.match_score,game.headshots,game.counters],Vector2(x,y+333),18,GOLD,BOLD)
+	if game.mode==game.Mode.GALLERY:
+		_text("BLUE HITS   %d       /       ACCURACY   %d%%"%[game.gallery.safety,roundi(100.*game.gallery.hits/maxi(1,game.attempts))],Vector2(x,y+377),21,SOFT,BOLD)
+	elif game.mode==game.Mode.TRAIL and victory:
 		for j in 3:
 			_star(Vector2(x+14+j*36,y+361),14,GOLD if j<game.medals else DIM)
 		_text("TRAIL COMPLETE" if game.selected==4 else "BOUNTY CLAIMED",Vector2(x+136,y+369),23,GOLD,BOLD)
 	else:
-		_text("LAST ROUNDS",Vector2(x,y+355),17,SOFT)
+		_text("LAST ROUNDS",Vector2(x,y+362),17,SOFT)
 		var last: Array = game.history.slice(maxi(0,game.history.size()-5))
 		for i in last.size():
-			_text(_time(last[i]) if last[i] else "MISS",Vector2(x+i*95,y+387),20,PAPER if last[i] else RED)
+			_text(_time(last[i]) if last[i] else "MISS",Vector2(x+i*95,y+392),20,PAPER if last[i] else RED)
 	if game.mode==game.Mode.TRAIL and victory and game.selected<4:
 		_row("next","NEXT BOUNTY",439,game.RIVALS[game.selected+1].name,true,false,0,0,56)
 	else:
@@ -305,16 +363,29 @@ func _gameplay() -> void:
 	var banner := Rect2(mid.x-236.,0,472,62)
 	draw_rect(banner,BACK)
 	draw_line(banner.position+Vector2.DOWN*62,banner.end,Color("b58349"),1.6)
-	_text("YOU",center+Vector2(-169,38),23,PAPER,BOLD,.5)
-	_text(game.rival.name,center+Vector2(165,38),22,PAPER,BOLD,.5)
-	if normal:
-		_text("R %d"%game.round_number,center+Vector2(0,39),24,GOLD,BOLD,.5)
-		for i in 3:
-			for side in [-1,1]:
-				var p := center+Vector2(side*(44+i*23),31)
-				_diamond(p,8.,GOLD if i<(game.wins if side<0 else game.losses) else Color("594957"))
+	if game.mode==game.Mode.GALLERY:
+		var rack = game.gallery
+		_text("RACK %d / 5"%rack.rack,center+Vector2(-158,38),22,PAPER,BOLD,.5)
+		_text("%d PTS"%rack.points,center+Vector2(0,38),26,GOLD,BOLD,.5)
+		_text("×%d    %d LEFT"%[rack.multiplier(),rack.left],center+Vector2(153,38),21,PAPER,BOLD,.5)
+	elif game.mode==game.Mode.CROSSFIRE:
+		var team = game.posse
+		_text("WAVE %d / 5"%(team.wave+1),center+Vector2(-158,38),22,PAPER,BOLD,.5)
+		_text("%d PTS"%team.bonus,center+Vector2(0,38),25,GOLD,BOLD,.5)
+		_text("STRIKES  %d / 3"%team.strikes,center+Vector2(157,38),20,PAPER,BOLD,.5)
+		if game.phase!=game.Phase.RESULT:
+			_threat(team)
 	else:
-		_text("DRILL   %d / 5"%game.round_number if game.mode==game.Mode.DRILL else "STREAK   %d"%game.wins,center+Vector2(0,38),23,GOLD,BOLD,.5)
+		_text("YOU",center+Vector2(-169,38),23,PAPER,BOLD,.5)
+		_text(game.rival.name,center+Vector2(165,38),22,PAPER,BOLD,.5)
+		if normal:
+			_text("R %d"%game.round_number,center+Vector2(0,39),24,GOLD,BOLD,.5)
+			for i in 3:
+				for side in [-1,1]:
+					var p := center+Vector2(side*(44+i*23),31)
+					_diamond(p,8.,GOLD if i<(game.wins if side<0 else game.losses) else Color("594957"))
+		else:
+			_text("DRILL   %d / 5"%game.round_number if game.mode==game.Mode.DRILL else "STREAK   %d"%game.wins,center+Vector2(0,38),23,GOLD,BOLD,.5)
 	if game.phase==game.Phase.RESULT:
 		if game.elapsed<.22:
 			if game.won_round:
@@ -329,6 +400,10 @@ func _gameplay() -> void:
 		var heading := "ROUND WON" if game.won_round else "ROUND LOST"
 		if game.mode==game.Mode.DRILL:
 			heading = "ON TARGET" if game.won_round else "MISSED"
+		elif game.mode==game.Mode.CROSSFIRE:
+			heading = "WAVE CLEAR" if game.won_round else "STRIKE %d"%game.posse.strikes
+		elif game.mode==game.Mode.GALLERY:
+			heading = "ALL CLEAR" if game.won_round else "RANGE CLOSED"
 		_text(heading,Vector2(mid.x,top-1),37,PAPER,RYE,.5)
 		var summary: String = game.result
 		if game.won_round:
@@ -339,7 +414,9 @@ func _gameplay() -> void:
 			summary += "    /    WAIT FOR DRAW!"
 		else:
 			summary += "    /    "+_time(game.round_time)
-		if game.first_shot>0 and (not game.won_round or game.round_shots>1):
+		if game.score_gain>0:
+			summary += "    /    +%d"%game.score_gain
+		elif game.mode<4 and game.first_shot>0 and not game.won_round:
 			summary += "    /    FIRST SHOT   "+_time(game.first_shot)
 		_text(summary,Vector2(mid.x,top+35),21,GOLD if game.won_round else RED,BOLD,.5)
 		return
@@ -357,12 +434,30 @@ func _gameplay() -> void:
 			_text("LMB   Shoot      /      RMB   Aim      /      Q   Dash      /      Esc   Pause",Vector2(mid.x,size.y-35),18,PAPER,TYPE,.5,true)
 		if game.round_number==1:
 			var note: String = game.rival.tip if game.mode!=game.Mode.DRILL else "Five draws. No return fire."
+			if game.mode==game.Mode.GALLERY:
+				note = "Shoot red. Avoid blue. Empty cylinders reload automatically."
+			elif game.mode==game.Mode.CROSSFIRE:
+				note = "Watch the marker. Crouch behind crates to dodge fire."
 			_text(note,center+Vector2(0,173),20,PAPER,TYPE,.5,true)
 	elif game.elapsed<.68:
 		var rise := 0. if game.ledger.settings.motion else (1.-smoothstep(0.,.16,game.elapsed))*11.
 		_text("DRAW!",center+Vector2(0,156+rise),65,GOLD,RYE,.5,true)
 	else:
 		_text("%.1f s"%(game.clock-game.elapsed),center+Vector2(0,100),22,PAPER,TYPE,.5,true)
+	if game.phase==game.Phase.LIVE:
+		if game.elapsed<game.callout_until:
+			_text(game.callout,mid+Vector2(0,68),22,RED if game.callout.begins_with("BLUE") else GOLD,BOLD,.5,true)
+		if game.elapsed-game.mark_time<.13:
+			for i in 4:
+				var d := Vector2.ONE.normalized().rotated(i*PI/2)
+				draw_line(mid+d*12,mid+d*21,PAPER,3.,true)
+		if game.mode==game.Mode.GALLERY and game.gallery.rest>0.:
+			_text("RACK CLEAR",mid+Vector2(0,-72),26,GOLD,BOLD,.5,true)
+	if game.mode!=game.Mode.GALLERY and game.phase==game.Phase.LIVE and game.player._dash_cooldown>0.:
+		var loc := mid+Vector2(-41,95)
+		draw_rect(Rect2(loc,Vector2(82,4)),BACK)
+		draw_rect(Rect2(loc,Vector2(82*(1.-game.player._dash_cooldown/game.player.DASH_COOLDOWN),4)),GOLD)
+		_text("DASH",mid+Vector2(0,118),16,PAPER,BOLD,.5,true)
 	var origin := Vector2(105,45) if game.touch else Vector2(size.x-133,size.y-55)
 	var info: Dictionary = game.gun.get_status()
 	draw_rect(Rect2(origin+Vector2(-86,-28),Vector2(172,57)),Color("0a0e19c7"))
@@ -376,3 +471,20 @@ func _gameplay() -> void:
 		draw_rect(Rect2(origin+Vector2(-86,28),Vector2(172*info.reload_progress,3)),GOLD)
 	if info.reloading or info.magazine==0:
 		_text("RELOADING" if info.reloading else "RELOAD",origin+Vector2(0,60 if game.touch else -39),19,PAPER,BOLD,.5,true)
+
+func _threat(team) -> void:
+	var index: int = team.next_threat()
+	if index<0:
+		return
+	var camera: Camera3D = game.player.camera
+	var pos: Vector3 = team.members[index].global_position+Vector3.UP*2.12
+	var point := camera.unproject_position(pos)
+	if camera.is_position_behind(pos):
+		point.x = size.x if camera.to_local(pos).x>0. else 0.
+	point = point.clamp(Vector2(31,92),size-Vector2(31,48))
+	var remaining: float = team.timers[index]-(game.elapsed if game.phase==game.Phase.LIVE else 0.)
+	var color := RED if remaining<=.25 else GOLD
+	var arc := TAU*clampf(1.-remaining/1.75,.02,1.)
+	draw_circle(point,15.,BACK)
+	draw_arc(point,14.,-PI*.5,arc-PI*.5,32,color,3.,true)
+	draw_polyline(PackedVector2Array([point+Vector2(-6,-3),point+Vector2(0,4),point+Vector2(6,-3)]),color,3.,true)
