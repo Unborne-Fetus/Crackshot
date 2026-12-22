@@ -42,6 +42,29 @@ func load_profile() -> void:
 		stars[i] = clampi(int(data.get_value("medals",str(i),0)),0,3)
 		splits[i] = maxi(0,int(data.get_value("times",str(i),0)))
 
+# Stage the reset beside the save; only replace the active file after a complete write.
+func wipe_progress() -> bool:
+	if not can_save:
+		return false
+	var blank = get_script().new()
+	blank.settings = settings.duplicate()
+	blank.file = file+".wipe-tmp"
+	blank.save()
+	var staged := ProjectSettings.globalize_path(blank.file as String)
+	var target := ProjectSettings.globalize_path(file)
+	if not blank.saved or DirAccess.rename_absolute(staged,target)!=OK:
+		if FileAccess.file_exists(staged):
+			DirAccess.remove_absolute(staged)
+		saved = false
+		return false
+	stats = blank.stats
+	stars = blank.stars
+	splits = blank.splits
+	challenges = blank.challenges
+	finish = blank.finish
+	saved = true
+	return true
+
 func save() -> void:
 	if not can_save:
 		return

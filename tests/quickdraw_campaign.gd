@@ -92,7 +92,15 @@ func run() -> void:
 	await press("play")
 	game._pause()
 	await press("options")
-	check(game.hud.buttons.size()==7,"difficulty locked during match")
+	var options := []
+	for row in game.hud.buttons:
+		options.append(row.id)
+	check(not options.has("set_difficulty"),"difficulty locked during match")
+	check(not options.has("update"),"updates cannot interrupt a match")
+	await press("wipe_save")
+	check(game.hud.current_action()=="back","cancel selected by default")
+	await press("back")
+	check(game.screen=="options","cancel returns to paused Options")
 	await press("back")
 	await press("home")
 	check(game.phase==game.Phase.TITLE and not paused,"return from paused game")

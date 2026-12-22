@@ -19,16 +19,22 @@ Use WASD or arrows to move, Shift to sprint, Ctrl or C to crouch or slide, Q to 
 
 Run the project normally to open `quickdraw.tscn`. Use the **Quickdraw Web** and **Quickdraw Windows** export presets for standalone builds without the old world. The original scene and full export presets remain for the historical regression suites. [Rye](art/Rye-OFL.txt) and [Barlow Condensed](art/Barlow-OFL.txt) are distributed under the SIL Open Font License.
 
-After importing the project, run the four gameplay regression suites with Godot 4.7.2.
+After importing the project, run the five regression suites with Godot 4.7.2.
 
 ```sh
 godot --headless --fixed-fps 60 --script tests/quickdraw.gd -- --touch
 godot --headless --fixed-fps 60 --script tests/quickdraw_campaign.gd -- --touch
 godot --headless --fixed-fps 60 --script tests/quickdraw_arcade.gd -- --touch
 godot --headless --fixed-fps 60 --script tests/quickdraw_opening.gd -- --touch
+godot --headless --fixed-fps 60 --script tests/quickdraw_save_controls.gd -- --touch
 ```
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
+
+## Field Test 869 (v0.869.0)
+
+- Added an update button to the Quickdraw title screen; Windows uses the existing updater and Web reloads the latest deployed build.
+- Options can wipe the Quickdraw campaign, records and unlocks after confirmation, without touching preferences or legacy saves.
 
 ## Field Test 868 (v0.868.0)
 

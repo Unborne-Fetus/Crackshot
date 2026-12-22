@@ -88,6 +88,11 @@ func browse(step: int) -> void:
 	index = posmod(index+step,NAMES.size())
 	_color(display,index)
 
+func reset_finish() -> void:
+	index = 0
+	_color(display,0)
+	_color(equipped,0)
+
 func equip() -> void:
 	if available(index):
 		profile.finish = index

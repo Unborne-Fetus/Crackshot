@@ -142,6 +142,7 @@ func _draw() -> void:
 		"trail": _trail()
 		"brief": _brief()
 		"options": _options()
+		"confirm_wipe": _confirm_wipe()
 		"how": _how()
 		"gunsmith": _gunsmith()
 		"records": _records()
@@ -149,10 +150,12 @@ func _draw() -> void:
 		"match": _match()
 	if game.capture_failed:
 		_text("Click again to enable mouse capture.",Vector2(x,y+609),19,RED,TYPE,0.,true)
-	elif not game.ledger.saved:
-		_text("Local save unavailable",Vector2(x,y+609),19,RED)
+	elif game.wipe_message!="" and game.screen=="home":
+		_text(game.wipe_message,Vector2(x,y+629),19,GOLD)
+	elif not game.ledger.saved and game.screen!="confirm_wipe":
+		_text("Local save unavailable",Vector2(x,y+629),19,RED)
 	elif not game.touch:
-		_text("↑ ↓   SELECT       ENTER   CONFIRM"+("       ESC   BACK" if not game.screen in ["home","pause"] else ""),Vector2(x,y+611),15,DIM)
+		_text("↑ ↓   SELECT       ENTER   CONFIRM"+("       ESC   BACK" if not game.screen in ["home","pause"] else ""),Vector2(x,y+629),15,DIM)
 	draw_set_transform(Vector2.ZERO)
 	if not paused and not compact and game.screen!="gunsmith":
 		var corner := Vector2(size.x-48,size.y-42)
@@ -190,6 +193,9 @@ func _home() -> void:
 	_row("gunsmith","GUNSMITH",518,"",false,false,0,153)
 	_text(profile.rank_name(),Vector2(x+167,y+549),18,GOLD,BOLD)
 	_text("FASTEST HIT     "+_time(profile.stats.fastest),Vector2(x+w,y+549),17,PAPER,TYPE,1.)
+	var update: String = game.update_label()
+	if update!="":
+		_row("update",update,571,"v"+str(ProjectSettings.get_setting("application/config/version")),false,false,0,0,32)
 
 func _gunsmith() -> void:
 	var bench = game.gunsmith
@@ -281,11 +287,24 @@ func _options() -> void:
 			continue
 		_row("set_"+key,key.to_upper(),174+i*51.,game.ledger.OPTIONS[key][game.ledger.settings[key]],false,true,0,0,46)
 		i+=1
-	if is_instance_valid(game.update_button) and not get_tree().paused:
-		_row("update",game.update_button.text,536,"",false,false,0,310)
-		_row("back","DONE",536,"",false,false,320,162)
-	else:
-		_row("back","DONE",536)
+	var update: String = game.update_label()
+	var has_update := update!="" and not get_tree().paused
+	if has_update:
+		_row("update",update,536,"",false,false,0,0,38)
+	var top := 580. if has_update else 536.
+	_row("back","DONE",top,"",false,false,0,236,38)
+	_row("wipe_save","WIPE SAVE",top,"",false,false,246,236,38)
+
+func _confirm_wipe() -> void:
+	_heading("C A M P A I G N   S A V E","Wipe Save?")
+	_text("This deletes campaign progress, records and unlocks.",Vector2(x,y+224),22,PAPER)
+	_text("Your settings and original Crackshot saves stay intact.",Vector2(x,y+263),22,SOFT)
+	if get_tree().paused:
+		_text("Your current match will end.",Vector2(x,y+302),22,SOFT)
+	if game.wipe_message!="":
+		_text(game.wipe_message,Vector2(x,y+349),22,RED)
+	_row("back","CANCEL",411,"",true)
+	_row("confirm_wipe","WIPE SAVE",470)
 
 func _how() -> void:
 	_heading("F I E L D   G U I D E","How to Play")

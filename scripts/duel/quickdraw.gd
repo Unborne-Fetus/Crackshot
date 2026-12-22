@@ -38,6 +38,7 @@ var posse := preload("res://scripts/duel/posse.gd").new()
 var gallery := preload("res://scripts/duel/gallery.gd").new()
 var gunsmith := preload("res://scripts/duel/gunsmith.gd").new()
 var update_button: Button
+var wipe_message := ""
 var callout := ""
 var callout_until := 0.
 var flare := 0.
@@ -301,6 +302,11 @@ func _page(name_: String) -> void:
 	hud.reset_cursor()
 	capture_failed = false
 
+func update_label() -> String:
+	if is_instance_valid(update_button):
+		return update_button.text
+	return "REFRESH WEB BUILD" if OS.has_feature("web") else ""
+
 func _action(action: String, step := 1, adjust_only := false) -> void:
 	if action=="":
 		return
@@ -339,8 +345,25 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 			"equip":
 				gunsmith.equip()
 			"update":
+				if get_tree().paused or screen not in ["home","options"]:
+					return
 				if is_instance_valid(update_button) and not update_button.disabled:
 					update_button.pressed.emit()
+				elif OS.has_feature("web"):
+					JavaScriptBridge.eval("window.crackshotRefreshBuild?.()")
+			"wipe_save":
+				if screen=="options":
+					wipe_message = ""
+					_page("confirm_wipe")
+			"confirm_wipe":
+				if screen!="confirm_wipe":
+					return
+				if ledger.wipe_progress():
+					gunsmith.reset_finish()
+					wipe_message = "Campaign save cleared."
+					_home()
+				else:
+					wipe_message = "Could not clear the local save."
 			"crossfire","gallery":
 				mode = Mode.CROSSFIRE if action=="crossfire" else Mode.GALLERY
 				_cast(0 if mode==Mode.CROSSFIRE else 1)
@@ -364,7 +387,10 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 				_cast(selected+1)
 				_begin()
 			"back":
-				if get_tree().paused:
+				if screen=="confirm_wipe":
+					wipe_message = ""
+					_page("options")
+				elif get_tree().paused:
 					_page("pause")
 				elif screen=="brief" and mode==Mode.TRAIL:
 					_page("trail")
@@ -407,6 +433,7 @@ func _show_menu(name_: String) -> void:
 	_page(name_)
 
 func _begin() -> void:
+	wipe_message = ""
 	capture_failed = false
 	lock_timer = 0.
 	start_pending = true
