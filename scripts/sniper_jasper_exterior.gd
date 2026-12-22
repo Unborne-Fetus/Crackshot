@@ -1,6 +1,9 @@
 extends RefCounted
 ## Render-only asset; existing stylized poses and game rules remain unmodified.
-const Art := preload("res://art/sniper/crimson_jasper.glb")
+# The pistol-only export does not ship this optional model.
+static var Art: PackedScene:
+	get:
+		return load("res://art/sniper/crimson_jasper.glb") as PackedScene
 const SOURCE_SPAN := 8.928634
 const VIEW_SPAN := 1.281
 const SCALE := VIEW_SPAN / SOURCE_SPAN

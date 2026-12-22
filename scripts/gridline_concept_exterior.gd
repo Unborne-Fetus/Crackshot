@@ -1,6 +1,9 @@
 extends RefCounted
 ## Cosmetic meshes only: the firing, pose, and conversion state remain in the existing rig.
-const ART := preload("res://art/gridline/gridline_approved.glb")
+# The pistol-only export does not ship this optional model.
+static var ART: PackedScene:
+	get:
+		return load("res://art/gridline/gridline_approved.glb") as PackedScene
 const PAINT := preload("res://shaders/gridline_approved.gdshader")
 const COLORS := {
 	"Sand": Color("#c7a47b"), "Slate": Color("#32343b"), "Steel": Color("#626b74"),

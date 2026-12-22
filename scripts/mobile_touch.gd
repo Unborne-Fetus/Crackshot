@@ -29,6 +29,7 @@ var _actor: Node
 var _arsenal: Node
 var _menu: Callable
 var _atlas: Callable
+var pistol_only := false
 var _gameplay := false
 var _map := false
 var _owns_emulation := false
@@ -218,6 +219,8 @@ func _hit(at: Vector2) -> StringName:
 	return &""
 
 func _region_allowed(key: StringName) -> bool:
+	if pistol_only:
+		return key in [&"pause",&"sprint",&"dash",&"reload",&"fire",&"aim",&"jump",&"crouch"]
 	if _elevator or key==&"close_map":
 		return false
 	if key==&"atlas" and _workshop:

@@ -1,6 +1,9 @@
 extends RefCounted
 ## Sealed imported prop. Presentation only: existing pivots, stats and timers stay independent.
-const SOURCE := preload("res://art/shotgun/breakbeam_palette.glb")
+# The pistol-only export does not ship this optional model.
+static var SOURCE: PackedScene:
+	get:
+		return load("res://art/shotgun/breakbeam_palette.glb") as PackedScene
 const COLLAR_SWATCH := preload("res://art/shotgun/Tex_Weave.tres")
 const DISPLAY_TINTS := {
  "Ceramic": Color("#ccc2aa"), "Obsidian": Color("#282d37"),

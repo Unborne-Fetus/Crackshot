@@ -1,8 +1,19 @@
 # Crackshot
 
-An original first-person Godot prototype with an arsenal of earned Super modes. Made for desktop web play with mouse and keyboard.
+A first-person quickdraw duel built in Godot 4.7.2. Beat the Bronze Marshal to three rounds on a sunset frontier street.
+
+Click or tap to start. Line up the crosshair during **HOLD FIRE**. Wait for **DRAW!** and the chime. One hit wins, an early shot forfeits the round, and a ten-second standoff goes to the Marshal. After the draw you can sidestep a shot, slide, or dash. The Marshal gets faster with each round you win.
+
+Use WASD or arrows to move, Shift to sprint, Ctrl or C to crouch or slide, Q to dash, and Space to jump. Left click fires, right click aims, R reloads, I inspects the pistol, and Esc pauses. Touch players can drag to look and use the on-screen controls.
+
+Run the project normally to open `quickdraw.tscn`. Use the **Quickdraw Web** and **Quickdraw Windows** export presets for standalone builds without the old world. The original scene and full export presets remain for the historical regression suites. The Rye typeface is distributed under the [SIL Open Font License](art/Rye-OFL.txt).
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
+
+## Field Test 864 (v0.864.0)
+
+- Replaced the campaign launch with a first-to-three pistol duel. The original six-shot sidearm, first-person movement, aiming, recoil, reloads and touch controls carry over.
+- Added randomized draw signals, false starts, dodgeable return fire, fastest-hit timing and instant rematches. Removed weapon swaps, Supers, melee and grenades from play.
 
 ## Field Test 863 (v0.863.0)
 

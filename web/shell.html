@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07121c">
-<meta name="description" content="Crackshot: a fast first-person shooter with the Providence 3 Atrium and eleven dense fortress cities and mountain tunnels in a forty-square-mile alien frontier.">
-<title>Crackshot · Field Test 863 · v0.863.0</title>
+<meta name="theme-color" content="#1d1017">
+<meta name="description" content="Crackshot: a first-person quickdraw duel. Wait for the signal and beat the Marshal to three rounds.">
+<title>Crackshot · Field Test 864 · v0.864.0</title>
 $GODOT_HEAD_INCLUDE
 <style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#07121c;color:#ebf8fb}
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#1d1017;color:#fff0cc}
 *{box-sizing:border-box}
 html,body,canvas{width:100%;height:100%;margin:0;overflow:hidden}
 canvas{display:block;outline:0;touch-action:none;-webkit-user-select:none;user-select:none}
 html,body{overscroll-behavior:none}
-#loading{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 70% 5%,#18384b,#07121c 63%)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 70% 5%,#7d3f30,#1d1017 63%)}
 #loading[hidden]{display:none}
-.card{width:min(100%,620px);padding:clamp(23px,6vw,50px);border-radius:18px;border:1px solid #345568;background:#0b1b28;box-shadow:0 24px 100px #040a13aa}
-.kicker{color:#9bf6ef;letter-spacing:.16em;font-size:.81rem;font-weight:700}
+.card{width:min(100%,620px);padding:clamp(23px,6vw,50px);border-radius:18px;border:1px solid #996345;background:#29181a;box-shadow:0 24px 100px #040a13aa}
+.kicker{color:#ffc05b;letter-spacing:.16em;font-size:.81rem;font-weight:700}
 h1{font-size:clamp(2.8rem,10vw,5.4rem);line-height:1;margin:.26em 0 .16em;letter-spacing:-.065em}
-#status{color:#c0d2da;margin:19px 0 12px;line-height:1.4}
-progress{width:100%;height:8px;accent-color:#9bf6ef;border:0}
-.hint{color:#92aeba;font-size:.85rem;margin:18px 0 0;line-height:1.4}
-a{color:#9bf6ef}
+#status{color:#f2d8ae;margin:19px 0 12px;line-height:1.4}
+progress{width:100%;height:8px;accent-color:#ffc05b;border:0}
+.hint{color:#d7b490;font-size:.85rem;margin:18px 0 0;line-height:1.4}
+a{color:#ffc05b}
 #retry{margin-top:14px;padding:8px 12px;border-radius:7px;border:1px solid #629f9e;background:#13303d;color:#f2ffff;font:inherit;cursor:pointer}
 </style>
 </head>
@@ -29,9 +29,9 @@ a{color:#9bf6ef}
 <canvas id="canvas" tabindex="0" aria-label="Crackshot first-person game">This game needs a browser with WebGL 2 support.</canvas>
 <main id="loading" aria-live="polite">
 <section class="card">
-<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 863 / v0.863.0</div>
+<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 864 / v0.864.0</div>
 <h1>CRACKSHOT</h1>
-<p id="status">Loading Crackshot…</p>
+<p id="status">Loading Quickdraw…</p>
 <progress id="progress" max="100" aria-label="Loading progress"></progress>
 <button id="retry" hidden type="button">Reload game</button>
 <p class="hint">Use mouse and keyboard on desktop, or on-screen controls on phones and tablets.</p>
@@ -102,7 +102,7 @@ a{color:#9bf6ef}
         showWaiting();
         const percentage = Math.min(100, Math.floor(100 * loaded / total));
         bar.value = percentage;
-        status.textContent = percentage < 100 ? "Loading Crackshot… " + percentage + "%" : "Starting Crackshot…";
+        status.textContent = percentage < 100 ? "Loading Quickdraw… " + percentage + "%" : "Starting Crackshot…";
       }
     }
   }).catch(fail);

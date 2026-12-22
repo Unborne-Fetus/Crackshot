@@ -181,6 +181,8 @@ var input_suspended: bool:
 		_modal_input_suspended = value
 		if value:
 			_cancel_input()
+var pistol_only := false
+var holstered := false
 var slot: int = 0
 var last_weapon_slot := -1
 var magazines: Array[int] = [SHOTGUN_CAPACITY, 40, int(WEAPONS[PISTOL_SLOT]["capacity"]), RIFLE_CAPACITY]
@@ -303,6 +305,8 @@ var _sound: AudioStreamPlayer
 var _sound_random := RandomNumberGenerator.new()
 
 func setup(player: CharacterBody3D, camera: Camera3D) -> void:
+	if pistol_only:
+		slot = PISTOL_SLOT
 	_actor = player
 	_combat_residue = COMBAT_RESIDUE.new()
 	_combat_residue.name = &"CombatResidue"
@@ -339,11 +343,14 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_build_melee_glove()
 	_build_utility_hand()
 	_bind_player_skin()
-	_build_arc()
+	if not pistol_only:
+		_build_arc()
 	_build_audio()
 	_show_slot()
 
 func set_commander_reward(id: StringName) -> void:
+	if pistol_only:
+		return
 	# The world grants the reward; an empty ID restores the standard kit.
 	if id not in [&"", &"minigun", &"rocket"] or id == _commander_reward:
 		return
@@ -433,7 +440,7 @@ func reset_arsenal() -> void:
 	_shield_raise_visual = 0.0
 	_last_shield_visual = 0.0
 	_super_blend = 0.0
-	slot = 0
+	slot = PISTOL_SLOT if pistol_only else 0
 	last_weapon_slot = -1
 	super_remaining = 0.0
 	super_charge = 0
@@ -462,7 +469,7 @@ func swap_last_weapon() -> void:
 		select_weapon(last_weapon_slot)
 
 func select_weapon(index: int) -> void:
-	if index < 0 or index >= WEAPONS.size() or index == slot or super_remaining > 0.0 or is_melee_active():
+	if pistol_only or index < 0 or index >= WEAPONS.size() or index == slot or super_remaining > 0.0 or is_melee_active():
 		return
 	_cancel_inspect()
 	last_weapon_slot = slot
@@ -486,6 +493,8 @@ func cycle_weapon(step: int) -> void:
 	select_weapon(posmod(slot + step, WEAPONS.size()))
 
 func activate_super() -> bool:
+	if pistol_only:
+		return false
 	if not active or input_suspended or super_remaining > 0.0 or is_melee_active() or super_charge<SUPER_CHARGE_MAX:
 		return false
 	_cancel_inspect()
@@ -695,6 +704,16 @@ func _physics_process(delta: float) -> void:
 	var has_pointer: bool = is_instance_valid(_camera) and (touch_input or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and not input_suspended
 	if _climb_active() or _motorcycle_active():
 		has_pointer = false
+	if pistol_only:
+		tick_timers(delta)
+		if has_pointer:
+			if Input.is_action_just_pressed(&"reload"):
+				reload_weapon()
+			if Input.is_action_just_pressed(&"inspect"):
+				inspect_weapon()
+			if Input.is_action_just_pressed(&"fire"):
+				request_fire()
+		return
 	if has_pointer:
 		# Changing weapons wins over a pending trigger on the outgoing weapon.
 		for i: int in range(WEAPON_ACTIONS.size()):
@@ -953,7 +972,7 @@ func _update_hip_presentation(delta: float) -> void:
 	var allows_animation := active and not input_suspended and _view.visible and point.is_finite() \
 		and not aiming and not is_inspecting() and not is_melee_active() \
 		and not is_grenade_prepared() and _reload_remaining<=0.0 and _shot_pose<=0.0
-	if _hip_render_slot!=slot:
+	if _hip_render_slot!=slot and not holstered:
 		if allows_animation and (slot==PISTOL_SLOT or _hip_render_slot==PISTOL_SLOT):
 			_hip_animation = 1 if slot==PISTOL_SLOT else -1
 			_hip_elapsed = 0.0
@@ -1127,7 +1146,15 @@ func _relay_action_presentation() -> bool:
 func scope_overlay_opacity() -> float:
 	return smoothstep(.32,.90,_scope_presentation_blend) if slot==3 and aiming and active and not input_suspended and not _relay_action_presentation() else 0.0
 
+func set_holstered(value: bool) -> void:
+	holstered = value
+	_view.visible = _weapon_visible()
+	if value:
+		_hip_render_slot = -1 # Start the existing hip draw on the next reveal.
+
 func _weapon_visible() -> bool:
+	if holstered:
+		return false
 	if workshop_observer or observing or hub_polisher_active or _motorcycle_active() or _relay_action_presentation():
 		return false
 	# Surface swimming owns the stroke rig and blocks fire separately.
@@ -1521,6 +1548,8 @@ func _melee_contact(body: CollisionObject3D, reach: float, require_facing: bool)
 # One target, one safe landing tile. A roof, intervening ledge, or occupied
 # approach rejects the dive instead of teleporting the player through it.
 func melee_attack(quiet: bool=false) -> bool:
+	if pistol_only:
+		return false
 	# Keep older callers harmless: quiet executions are no longer a game action.
 	if quiet:
 		return false
@@ -2228,6 +2257,8 @@ func _cancel_grenade_input() -> void:
 	_cancel_grenade_aim()
 
 func begin_grenade_aim() -> bool:
+	if pistol_only:
+		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or grenade_remaining > 0.0 or is_melee_active():
 		return false
 	_grenade_aiming = true
@@ -2322,6 +2353,8 @@ func roll_grenade() -> bool:
 	return _spawn_grenade({"origin": origin, "roll": true, "direction": direction, "roll_speed": roll_velocity.length(), "fall_speed": 0.0})
 
 func _can_launch_grenade() -> bool:
+	if pistol_only:
+		return false
 	return active and not input_suspended and is_instance_valid(_camera) and grenade_remaining <= 0.0 and not is_melee_active()
 
 func _spawn_grenade(launch: Dictionary) -> bool:
@@ -2550,6 +2583,8 @@ func _bind_player_skin() -> void:
 	var controls: Array[Node3D] = [_glove,_grab_glove,_melee_palm,_melee_boot,_utility_hand,
 		_suit_links[4],_suit_links[5]]
 	for rig: Dictionary in _viewmodel_rigs:
+		if rig.is_empty():
+			continue
 		controls.append(rig.offhand)
 		controls.append(rig.firing)
 	# The grenade and shield emitter remain equipment; their hand is skin.
@@ -3049,7 +3084,8 @@ func _show_slot() -> void:
 	if not is_instance_valid(_view):
 		return
 	for idx: int in range(_models.size()):
-		_models[idx].visible = idx == slot
+		if _models[idx] != null:
+			_models[idx].visible = idx == slot
 	if _viewmodel_rigs.size() > slot:
 		var rig: Dictionary = _viewmodel_rigs[slot]
 		_pose_super_form(rig)
@@ -3065,6 +3101,11 @@ func _pose_super_form(rig: Dictionary) -> void:
 func _build_viewmodels() -> void:
 	_model_artist = Viewmodels.new()
 	for index: int in range(WEAPONS.size()):
+		if pistol_only and index != PISTOL_SLOT:
+			# Keep authored handling indices without constructing unused rigs.
+			_models.append(null)
+			_viewmodel_rigs.append({})
+			continue
 		var spec: Dictionary = WEAPONS[index]
 		var rig: Dictionary = _model_artist.build(index, spec["name"], spec["accent"],true,index==PISTOL_SLOT)
 		var model: Node3D = rig["model"]
