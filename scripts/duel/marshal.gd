@@ -30,30 +30,16 @@ var glint := MeshInstance3D.new()
 var warning := StandardMaterial3D.new()
 var target := Vector3.INF
 var fall: Tween
-var steps := SideStep.new()
+const Motion := preload("res://scripts/duel/duelist_motion.gd")
+var steps := Motion.new()
+var last_step := 0
 
-# Layer lateral footwork over the imported upper-body aim animation.
-class SideStep extends SkeletonModifier3D:
-	var phase := 0.
-	var stride := 0.
+func stand_off() -> void:
+	steps.start(Motion.Pose.READY)
 
-	func _process_modification() -> void:
-		if is_zero_approx(stride):
-			return
-		var rig := get_skeleton()
-		for leg in [".L",".R"]:
-			var t := phase + (PI if leg==".L" else 0.)
-			var lift := maxf(0.,sin(t))
-			var sway := .25*cos(t)*stride
-			var bend := .41*lift*absf(stride)
-			_rotate(rig,"thigh"+leg,sway,bend)
-			_rotate(rig,"shin"+leg,0.,-2.*bend)
-			_rotate(rig,"foot"+leg,-sway,bend)
-
-	func _rotate(rig: Skeleton3D, bone: String, sway: float, bend: float) -> void:
-		var idx := rig.find_bone(bone)
-		var pose := rig.get_bone_pose_rotation(idx)
-		rig.set_bone_pose_rotation(idx,Quaternion(Vector3.BACK,sway)*Quaternion(Vector3.RIGHT,bend)*pose)
+func salute() -> void:
+	steps.start(Motion.Pose.SALUTE)
+	create_tween().tween_property(pistol,"rotation:x",pistol.rotation.x-TAU,.67).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 func _ready() -> void:
 	collision_layer = 2
@@ -108,7 +94,9 @@ func reset(x: float, distance := 9.) -> void:
 	kick = 0.
 	collision_layer = 2
 	show()
-	steps.stride = 0.
+	steps.start(Motion.Pose.PORTRAIT)
+	last_step = 0
+	pistol.rotation = Vector3.ZERO
 	position = Vector3(x,0,5.-distance)
 	glint.hide()
 	rotation.y = PI
@@ -132,6 +120,7 @@ func take_damage(amount: float) -> void:
 		var point := to_global(Vector3(0,1.1,-.25))
 		Impact.burst(self,point,Color("8ed9ff"),18)
 		Audio.spatial(self,&"hit_metal",point,-1.,38.)
+		steps.clang = 1.
 		deflected.emit()
 		return
 	health = maxf(0.,health-amount)
@@ -140,20 +129,34 @@ func take_damage(amount: float) -> void:
 	collision_layer = 0
 	glint.hide()
 	Impact.burst(self,global_position+Vector3.UP*(1.61 if precision else 1.18),visor.albedo_color)
+	steps.start(Motion.Pose.DOWN)
+	steps.stride = 0.
 	fall = create_tween().set_parallel()
 	fall.tween_property(body,"rotation:x",1.53,.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fall.tween_property(body,"position:y",.21,.48)
+	fall.tween_property(body,"position:y",.24,.48)
+	fall.chain().tween_property(body,"rotation:x",1.44,.075)
+	fall.chain().tween_property(body,"rotation:x",1.53,.1)
+	fall.tween_callback(_land)
 	defeated.emit(self)
 
+func _land() -> void:
+	Impact.burst(self,to_global(Vector3(0,.14,1.05)),Color("be8551"),15,true)
+
 func draw_pistol() -> void:
-	body.play_clip("aim",.24)
+	steps.start(Motion.Pose.DRAW)
+	body.play_clip("aim",.19)
 	holster.set_seated(false)
 	pistol.show()
 
 func sidestep(distance: float) -> void:
 	position.x += distance
-	steps.phase = fposmod(steps.phase+absf(distance)*TAU/.85,TAU)
-	steps.stride = signf(distance)
+	steps.phase += absf(distance)*TAU/1.22
+	steps.stride = clampf(distance/(get_physics_process_delta_time()*2.36),-1.,1.)
+	var step := floori(steps.phase/PI)
+	if step>last_step:
+		last_step = step
+		var boot := Vector3(.17 if step%2 else -.17,.046,0)
+		Impact.burst(self,to_global(boot),Color("bc8255"),5,true)
 
 func sight_point(player: CharacterBody3D) -> Vector3:
 	return player.position+Vector3.UP*(.67 if player.is_crouched else 1.15)
@@ -168,7 +171,9 @@ func track(player: CharacterBody3D) -> void:
 	pistol.global_position = wrist.global_position + Vector3.UP*.06
 	pistol.look_at(point)
 	kick = maxf(0.,kick-get_physics_process_delta_time()*6.)
-	pistol.rotate_object_local(Vector3.RIGHT,kick*.34)
+	var pull := 1.-smoothstep(.02,.25,steps.age)
+	pistol.rotate_object_local(Vector3.RIGHT,kick*.34-1.16*pull)
+	pistol.rotate_object_local(Vector3.BACK,-pull*.6)
 
 func fire(player: CharacterBody3D) -> void:
 	var origin := pistol.to_global(Vector3(0,.025,-.456))
@@ -176,6 +181,7 @@ func fire(player: CharacterBody3D) -> void:
 	glint.hide()
 	flash.light_energy = 8.
 	kick = 1.
+	steps.recoil = 1.
 	Impact.burst(self,origin,Color("b2a09a"),9,true)
 	create_tween().tween_property(flash,"light_energy",0.,.11)
 	Audio.spatial(self,&"pistol",origin,1.,48.)
@@ -242,6 +248,12 @@ func _tailor(rival: Dictionary) -> void:
 				old.free()
 	var gold := _paint(Color("edb55a") if costume!="VESPER" else Color("cadcec"),.54)
 	var leather := _paint(Color("462731"))
+	leather.albedo_texture = preload("res://art/quickdraw/brown_leather_Diffuse.jpg")
+	leather.albedo_color = Color("ffd8b8")
+	leather.normal_enabled = true
+	leather.normal_texture = preload("res://art/quickdraw/brown_leather_nor_gl.jpg")
+	leather.normal_scale = 1.41
+	leather.uv1_scale = Vector3(.27,1.,1.)
 	var black := _paint(Color("171325"),.29)
 	var cloth := _paint(Color(rival.cloth))
 	var accent := _paint(Color(rival.eye),.24)
@@ -341,6 +353,11 @@ func dress(rival: Dictionary) -> void:
 			var paint := ShaderMaterial.new()
 			paint.shader = preload("res://shaders/duel_marshal.gdshader")
 			paint.set_shader_parameter("grit",preload("res://art/wilderness_ground/gravel_relief.png"))
+			paint.set_shader_parameter("linen",preload("res://art/quickdraw/rough_linen_Diffuse.jpg"))
+			paint.set_shader_parameter("linen_n",preload("res://art/quickdraw/rough_linen_nor_gl.jpg"))
+			paint.set_shader_parameter("metal_map",preload("res://art/quickdraw/rusty_metal_02_Diffuse.jpg"))
+			paint.set_shader_parameter("metal_map_n",preload("res://art/quickdraw/rusty_metal_02_nor_gl.jpg"))
+			paint.set_shader_parameter("metal_map_r",preload("res://art/quickdraw/rusty_metal_02_Rough.jpg"))
 			paint.set_shader_parameter("felt",Color(rival.cloth))
 			paint.set_shader_parameter("enamel",Color(rival.armor))
 			paint.set_shader_parameter("lamp",Color(rival.eye))

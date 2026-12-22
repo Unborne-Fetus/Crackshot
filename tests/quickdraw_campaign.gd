@@ -33,10 +33,9 @@ func press(id: String) -> void:
 	check(false,"missing "+id+" on "+game.screen)
 
 func hit() -> void:
-	game.marshal.position.x = 0.
 	game.delay = 0.
 	await frames(4)
-	game.player._apply_look_angles(Vector2(0.,.057))
+	aim_chest()
 	var fire: Vector2 = game.touch._regions[&"fire"][0]
 	game.touch.button_touch(1,fire,true)
 	await frames(2)
@@ -109,3 +108,9 @@ func run() -> void:
 	if not failures:
 		print("CRACKSHOT CAMPAIGN PASS")
 	quit(int(failures!=0))
+
+func aim_chest() -> void:
+	var player = game.player
+	var point: Vector3 = game.marshal.position+Vector3.UP*1.12
+	var dir: Vector3 = player.camera.global_position.direction_to(point)
+	player._apply_look_angles(Vector2(atan2(dir.x,-dir.z),player._pitch-asin(dir.y)))

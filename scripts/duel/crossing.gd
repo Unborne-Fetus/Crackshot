@@ -26,6 +26,7 @@ var sun := DirectionalLight3D.new()
 var rim := DirectionalLight3D.new()
 var town := Node3D.new()
 var rail := Node3D.new()
+var dust := CPUParticles3D.new()
 var freight := Node3D.new()
 var rotor := Node3D.new()
 var motes := CPUParticles3D.new()
@@ -60,12 +61,24 @@ func _ready() -> void:
 	add_child(rim)
 	finish.shader = preload("res://shaders/duel_street.gdshader")
 	finish.set_shader_parameter("grain",GRAVEL)
+	finish.set_shader_parameter("timber",preload("res://art/quickdraw/weathered_plank_siding_Diffuse.jpg"))
+	finish.set_shader_parameter("timber_n",preload("res://art/quickdraw/weathered_plank_siding_nor_gl.jpg"))
+	finish.set_shader_parameter("timber_r",preload("res://art/quickdraw/weathered_plank_siding_Rough.jpg"))
+	finish.set_shader_parameter("iron",preload("res://art/quickdraw/rusty_metal_02_Diffuse.jpg"))
+	finish.set_shader_parameter("iron_n",preload("res://art/quickdraw/rusty_metal_02_nor_gl.jpg"))
+	finish.set_shader_parameter("iron_r",preload("res://art/quickdraw/rusty_metal_02_Rough.jpg"))
+	finish.set_shader_parameter("cliff",preload("res://art/quickdraw/rock_face_Diffuse.jpg"))
+	finish.set_shader_parameter("cliff_n",preload("res://art/quickdraw/rock_face_nor_gl.jpg"))
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(200,200)
 	ground.mesh = plane
 	sand.shader = preload("res://shaders/duel_ground.gdshader")
 	sand.set_shader_parameter("sand",SAND)
+	sand.set_shader_parameter("hardpan",preload("res://art/quickdraw/cracked_red_ground_Diffuse.jpg"))
+	sand.set_shader_parameter("hardpan_n",preload("res://art/quickdraw/cracked_red_ground_nor_gl.jpg"))
+	sand.set_shader_parameter("shingle",preload("res://art/quickdraw/dry_ground_rocks_Diffuse.jpg"))
+	sand.set_shader_parameter("shingle_n",preload("res://art/quickdraw/dry_ground_rocks_nor_gl.jpg"))
 	sand.set_shader_parameter("gravel",GRAVEL)
 	ground.material_override = sand
 	add_child(ground)
@@ -109,6 +122,7 @@ func _ready() -> void:
 	_train()
 	_particles(motes,200,Color(1.,.83,.59,.62),Vector3(.014,.014,.014),Vector3(.96,.08,.1),1.45,6.)
 	_particles(rain,1750,Color(.74,.88,1.,.32),Vector3(.009,.24,.009),Vector3(.16,-1.,.01),14.,1.)
+	_drifting_sand()
 	apply(0,1,false)
 
 func apply(index: int, detail: int, reduced_motion: bool) -> void:
@@ -142,6 +156,9 @@ func apply(index: int, detail: int, reduced_motion: bool) -> void:
 	for lamp in lamps:
 		lamp.visible = detail>0
 		lamp.light_energy = l[8]*2.
+	dust.visible = detail>0 and not wet and not still
+	dust.emitting = dust.visible
+	dust.color = Color(l[3],.16 if night else .29)
 	motes.emitting = not wet and detail>0 and not still
 	rain.emitting = wet and not still
 	motes.visible = motes.emitting
@@ -151,10 +168,38 @@ func apply(index: int, detail: int, reduced_motion: bool) -> void:
 func _process(delta: float) -> void:
 	if not still:
 		breeze += delta
+		finish.set_shader_parameter("wind",breeze)
 		freight.position.x = 33.-fposmod(breeze*4.4+11.,85.)
 		if stage==3:
 			sand.set_shader_parameter("wind",breeze)
 		rotor.rotate_z(delta*(.32 if stage!=3 else 1.16))
+
+func _drifting_sand() -> void:
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(3.4,.48)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	paint.albedo_texture = preload("res://scripts/duel/impact.gd").haze()
+	paint.vertex_color_use_as_albedo = true
+	sheet.material = paint
+	dust.mesh = sheet
+	dust.position = Vector3(-8.,.16,-8.)
+	dust.amount = 42
+	dust.lifetime = 5.5
+	dust.preprocess = 5.
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(1.,.1,7.)
+	dust.gravity = Vector3.ZERO
+	dust.direction = Vector3.RIGHT
+	dust.initial_velocity_min = 2.84
+	dust.initial_velocity_max = 4.
+	dust.scale_amount_min = .62
+	dust.scale_amount_max = 1.65
+	dust.spread = 1.4
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dust)
 
 func _particles(node: CPUParticles3D, count: int, color: Color, size: Vector3, dir: Vector3, speed: float, life: float) -> void:
 	var mesh := BoxMesh.new()
@@ -323,7 +368,7 @@ func _tuft(at: Vector3, h: float) -> void:
 		var angle := TAU*i/9.
 		var out := Vector3(sin(angle),0,cos(angle))
 		var blade := h*rng.randf_range(.53,1.4)
-		_box(at+out*blade*.26+Vector3.UP*blade*.32,Vector3(blade*.1,blade,.014),Color("9e773f") if i%2==0 else Color("79713e"),Vector3(rng.randf_range(.12,1.19),angle,0),2)
+		_box(at+out*blade*.26+Vector3.UP*blade*.32,Vector3(blade*.1,blade,.014),Color("9e773f") if i%2==0 else Color("79713e"),Vector3(rng.randf_range(.12,1.19),angle,0),4)
 
 func _pole(x: float,z: float) -> void:
 	_box(Vector3(x,2.86,z),Vector3(.17,5.72,.17),EDGE)

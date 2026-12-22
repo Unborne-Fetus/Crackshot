@@ -77,6 +77,7 @@ func line_up(game) -> void:
 		patterns.append(profile)
 		bot.dress(profile)
 		bot.reset(LANES[count-2][i],profile.range+randf_range(-.4,.4))
+		bot.stand_off()
 		bot.look_at(Vector3(0.,0.,5.))
 		timers.append(1.34-.118*wave+penalty+posmod(i-first,count)*.51)
 

@@ -85,10 +85,9 @@ func _run() -> void:
 	check(game.wins==0 and game.losses==0,"rematch resets score")
 	for i in 3:
 		check(gun.get_status().magazine==6 and game.player.health==100,"fresh cylinder and health")
-		game.marshal.position.x = 0.
 		game.delay = .01
 		await frames(4)
-		game.player._apply_look_angles(Vector2(0,.061))
+		aim_chest()
 		var button: Vector2 = game.touch._regions[&"fire"][0]
 		game.touch.button_touch(1,button,true)
 		await frames(2)
@@ -102,3 +101,9 @@ func _run() -> void:
 	if not failures:
 		print("CRACKSHOT QUICKDRAW PASS")
 	quit(1 if failures else 0)
+
+func aim_chest() -> void:
+	var player = game.player
+	var point: Vector3 = game.marshal.position+Vector3.UP*1.12
+	var dir: Vector3 = player.camera.global_position.direction_to(point)
+	player._apply_look_angles(Vector2(atan2(dir.x,-dir.z),player._pitch-asin(dir.y)))

@@ -2,11 +2,11 @@ extends RefCounted
 ## Local career. One save slot per device, entirely independent of legacy saves.
 const FILE := "user://quickdraw.ini"
 const RIVALS := [
-	{"name":"COPPER", "town":"Rust Junction", "tag":"The deputy", "tip":"Takes a steady first shot. Aim for the chest.", "shot":1.04,"step":1.27,"wait":.33,"lead":.0,"gap":.79,"range":8.2,"goal":650,"cloth":"ba3824","armor":"63778b","eye":"ffc442"},
-	{"name":"SWITCH", "town":"Red Rock Yard", "tag":"The rail thief", "tip":"Sidesteps early and doubles back. Track the coat.", "shot":.94,"step":2.48,"wait":.09,"lead":.03,"gap":.69,"range":9.4,"goal":600,"cloth":"197e8f","armor":"b87a44","eye":"68f9ff"},
-	{"name":"VESPER", "town":"Moonrise", "tag":"The night watch", "tip":"Stands still to aim, then fires twice in quick succession.", "shot":.81,"step":1.7,"wait":.51,"lead":.0,"gap":.38,"range":11.2,"goal":520,"cloth":"755bbd","armor":"8395b0","eye":"ff577d"},
-	{"name":"STORM", "town":"Thunder Pass", "tag":"The tracker", "tip":"Leads moving targets. Reverse direction at the glint.", "shot":.73,"step":2.22,"wait":.19,"lead":.13,"gap":.6,"range":9.9,"goal":480,"cloth":"b4913e","armor":"4b8581","eye":"92ffb6"},
-	{"name":"SUNDOWN", "town":"Last Light", "tag":"The last marshal", "tip":"Changes pace after each shot. Win the draw or dash.", "shot":.62,"step":2.66,"wait":.13,"lead":.09,"gap":.48,"range":10.3,"goal":420,"cloth":"ac2437","armor":"b68b50","eye":"ff6937"},
+	{"name":"COPPER", "town":"Rust Junction", "tag":"The deputy", "tip":"Takes one long step. Catch him as he plants.", "shot":1.05,"step":1.27,"break_x":1.02,"advance":0,"duration":0.34,"lead":.0,"gap":.79,"range":8.2,"goal":650,"cloth":"ba3824","armor":"63778b","eye":"ffc442"},
+	{"name":"SWITCH", "town":"Red Rock Yard", "tag":"The rail thief", "tip":"Breaks wide, then cuts back. Track the coat.", "shot":.91,"step":2.48,"break_x":1.46,"advance":0,"duration":0.32,"lead":.03,"gap":.69,"range":9.4,"goal":600,"cloth":"197e8f","armor":"b87a44","eye":"68f9ff"},
+	{"name":"VESPER", "town":"Moonrise", "tag":"The night watch", "tip":"Brakes to aim and fires a fast second shot.", "shot":.84,"step":1.7,"break_x":1.25,"advance":0.16,"duration":0.28,"lead":.0,"gap":.38,"range":11.2,"goal":520,"cloth":"755bbd","armor":"8395b0","eye":"ff577d"},
+	{"name":"STORM", "town":"Thunder Pass", "tag":"The tracker", "tip":"Closes the gap. Reverse at the glint to dodge.", "shot":.78,"step":2.22,"break_x":1.18,"advance":1.15,"duration":0.38,"lead":.13,"gap":.6,"range":9.9,"goal":480,"cloth":"b4913e","armor":"4b8581","eye":"92ffb6"},
+	{"name":"SUNDOWN", "town":"Last Light", "tag":"The last marshal", "tip":"Mixes short feints with a long second step.", "shot":.69,"step":2.66,"break_x":1.54,"advance":0.28,"duration":0.34,"lead":.09,"gap":.48,"range":10.3,"goal":420,"cloth":"ac2437","armor":"b68b50","eye":"ff6937"},
 ]
 const OPTIONS := {
 	"difficulty":["ROOKIE","REGULAR","ACE"],

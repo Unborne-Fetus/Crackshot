@@ -847,6 +847,15 @@ func _process(delta: float) -> void:
 	# inspection frame and the newly visible rest pose agree.
 	var inspection := _tick_inspect(delta)
 	var hip := _hip_view_pose()
+	# Keep the revolver and its hammer visible between shots. This carry
+	# pose blends back to the original sight, inspect and reload anchors.
+	var carry := 0.
+	if pistol_only and not is_inspecting():
+		carry = 1.-sidearm_closeup
+		var aspect := _camera.get_viewport().get_visible_rect().size.aspect()
+		var offset := minf(.224,aspect*.188)
+		hip += Vector3(offset,.064,.174)*carry
+		carry *= 1.-_aim_blend
 	# Pull the Farline prop and its fitted gloves closer to the body on
 	# the ordinary carry pose, not the camera, optics, or reload animation.
 	var settled_farline_carry := slot==3 and active and not input_suspended \
@@ -873,6 +882,10 @@ func _process(delta: float) -> void:
 		_view.rotation = stock_pose.weapon_rot
 	else:
 		_view.rotation += (movement.rot as Vector3)+Vector3(HAND_HELD_ROLL[slot])*(1.0-_aim_blend)*(1.0-chest)
+	if carry>0.:
+		var sway := sin(_role_clock*2.54) if _actor.camera_motion else 0.
+		var breath := sin(_role_clock*3.06) if _actor.camera_motion else 0.
+		_view.rotation += Vector3(.054+.009*breath+_shot_pose*.19,.113+.017*sway,-.095+.023*breath-.105*_shot_pose)*carry
 	if _inspect_hot_auto and is_inspecting() and _viewmodel_rigs.size()>slot:
 		_model_artist.apply_automatic_fumble(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false))
 	if is_inspecting() and slot in [PISTOL_SLOT,3] and _viewmodel_rigs.size()>slot:
@@ -994,6 +1007,8 @@ func _update_hip_presentation(delta: float) -> void:
 			_hip_outgoing_pose = _view.transform
 		return
 	var duration := HIP_DRAW_SECONDS if _hip_animation>0 else HIP_STOW_SECONDS
+	if pistol_only:
+		duration = .245
 	_hip_elapsed = minf(_hip_elapsed+maxf(0.0,delta),duration)
 	var t := _hip_elapsed/duration
 	var near_hip := _camera.to_local(point)+Vector3(.04,.08,-.06)
@@ -1005,7 +1020,12 @@ func _update_hip_presentation(delta: float) -> void:
 		_hip_draw_last_offset = ((near_hip-_view.position)*(1.0-rise)
 			+Vector3(.085,.035,-.09)*arc).limit_length(.68)
 		_view.position += _hip_draw_last_offset
-		_view.rotation.z -= .21*arc
+		if pistol_only:
+			# Roll the cylinder outward to clear the belt, sweep forward
+			# and settle the sights. Shooting cancels the motion immediately.
+			_view.rotation += Vector3(-.64*(1.-rise)+.084*arc,.26*arc,-.48*arc)
+		else:
+			_view.rotation.z -= .21*arc
 		_hip_outgoing_pose = _view.transform
 	elif t<HIP_STOW_HANDOFF:
 		# One rig at a time: the old pistol and its hand go down together.

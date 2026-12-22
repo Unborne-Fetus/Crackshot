@@ -43,6 +43,12 @@ var callout_until := 0.
 var flare := 0.
 var mark_time := -1.
 var counter_until := -1.
+var walk_in := Vector3.ZERO
+var opening_origin := Vector3.ZERO
+var opening_side := 0.
+var opening_time := 0.
+var opening_distance := 0.
+var opening_fake := false
 var bluff_at := INF
 var bluff_end := INF
 var match_score := 0
@@ -491,15 +497,26 @@ func _round() -> void:
 	if ledger.settings.difficulty==2 and mode in [Mode.TRAIL,Mode.QUICK,Mode.STREAK]:
 		# On Ace, the rival can change lanes before the bell. The signal and
 		# the false-start boundary stay on the exact same physics tick.
-		bluff_at = randf_range(.42,delay-.37)
+		bluff_at = randf_range(.71,delay-.37)
 		bluff_end = bluff_at+randf_range(.25,.57)
+	player.base_fov = 76. if mode in [Mode.GALLERY, Mode.CROSSFIRE] else 66.
 	player.reset_player(Vector3(0,0,5))
+	if mode!=Mode.GALLERY:
+		# Both mouse and touch use Player.active. Keep the barrel well below
+		# boot level until the signal. No warp, aim assist or input delay at DRAW.
+		player._apply_look_angles(Vector2(0,.238))
+		player.active = false
 	player.set_physics_process(false)
 	gun.active = false
 	gun.aiming = false
 	gun.reset_arsenal()
 	gun.set_holstered(true)
-	marshal.reset(randf_range(-1.55,1.55),rival.range)
+	marshal.reset(randf_range(-1.78,1.78),rival.range)
+	marshal.stand_off()
+	walk_in = marshal.position
+	if round_number==1 and mode in [Mode.TRAIL,Mode.QUICK,Mode.STREAK]:
+		marshal.position += Vector3(-drift*.93,0,-.53)
+		marshal.rotation.y = PI+drift*.68
 	marshal.armored = playing_rule(Rule.ARMORED)
 	if playing_rule(Rule.ONE_SHOT):
 		gun.magazines[gun.PISTOL_SLOT] = 1
@@ -519,6 +536,7 @@ func _round() -> void:
 func _draw_signal() -> void:
 	phase = Phase.LIVE
 	elapsed = 0.
+	player.active = true
 	_player_control(true)
 	player.directional_input_suspended = mode==Mode.GALLERY
 	gun.active = true
@@ -533,14 +551,55 @@ func _draw_signal() -> void:
 		return
 	if mode==Mode.GALLERY:
 		return
+	marshal.rotation.y = PI
 	marshal.draw_pistol()
-	var bonus := .26 if touch else 0.
+	_plan_break()
+	var bonus := .34 if touch else 0.
 	var difficulty := float([.29,0.,-.105][ledger.settings.difficulty])
 	var pressure := minf(wins*.016,.27) if mode==Mode.STREAK else wins*.033
-	shot_at = maxf(.36,rival.shot+randf_range(-.057,.078)+difficulty-pressure)+bonus
+	shot_at = maxf(.45,rival.shot+randf_range(-.057,.078)+difficulty-pressure)+bonus
 	if mode==Mode.DRILL:
 		shot_at = INF
-	next_feint = .39 if selected==1 else randf_range(.54,1.1)
+	next_feint = opening_time+randf_range(.25,.5)
+
+func _plan_break() -> void:
+	opening_origin = marshal.position
+	opening_side = [-1.,1.].pick_random()
+	if absf(opening_origin.x)>1.65:
+		opening_side = -signf(opening_origin.x)
+	var speed: float = [.76,1.,1.13][ledger.settings.difficulty]
+	opening_time = rival.duration*randf_range(.92,1.13)/speed
+	opening_distance = rival.break_x*randf_range(.84,1.13)*speed
+	opening_fake = selected==4 and randf()<.54
+	if mode==Mode.DRILL:
+		opening_fake = false
+		opening_distance = [0.,.59,.96,1.22,1.48][round_number-1]
+	drift = -opening_side if selected in [1,3] else opening_side
+
+func _footwork(delta: float) -> void:
+	# Travel is a function of time, so a slow frame cannot shorten a dodge.
+	var t := clampf(elapsed/opening_time,0.,1.)
+	if elapsed<=opening_time+delta:
+		var progress := smoothstep(0.,1.,t)
+		if opening_fake:
+			progress = -.21*smoothstep(0.,.29,t)+1.21*smoothstep(.29,1.,t)
+		var dest := opening_origin.x+opening_side*opening_distance*progress
+		marshal.sidestep(dest-marshal.position.x)
+		marshal.position.z = opening_origin.z+float(rival.advance)*progress
+		return
+	# Let Copper set his feet. Vesper holds a stable sight picture for
+	# the second shot. Switch cuts back across the original line.
+	var planted := (selected==0 and shots==0) or (selected==2 and (shots%2==1 or shots==0 or shot_at-elapsed<.24))
+	if planted or (mode==Mode.DRILL and round_number<3):
+		marshal.steps.stride = 0.
+		return
+	if elapsed>next_feint and selected in [1,4]:
+		drift = -drift
+		next_feint = elapsed+randf_range(.34,.86)
+	var burst := 1.68 if elapsed<snap_until else 1.
+	marshal.sidestep(drift*delta*rival.step*speed_scale*burst)
+	if absf(marshal.position.x)>3.8:
+		drift = -signf(marshal.position.x)
 
 func _physics_process(delta: float) -> void:
 	if start_pending:
@@ -563,6 +622,11 @@ func _physics_process(delta: float) -> void:
 				_finish(false,"TOO SOON")
 			elif elapsed>=delay:
 				_draw_signal()
+			elif round_number==1 and elapsed<=.66 and mode in [Mode.TRAIL,Mode.QUICK,Mode.STREAK]:
+				var left := 1.-smoothstep(.0,.61,elapsed)
+				marshal.sidestep(walk_in.x-drift*.93*left-marshal.position.x)
+				marshal.position.z = walk_in.z-.53*left
+				marshal.rotation.y = PI+drift*.68*left
 			elif elapsed>=bluff_at and elapsed<bluff_end:
 				marshal.sidestep(drift*delta*float(rival.step)*1.35)
 			elif elapsed>=bluff_end:
@@ -613,19 +677,7 @@ func _duel(delta: float) -> void:
 		return
 	if playing_rule(Rule.RIPOSTE):
 		gun.trigger_locked = elapsed+delta>counter_until
-	if elapsed>next_feint and selected in [1,4]:
-		drift = -drift
-		next_feint = elapsed+randf_range(.34,.86)
-	# Vesper plants both feet for the double shot. Sundown accelerates
-	# out of the turn, but the position of the glint is always truthful.
-	var planted := selected==2 and (shots%2==1 or shot_at-elapsed<.24)
-	if planted:
-		marshal.steps.stride = 0.
-	if not planted and elapsed>rival.wait and (mode!=Mode.DRILL or round_number>=3):
-		var burst := 1.68 if elapsed<snap_until else 1.
-		marshal.sidestep(drift*delta*rival.step*speed_scale*burst)
-		if absf(marshal.position.x)>3.8:
-			drift = -signf(marshal.position.x)
+	_footwork(delta)
 	if elapsed>=shot_at-.17 and not marshal.target.is_finite():
 		marshal.target = marshal.sight_point(player)+Vector3(player.velocity.x,0,player.velocity.z)*rival.lead
 	marshal.track(player)
@@ -744,6 +796,8 @@ func _finish(won: bool, reason: String) -> void:
 	player.active = false
 	gun.active = false
 	if not won:
+		if reason=="OUTDRAWN" and mode!=Mode.CROSSFIRE:
+			marshal.salute()
 		gun.set_holstered(true)
 		gun._play_sound(&"overheat",.77,-12.)
 	else:

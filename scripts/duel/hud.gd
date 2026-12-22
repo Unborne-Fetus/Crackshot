@@ -172,7 +172,7 @@ func _home() -> void:
 	draw_line(Vector2(x+196,y+69),Vector2(x+w-7,y+69),RULE,1.5)
 	_diamond(Vector2(x+w,y+69),4,GOLD)
 	_text("CRACKSHOT",Vector2(x-4,y+157),76,PAPER,RYE)
-	_text("Wait for DRAW!   One hit wins.   First to three takes the duel.",Vector2(x,y+199),21,SOFT)
+	_text("Wait for DRAW!   Raise your aim.   First to three wins.",Vector2(x,y+199),21,SOFT)
 	var step: int = profile.unlocked()
 	var start := "START CAMPAIGN" if profile.medal_count()==0 else "CONTINUE"
 	if profile.stars[4]>0:
@@ -259,7 +259,7 @@ func _brief() -> void:
 		_row("rule","RULE",313,game.RULE_NAMES[game.rule],false,true)
 	else:
 		var lines: Array = {
-			2:["Five signals. Land a hit on every draw.","Copper starts moving on round three.","Win all five to record your average hit time."],
+			2:["Five signals. Land a hit on every draw.","Each draw adds a longer sidestep.","Win all five to record your average hit time."],
 			3:["One life. One round against each rival.","Win to face the next gunslinger.","Each lap gets faster. One loss ends the streak."],
 			4:["Survive five waves. Three losses end your run.","The marker shows who fires next.","Crouch behind a crate or dash as they aim.","Chain hits within 720 ms for bonus points."],
 			5:["Clear five racks of six reds in 42 seconds.","Gold centers pay extra. Blue costs 250.","Four hits in a row raise your multiplier.","Miss or hit blue and the chain breaks."]
@@ -290,8 +290,8 @@ func _options() -> void:
 func _how() -> void:
 	_heading("F I E L D   G U I D E","How to Play")
 	var lines := [
-		["01    HOLD FIRE","Aim at the chest. Fire before the cue and you lose."],
-		["02    DRAW!","Fire on the chime. One clean hit wins the round."],
+		["01    HOLD FIRE","Your aim starts low. Wait for the bell to move."],
+		["02    DRAW!","Lift your aim, track their step, then fire."],
 		["03    DODGE","Dodge the glint. Hit back within 420 ms for a bonus."],
 		["CONTROLS","WASD   Move      Shift   Sprint      C   Slide      Q   Dash"],
 		["PISTOL","Left click   Fire      Right click   Aim      R   Reload      I   Inspect"]]
@@ -452,7 +452,11 @@ func _gameplay() -> void:
 	draw_circle(mid,2.4,INK)
 	draw_circle(mid,1.5,aim_color)
 	if game.phase==game.Phase.WAIT:
-		_text("HOLD FIRE",center+Vector2(0,139),35,PAPER,RYE,.5,true)
+		_text("HOLD FIRE",center+Vector2(0,112),33,PAPER,RYE,.5,true)
+		if game.mode!=game.Mode.GALLERY:
+			draw_arc(mid,19.,0.,TAU,36,INK,4.,true)
+			draw_arc(mid,19.,0.,TAU,36,GOLD,1.7,true)
+			_text("ON DRAW   /   "+("SWIPE UP TO AIM" if game.touch else "RAISE YOUR AIM"),mid+Vector2(0,54),20,GOLD,BOLD,.5,true)
 		if game.round_number==1 and game.mode!=game.Mode.DRILL and not game.touch:
 			_text("LMB   Shoot      /      RMB   Aim      /      Q   Dash      /      Esc   Pause",Vector2(mid.x,size.y-35),18,PAPER,TYPE,.5,true)
 		if game.round_number==1 or (game.mode==game.Mode.QUICK and game.rule>0):
@@ -463,10 +467,10 @@ func _gameplay() -> void:
 				note = "Shoot red. Avoid blue. Empty cylinders reload automatically."
 			elif game.mode==game.Mode.CROSSFIRE:
 				note = "Watch the marker. Crouch behind crates to dodge fire."
-			_text(note,center+Vector2(0,173),20,PAPER,TYPE,.5,true)
+			_text(note,center+Vector2(0,147),20,PAPER,TYPE,.5,true)
 	elif game.elapsed<.68:
 		var rise := 0. if game.ledger.settings.motion else (1.-smoothstep(0.,.16,game.elapsed))*11.
-		_text("DODGE!" if game.gun.trigger_locked else "DRAW!",center+Vector2(0,156+rise),65,GOLD,RYE,.5,true)
+		_text("DODGE!" if game.gun.trigger_locked else "DRAW!",center+Vector2(0,138+rise),57,GOLD,RYE,.5,true)
 	else:
 		_text("%.1f s"%(game.clock-game.elapsed),center+Vector2(0,100),22,PAPER,TYPE,.5,true)
 	if game.phase==game.Phase.LIVE:

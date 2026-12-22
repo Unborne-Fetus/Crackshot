@@ -13,21 +13,29 @@ Visit the **Gunsmith** to preview six cosmetic finishes for the same pistol. Win
 
 Career stars, records and preferences save locally on this device. Drill results stay separate from competitive shot accuracy. Options include three difficulty levels, three graphics presets, reduced motion, sensitivity, reticle color and separate volume controls. Choose Lite to reduce shadow and particle costs.
 
-Click or tap to start. Line up the crosshair during **HOLD FIRE**. Wait for **DRAW!** and the chime. One hit wins, an early shot forfeits the round, and a ten-second standoff goes to the Marshal. After the draw you can sidestep a shot, slide, or dash. Watch for the muzzle glint just before the rival shoots. Storm predicts your movement, so change direction late. Hit within 420 ms of dodging a shot for a counter bonus. On Ace, rivals can sidestep before the bell.
+Click or tap to start. In a duel your gun starts holstered and your aim stays below the rival’s boots during **HOLD FIRE**. When **DRAW!** appears, move the mouse up or swipe up on the right, track the opening step and fire. A click on the bell alone puts a round into the dirt. In Classic, one hit wins, an early shot forfeits the round, and a ten-second standoff goes to the Marshal. After the draw you can sidestep a shot, slide, or dash. Watch for the muzzle glint just before the rival shoots. Storm predicts your movement, so change direction late. Hit within 420 ms of dodging a shot for a counter bonus. On Ace, rivals can sidestep before the bell.
 
 Use WASD or arrows to move, Shift to sprint, Ctrl or C to crouch or slide, Q to dash, and Space to jump. Left click fires, right click aims, R reloads, I inspects the pistol, and Esc pauses. Touch players can drag to look and use the on-screen controls.
 
 Run the project normally to open `quickdraw.tscn`. Use the **Quickdraw Web** and **Quickdraw Windows** export presets for standalone builds without the old world. The original scene and full export presets remain for the historical regression suites. [Rye](art/Rye-OFL.txt) and [Barlow Condensed](art/Barlow-OFL.txt) are distributed under the SIL Open Font License.
 
-After importing the project, run the three gameplay regression suites with Godot 4.7.2.
+After importing the project, run the four gameplay regression suites with Godot 4.7.2.
 
 ```sh
 godot --headless --fixed-fps 60 --script tests/quickdraw.gd -- --touch
 godot --headless --fixed-fps 60 --script tests/quickdraw_campaign.gd -- --touch
 godot --headless --fixed-fps 60 --script tests/quickdraw_arcade.gd -- --touch
+godot --headless --fixed-fps 60 --script tests/quickdraw_opening.gd -- --touch
 ```
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
+
+## Field Test 868 (v0.868.0)
+
+- Reworked the opening draw. Start low, lift your aim on the signal and track each rival’s opening move. The first shot is available immediately. Draw Drill builds up from a stationary target to longer sidesteps.
+- Added a walk to the mark, weight shifts, hand and hat gestures, draw and recoil poses, moving cloth, armor reactions, victory flourishes and jointed falls. The first-person pistol now clears the belt, rolls into position and settles between shots.
+- Added [CC0 material scans and credits](art/quickdraw/SOURCE.md) for wood, rusted steel, linen, leather, rock and desert terrain. Wind moves the grass and carries dust across the street.
+- Added a test of immediate and aimed shots against every rival on Rookie, Regular and Ace.
 
 ## Field Test 867 (v0.867.0)
 
