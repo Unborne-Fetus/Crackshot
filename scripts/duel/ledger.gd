@@ -19,6 +19,8 @@ const OPTIONS := {
 }
 var settings := {"difficulty":1,"quality":1,"motion":0,"sensitivity":2,"reticle":0,"music":3,"effects":4}
 var stats := {"wins":0,"played":0,"fastest":0,"drill":0,"streak":0,"shots":0,"hits":0,"fouls":0,"crossfire":0,"gallery":0,"precision":0,"counters":0,"score":0}
+# Each rival has a bit for each non-classic Quick Duel victory.
+var challenges := [0,0,0,0,0]
 var finish := 0
 var stars := [0,0,0,0,0]
 var splits := [0,0,0,0,0]
@@ -36,6 +38,7 @@ func load_profile() -> void:
 	for key in stats:
 		stats[key] = maxi(0,int(data.get_value("record",key,0)))
 	for i in RIVALS.size():
+		challenges[i] = clampi(int(data.get_value("challenges",str(i),0)),0,7)
 		stars[i] = clampi(int(data.get_value("medals",str(i),0)),0,3)
 		splits[i] = maxi(0,int(data.get_value("times",str(i),0)))
 
@@ -49,6 +52,7 @@ func save() -> void:
 	for key in stats:
 		data.set_value("record",key,stats[key])
 	for i in RIVALS.size():
+		data.set_value("challenges",str(i),challenges[i])
 		data.set_value("medals",str(i),stars[i])
 		data.set_value("times",str(i),splits[i])
 	saved = data.save(file)==OK
@@ -68,3 +72,10 @@ func improve(key: String, value: int) -> bool:
 		stats[key] = value
 		return true
 	return false
+
+func challenge_count() -> int:
+	var total := 0
+	for mask in challenges:
+		for i in 3:
+			total += (mask >> i) & 1
+	return total

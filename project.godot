@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Crackshot"
-config/version="0.866.0"
+config/version="0.867.0"
 run/main_scene="res://quickdraw.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 

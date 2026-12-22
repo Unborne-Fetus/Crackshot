@@ -19,6 +19,18 @@ const Updates := preload("res://scripts/windows_updates.gd")
 const POINTS := 3
 enum Phase { TITLE, WAIT, LIVE, RESULT, MATCH }
 enum Mode { TRAIL, QUICK, DRILL, STREAK, CROSSFIRE, GALLERY }
+enum Rule { CLASSIC, ONE_SHOT, ARMORED, RIPOSTE }
+const RULE_NAMES := ["CLASSIC","ONE SHOT","ARMORED","RIPOSTE"]
+const RULE_TIPS := [
+	"First to three. One clean hit wins each round.",
+	"One bullet per round. A miss costs you the round.",
+	"Only headshots count. Body hits bounce off armor.",
+	"Dodge first. You have 420 ms to return fire."
+]
+var rule := Rule.CLASSIC
+var new_badge := false
+var closeup := Camera3D.new()
+var cinematic := false
 var phase := Phase.TITLE
 var mode := Mode.TRAIL
 var screen := "home"
@@ -87,7 +99,7 @@ var bell_clip := AudioStreamWAV.new()
 
 func _ready() -> void:
 	if Updates.handle_startup(get_tree()):
-		for node in [player,gun,marshal,hud,crossing,portrait,menu_light,music,ambience,bell,posse,gallery,gunsmith]:
+		for node in [player,gun,marshal,hud,crossing,portrait,menu_light,music,ambience,bell,posse,gallery,gunsmith,closeup]:
 			node.free()
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
@@ -114,6 +126,9 @@ func _ready() -> void:
 	gallery.contact.connect(_plate_hit)
 	gallery.completed.connect(_clear_gallery)
 	marshal.defeated.connect(_hit)
+	marshal.deflected.connect(_armor_hit)
+	stage.add_child(closeup)
+	closeup.fov = 44.
 	player.died.connect(_lost)
 	stage.add_child(portrait)
 	portrait.fov = 35.
@@ -215,6 +230,8 @@ func _process(delta: float) -> void:
 	lens.set_shader_parameter("flash",flare if not ledger.settings.motion and screen=="" else 0.)
 	lens.set_shader_parameter("sting",impact)
 	lens.set_shader_parameter("darken",.51 if portrait.current else .28+impact*.44)
+	if cinematic and phase==Phase.RESULT and not get_tree().paused:
+		_finish_camera()
 	if portrait.current:
 		menu_clock += delta
 		var sway := 0. if ledger.settings.motion else sin(menu_clock*.41)*.055
@@ -226,6 +243,7 @@ func _process(delta: float) -> void:
 			portrait.look_at(Vector3(-.49*wide,1.29,-4.))
 		portrait.h_offset = 0. if gunsmith.visible else -.04
 		if gunsmith.visible:
+			portrait.position.y = 3.1
 			portrait.rotation.x = -.96
 			gunsmith.layout(get_viewport().get_visible_rect().size.aspect(),0. if ledger.settings.motion else menu_clock)
 	if start_pending and not touch:
@@ -286,6 +304,9 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 		options[key] = posmod(options[key]+step,Ledger.OPTIONS[key].size())
 		_apply_options()
 		ledger.save()
+	elif action=="rule":
+		rule = posmod(rule+step,RULE_NAMES.size()) as Rule
+		marshal.armored = playing_rule(Rule.ARMORED)
 	elif action=="finish":
 		gunsmith.browse(step)
 	elif action=="rival":
@@ -321,6 +342,7 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 			"trail","how","records","options":
 				_page(action)
 			"quick":
+				rule = Rule.CLASSIC
 				mode = Mode.QUICK
 				_page("brief")
 			"drill","streak":
@@ -328,6 +350,9 @@ func _action(action: String, step := 1, adjust_only := false) -> void:
 				_cast(0)
 				_page("brief")
 			"play","resume":
+				_begin()
+			"next_challenge":
+				_cast((selected+1)%RIVALS.size())
 				_begin()
 			"next":
 				_cast(selected+1)
@@ -355,6 +380,7 @@ func _home() -> void:
 	_show_menu("home")
 
 func _show_menu(name_: String) -> void:
+	cinematic = false
 	gunsmith.hide()
 	posse.hide_encounter()
 	gallery.deactivate()
@@ -411,6 +437,7 @@ func _start() -> void:
 	else:
 		wins = 0
 		match_score = 0
+		new_badge = false
 		headshots = 0
 		counters = 0
 		score_chain = 0
@@ -432,8 +459,15 @@ func _start() -> void:
 	if touch:
 		touch.set_mode(true,false)
 
+func playing_rule(which: Rule) -> bool:
+	return mode==Mode.QUICK and rule==which
+
 func _round() -> void:
+	cinematic = false
+	player.camera.current = true
 	phase = Phase.WAIT
+	gun.trigger_locked = false
+	gun.reload_disabled = false
 	round_number = wins+losses+1
 	elapsed = 0.
 	shots = 0
@@ -466,6 +500,9 @@ func _round() -> void:
 	gun.reset_arsenal()
 	gun.set_holstered(true)
 	marshal.reset(randf_range(-1.55,1.55),rival.range)
+	marshal.armored = playing_rule(Rule.ARMORED)
+	if playing_rule(Rule.ONE_SHOT):
+		gun.magazines[gun.PISTOL_SLOT] = 1
 	match mode:
 		Mode.CROSSFIRE:
 			clock = 14.
@@ -485,6 +522,8 @@ func _draw_signal() -> void:
 	_player_control(true)
 	player.directional_input_suspended = mode==Mode.GALLERY
 	gun.active = true
+	gun.reload_disabled = playing_rule(Rule.ONE_SHOT)
+	gun.trigger_locked = playing_rule(Rule.RIPOSTE)
 	gun.set_holstered(false)
 	marshal.steps.stride = 0.
 	if DisplayServer.get_name()!="headless":
@@ -555,6 +594,11 @@ func match_done() -> bool:
 	return maxi(wins,losses)>=POINTS
 
 func _duel(delta: float) -> void:
+	# Arsenal resolves the shot before this physics step. A hit has already
+	# ended the round, so a spent cartridge here can only be a miss.
+	if playing_rule(Rule.ONE_SHOT) and round_shots>0:
+		_finish(false,"MISSED")
+		return
 	if mode in [Mode.CROSSFIRE,Mode.GALLERY]:
 		if mode==Mode.GALLERY:
 			gallery.tick(delta)
@@ -567,6 +611,8 @@ func _duel(delta: float) -> void:
 			if elapsed>=clock:
 				_finish(false,"TIME EXPIRED")
 		return
+	if playing_rule(Rule.RIPOSTE):
+		gun.trigger_locked = elapsed+delta>counter_until
 	if elapsed>next_feint and selected in [1,4]:
 		drift = -drift
 		next_feint = elapsed+randf_range(.34,.86)
@@ -590,6 +636,7 @@ func _duel(delta: float) -> void:
 			return
 		# A real evade earns a brief reprieve and a counter-shot bonus.
 		counter_until = elapsed+.42
+		gun.trigger_locked = false
 		_note("DODGE   /   COUNTER!",.42)
 		gun._play_sound(&"swing",1.34,-15.)
 		var gap: float = rival.gap
@@ -610,7 +657,7 @@ func _fired() -> void:
 	attempts += 1
 	if mode==Mode.GALLERY:
 		gallery.trigger()
-	elif mode!=Mode.CROSSFIRE:
+	elif mode!=Mode.CROSSFIRE and not playing_rule(Rule.ONE_SHOT):
 		_check_miss.call_deferred(round_number,round_shots)
 	if round_shots==1:
 		first_shot = roundi((elapsed+get_physics_process_delta_time())*1000.)
@@ -629,6 +676,9 @@ func _check_miss(number: int, bullet: int) -> void:
 		drift = -drift
 		snap_until = elapsed+.29
 		next_feint = snap_until+.18
+
+func _armor_hit() -> void:
+	_note("ARMORED   /   AIM HIGH",.55)
 
 func _plate_hit(value: int, bull: bool) -> void:
 	mark_time = elapsed
@@ -699,6 +749,25 @@ func _finish(won: bool, reason: String) -> void:
 	else:
 		gun._play_sound(&"lift_arrived",1.35,-12.)
 	_record()
+	cinematic = won and mode in [Mode.TRAIL,Mode.QUICK] and not ledger.settings.motion and (match_done() or marshal.precision or reason=="COUNTER")
+	if cinematic and marshal.fall:
+		marshal.fall.set_speed_scale(.46)
+
+func _finish_camera() -> void:
+	# Keep the initial recoil in first person, then track the falling rig.
+	if ledger.settings.motion:
+		cinematic = false
+		player.camera.current = true
+		return
+	if elapsed<.12:
+		return
+	var travel := smoothstep(.12,1.94,elapsed)
+	var side := -1. if marshal.position.x<0. else 1.
+	var offset := Vector3(side*(1.09+travel*.64),1.19+travel*.69,-1.65+travel*.54)
+	closeup.position = marshal.to_global(offset)
+	var subject := marshal.body.to_global(Vector3(0,1.27,0))
+	closeup.look_at(subject-Vector3.UP*(.14-.24*travel))
+	closeup.current = true
 
 func _record() -> void:
 	var stats := ledger.stats
@@ -736,8 +805,13 @@ func _record() -> void:
 	if match_done():
 		if mode==Mode.DRILL and wins==5:
 			new_record = ledger.improve("drill",average_hit())
+		if mode==Mode.QUICK and rule!=Rule.CLASSIC and wins==POINTS:
+			var flag := 1 << (rule-1)
+			new_badge = (ledger.challenges[selected] & flag)==0
+			ledger.challenges[selected] |= flag
 		if mode in [Mode.TRAIL,Mode.QUICK]:
-			stats.score = maxi(stats.score,match_score)
+			if mode==Mode.TRAIL or rule==Rule.CLASSIC:
+				stats.score = maxi(stats.score,match_score)
 			stats.played += 1
 			stats.wins += int(wins==POINTS)
 		if mode==Mode.TRAIL and wins==POINTS:

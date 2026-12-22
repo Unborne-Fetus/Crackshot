@@ -183,6 +183,8 @@ var input_suspended: bool:
 		if value:
 			_cancel_input()
 var pistol_only := false
+var reload_disabled := false
+var trigger_locked := false
 var holstered := false
 var slot: int = 0
 var last_weapon_slot := -1
@@ -519,6 +521,8 @@ func activate_super() -> bool:
 	return true
 
 func reload_weapon() -> bool:
+	if reload_disabled:
+		return false
 	_cancel_inspect()
 	var spec: Dictionary = WEAPONS[slot]
 	var temporary := _temporary_mag_active()
@@ -669,6 +673,8 @@ func _fire_lock_remaining() -> float:
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
 func request_fire() -> bool:
+	if trigger_locked:
+		return false
 	_cancel_inspect()
 	if not _deadlock_queue.is_empty():
 		return false
@@ -1753,6 +1759,8 @@ func _resolve_melee_hit() -> void:
 
 
 func fire_weapon() -> bool:
+	if trigger_locked:
+		return false
 	_cancel_inspect()
 	if _climb_active():
 		return false

@@ -25,9 +25,11 @@ func shoot(target: Vector3) -> void:
 	game.gun.aiming = true
 	check(game.gun.fire_weapon(),"pistol ready")
 
-func play(id: String) -> void:
+func play(id: String, rule := 0) -> void:
 	game._home()
 	game._action(id)
+	if rule:
+		game._action("rule",rule)
 	await frames(3)
 	check(game.screen=="brief" and game.hud.buttons.size()>=2,id+" briefing")
 	game._action("play")
@@ -113,10 +115,7 @@ func run() -> void:
 	check(game.screen=="match" and game.losses==3,"three strikes")
 	await play("quick")
 	check(not team.members[1].visible and not gallery.visible and game.marshal.collision_layer==2,"clean return to duel")
-	game.shot_at = game.elapsed+.16
-	Input.action_press("move_right")
-	await frames(13)
-	Input.action_release("move_right")
+	await evade()
 	shoot(game.marshal.position+Vector3.UP*1.12)
 	check(game.result=="COUNTER" and game.counters==1 and game.score_gain>=150,"counter shot")
 	game._home()
@@ -127,8 +126,59 @@ func run() -> void:
 	game.elapsed = game.bluff_at
 	await frames(6)
 	check(game.phase==game.Phase.WAIT and game.marshal.position!=start and game.gun.holstered,"Ace footwork")
+	await challenges()
 	game.queue_free()
 	await frames(3)
 	if failures==0:
 		print("CRACKSHOT ARCADE PASS")
 	quit(int(failures>0))
+
+func evade() -> void:
+	game.shot_at = game.elapsed+.16
+	Input.action_press("move_right")
+	await frames(13)
+	Input.action_release("move_right")
+
+func challenges() -> void:
+	game.ledger.settings.difficulty = 1
+	game.ledger.file = "user://test-challenge-%s.ini"%Time.get_ticks_usec()
+	game.ledger.can_save = true
+	await play("quick",game.Rule.ONE_SHOT)
+	check(game.gun.get_status().magazine==1 and not game.gun.reload_weapon(),"no second cartridge")
+	shoot(Vector3(3.9,4.,-6.))
+	await frames(3)
+	check(game.losses==1 and game.result=="MISSED","one shot miss forfeits the round")
+	await play("quick",game.Rule.RIPOSTE)
+	check(not game.gun.request_fire() and not game.gun.fire_weapon(),"locked before dodge")
+	await evade()
+	check(not game.gun.trigger_locked,"counter window opens")
+	await frames(28)
+	check(game.gun.trigger_locked and not game.gun.request_fire() and game.attempts==0,"counter window closes")
+	for rule in [game.Rule.ONE_SHOT,game.Rule.ARMORED,game.Rule.RIPOSTE]:
+		game.ledger.settings.motion = int(rule==game.Rule.RIPOSTE)
+		await play("quick",rule)
+		for i in 3:
+			if i>0:
+				await draw()
+			check(game.player.camera.current,"first-person view restored")
+			if rule==game.Rule.ARMORED:
+				shoot(game.marshal.position+Vector3.UP*1.08)
+				check(game.marshal.health==100. and game.phase==game.Phase.LIVE,"armor deflects body shot")
+				await frames(17)
+			if rule==game.Rule.RIPOSTE:
+				await evade()
+			shoot(game.marshal.position+Vector3.UP*1.57)
+			await frames(13)
+			check(game.wins==i+1,"challenge hit %d"%rule)
+			check(game.closeup.current==(game.ledger.settings.motion==0),"closeup respects motion setting")
+			game.elapsed = 2.2
+			await frames(4)
+		check(game.screen=="match" and game.new_badge,"earned badge %d"%rule)
+	var saved = game.Ledger.new()
+	saved.file = game.ledger.file
+	saved.load_profile()
+	check(saved.challenge_count()==3 and saved.challenges[0]==7 and saved.medal_count()==0,"challenge saves independent of campaign")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(saved.file))
+	game.ledger.can_save = false
+	await play("quick")
+	check(game.rule==game.Rule.CLASSIC and not game.gun.trigger_locked and not game.marshal.armored and game.gun.get_status().magazine==6,"classic resets modifiers")

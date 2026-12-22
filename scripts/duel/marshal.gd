@@ -1,6 +1,16 @@
 extends CharacterBody3D
 
 signal defeated(victim: CharacterBody3D)
+signal deflected
+var plating: BoneAttachment3D
+var armored := false:
+	set(enabled):
+		armored = enabled
+		if enabled and not plating:
+			_build_armor()
+		if plating:
+			plating.visible = enabled
+		chest.visible = not enabled
 const Impact := preload("res://scripts/duel/impact.gd")
 var precision := false
 var kick := 0.
@@ -93,6 +103,7 @@ func reset(x: float, distance := 9.) -> void:
 	if fall:
 		fall.kill()
 	health = 100.
+	armored = false
 	precision = false
 	kick = 0.
 	collision_layer = 2
@@ -117,6 +128,12 @@ func is_sidearm_head_hit(index: int) -> bool:
 	return precision
 
 func take_damage(amount: float) -> void:
+	if armored and not precision:
+		var point := to_global(Vector3(0,1.1,-.25))
+		Impact.burst(self,point,Color("8ed9ff"),18)
+		Audio.spatial(self,&"hit_metal",point,-1.,38.)
+		deflected.emit()
+		return
 	health = maxf(0.,health-amount)
 	if health>0.:
 		return
@@ -264,6 +281,33 @@ func _tailor(rival: Dictionary) -> void:
 	for i in 6:
 		_detail(sling,Vector3(0,i*.066-.137,-.033),Vector3(.11,.044,.042),gold,true).rotation = Vector3(0,PI*.5,0)
 		_detail(sling,Vector3(.007,i*.066-.137,-.048),Vector3(.059,.059,.029),leather)
+
+func _build_armor() -> void:
+	plating = BoneAttachment3D.new()
+	plating.bone_name = "chest"
+	chest.get_parent().add_child(plating)
+	var steel := ShaderMaterial.new()
+	steel.shader = preload("res://shaders/duel_plate.gdshader")
+	steel.set_shader_parameter("grit",preload("res://art/wilderness_ground/gravel_relief.png"))
+	plating.position.y = .115
+	var graphite := _paint(Color("1c273a"),.52)
+	var brass := _paint(Color("ebb758"),.64)
+	# Paired overlapping plates slope back from the center ridge.
+	for side in [-1,1]:
+		var panel := Node3D.new()
+		plating.add_child(panel)
+		panel.rotation.y = side*-.26
+		panel.position = Vector3(0,.08,-.35)
+		for i in 4:
+			var width := .32-.026*i
+			var origin := Vector3(side*width*.5,.224-.139*i,.01*i)
+			_detail(panel,origin,Vector3(width,.13,.08),steel)
+			_detail(panel,origin+Vector3(0,-.047,-.043),Vector3(width,.022,.009),graphite)
+			_detail(panel,origin+Vector3(side*(width*.5-.035),.02,-.05),Vector3(.024,.024,.019),brass,true)
+		_detail(panel,Vector3(side*.107,.226,-.045),Vector3(.208,.028,.015),graphite)
+		_detail(panel,Vector3(side*.107,.226,-.054),Vector3(.18,.01,.007),visor)
+	_detail(plating,Vector3(0,.083,-.377),Vector3(.115,.115,.05),graphite,true)
+	_detail(plating,Vector3(0,.083,-.41),Vector3(.057,.057,.022),brass).rotation.z = PI*.25
 
 func _ground_shadow() -> void:
 	var shadow := MeshInstance3D.new()

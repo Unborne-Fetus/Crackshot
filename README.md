@@ -3,7 +3,7 @@
 A single-player first-person quickdraw game built in Godot 4.7.2. Fight five mechanical gunslingers across a frontier town and freight yard, from the first sunset to the last stand.
 
 - **Campaign** starts with Copper. Defeat each rival to unlock the next bounty. Earn one star for winning, another for a 3–0 sweep and another for beating the rival’s target time. Replay unlocked fights on the Bounty Board.
-- **Quick Duel** lets you choose any of the five rivals. Each has different movement, timing and aim.
+- **Quick Duel** lets you choose any of the five rivals. Choose Classic or one of three challenges. **One Shot** gives you one bullet each round. **Armored** requires headshots. In **Riposte**, dodge the opponent’s shot to unlock your trigger for 420 ms. Win each challenge against each rival to collect all 15 badges.
 - **Draw Drill** gives you five draws without return fire. Land all five to record an average.
 - **Survival** cycles through the rivals with one life. Each lap gets faster until the minimum reaction window is reached.
 - **Crossfire** pits you against two or three rivals at once. The marker tracks the next shooter. Crouch behind a crate or dash when they commit. Chain hits within 720 ms for bonus points. Clear five waves before your third strike.
@@ -28,6 +28,13 @@ godot --headless --fixed-fps 60 --script tests/quickdraw_arcade.gd -- --touch
 ```
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
+
+## Field Test 867 (v0.867.0)
+
+- Added One Shot, Armored and Riposte to Quick Duel. Win a match to earn a badge, then take the same challenge to the next rival.
+- Added visible chest plating, deflections and a ring around the crosshair that shows how long you have to counter.
+- Added a slow-motion close-up for winning shots, headshots and counters in Campaign and Quick Duel. Reduced motion keeps the first-person view.
+- Fixed the Gunsmith backdrop and adjusted the touch ammo display on narrow screens.
 
 ## Field Test 866 (v0.866.0)
 
